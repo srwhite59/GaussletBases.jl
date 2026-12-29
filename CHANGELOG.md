@@ -36,7 +36,8 @@
 - Gaussian basis sets are read completely. Before, a shell with several columns of coefficients was skipped: cc-pVDZ of B,
   C, O, F and Ne kept one s function of three, and the set `cc-pVDZ-uncon` of N lost two. In cc-pV5Z of Cr the last shell
   (l = 6) was lost. The reader now stops at a line that it cannot read. With `uncontracted = true` each primitive counts
-  once, also when two contracted functions share it.
+  once, also when two contracted functions share it. This changes 28 sets. The functions span the same space as before, but
+  the centers and widths of residual Gaussians change, and so do energies: for Be with cc-pVTZ and q = 4 by −0.6 mHa.
 
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
