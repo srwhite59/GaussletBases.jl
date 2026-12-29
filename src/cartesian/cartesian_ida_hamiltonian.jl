@@ -1,22 +1,15 @@
 """
-    CartesianIDAHamiltonian(
-        kinetic,
-        nuclear_attraction_unit_by_center,
-        electron_electron_ida,
-        nup,
-        ndn;
-        nuclear_charges,
-        nuclear_positions,
-    )
+    CartesianIDAHamiltonian(kinetic, nuclear_attraction_unit_by_center, electron_electron_ida, nup, ndn;
+        nuclear_charges, nuclear_positions)
 
-One-basis Cartesian IDA Hamiltonian data. The basis is fixed and localized:
-`kinetic`, each uncharged unit-nuclear attraction matrix, and
-`electron_electron_ida` all share the same `n x n` basis. Dense operator
-matrices are treated as owned/read-only by the Hamiltonian object. Nuclear
-positions are stored as `ncenter x 3`, and nuclear repulsion is derived from the
-stored physical charges and positions.
+The Hamiltonian of an atom or a molecule in one orthonormal basis. Its fields:
 
-`electron_electron_ida` is V, [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
+- `kinetic`: the matrix of the kinetic energy;
+- `nuclear_attraction_unit_by_center`: for each nucleus the matrix of −1/r, without its charge;
+- `electron_electron_ida`: V, [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions;
+- `nup`, `ndn`: the numbers of electrons; `nuclear_charges`; `nuclear_positions`, one nucleus in each row.
+
+[`one_body_hamiltonian`](@ref) and [`nuclear_repulsion`](@ref) put the pieces together. The matrices are not copied, so do not change them.
 If you make such an object from a V of your own, divide it first.
 """
 struct CartesianIDAHamiltonian{T}
@@ -131,8 +124,8 @@ end
 """
     one_body_hamiltonian(ham::CartesianIDAHamiltonian; center_weights = ones(ncenter))
 
-Assemble `K + sum_A center_weights[A] * Z_A * U_A` in the Hamiltonian's
-localized IDA basis.
+h for one electron: the kinetic energy and the attraction to the nuclei, each times its weight. `center_weights = [1, 0]` removes the second
+nucleus and keeps its functions.
 """
 function one_body_hamiltonian(
     ham::CartesianIDAHamiltonian;
@@ -150,8 +143,7 @@ end
 """
     nuclear_repulsion(ham::CartesianIDAHamiltonian; center_weights = ones(ncenter))
 
-Return `sum_{A<B} (w_A Z_A)(w_B Z_B)/|R_A - R_B|` using stored physical
-charges and positions.
+The repulsion energy of the nuclei, with each charge times its weight.
 """
 function nuclear_repulsion(
     ham::CartesianIDAHamiltonian;
@@ -428,7 +420,7 @@ end
 """
     write_cartesian_ida_hamiltonian(path, ham::CartesianIDAHamiltonian)
 
-Write the minimal versioned Cartesian IDA Hamiltonian JLD2 artifact. The entry `interaction_divided_by_integrals` says that V is
+Saves a Hamiltonian in a JLD2 file. The entry `interaction_divided_by_integrals` says that V is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function write_cartesian_ida_hamiltonian(path, ham::CartesianIDAHamiltonian)
@@ -457,8 +449,8 @@ _require_divided_interaction(file) =
 """
     read_cartesian_ida_hamiltonian(path)
 
-Read a minimal Cartesian IDA Hamiltonian JLD2 artifact. V in it is
-[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
+Reads a Hamiltonian that `write_cartesian_ida_hamiltonian` saved. V in it is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. A file that says that it is not is refused.
 """
 function read_cartesian_ida_hamiltonian(path)
     return jldopen(String(path), "r") do file

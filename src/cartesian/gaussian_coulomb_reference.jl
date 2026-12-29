@@ -49,8 +49,7 @@ end
 """
     gaussian_coulomb_pair_index(p, q, n)
 
-Return the dense pair-index used by [`gaussian_coulomb_pair_matrix`](@ref).
-The flattened pair `(p, q)` is stored at `(p - 1) * n + q`.
+The row of the pair (p, q) in the table of [`gaussian_coulomb_pair_matrix`](@ref) for n orbitals, (p − 1) n + q.
 """
 function gaussian_coulomb_pair_index(p::Integer, q::Integer, n::Integer)
     n >= 0 || throw(ArgumentError("Gaussian Coulomb pair indexing requires n >= 0"))
@@ -62,22 +61,14 @@ function gaussian_coulomb_pair_index(p::Integer, q::Integer, n::Integer)
 end
 
 """
-    gaussian_coulomb_pair_matrix(orbitals_or_supplement; expansion = coulomb_gaussian_expansion(), max_orbitals = 64)
+    gaussian_coulomb_pair_matrix(orbitals; expansion = coulomb_gaussian_expansion(), max_orbitals = 64)
 
-Build a dense pure-Gaussian Coulomb reference matrix `G` with entries
-`G[pq, rs] = (pq|rs)`, using the repo `CoulombGaussianExpansion`
-approximation to `1/r`. These are the integrals with four orbitals themselves, not divided by anything.
+The repulsion integrals between Gaussian orbitals, G[pq, rs] = ∫∫ φ_p(r) φ_q(r) φ_r(r′) φ_s(r′) / |r − r′| d³r d³r′. The pair (p, q) stands
+in row `gaussian_coulomb_pair_index(p, q, n)`. These are the integrals themselves, not divided by anything. They are exact except for the
+sum of Gaussians for 1/r.
 
-This utility is analytic and quadrature-free. It is intended for small
-reference checks, Qiu-White/MWG residual-Gaussian validation, and
-stationary-Fock/EGOI diagnostics. It is not a production large-system ERI
-backend: both work and memory scale as `N^4`.
-
-Accepted inputs include a vector of
-`CartesianGaussianShellOrbitalRepresentation3D`, a
-`CartesianGaussianShellSupplementRepresentation3D`, and
-`LegacyAtomicGaussianSupplement`. The pair index convention is
-`gaussian_coulomb_pair_index(p, q, n) == (p - 1) * n + q`.
+`orbitals` is a list of `CartesianGaussianShellOrbitalRepresentation3D` or a set of Gaussians. The table has N⁴ numbers, so it is for small
+sets. Above `max_orbitals` the call stops.
 """
 function gaussian_coulomb_pair_matrix(
     orbitals::AbstractVector{<:CartesianGaussianShellOrbitalRepresentation3D};

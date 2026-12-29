@@ -1,9 +1,8 @@
-# Cartesian Nested Diatomic Box Policy
+# Nested bases for two atoms: the boxes
 
-This page describes an older nested basis for two atoms. Its public functions are
-`bond_aligned_diatomic_nested_fixed_source`, `bond_aligned_diatomic_nested_fixed_block` and
-`bond_aligned_diatomic_nested_geometry_diagnostics`. For new work use the shells of
-[PQS shell construction](pqs_shell_construction.md) and `cartesian_base_hamiltonian`.
+**This page describes an older nested basis for two atoms.** Its public functions are `bond_aligned_diatomic_nested_fixed_source`,
+`bond_aligned_diatomic_nested_fixed_block` and `bond_aligned_diatomic_nested_geometry_diagnostics`. For new work use the [present
+construction](cartesian_ida_overview.md). The steps are numbered because comments in the code name the numbers.
 
 ## Pseudocode
 

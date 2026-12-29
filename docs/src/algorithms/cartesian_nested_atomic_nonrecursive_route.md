@@ -1,4 +1,8 @@
-# Cartesian Nested Atomic Nonrecursive Route
+# Nested bases for one atom
+
+**This page describes an older nested basis for one atom.** Its public functions are `one_center_atomic_full_parent_fixed_block` and
+`one_center_atomic_legacy_profile_fixed_block`. For new work use the [present construction](cartesian_ida_overview.md). The steps are
+numbered because comments in the code name the numbers.
 
 ## Pseudocode
 

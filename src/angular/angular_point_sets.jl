@@ -1,10 +1,7 @@
 """
     SpherePointSetProvenance
 
-Minimal provenance record for one sphere-point-set source or derivation path.
-
-This is an experimental research-track data container, not a frozen public
-format contract.
+Says where a [`SpherePointSet`](@ref) comes from.
 """
 struct SpherePointSetProvenance
     source_tag::String
@@ -79,7 +76,7 @@ end
 """
     CuratedSpherePointSet
 
-Compatibility alias for the explicit curated fixture subset.
+An older name of [`SpherePointSet`](@ref).
 """
 const CuratedSpherePointSet = SpherePointSet
 
@@ -485,21 +482,17 @@ end
 """
     sphere_point_set_orders()
 
-Return the populated orders available in the full vendored sphere-point-set
-collection.
-
-This is the normal/default angular order pool.
+The numbers of points for which the library has a set.
 """
 function sphere_point_set_orders()
     return copy(_sphere_point_set_cache().orders)
 end
 
 """
-    sphere_point_set(order::Int)
+    sphere_point_set(n)
 
-Load one read-only sphere point set from the full vendored JLD2 collection.
-
-This is the primary point-set access path for normal angular use.
+The library's set of n points, spread evenly over the sphere. [`sphere_point_set_orders`](@ref) lists the n that exist. `coordinates` has a
+point in each row.
 """
 function sphere_point_set(order::Int)
     cache = _sphere_point_set_cache()
@@ -513,13 +506,10 @@ function sphere_point_set(order::Int)
 end
 
 """
-    fibonacci_sphere_point_set(order::Int)
+    fibonacci_sphere_point_set(n)
 
-Build one deterministic Fibonacci sphere point set using the canonical
-`z = 1 - 2*(i + 0.5)/N`, `phi = 2π*i/φ_golden` convention.
-
-This is an explicit debug/experimental path. It does not affect the vendored
-default `sphere_point_set(order)` behavior.
+n points on a spiral from pole to pole, with z = 1 − (2i + 1)/n for i = 0, …, n − 1. They are less even than those of
+[`sphere_point_set`](@ref).
 """
 function fibonacci_sphere_point_set(order::Int)
     coordinates = _fibonacci_sphere_coordinates(order)
@@ -539,18 +529,11 @@ function fibonacci_sphere_point_set(order::Int)
 end
 
 """
-    optimize_sphere_point_set(
-        set::SpherePointSet;
-        beta=2.0,
-        iters=200,
-        gtol=1e-8,
-        trace=false,
-    )
+    optimize_sphere_point_set(set; beta = 2.0, iters = 200, gtol = 1e-8, trace = false)
 
-Optimize an existing sphere point set explicitly on request.
-
-This is an experimental deterministic optimization path layered on top of an
-existing point set. It does not run implicitly inside `sphere_point_set(order)`.
+Moves the points of a set until the functions exp(κ (cos θ − 1)) around them, with the widths that [`shell_local_angular_profile`](@ref)
+gives them, are as independent as possible: the determinant of their overlap matrix grows. At most `iters` steps are made. The result is a
+new set.
 """
 function optimize_sphere_point_set(
     set::SpherePointSet;
@@ -584,20 +567,16 @@ end
 """
     curated_sphere_point_set_orders()
 
-Return the explicit curated fixture subset currently vendored in
-`data/angular/curated_sphere_points.toml`.
+The numbers of points for which [`curated_sphere_point_set`](@ref) has a set.
 """
 function curated_sphere_point_set_orders()
     return copy(_curated_sphere_point_set_cache().orders)
 end
 
 """
-    curated_sphere_point_set(order::Int)
+    curated_sphere_point_set(n)
 
-Load one read-only curated sphere-point-set fixture by order/cardinality.
-
-This helper is intentionally narrow: it exposes only the pinned curated subset
-used for tiny tests, examples, and paper-stable fixtures.
+A few sets that are stored a second time for the tests. Otherwise use [`sphere_point_set`](@ref).
 """
 function curated_sphere_point_set(order::Int)
     cache = _curated_sphere_point_set_cache()

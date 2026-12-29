@@ -1,273 +1,84 @@
 # GaussletBases.jl
 
-[![Docs](https://img.shields.io/badge/docs-stable-blue.svg)](https://srwhite59.github.io/GaussletBases.jl/stable/)
+[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://srwhite59.github.io/GaussletBases.jl/dev/)
 
-Gausslets are localized, orthogonal basis functions constructed from short
-linear combinations of Gaussians.
+Gausslets are basis functions for electrons in atoms and molecules. Each one is smooth, localized around a point, and orthogonal to its
+neighbors. Each one also acts like a point of a grid. So the repulsion between the electrons needs a matrix V_ij with N² numbers, not a
+table (ij|kl) with N⁴.
 
-They were developed to combine several properties that are rarely available in
-one basis at the same time: orthogonality, locality, smoothness, systematic
-improvability by refining the spacing, and a moment structure that supports
-diagonal or integral-diagonal approximations for the Coulomb interaction.
-
-The practical attraction of gausslets is that they can produce compact
-second-quantized Hamiltonians. Compared with standard Gaussian orbital bases,
-they are much more local and naturally orthogonal; compared with ordinary grid
-or DVR constructions, they retain an explicit Gaussian primitive structure and
-fit naturally with variable-resolution mappings and hybrid Gaussian
-augmentations near nuclei.
-
-GaussletBases.jl is a Julia package for building those basis functions,
-constructing the quadrature grids that go with them, and forming the current
-one-body and integral-diagonal approximation (IDA)-style operators on top of
-them.
-
-Start with the mature **radial / atomic workflow**. Its radial gausslet paper is
-<https://doi.org/10.48550/arXiv.2603.22646>.
-
-**Projected q-shells (PQS)** is the standard current Cartesian construction
-and default base route; White-Lindsey remains a matched alternative. The
-public base facade constructs unsupplemented, uncorrected all-electron IDA
-Hamiltonians for origin-centered atoms and equal-label/equal-charge
-homonuclear z-axis diatomics. These supported interfaces do not establish
-arbitrary molecular geometry, convergence, or general solver support.
-
-Documentation: <https://srwhite59.github.io/GaussletBases.jl/stable/>
-
-Current public capability guides:
-
-- [Projected q-shells](https://srwhite59.github.io/GaussletBases.jl/stable/manual/projected_q_shells/)
-- [Reference-density Hartree screening](https://srwhite59.github.io/GaussletBases.jl/stable/manual/reference_density_hartree_screening/)
-  assembles a supplied-field correction and separate energy scalar in one
-  orthonormal basis/order; it does not generate fields, fit, correct exchange,
-  or run SCF. This is distinct from PQS construction.
-- [External Cartesian GTO transfer](https://srwhite59.github.io/GaussletBases.jl/stable/manual/external_cartesian_gto_transfer/),
-  using a checkpoint-only exporter; PySCF and NumPy are optional dependencies
-  of that external command. Validated version-1 packets support raw projection
-  with capture loss and separate caller-thresholded determinant cleanup, not
-  a Hamiltonian/restart or broader destination geometry.
-
-The rendered docs have these sections: Manual, Algorithms, Examples, Reference,
-and pages for developers.
-
-## Who this package is for
-
-GaussletBases is most useful today for people who want to:
-
-- explore ordinary gausslets as localized basis functions built from explicit Gaussian primitive layers
-- explore radial gausslet bases for atoms and related model problems
-- experiment with the manuscript-facing angular injected-basis research track
-  while treating it as experimental rather than stable workflow surface
-- inspect the underlying Gaussian layer behind a basis
-- study how primitive Gaussian layers can be contracted into more useful localized functions
-- experiment with simple one-dimensional hierarchy and contraction ideas without yet committing to a full molecular workflow
-
-It is **not** yet a complete electronic-structure workflow package. It is a
-basis, quadrature, and operator package with bounded Cartesian interfaces
-alongside the radial/atomic workflow and experimental angular/hierarchy work.
+GaussletBases.jl makes these bases and the two matrices of a system: h, with the kinetic energy and the nuclei, and V. Hartree–Fock,
+DMRG, coupled cluster and other methods can start from them. The library is made for people who want to do something new with gausslets.
 
 ## Installation
 
-After the v0.2.1 tag is published, install that version directly from GitHub:
-Before publication, use `rev = "v0.2.0"` instead in the command below.
+You need [Julia](https://julialang.org/downloads/) 1.10 or newer. Then, in Julia:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/srwhite59/GaussletBases.jl", rev = "v0.2.1")
+Pkg.add(url = "https://github.com/srwhite59/GaussletBases.jl")
 ```
 
-Then load it with:
+## A first molecule
+
+This is the Hartree–Fock energy of H₂:
 
 ```julia
-using GaussletBases
+using GaussletBases, LinearAlgebra
+
+nuclei = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
+            atom_locations = [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)], nup = 1, ndn = 1)
+basis = (; q = 5, core_spacing = 0.3, xmax_parallel = 10.7, xmax_transverse = 10.0)
+gaussians = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1)
+
+molecule = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = gaussians).hamiltonian
+h = one_body_hamiltonian(molecule)
+V = molecule.electron_electron_ida
+
+# Both electrons are in one orbital c. Each feels the density of the other, c .^ 2.
+function hartree_fock(h, V)
+    c = eigen(Symmetric(h), 1:1).vectors[:, 1]
+    for step in 1:60
+        new = eigen(Symmetric(h + Diagonal(V * c .^ 2)), 1:1).vectors[:, 1]
+        c = normalize(c + 0.6 * (sign(dot(new, c)) * new - c))
+    end
+    return 2 * dot(c, h, c) + dot(c .^ 2, V, c .^ 2)
+end
+println(hartree_fock(h, V) + nuclear_repulsion(molecule), " Ha")
 ```
 
-## A first useful calculation
+After about 15 seconds it prints −1.13325 Ha. The exact Hartree–Fock energy is −1.13363 Ha, and the basis has 945 functions.
+[First steps](https://srwhite59.github.io/GaussletBases.jl/dev/first_steps/) goes on from here: an atom, both electrons
+exactly, a molecule in an electric field, and which settings give which error.
 
-For a first atom-centered calculation, the recommended starting point is:
+## What you can compute today
 
-- `s = 0.2`
-- `c = s / (2Z)`
-- `rmax = 30.0` bohr
+| System | What the library gives | How accurate |
+| --- | --- | --- |
+| An atom in [spherical harmonics](https://srwhite59.github.io/GaussletBases.jl/dev/manual/atoms/) | its matrices, and Hartree–Fock | helium and neon within 10⁻⁷ Ha of the Hartree–Fock limit, with 36 and 44 radial functions |
+| An atom in [angular gausslets](https://srwhite59.github.io/GaussletBases.jl/dev/manual/angular_gausslets/), which are localized on the sphere too | h and V | helium with both electrons exact: 0.07 mHa with 828 functions |
+| One atom, or [nuclei on a line](https://srwhite59.github.io/GaussletBases.jl/dev/manual/molecules/) | h and V, the positions of the functions, and the matrix of any potential U(x, y, z) | H₂ with 945 functions: 0.4 mHa in Hartree–Fock, 0.7 mHa with both electrons exact |
+| Chains of hundreds of hydrogen atoms | h and V in a compact form | a small basis, made for studying the method |
 
-Here `s` roughly controls the overall radial spacing, while `c` roughly
-controls how much resolution is concentrated near the nucleus. `rmax` is the
-center of the last retained radial gausslet, so it is the main user-facing
-scientific extent. The library chooses the separate internal build and
-quadrature extents automatically. The fuller setup discussion lives in the
-rendered manual at
-[Recommended atomic setup](https://srwhite59.github.io/GaussletBases.jl/stable/howto/recommended_atomic_setup/).
+There are also a [correction for the core electrons](https://srwhite59.github.io/GaussletBases.jl/dev/manual/reference_density_hartree_screening/) and a way to
+[read orbitals from PySCF](https://srwhite59.github.io/GaussletBases.jl/dev/manual/external_cartesian_gto_transfer/) into a gausslet basis.
 
-The call
+**Not yet possible:** nuclei that are not on a line, such as those of water. For two unlike nuclei there is no single call yet, but the manual has
+LiH as a worked case. The library's own solvers stay small. For many electrons hand h and V to a program such as
+[HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl).
 
-```julia
-AsinhMapping(c = ..., s = ...)
-```
+## Documentation
 
-uses ordinary Julia keyword arguments to the mapping constructor. There is no
-special package-specific syntax there.
+- [First steps](https://srwhite59.github.io/GaussletBases.jl/dev/first_steps/), from the installation to a calculation of your own
+- The manual: [atoms](https://srwhite59.github.io/GaussletBases.jl/dev/manual/atoms/),
+  [angular gausslets](https://srwhite59.github.io/GaussletBases.jl/dev/manual/angular_gausslets/),
+  [molecules and chains](https://srwhite59.github.io/GaussletBases.jl/dev/manual/molecules/)
+- [The papers](https://srwhite59.github.io/GaussletBases.jl/dev/papers/), and which function belongs to which. Please cite those whose methods you use.
+- [Examples](https://srwhite59.github.io/GaussletBases.jl/dev/examples/) and the [reference](https://srwhite59.github.io/GaussletBases.jl/dev/reference/)
+- [What changed](CHANGELOG.md) from version to version, and which numbers moved
 
-This first README example carries through to a real physical result:
-
-```julia
-using LinearAlgebra
-using GaussletBases
-
-Z = 1.0
-s = 0.2
-c = s / (2Z)
-
-map = AsinhMapping(c = c, s = s)
-
-rb = build_basis(RadialBasisSpec(:G10;
-    rmax = 30.0,
-    mapping = map,
-))
-
-grid = radial_quadrature(rb)
-
-H = kinetic_matrix(rb, grid) +
-    nuclear_matrix(rb, grid; Z = Z) +
-    centrifugal_matrix(rb, grid; l = 0)
-
-E0 = minimum(real(eigen(Hermitian(H)).values))
-println("Lowest hydrogen energy: ", E0)
-```
-
-The exact nonrelativistic ground-state energy is `-0.5 Ha`, so this is the
-cleanest first scientific check of the radial basis and quadrature together.
-
-In the normal user workflow, `radial_quadrature(rb)` should be the default.
-The expert keyword `quadrature_rmax` still exists for compatibility, but the
-library normally owns the internal quadrature extent.
-
-If you want the same workflow explained more slowly, with diagnostics and
-setup discussion, go next to:
-
-- [First radial workflow](https://srwhite59.github.io/GaussletBases.jl/stable/tutorials/first_radial_workflow/)
-- [Recommended atomic setup](https://srwhite59.github.io/GaussletBases.jl/stable/howto/recommended_atomic_setup/)
-
-## What you usually do next
-
-Once you have a first hydrogen result, the normal next steps are:
-
-```julia
-diag = basis_diagnostics(rb)
-grid = radial_quadrature(rb)
-ops = atomic_operators(rb, grid; Z = Z, lmax = 2)
-```
-
-Here:
-- `diag` checks whether the basis is behaving well numerically
-- `grid` is the separate quadrature grid used for integrals
-- `ops` bundles the basic radial matrices for atomic-style work
-
-That basis/quadrature separation is one of the central ideas in the package.
-
-## Best first path through the repository
-
-If you are new to the package, a good first path is:
-
-1. read the example above
-2. run the first four examples
-3. read the radial quickstart
-4. use the docs map to choose where to go next
-
-From a fresh checkout, instantiate once before running examples:
-
-```bash
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
-```
-
-From the repository root:
-
-```bash
-julia --project=. examples/01_first_gausslet.jl
-julia --project=. examples/02_radial_basis.jl
-julia --project=. examples/03_radial_operators.jl
-julia --project=. examples/04_hydrogen_ground_state.jl
-```
-
-Then continue with:
-
-- [Documentation home](https://srwhite59.github.io/GaussletBases.jl/stable/)
-- [Manual](https://srwhite59.github.io/GaussletBases.jl/stable/manual/)
-- [Projected q-shells (PQS)](https://srwhite59.github.io/GaussletBases.jl/stable/manual/projected_q_shells/)
-- [Example guide](https://srwhite59.github.io/GaussletBases.jl/stable/howto/example_guide/)
-
-If you want the next atomic step after those four, run:
-
-```bash
-julia --project=. examples/15_atomic_hydrogen_ylm.jl
-```
-
-which adds the explicit `(l,m)` angular channels on top of the same radial
-substrate.
-
-## Documentation map
-
-The main entry pages are:
-
-- [Documentation home](https://srwhite59.github.io/GaussletBases.jl/stable/)
-  The rendered docs home page.
-- [Manual](https://srwhite59.github.io/GaussletBases.jl/stable/manual/)
-  The best first read after this README.
-- [Algorithms](https://srwhite59.github.io/GaussletBases.jl/stable/algorithms/)
-  Basis-construction and operator-construction recipes with pseudocode, code
-  pointers, and paper references.
-- [Examples](https://srwhite59.github.io/GaussletBases.jl/stable/examples/)
-  The curated runnable-example entry point.
-- [Reference](https://srwhite59.github.io/GaussletBases.jl/stable/reference/)
-  Curated API reference for the main exported entry points.
-- [Current atomic branch](https://srwhite59.github.io/GaussletBases.jl/stable/explanations/current_atomic_branch/)
-  The user-facing atomic status path.
-- [Current ordinary branch](https://srwhite59.github.io/GaussletBases.jl/stable/explanations/current_ordinary_branch/)
-  The user-facing ordinary-branch status path.
-- [For developers](https://srwhite59.github.io/GaussletBases.jl/dev/developer/)
-  How the code is organized, and the numerical lessons behind its rules.
-
-At the repository root, `GOALS.md` says what the library is for and `AGENTS.md`
-how changes are made.
-
-## Current scope and limits
-
-What is already useful today:
-
-- ordinary 1D gausslet objects and explicit Gaussian constructions
-- the mature radial/atomic line: radial bases, radial one-body operators, the
-  current `(l,m)` atomic layer, static He / IDA-style interacting ingredients,
-  direct / exchange / Fock helpers, a minimal UHF kernel, and dense/sliced
-  export for the current density-density model
-- exact Cartesian basis-to-basis cross overlap, projector, and transfer on the
-  current working representation families
-- one-center nested Cartesian shell-sequence, fixed-block, and QW consumer
-  routes
-- bond-aligned diatomic nested fixed-source / fixed-block / diagnostics /
-  geometry payload support, plus the current bond-aligned diatomic QW workflow
-- the newer ordinary Cartesian mapped/hybrid and Qiu-White residual-Gaussian
-  routes in their supported regimes
-- the experimental homonuclear chain / square-lattice nested producer routes
-- the experimental angular research track: shell-local injected angular basis
-  construction, shell-to-atom assembly, one-electron benchmark, HF-style
-  benchmark, small-ED benchmark, and a direct in-memory HFDMRG payload path
-- explicit quadrature and diagnostics
-- primitive-layer matrix construction and contraction
-- the current contraction / hierarchy research line
-
-What is not yet here:
-
-- broad exact four-index electron-electron workflows
-- a broad stabilized angular atomic workflow beyond the current experimental
-  benchmark ladder and direct HF payload handoff
-- a broad general HF workflow beyond the present minimal atomic IDA UHF kernel
-- a broad stabilized molecule-scale nested workflow beyond the current
-  one-center and bond-aligned diatomic surfaces
-- named Gaussian chemistry basis libraries
-- true many-body DMRG or related workflow layers
-- general Python and Fortran interoperability beyond the optional checkpoint
-  exporter described above
-
-These limits are not promises of future expansion.
+To change the library, read its [goals](GOALS.md), the [rules](AGENTS.md) and the
+[pages for developers](https://srwhite59.github.io/GaussletBases.jl/dev/developer/). Questions and errors are welcome as
+[issues](https://github.com/srwhite59/GaussletBases.jl/issues).
 
 ## Acknowledgments
 

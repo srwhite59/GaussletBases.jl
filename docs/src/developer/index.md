@@ -1,6 +1,6 @@
 # For developers
 
-These pages are for people and agents who change the library. The [manual](../manual/index.md) is for those who use it.
+These pages are for people and agents who change the library. The [manual](../index.md) is for those who use it.
 
 | Document | What it says |
 | --- | --- |

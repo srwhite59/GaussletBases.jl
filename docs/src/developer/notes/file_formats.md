@@ -10,7 +10,7 @@ in the group `bridge`. A star (*) marks a function that is not exported: call it
 - Lengths are in bohr and energies in hartree. Only the PySCF file names its units.
 - Every basis of gausslets is orthonormal, and no file holds its overlap matrix.
 - Every two-electron matrix V is already divided by the integrals of the functions, so do not divide it again
-  ([formula](../../reference/operators_and_diagnostics.md#Is-V-divided-by-the-integrals?)). No file holds the integrals. The entry
+  ([formula](../../reference/interaction.md#Is-V-divided-by-the-integrals?)). No file holds the integrals. The entry
   `interaction_divided_by_integrals`, for atoms `meta/manifest/interaction/divided_by_integrals`, says so. Files of the versions
   0.2.0 and 0.2.1 lack it, but are divided too.
 - There is one exception among older files: `*basis_bundle.jld2` with `ham/interaction_treatment = "mwg"`, written by development

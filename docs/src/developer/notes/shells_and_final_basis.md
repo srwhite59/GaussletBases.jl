@@ -5,8 +5,8 @@ This note explains code that has no comments yet. It goes when the comments are 
 The code starts from all products of mapped gausslets in x, y and z, the *parent lattice*. It contracts them into a much
 smaller basis. A small box of parent functions around each nucleus stays as it is. Shells surround the boxes. This note
 follows the code for one atom, two atoms and a row of atoms. For the method, read
-[PQS shell construction](../../algorithms/pqs_shell_construction.md) and
-[Projected q-shells](../../manual/projected_q_shells.md).
+[The shells](../../algorithms/pqs_shell_construction.md) and
+[Molecules and chains](../../manual/molecules.md).
 
 `terminal_geometry.jl` is in `src/cartesian/cartesian_shellification/`. The files `pqs_terminal_*.jl`,
 `terminal_face_product_blocks.jl` and `white_lindsey_terminal_basis_realization.jl` are in
@@ -58,7 +58,7 @@ bond. The term x/T is measured from there too, so the lattice moves along with t
 
 The code replaces each distorted Gaussian by a plain one with the local width and makes the axis orthonormal again
 (`mapped_pgdg_localized`, `src/ordinary/ordinary_pgdg.jl`; see
-[PGDG](../../algorithms/distorted_gausslet_pgdg_refinement_hierarchy.md)). So all 1D integrals are analytic. The nearest
+[How a Cartesian basis is built](../../algorithms/cartesian_ida_overview.md)). So all 1D integrals are analytic. The nearest
 site stands for a nucleus when the code lays out the boxes. The potential uses the true position.
 
 ## 2. The contraction of one axis
@@ -169,8 +169,8 @@ them for 1/r. `assemble_terminal_product_operator!` and `_accumulate_terminal_ga
     V_ff' = Σ_ij C_if C_jf' ∬ G_i(r) G_j(r') / |r − r'| / (w_f w_f')
 
 (`assemble_terminal_ida_interaction!`, `pqs_terminal_ida.jl`). See
-[IDA overview](../../algorithms/cartesian_ida_overview.md) and
-[low-dimensional assembly](../../algorithms/cartesian_low_dimensional_operator_assembly.md).
+[How a Cartesian basis is built](../../algorithms/cartesian_ida_overview.md) and
+[Matrices from one-dimensional tables](../../algorithms/cartesian_low_dimensional_operator_assembly.md).
 
 ## 12. A row of atoms
 

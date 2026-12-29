@@ -41,9 +41,7 @@ end
 """
     Gaussian(; center=0.0, width)
 
-Unnormalized full-line Gaussian primitive
-
-    exp(-0.5 * ((x - center) / width)^2)
+The function exp(−((x − center) / width)² / 2). It is not normalized.
 """
 struct Gaussian <: AbstractPrimitiveFunction1D
     center_value::Float64
@@ -70,7 +68,7 @@ end
 """
     HalfLineGaussian(; center=0.0, width)
 
-Unnormalized half-line Gaussian primitive. Values are zero for `x < 0`.
+A [`Gaussian`](@ref) for x ≥ 0, and zero for x < 0.
 """
 struct HalfLineGaussian <: AbstractPrimitiveFunction1D
     center_value::Float64
@@ -108,12 +106,8 @@ end
 """
     XGaussian(; alpha)
 
-Near-origin half-line primitive
-
-    x * exp(-0.5 * (x / alpha)^2)
-
-Values are zero for `x < 0`. The public `center` is the peak location, so
-`center(XGaussian(alpha=a)) == a`.
+The function x exp(−(x / alpha)² / 2) for x ≥ 0, and zero for x < 0. `center` returns its maximum, which lies at `alpha`. Radial bases have
+two of these at the nucleus.
 """
 struct XGaussian <: AbstractPrimitiveFunction1D
     alpha::Float64
@@ -128,20 +122,10 @@ end
 const _RECOMMENDED_XGAUSSIAN_ALPHAS = (0.0936, 0.0236)
 
 """
-    recommended_xgaussians(count::Integer = 2)
+    recommended_xgaussians(count = 2)
 
-Return the current preset near-origin `XGaussian` supplement used for the
-radial front door.
-
-The current preset family is:
-
-- `count = 0`: no `xgaussians`
-- `count = 1`: `[XGaussian(alpha = 0.0936)]`
-- `count = 2`: `[XGaussian(alpha = 0.0936), XGaussian(alpha = 0.0236)]`
-
-These are the published paper-parity widths for the `K = 6` two-`xgaussian`
-radial-gausslet construction. Advanced users can still pass explicit
-`xgaussians` vectors when they want a different supplement.
+The narrow functions that a radial basis gets at the nucleus: none, the one with `alpha = 0.0936`, or also the one with `alpha = 0.0236`.
+The numbers are those of *Radial Gausslets*, rounded.
 """
 function recommended_xgaussians(count::Integer = 2)
     count >= 0 || throw(ArgumentError("recommended_xgaussians requires count >= 0"))
@@ -172,9 +156,7 @@ end
 """
     Distorted(f, mapping)
 
-Explicit mapped primitive wrapper. The mapped value is
-
-    f(uofx(mapping, x)) * sqrt(dudx(mapping, x))
+A stretched function, f(u(x)) √u′(x).
 """
 struct Distorted{F <: AbstractPrimitiveFunction1D, M <: AbstractCoordinateMapping} <: AbstractPrimitiveFunction1D
     primitive::F

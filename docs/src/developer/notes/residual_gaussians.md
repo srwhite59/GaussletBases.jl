@@ -4,8 +4,8 @@ This note explains code that has no comments yet. It goes when the comments are 
 
 Take a Gaussian on a nucleus and project the gausslets out of it. What is left, made orthonormal, is a residual Gaussian
 (Qiu and White 2021). It adds what the gausslets miss, mainly close to the nucleus. This note follows the code step by
-step. For the method, read [Residual-Gaussian extension](../../algorithms/residual_gaussian_extension.md). An older code
-for it is on the page [Qiu–White route](../../algorithms/qiu_white_residual_gaussian_route.md).
+step. For the method, read [Residual Gaussians](../../algorithms/residual_gaussian_extension.md). An older code
+for it is on the page [The construction of Qiu and White](../../algorithms/qiu_white_residual_gaussian_route.md).
 
 `residual_basis.jl`, `mwg_interaction.jl` and `augmented_operators.jl` are in
 `src/cartesian/cartesian_residual_gaussians/`. The files `pqs_terminal_*.jl` are in

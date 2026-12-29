@@ -28,22 +28,12 @@ end
     basis_diagnostics(basis)
     basis_diagnostics(basis, grid)
 
-Return a small diagnostics summary for `basis`.
+Checks a one-dimensional or radial basis with numerical integrals. Without `grid` it makes its own. The result has the fields
 
-The one-argument form chooses its own integration grid. For radial bases, that
-grid is intentionally conservative and uses the same default `accuracy = :high`
-quadrature profile as `radial_quadrature(basis)`, so the default diagnostics
-are less likely to be dominated by outer-tail truncation.
-
-The returned named tuple currently includes:
-
-- `overlap_error`
-- `moment_centers`
-- `center_mismatches`
-- `D`
-
-For a first check, `diag.overlap_error` and `diag.D` are usually the most
-useful fields to inspect.
+- `overlap_error`: how far the overlap matrix is from the unit matrix (its largest element). About 1e-8 is normal.
+- `moment_centers`: the mean positions ∫ x φ_i dx / ∫ φ_i dx.
+- `center_mismatches`: `centers(basis)` minus these.
+- `D`: the sum of the squares of these differences. A gausslet acts like a point if its two centers agree, so `D` should be small.
 """
 function basis_diagnostics(basis, grid)
     return _basis_diagnostics_from_points_weights(basis, quadrature_points(grid), quadrature_weights(grid))

@@ -1,10 +1,8 @@
 """
-    YlmChannel
+    YlmChannel(l, m)
 
-Angular channel labeled by spherical-harmonic quantum numbers `(l, m)`.
-
-The operators of an atom (`atomic_ida_operators` and what is built on it) use complex harmonics. The angular gausslets use
-the real ones of [`real_spherical_harmonic`](@ref).
+The numbers (l, m) of a spherical harmonic. The functions for atoms in spherical harmonics (`atomic_ida_operators` and what is built on it)
+use complex harmonics. The angular gausslets use the real ones of [`real_spherical_harmonic`](@ref).
 """
 struct YlmChannel
     l::Int
@@ -27,7 +25,7 @@ end
 """
     YlmChannelSet
 
-Ordered list of spherical-harmonic channels up to a fixed `lmax`.
+All harmonics up to some l, in the order of [`ylm_channels`](@ref).
 """
 struct YlmChannelSet
     lmax::Int
@@ -47,12 +45,9 @@ end
 _maximum_l(channels::YlmChannelSet) = isempty(channels.channel_data) ? -1 : maximum(channel.l for channel in channels.channel_data)
 
 """
-    ylm_channels(lmax::Int)
+    ylm_channels(lmax)
 
-Build the ordered list of angular channels `(l, m)` with `0 <= l <= lmax` and
-`m = -l:l`.
-
-The ordering is by increasing `l`, and for fixed `l` by increasing `m`.
+All harmonics (l, m) with l from 0 to `lmax` and m from −l to l, first by l, then by m.
 """
 function ylm_channels(lmax::Int)
     lmax >= 0 || throw(ArgumentError("ylm_channels requires lmax >= 0"))
@@ -63,8 +58,8 @@ end
 """
     AtomicOneBodyOperators
 
-Block-diagonal one-body atomic operator bundle built from a radial one-body
-bundle and an explicit `YlmChannelSet`.
+What [`atomic_one_body_operators`](@ref) returns. `hamiltonian` is h for one electron in all functions (radial function times harmonic), and
+`overlap` their overlap matrix. All radial functions of the first harmonic come first, then those of the next.
 """
 struct AtomicOneBodyOperators
     channels::YlmChannelSet
@@ -91,10 +86,10 @@ function _channel_index(channels::YlmChannelSet, channel::YlmChannel)
 end
 
 """
-    channel_range(ops::AtomicOneBodyOperators, index::Int)
-    channel_range(ops::AtomicOneBodyOperators, channel::YlmChannel)
+    channel_range(operators, index)
+    channel_range(operators, channel::YlmChannel)
 
-Return the matrix-index range belonging to one angular channel.
+The rows and columns of the matrices that belong to one harmonic.
 """
 function channel_range(ops::AtomicOneBodyOperators, index::Int)
     index in eachindex(ops.channel_ranges) || throw(BoundsError(ops.channel_ranges, index))
@@ -106,19 +101,19 @@ function channel_range(ops::AtomicOneBodyOperators, channel::YlmChannel)
 end
 
 """
-    channel_hamiltonian(radial_ops::RadialAtomicOperators, channel::YlmChannel)
+    channel_hamiltonian(radial_operators::RadialAtomicOperators, channel::YlmChannel)
 
-Return the radial one-body block for angular channel `channel`.
+The radial Hamiltonian for one harmonic: kinetic energy, attraction to the nucleus and centrifugal term.
 """
 function channel_hamiltonian(radial_ops::RadialAtomicOperators, channel::YlmChannel)
     return radial_ops.kinetic + radial_ops.nuclear + centrifugal(radial_ops, channel.l)
 end
 
 """
-    channel_hamiltonian(ops::AtomicOneBodyOperators, index::Int)
-    channel_hamiltonian(ops::AtomicOneBodyOperators, channel::YlmChannel)
+    channel_hamiltonian(operators::AtomicOneBodyOperators, index)
+    channel_hamiltonian(operators::AtomicOneBodyOperators, channel::YlmChannel)
 
-Return one channel block of the assembled atomic one-body Hamiltonian.
+The part of h that belongs to one harmonic.
 """
 function channel_hamiltonian(ops::AtomicOneBodyOperators, index::Int)
     block = channel_range(ops, index)
@@ -131,10 +126,10 @@ function channel_hamiltonian(ops::AtomicOneBodyOperators, channel::YlmChannel)
 end
 
 """
-    channel_overlap(ops::AtomicOneBodyOperators, index::Int)
-    channel_overlap(ops::AtomicOneBodyOperators, channel::YlmChannel)
+    channel_overlap(operators, index)
+    channel_overlap(operators, channel::YlmChannel)
 
-Return one channel block of the assembled atomic overlap matrix.
+The part of the overlap matrix that belongs to one harmonic.
 """
 function channel_overlap(ops::AtomicOneBodyOperators, index::Int)
     block = channel_range(ops, index)
@@ -147,17 +142,19 @@ function channel_overlap(ops::AtomicOneBodyOperators, channel::YlmChannel)
 end
 
 """
-    atomic_one_body_operators(radial_ops::RadialAtomicOperators, channels::YlmChannelSet)
-    atomic_one_body_operators(radial_ops::RadialAtomicOperators; lmax::Int)
+    atomic_one_body_operators(radial_operators; lmax)
+    atomic_one_body_operators(radial_operators, channels::YlmChannelSet)
 
-Build the first combined radial-angular one-body atomic operator bundle.
+h for one electron in an atom, in radial functions times all harmonics up to `lmax`. `radial_operators` comes from
+[`atomic_operators`](@ref). The result has the fields `hamiltonian` and `overlap`. The nucleus attracts the same way in all directions, so h
+does not connect different harmonics.
 
-For the present central one-body atomic path, the Hamiltonian is block diagonal
-in the angular channels. Each `(l, m)` channel gets the radial block
-
-    T + V_nuc + C_l
-
-with the common overlap block repeated on the diagonal.
+```julia
+radial = build_basis(RadialBasisSpec(:G10; rmax = 30.0, mapping = AsinhMapping(c = 0.1, s = 0.2)))
+matrices = atomic_operators(radial, radial_quadrature(radial); Z = 1.0, lmax = 1)
+hydrogen = atomic_one_body_operators(matrices; lmax = 1)
+hydrogen.hamiltonian                                  # its lowest eigenvalue is -0.5 Ha, to about 1e-9
+```
 """
 function atomic_one_body_operators(radial_ops::RadialAtomicOperators, channels::YlmChannelSet)
     radial_dim = size(radial_ops.overlap, 1)

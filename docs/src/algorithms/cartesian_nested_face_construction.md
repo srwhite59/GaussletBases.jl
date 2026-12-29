@@ -1,4 +1,7 @@
-# Cartesian Nested Face Construction
+# Faces of a shell
+
+**This page describes how older nested bases contract the faces of a shell.** For new work use the [present
+construction](cartesian_ida_overview.md). The steps are numbered because comments in the code name the numbers.
 
 ## Pseudocode
 
@@ -70,8 +73,6 @@ scientific provenance only.
   - `getside(...)`
   - `getsidexyznew(...)`
   - face branches around the `x-y face`, `x-z face`, and `y-z face` code
-- Upstream fixed-line framing:
-  [1D distorted-gausslet PGDG refinement hierarchy](distorted_gausslet_pgdg_refinement_hierarchy.md)
 - Landed nonrecursive atomic route:
   [Cartesian nested atomic nonrecursive route](cartesian_nested_atomic_nonrecursive_route.md)
 
@@ -85,10 +86,6 @@ This page records the local primitive language for Cartesian nesting:
 
 It is no longer the source-of-truth page for the whole landed atomic nonrecursive
 route.
-
-For emitted 2D/3D point-set diagnostics from this construction family, the repo
-`viz/` viewers provide a lightweight inspection path. For the current public
-entry points, see [Visualization utilities](../howto/visualization.md).
 
 ## Current Repo Status
 

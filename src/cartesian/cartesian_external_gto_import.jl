@@ -1,9 +1,8 @@
 """
     ExternalGTOOrbitalSpinBlock(spin, coefficients, occupations)
 
-Spin block from an explicit external GTO orbital packet. `coefficients` are
-columns of molecular orbitals in the packet AO order, and `occupations` are the
-electron occupations assigned to those columns.
+Orbitals of another program: a column of `coefficients` for each orbital, in the order of that program's Gaussians, and the number of
+electrons in each. `spin` is `:restricted` for orbitals that both spins share, `:alpha` or `:beta`.
 """
 struct ExternalGTOOrbitalSpinBlock
     spin::Symbol
@@ -43,17 +42,17 @@ ExternalGTOOrbitalSpinBlock(
 ) = ExternalGTOOrbitalSpinBlock(spin, coefficients, occupations)
 
 """
-    ExternalGTOOrbitalPacket(...)
+    ExternalGTOOrbitalPacket(gaussians, overlap, alpha; beta = nothing, ao_labels, provenance)
 
-Resolved external GTO orbital packet. The packet stores the explicit probe basis
-used for `gto_overlap_matrix`, packet-owned AO ordering metadata, the source
-GTO overlap `S_GG`, spin orbital blocks, and provenance. `S_GG` is used only for
-packet validation and source-orbital orthogonality checks.
+Orbitals of another program with all that is needed to read them into a basis: its Gaussians in their order, the overlap matrix of these
+Gaussians, and the orbitals ([`ExternalGTOOrbitalSpinBlock`](@ref)). [`read_external_cartesian_gto_packet`](@ref) makes it from a file.
 
-Pass `S_GG` from the program that made the orbitals. The import computes the overlap again from the Gaussians
-and stops if the two differ, so this shows a wrong order or normalization. It cannot show an exchange of directions that is
-the same in all shells of a single atom, such as d_xy for d_xz. The two fingerprints show less: if you do not pass them,
-they are made from the packet itself, and their check only notices a packet that was changed afterwards.
+Take `overlap` from the program that made the orbitals. The import computes the overlap again from the Gaussians and stops if the two
+differ, so this shows a wrong order or normalization. It cannot show an exchange of directions that is the same in all shells of a single
+atom, such as `d_xy` for `d_xz`.
+
+The two checksums `ordering_fingerprint` and `S_GG_fingerprint` show less. If you do not pass them, they are made from the packet itself,
+and their check only notices a packet that was changed afterwards.
 """
 struct ExternalGTOOrbitalPacket{P, PR}
     probes::P
@@ -136,7 +135,9 @@ end
 """
     ExternalGTOOrbitalSpinImport
 
-Per-spin imported orbital coefficients and capture diagnostics.
+The orbitals of one spin after [`import_external_gto_orbitals`](@ref). `imported_coefficients` has them in its columns. `orbital_captures`
+says for each which part of its density the new basis holds, `worst_orbital_capture` is the smallest of these numbers, and
+`density_trace_loss` the number of electrons that are lost.
 """
 struct ExternalGTOOrbitalSpinImport
     spin::Symbol
@@ -153,9 +154,8 @@ end
 """
     ExternalGTOOrbitalImportResult
 
-Result from `import_external_gto_orbitals`. Final-basis orbitals are imported
-with `C_F = S_FG * C_G`; the result stores imported coefficients and compact
-diagnostics, not Hamiltonian or interaction transforms.
+The result of [`import_external_gto_orbitals`](@ref). `alpha` and `beta` are the orbitals of the two spins
+([`ExternalGTOOrbitalSpinImport`](@ref)). If both spins share the orbitals, they are in `alpha`, and `beta` is `nothing`.
 """
 struct ExternalGTOOrbitalImportResult
     cross_overlap_size::Tuple{Int,Int}
@@ -171,10 +171,7 @@ end
 """
     external_gto_overlap_fingerprint(S)
 
-Return a strict packet-integrity hash of the column-major values of
-`Matrix{Float64}(S)`. Dimensions and scientific consistency are validated
-separately. This is not a numerical-equivalence, tolerance-invariant,
-permutation-invariant, or convention-invariant test.
+A checksum of a matrix. It shows that a stored matrix was changed. Two matrices that differ by rounding have different checksums.
 """
 function external_gto_overlap_fingerprint(S::AbstractMatrix{<:Real})
     data = Matrix{Float64}(S)
@@ -182,11 +179,9 @@ function external_gto_overlap_fingerprint(S::AbstractMatrix{<:Real})
 end
 
 """
-    external_gto_ordering_fingerprint(probes; ao_labels)
+    external_gto_ordering_fingerprint(gaussians; ao_labels)
 
-Return a strict packet-integrity hash over ordered AO labels and stored angular
-powers, centers, primitive exponents and coefficients, and normalization
-conventions. It is not permutation-, tolerance-, or convention-invariant.
+A checksum of a list of Gaussians, with their order and names. It shows that a stored list was changed.
 """
 function external_gto_ordering_fingerprint(
     probes::CartesianGaussianShellSupplementRepresentation3D;
@@ -302,14 +297,17 @@ function _external_gto_import_from_validated_cross_overlap(S_FG::AbstractMatrix{
         expected_error, alpha, beta)
 end
 """
-    import_external_gto_orbitals(working, packet; validate_fingerprints = true,
-        orthogonality_atol = 1e-8)
+    import_external_gto_orbitals(working, packet; orthogonality_atol = 1e-8)
 
-Import external GTO molecular orbitals into an orthonormal Cartesian final basis
-with `C_F = S_FG * C_G`, where `S_FG = gto_overlap_matrix(working,
-packet.probes)`. The source overlap `S_GG` is validation-only; this helper does
-not build generalized final-basis overlap, Hamiltonian transforms, or
-interaction transforms.
+Projects the orbitals of another program on a Cartesian basis: C = S C₀, with the overlaps S between the functions of the basis and that
+program's Gaussians. `working` is one of the bases that [`gto_overlap_matrix`](@ref) takes, and `packet` comes from
+[`read_external_cartesian_gto_packet`](@ref). The result is an [`ExternalGTOOrbitalImportResult`](@ref).
+
+What the basis cannot describe is lost, so the orbitals are not quite orthonormal afterwards. [`closest_external_gto_determinant`](@ref)
+makes them orthonormal again.
+
+The call stops if the orbitals are not orthonormal in the other program (`orthogonality_atol`), or if its overlap matrix does not belong to
+its Gaussians.
 """
 function import_external_gto_orbitals(
     working,

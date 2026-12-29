@@ -85,19 +85,28 @@ function _build_coiflet_profile_from_parent(
 end
 
 """
-    coiflet_angular_profile(point_set, cubature_weights; l_flat, beta=2.0,
-        l_inject=:auto, tau=1e-12, whiten=:svd, whiten_target=false)
-    coiflet_angular_profile(cs_or_name; beta, l_inject=:auto, l_flat,
-        tau=1e-12, whiten=:svd)
+    coiflet_angular_profile(name; kwargs...)
+    coiflet_angular_profile(point_set, weights; l_flat, beta = 2.0, l_inject = :auto, whiten_target = false)
 
-Return a cached same-size rotation of an exact-injected angular parent.
-Catalog calls use stored beta/injection/flat defaults and declared degree.
-Strict targets are `sqrt(weight[a])*Y_lm(n_a)` with row-Gram and weight-sum
-tolerances of 1e-11. Arbitrary sets may opt into `whiten_target=true` for
-rounded inputs (raw row-Gram and weight-sum errors at most 1e-5): the matched
-target is then the row-orthonormal polar target, NOT the original raw moments.
-`whiten` remains the separate parent-complement control. The rotation preserves
-the one-body span, not general basis-dependent IDA. Treat cached arrays as read-only.
+Aligned angular gausslets: the functions of [`shell_local_angular_profile`](@ref), turned among themselves so that each acts like its point.
+For every harmonic with l up to `l_flat`,
+
+    ∫ φ_a Y_lm dΩ = √w_a Y_lm(n_a),
+
+with the point n_a and its weight w_a. The space of the functions stays the same, and so do the energies of one electron. But V between the
+electrons becomes much more accurate (paper *Angular Gausslets Revisited*).
+
+`name` is one of [`cubature_sphere_point_set_names`](@ref). Good values of the keywords belong to each name.
+
+For points of your own give the weights too. They must integrate the products of two harmonics up to `l_flat` exactly, to 1e-11, and add up
+to 4π. For rounded points and weights `whiten_target = true` allows errors up to 1e-5. Then the functions follow the nearest set of
+harmonics that is exact.
+
+The result is kept in memory for the next call, so do not change its arrays.
+
+```julia
+profile = coiflet_angular_profile("Ih_32")
+```
 """
 function coiflet_angular_profile(point_set::SpherePointSet, cubature_weights::AbstractVector{<:Real};
     l_flat::Int, beta::Real = 2.0, l_inject::Union{Int,Symbol} = :auto,

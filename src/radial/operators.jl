@@ -64,16 +64,11 @@ end
 """
     IntegralDiagonal()
 
-Two-index integral-diagonal approximation for the radial Coulomb multipole
-matrices.
+The approximation that gives V two indices: the integral over two functions, divided by the integrals of both,
 
-For `multipole_matrix(...; approximation = IntegralDiagonal())`, the returned
-matrix has entries
+    V_ab = ∫∫ χ_a(r) K(r, r′) χ_b(r′) dr dr′ / (∫ χ_a dr ∫ χ_b dr).
 
-    V_ab^(L) = [integral integral chi_a(r) K^(L)(r, r') chi_b(r') dr dr'] /
-               [integral chi_a(r) dr * integral chi_b(r) dr]
-
-with `K^(L)(r, r') = r_<^L / r_>^(L + 1)`.
+It is the only one in the library, so you never have to name it.
 """
 struct IntegralDiagonal <: AbstractDiagonalApproximation
 end
@@ -81,10 +76,7 @@ end
 """
     overlap_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
 
-Build the radial overlap matrix of `basis` on the supplied quadrature `grid`.
-
-The quadrature grid is used directly. No hidden grid is constructed inside this
-builder.
+The matrix ∫ χ_a χ_b dr, integrated on `grid`. It is the unit matrix to about 1e-8.
 """
 function overlap_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
     points, weights = _validate_radial_operator_grid(basis, grid)
@@ -95,11 +87,7 @@ end
 """
     overlap_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid)
 
-Build the primitive-space radial overlap matrix of `set` on the supplied
-quadrature `grid`.
-
-This is intended for the primitive layer behind a `RadialBasis`, for example
-through `primitive_set(rb)`.
+The overlaps of the simple functions of which a radial basis is made (`primitive_set(basis)`), integrated on `grid`.
 """
 function overlap_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid)
     points, weights = _validate_radial_operator_grid(set, grid)
@@ -110,11 +98,7 @@ end
 """
     kinetic_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
 
-Build the reduced-radial kinetic-energy matrix
-
-    <chi_a | -0.5 d^2/dr^2 | chi_b>
-
-on the supplied quadrature `grid`.
+The matrix ½ ∫ χ_a′ χ_b′ dr of the radial kinetic energy, integrated on `grid`.
 """
 function kinetic_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
     points, weights = _validate_radial_operator_grid(basis, grid)
@@ -125,11 +109,7 @@ end
 """
     kinetic_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid)
 
-Build the primitive-space reduced-radial kinetic-energy matrix
-
-    <phi_mu | -0.5 d^2/dr^2 | phi_nu>
-
-on the supplied quadrature `grid`.
+The same matrix between the simple functions of which a radial basis is made.
 """
 function kinetic_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid)
     points, weights = _validate_radial_operator_grid(set, grid)
@@ -140,11 +120,7 @@ end
 """
     nuclear_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; Z)
 
-Build the reduced-radial nuclear attraction matrix
-
-    <chi_a | -Z / r | chi_b>
-
-on the supplied quadrature `grid`.
+The matrix −Z ∫ χ_a χ_b / r dr of the attraction to the nucleus, integrated on `grid`.
 """
 function nuclear_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; Z::Real)
     points, weights = _validate_radial_operator_grid(basis, grid)
@@ -157,11 +133,7 @@ end
 """
     nuclear_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid; Z)
 
-Build the primitive-space reduced-radial nuclear attraction matrix
-
-    <phi_mu | -Z / r | phi_nu>
-
-on the supplied quadrature `grid`.
+The same matrix between the simple functions of which a radial basis is made.
 """
 function nuclear_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid; Z::Real)
     points, weights = _validate_radial_operator_grid(set, grid)
@@ -174,11 +146,7 @@ end
 """
     centrifugal_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; l)
 
-Build the reduced-radial centrifugal matrix
-
-    <chi_a | l(l + 1) / (2 r^2) | chi_b>
-
-on the supplied quadrature `grid`.
+The matrix ½ l(l + 1) ∫ χ_a χ_b / r² dr, integrated on `grid`.
 """
 function centrifugal_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; l::Int)
     l >= 0 || throw(ArgumentError("centrifugal_matrix requires l >= 0"))
@@ -196,13 +164,8 @@ end
 """
     centrifugal_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid; l)
 
-Build the primitive-space reduced-radial centrifugal matrix
-
-    <phi_mu | l(l + 1) / (2 r^2) | phi_nu>
-
-on the supplied quadrature `grid`.
-This is a finite-grid diagnostic when primitives do not vanish at the origin;
-form physical basis functions first for accurate continuum integration.
+The same matrix between the simple functions of which a radial basis is made. Some of these are not zero at the nucleus. Then the integral
+depends on the grid, and only the matrix between the basis functions has a meaning.
 """
 function centrifugal_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid; l::Int)
     l >= 0 || throw(ArgumentError("centrifugal_matrix requires l >= 0"))
@@ -428,12 +391,8 @@ end
 """
     RadialAtomicOperators
 
-Bundle of radial one-body matrices and precomputed radial multipole tables built
-for a `RadialBasis` on an explicit `RadialQuadratureGrid`.
-
-Use `ops.overlap`, `ops.kinetic`, and `ops.nuclear` for the fixed one-body
-matrices, and `centrifugal(ops, l)` / `multipole(ops, L)` for the indexed
-families.
+What [`atomic_operators`](@ref) returns: the radial matrices of an atom. `overlap`, `kinetic` and `nuclear` are fields.
+`centrifugal(operators, l)` and `multipole(operators, L)` give the matrices for one angular momentum.
 """
 struct RadialAtomicOperators{A <: AbstractDiagonalApproximation,S <: _AtomicRadialSourceManifest}
     overlap::Matrix{Float64}
@@ -471,25 +430,17 @@ function Base.show(io::IO, ops::RadialAtomicOperators)
 end
 
 """
-    atomic_operators(basis::RadialBasis, grid::RadialQuadratureGrid;
-                     Z,
-                     lmax::Int = 0,
-                     multipole_lmax::Int = 2 * lmax,
-                     approximation::AbstractDiagonalApproximation = IntegralDiagonal())
+    atomic_operators(basis::RadialBasis, grid::RadialQuadratureGrid; Z, lmax=0, multipole_lmax=2 * lmax)
 
-Build the high-level radial operator bundle for `basis` on the supplied
-quadrature `grid`.
+All radial matrices of an atom with the nuclear charge `Z`:
 
-The bundle stores:
-- `ops.overlap`
-- `ops.kinetic`
-- `ops.nuclear`
-- `centrifugal(ops, l)` for `l = 0:lmax`
-- `multipole(ops, L)` for any `L`, [already divided by the integrals](@ref "Is V divided by the integrals?")
+- `operators.overlap`, `operators.kinetic`, `operators.nuclear`
+- `centrifugal(operators, l)` for l up to `lmax`, the largest angular momentum of one electron
+- `multipole(operators, L)` for any L: the radial part of the repulsion,
+  [already divided by the integrals](@ref "Is V divided by the integrals?")
 
-`lmax` is the largest angular momentum of one electron. The matrices up to `multipole_lmax` are stored. The default
-`2 * lmax` is what products of two `Y_lm` with `l <= lmax` need. Angular gausslets need many more, for example up to
-`L = 46` for 98 functions on a sphere. `multipole` computes those from the same grid when they are asked for.
+The matrices of the repulsion are stored up to `multipole_lmax`. That is enough for harmonics. Angular gausslets need many more, for example
+up to L = 46 for 98 functions on a sphere. `multipole` computes those from the same grid when they are asked for.
 """
 function atomic_operators(
     basis::RadialBasis,
@@ -526,9 +477,9 @@ function atomic_operators(
 end
 
 """
-    centrifugal(ops::RadialAtomicOperators, l::Int)
+    centrifugal(operators::RadialAtomicOperators, l::Int)
 
-Return the precomputed centrifugal matrix for angular momentum `l`.
+The matrix ½ l(l + 1) ∫ χ_a χ_b / r² dr.
 """
 function centrifugal(ops::RadialAtomicOperators, l::Int)
     l >= 0 || throw(ArgumentError("centrifugal requires l >= 0"))

@@ -169,18 +169,10 @@ function _atomic_shell_major_permutation(ops::AtomicIDAOperators)
 end
 
 """
-    fullida_dense_payload(ops::AtomicIDAOperators; Vps=nothing, nelec=nothing, meta=nothing)
+    fullida_dense_payload(ops; Vps = nothing, nelec = nothing, meta = nothing)
 
-Build the current dense full-IDA export payload in memory without writing a
-JLD2 file. The interaction in it is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
-
-The returned named tuple contains:
-
-- `payload`
-- `bridge_meta`
-- `meta_values`
-
-and matches the data written by [`write_fullida_dense_jld2`](@ref).
+What [`write_fullida_dense_jld2`](@ref) writes, without a file: `payload` with the matrices, `bridge_meta` and `meta_values` with the notes.
+The interaction in it is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 """
 function fullida_dense_payload(
     ops::AtomicIDAOperators;
@@ -250,30 +242,19 @@ function fullida_dense_payload(
 end
 
 """
-    write_fullida_dense_jld2(path, ops::AtomicIDAOperators; Vps=nothing, nelec=nothing, meta=nothing)
+    write_fullida_dense_jld2(path, ops; Vps = nothing, nelec = nothing, meta = nothing)
 
-Write the current dense full-IDA bridge file for downstream solver consumers.
+Saves an atom from [`atomic_ida_operators`](@ref) in a JLD2 file, with full matrices:
 
-The written file follows the existing `fullida_dense_v1` bridge shape:
+- `H1`: h for one electron;
+- `Vee`: a V with two indices, [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions, and `Vps`
+  if you give one;
+- `dims_per_shell` and `orders`: which functions belong to which radial function;
+- `bridge/…` and `meta/…`: how the file was made. `nelec` is the number of electrons, and `meta` can hold notes of your own.
 
-- `H1`
-- `Vee`, [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions, and an
-  optional `Vps`, as you give it
-- `dims_per_shell`
-- `orders`
-- `basis_centers`
-- `bridge/...` metadata
-- `meta/...` producer metadata
-
-The present export is honest about the current model:
-
-- one-body `H1`
-- dense two-index IDA `Vee`
-- density-density interaction model
-
-`Vee` holds only the terms in which each electron keeps its complex harmonic ``Y_{lm}``. With s functions alone these
-are all terms. With p, d, … functions it lacks part of the exchange and all angular correlation. The call then prints a
-warning, and `meta/manifest/interaction/complete` in the file is `false`.
+**For s functions alone the file is complete.** `Vee` holds only the terms in which each electron keeps its complex harmonic Y_lm. With p,
+d, … functions it lacks part of the exchange and all angular correlation. The call then prints a warning, and
+`meta/manifest/interaction/complete` in the file is `false`.
 """
 function write_fullida_dense_jld2(
     path::AbstractString,

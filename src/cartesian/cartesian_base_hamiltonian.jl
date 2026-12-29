@@ -998,53 +998,35 @@ end
 """
     cartesian_base_hamiltonian(system; basis, hamfile=nothing)
 
-Construct an unsupplemented, uncorrected `CartesianIDAHamiltonian{Float64}`.
+The Hamiltonian of an atom, or of two equal atoms, in gausslets alone. The result is a [`CartesianIDAHamiltonian`](@ref). With added
+Gaussians, [`cartesian_residual_gto_mwg_system`](@ref) gives much smaller errors.
 
-`system` must contain exactly these keys:
+`system` has the fields `atom_symbols`, `nuclear_charges` and `atom_locations`, with one entry for each nucleus, and the numbers of
+electrons `nup` and `ndn`. An atom sits at (0, 0, 0). Two atoms lie on the z axis and have the same charge.
 
-- `atom_symbols`, `nuclear_charges`, and `atom_locations`, each an
-  `AbstractVector` with the same length;
-- `nup` and `ndn`, nonnegative integers with positive sum. They select an
-  electron sector and need not make the system neutral.
+`basis` needs
 
-Locations are finite three-tuples and charges are finite and positive. The
-supported geometries are either one center at `(0, 0, 0)`, or two distinct
-centers on the Cartesian z axis with equal atom-symbol labels and equal
-charges. Thus H and H2 are examples, not element restrictions. The lattice
-moves along with the two centers. No rotation, heteronuclear geometry, or ECP
-handling is performed.
+- `q`, the number of functions along each edge of a shell;
+- `core_spacing`, the distance between neighbors at a nucleus;
+- for an atom `radius`, for two atoms `xmax_parallel` and `xmax_transverse`: how far the lattice reaches from the middle of the system.
+  `xmax_parallel` includes half the bond length.
 
-`basis` must contain at least one of `q` or `ns`, plus geometry-specific keys:
+All lengths are in bohr. The page [Molecules and chains](@ref) says how to choose them. These settings are optional:
 
-- one-center atom: `core_spacing` and `radius`;
-- z-axis diatomic: `core_spacing`, `xmax_parallel`, and `xmax_transverse`. Both
-  lengths start in the middle of the molecule, so `xmax_parallel` is half the
-  bond length plus the space beyond each nucleus.
+- `tail_spacing = 10.0`, the distance between neighbors far from the nuclei;
+- `nesting = :pqs`, or `:wl` for the older White–Lindsey shells. For these q is smaller by 2 at the same size. `ns` names the size for both:
+  it is q for `:pqs` and q + 2 for `:wl`;
+- `s_factor = 1.0`: smaller values make the distances grow more slowly away from the nucleus;
+- `coulomb_accuracy = :high`, a sum of 135 Gaussians for 1/r. `:compact` takes the 45 terms that were the default until version 0.2.1. They
+  raise the energy of a 1s² pair by 0.16 mHa in Ne and by 5.4 mHa in Cr;
+- `parent_axis_family = :G10`, `reference_spacing = 1.0` and `source_span = :ordinary`, which have no other useful value.
 
-All sizes are positive non-`Bool` integers; all spacings and extents are finite
-and positive. For `nesting = :pqs`, `q = ns`. For `nesting = :wl`,
-`q = ns - 2`; White-Lindsey requires `ns >= 3`, and a diatomic requires
-`ns >= 4`. Supplying both `q` and `ns` requires consistency. Supplying only
-`q` derives `ns = q` for PQS or `ns = q + 2` for White-Lindsey.
+A name that the call does not know stops it. `hamfile` is a path under which the result is saved too.
 
-Shared optional basis keys are:
-
-- `parent_axis_family = :G10`; no other family is supported;
-- `reference_spacing = 1.0` and `tail_spacing = 10.0`;
-- `nesting = :pqs`, with `:pqs` and `:wl` supported;
-- `source_span = :ordinary`, the only value, accepted for older programs;
-- `s_factor = 1.0`, which must be finite and positive;
-- `coulomb_accuracy = :high`, a sum of 135 Gaussians for 1/r. `:compact` takes
-  the 45 terms that were the default until version 0.2.1. They raise the energy
-  of a 1s² pair by 0.16 mHa in Ne and by 5.4 mHa in Cr.
-
-The `nesting` and `coulomb_accuracy` values may also be strings.
-Unknown keys fail. The deprecated compatibility key `d` is accepted only for
-one-center atoms and must equal `core_spacing`; diatomics reject it.
-
-When `hamfile` is a nonempty path, the function also writes the existing
-Cartesian IDA Hamiltonian artifact. It does not add supplements or corrections,
-run a solver, or expose internal construction stages.
+```julia
+hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
+ham = cartesian_base_hamiltonian(hydrogen; basis = (; q = 3, core_spacing = 0.6, radius = 8.0))
+```
 """
 function cartesian_base_hamiltonian(
     system::NamedTuple;
@@ -1061,24 +1043,13 @@ _cartesian_base_pgdg(base) =
     Tuple(_nested_axis_pgdg(base.parent.parent_axis_bundle_object, axis) for axis in (:x, :y, :z))
 
 """
-    cartesian_base_working_basis(system; basis, supplemented=false, source_mode_overrides=())
+    cartesian_base_working_basis(system; basis)
 
-Construct expert/unstable staged Cartesian inspection and composition state.
-Ordinary users should call `cartesian_base_hamiltonian` instead.
+The basis of [`cartesian_base_hamiltonian`](@ref) without its matrices, for one atom or two equal atoms. You can ask it for the functions
+themselves and for your own matrices: [`evaluate_basis`](@ref), [`centers`](@ref), [`integral_weights`](@ref), [`potential_matrix`](@ref),
+[`position_matrices`](@ref) and [`gto_overlap_matrix`](@ref).
 
-The function validates the `system::NamedTuple` and `basis::NamedTuple`, applies
-the existing expert supplement and source-mode controls, resolves the inputs
-and Coulomb expansion, and constructs the parent and terminal realization in
-memory. It does not assemble the complete one-body or nuclear operator, `Vee`,
-or `CartesianIDAHamiltonian`, and it writes no artifact or paper workflow. It
-also provides no solver, correction, or PRF wrapper.
-
-The current return carries `input`, `parent`, `terminal_basis`,
-`coulomb_expansion`, `source_mode_provenance`, `terminal_inventory`, and
-`terminal_due_diligence`. This staged result is not a stable schema: its fields,
-nested private types, source-mode records, inventory rows, report layouts, and
-the `source_mode_overrides` layout are expert/unstable compatibility details.
-PRF-specific definitions remain unexported and private.
+The fields of the result, and the keywords `supplemented` and `source_mode_overrides`, belong to the inside of the library and can change.
 """
 function cartesian_base_working_basis(system::NamedTuple; basis::NamedTuple,
     supplemented::Bool = false, source_mode_overrides = ())
@@ -1380,17 +1351,15 @@ end
 """
     cartesian_residual_gto_mwg_system(system; basis, supplement, memory_limit_gib = 16)
 
-Construct a residual-GTO/MWG Cartesian Hamiltonian together with the exact
-same-construction data needed for GTO cross overlaps. The supported expert
-surface is `result.hamiltonian`, `gto_overlap_matrix(result, probes)`, and
-`import_external_gto_orbitals(result, packet)`.
+The Hamiltonian of an atom, or of two equal atoms, in gausslets and added Gaussians. This is the usual call. `result.hamiltonian` is a
+[`CartesianIDAHamiltonian`](@ref).
 
 `system` and `basis` are those of [`cartesian_base_hamiltonian`](@ref). `supplement` says which Gaussians to add:
 
 - `basis_by_center`: the name of a Gaussian basis set for each nucleus, the same one for both nuclei of a molecule;
 - `lmax`: the largest angular momentum to take from the set, from 0 to 6;
-- `uncontracted = false`: with `true` each primitive Gaussian becomes a function of its own;
-- `width_filtering`: `(; max_width)` leaves out the primitives whose width 1/√(2ζ) is above `max_width` bohr;
+- `uncontracted = false`: with `true` each Gaussian of the set becomes a function of its own;
+- `width_filtering`: `(; max_width)` leaves out the Gaussians whose width 1/√(2ζ) is above `max_width` bohr;
 - `basisfile`: a file with basis sets to read in place of the library's own.
 
 ```julia
@@ -1400,13 +1369,11 @@ result = cartesian_residual_gto_mwg_system(beryllium;
     supplement = (; basis_by_center = ["cc-pVTZ"], lmax = 1))
 ```
 
-The returned concrete type is intentionally opaque. It is not a generalized
-basis representation and does not provide final-basis self overlaps or
-Hamiltonian transformations.
+You can ask the result for the functions themselves and for your own matrices, as [`cartesian_base_working_basis`](@ref) says, and read
+orbitals into it with [`import_external_gto_orbitals`](@ref).
 
-If the residual Gaussians of a large molecule need more memory than `memory_limit_gib`
-allows, the call stops before it takes them and says how much it needs. If the computer
-has enough, allow it.
+If the added Gaussians of a large molecule need more memory than `memory_limit_gib` allows, the call stops before it takes it and says how
+much it needs. If the computer has enough, allow it.
 """
 function cartesian_residual_gto_mwg_system(
     system::NamedTuple;
@@ -1539,32 +1506,29 @@ end
 _default_core_spacing(Z::Real, q::Integer) = 1.2 / (Z * (isodd(q) ? q - 1 : q))
 
 """
-    cartesian_collinear_working_basis(z, Z; q=nothing, core_spacing, transverse_spacing,
-        padding_parallel, padding_transverse, core_side, angular_reference_count,
-        outer_face_count, tail_spacing, angular_resolution_scale, expansion)
+    cartesian_collinear_working_basis(z, Z; expansion, q)
+    cartesian_collinear_working_basis(z, Z; expansion, core_spacing, transverse_spacing, padding_parallel, padding_transverse,
+        core_side, angular_reference_count, outer_face_count, tail_spacing, angular_resolution_scale)
 
-Construct an expert finite, open, three-dimensional PQS basis for ordered z-axis
-nuclei (positions in bohr, positive charges). Without `q`, all controls are required.
-For hydrogen, integer `q >= 3` prescribes the spacing `1.2/(q-1)` (odd `q`) or `1.2/q` (even `q`), odd core width
-`q` or `q+1`, angular reference `q`, scale 1.4, tail spacing 2.8, both paddings
-10 bohr, and outer-face count `q`. Expansion is always required. Shell transverse
-orders are exactly `(q,q)`; the existing selector still determines longitudinal
-resolution. Explicit core/reference/scale controls must match this prescription.
-Supply both spacings for a fixed-parent comparison, not a standard scaled-q
-ladder. Padding, tail spacing and outer-face count remain independent controls.
-Existing G10/PGDG mapping validity rules apply; invalid fits are not repaired.
-Spacing and padding are positive lengths; realized bounds can exceed requested
-padding. Core side is a positive odd index count. Without `q`, angular reference
-count calibrates existing all-nucleus retention, not a constant source q.
-Outer face count controls both in-plane axes and must fit each actual slab.
-Converge transverse padding/spacing and retention separately; no chemical
-accuracy or long-chain scaling is promised. Truncated slabs can break transverse
-symmetry slightly. Cores and contact sectors remain direct.
+A basis for any number of nuclei on the z axis, at the positions `z` (in bohr, in increasing order) with the charges `Z`.
+[`cartesian_collinear_operators`](@ref) makes the Hamiltonian in it, and [`cartesian_residual_gto_mwg_system`](@ref) the one with added
+Gaussians. `expansion` is [`coulomb_gaussian_expansion()`](@ref coulomb_gaussian_expansion).
 
-The opaque bare-basis handle supports `gto_overlap_matrix`,
-`import_external_gto_orbitals` (raw projection, no cleanup), and
-`cartesian_collinear_operators`. Its fields are not a public result schema.
-No residual functions, artifact, solver, or periodic boundary is constructed.
+**For hydrogen atoms `q` alone is enough.** It is the number of functions along each edge of a shell. The spacing at the nuclei is then
+1.2/(q − 1) for odd q and 1.2/q for even q, and the lattice reaches 10 bohr beyond the outermost nuclei.
+
+Without `q` all other settings are needed. This holds for nuclei of any charge:
+
+- `core_spacing`, `transverse_spacing`: the distance between neighbors at every nucleus, along the axis and across it;
+- `padding_parallel`, `padding_transverse`: how far the lattice reaches beyond the outermost nuclei, and across the axis;
+- `core_side`: the cube around each nucleus that is kept as it is has this many functions along each edge, an odd number;
+- `angular_reference_count` and `outer_face_count`: q for the shells around the nuclei, and for the flat layers at the ends;
+- `tail_spacing`: the distance between neighbors far from the nuclei. With `q` alone it is 2.8 bohr;
+- `angular_resolution_scale`: how coarse the functions along a long shell around several nuclei may be, compared with those around a single
+  nucleus. 1.4 is the value that goes with q. A smaller number gives more functions.
+
+The section [Unlike nuclei: lithium hydride](@ref) has values that work. The fields of the result belong to the inside of the library and
+can change. What you can ask it is said at [`cartesian_base_working_basis`](@ref).
 """
 function cartesian_collinear_working_basis(z, Z; q=nothing,
     core_spacing=nothing, transverse_spacing=nothing, padding_parallel=nothing,
@@ -1633,17 +1597,14 @@ end
 """
     cartesian_collinear_operators(working, z, Z; expansion)
 
-Return `(; one_body, electron_electron_ida, nuclear_repulsion)` for the unchanged
-bare collinear basis. Explicit ordered positions and positive charges define the
-potential; they need not be the nuclei used to construct the basis. Units are
-atomic. The expansion exponents must match the parent factors.
+The Hamiltonian for nuclei on the z axis in the gausslets of [`cartesian_collinear_working_basis`](@ref). The result has the fields
 
-The two matrices are complete dense Float64 arrays. Nuclear attraction is
-accumulated without retaining one dense matrix per nucleus. `electron_electron_ida` is V,
-[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. IDA is not the exact
-four-index electron interaction. This result does not provide
-`CartesianIDAHamiltonian` reweighting or artifact semantics. Dense storage is
-quadratic; no many-body solver, screening, or long-chain scaling is implied.
+- `one_body`: h, with the attraction to all nuclei;
+- `electron_electron_ida`: V, [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions;
+- `nuclear_repulsion`: a number.
+
+`z` and `Z` need not be the nuclei for which the basis was made. So one basis can serve several geometries, or one atom of a molecule.
+`expansion` must be the same as for the basis.
 """
 function cartesian_collinear_operators(working::_CartesianCollinearWorkingBasis,
     z, Z; expansion::CoulombGaussianExpansion)
@@ -1656,34 +1617,15 @@ end
     cartesian_residual_gto_mwg_system(working, z, Z; supplement, expansion, residual_occupation_cutoff=1e-8,
         memory_limit_gib=16)
 
-Supplement a finite-collinear working basis with explicit
-`CartesianGaussianShellSupplementRepresentation3D` candidates. Ordered `z` and
-positive `Z` define the potential and candidate ownership independently of the
-basis-construction nuclei. Each candidate center must match one supplied nucleus.
-Contracted axiswise-normalized Cartesian Gaussians are supported.
-The result owns a copy of the candidates' orbital data, so later edits to the
-input orbitals do not change its overlaps.
+The same for nuclei on the z axis, in the basis `working` of [`cartesian_collinear_working_basis`](@ref) with added Gaussians.
+`result.hamiltonian` has the fields `one_body`, `electron_electron_ida` and `nuclear_repulsion`, as [`cartesian_collinear_operators`](@ref)
+describes them.
 
-The opaque result supports `result.hamiltonian`, `gto_overlap_matrix(result, probes)`
-and `import_external_gto_orbitals(result, packet)`. Its Hamiltonian is exactly
-`(; one_body, electron_electron_ida, nuclear_repulsion)`, with two complete dense
-Float64 matrices and a Float64 scalar in atomic units, in native terminal/residual
-order. V is [already divided by the integrals](@ref "Is V divided by the integrals?"). It has no electron-sector, artifact or reweighting semantics. The existing
-atom/diatomic overload still returns a `CartesianIDAHamiltonian` through this field.
-
-`residual_occupation_cutoff` defaults to 1e-8; its Float64 value must be finite
-and nonnegative. It controls owner-local selection, not merge or metric tolerances.
-Lower cutoffs must still satisfy unchanged metric and reference-recovery checks.
-Residual selection uses the existing final merge;
-no surviving residual is an error, not a bare-basis fallback. One-body assembly
-uses the supplied finite Coulomb expansion. Base IDA is unchanged; residual blocks
-use the existing integral-normalized moment-matched Gaussian (MWG) approximation,
-not exact four-index ERIs or exact represented-density Hartree. Expansion exponents
-must match the parent. Nuclear terms are accumulated without per-center final
-matrices. Raw import does not repair capture loss or orthonormalize a determinant.
-Dense scaling and primitive capture tests do not establish long-chain accuracy.
-If the residual Gaussians need more memory than `memory_limit_gib` allows, the call
-stops before it takes them and says how much it needs.
+- `supplement` holds the Gaussians, each centered at one of the nuclei `z`. [`legacy_bond_aligned_heteronuclear_gaussian_supplement`](@ref)
+  makes them for two nuclei, and the section [Unlike nuclei: lithium hydride](@ref) shows how to make them for any number.
+- `z` and `Z` need not be the nuclei for which the basis was made. A charge of 1e-12 removes a nucleus and keeps its Gaussians.
+- A Gaussian that the gausslets already describe adds nothing. Below `residual_occupation_cutoff` of its norm the rest is left out.
+- `memory_limit_gib` is explained above.
 """
 function cartesian_residual_gto_mwg_system(working::_CartesianCollinearWorkingBasis,
     z, Z; supplement, expansion::CoulombGaussianExpansion,

@@ -728,26 +728,24 @@ function channel_hamiltonian end
 function channel_overlap end
 
 """
-    orbitals(owner)
+    orbitals(operators)
 
-Return the owner's stored orbital records in its construction-defined order.
-Treat the returned storage and records as read-only; no universal ordering is implied.
+The functions of an atom in the order of its matrices, each with its radial function and its harmonic. Do not change the list.
 """
 function orbitals end
 
 """
     two_electron_states(problem)
 
-Return the tiny problem's stored state records in its defined order. Treat the
-returned storage and records as read-only.
+The products of two orbitals in the order of the matrices of `problem`. Do not change the list.
 """
 function two_electron_states end
 
 """
-    radial_multipole(operators, L)
+    radial_multipole(operators::AtomicIDAOperators, L)
 
-Return the requested stored radial multipole matrix from `AtomicIDAOperators`. It is [already divided by the integrals](@ref "Is V divided by the integrals?")
-of the radial functions. Treat the matrix as read-only.
+The radial part of the repulsion for one L, [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial
+functions. Do not change the matrix.
 """
 function radial_multipole end
 function direct_matrix end
@@ -761,58 +759,54 @@ function uhf_step end
 function uhf_scf end
 
 """
-    gaunt_tensor(operators, L)
+    gaunt_tensor(operators::AtomicIDAOperators, L)
 
-Reconstruct the requested dense Gaunt tensor on demand. The result is not a
-retained cache or a scalable large-angular-momentum representation.
+The integrals of three complex harmonics with the given L, for all M and all pairs of the harmonics of `operators`.
 """
 function gaunt_tensor end
 
 """
-    gaunt_coefficient(operators, L, M, left, right)
+    gaunt_coefficient(operators::AtomicIDAOperators, L, M, left, right)
 
-Return one complex spherical-harmonic Gaunt coefficient.
+One integral of three complex harmonics, ``∫ Y_{left}^* Y_{LM} Y_{right} dΩ``.
 """
 function gaunt_coefficient end
 
 """
-    angular_kernel(operators, L)
+    angular_kernel(operators::AtomicIDAOperators, L)
 
-Reconstruct the requested dense angular kernel on demand. The result is not a
-retained cache or a scalable large-angular-momentum representation.
+The angular part Q_L of the repulsion for one L, with four indices for the harmonics. It is made anew at each call and grows with the fourth
+power of the number of harmonics.
 """
 function angular_kernel end
 
 """
     apply_overlap(problem, coefficients)
 
-Validate the coefficient dimension and apply the tiny problem's stored dense
-overlap matrix.
+The overlap matrix of `problem` times a vector.
 """
 function apply_overlap end
 
 """
     apply_hamiltonian(problem, coefficients)
 
-Validate the coefficient dimension and apply the tiny problem's stored dense
-Hamiltonian matrix.
+The Hamiltonian of `problem` times a vector.
 """
 function apply_hamiltonian end
 
 """
     ground_state_energy(problem)
 
-Return the lowest eigenvalue of the tiny problem's stored dense Hermitian
-Hamiltonian.
+The lowest energy of two electrons, from the full diagonalization of `problem.hamiltonian`. It is exact for this basis.
 """
 function ground_state_energy end
 
 """
     lanczos_ground_state(problem; krylovdim=200, maxiter=200, tol=1e-10, v0=nothing)
 
-Run the small, fully reorthogonalized reference Lanczos routine. It returns
-`value`, `vector`, `residual`, `iterations`, and `converged` and is not a
-general many-electron or production eigensolver.
+The lowest energy and its state for two electrons, from the Lanczos method. The result has the fields `value`, `vector`, `residual`,
+`iterations` and `converged`. **Look at `converged`:** in stretched bases h has very large eigenvalues, and then the method often needs more
+steps than it gets. [`ground_state_energy`](@ref) has no such problem.
 """
 function lanczos_ground_state end
 function atomic_operators end

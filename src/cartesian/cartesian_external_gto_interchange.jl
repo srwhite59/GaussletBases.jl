@@ -190,12 +190,13 @@ function _xgto_orbital_blocks(records, arrays, S_GG, state_kind)
 end
 
 """
-    read_external_cartesian_gto_packet(path; overlap_atol=1e-10, overlap_rtol=1e-10)
+    read_external_cartesian_gto_packet(path; overlap_atol = 1e-10, overlap_rtol = 1e-10)
 
-Read and validate a version-1 external Cartesian-GTO `.toml`/`.f64` bundle.
-The returned packet preserves the exported AO order and raw molecular-orbital
-coefficients. Its declared Hamiltonian kind is producer attestation, not a
-claim derivable from the source checkpoint.
+Reads the orbitals that `bin/export_pyscf_cartesian_gto.py` has written into a `.toml` and a `.f64` file, and checks them. The page
+[Orbitals from PySCF](@ref) shows how to use it. The order of the Gaussians and the orbitals stay as they were.
+
+The file says that the orbitals belong to the ordinary Hamiltonian with all electrons. This is the word of the program that wrote it:
+nothing in the numbers shows it.
 """
 function read_external_cartesian_gto_packet(path::AbstractString;
     overlap_atol::Real = 1.0e-10, overlap_rtol::Real = 1.0e-10)
@@ -336,10 +337,15 @@ end
 """
     closest_external_gto_determinant(working, packet; minimum_gram_eigenvalue)
 
-Import an external Cartesian-GTO packet and construct the closest full-rank
-orthonormal determinant in the same working basis. The raw projected import is
-returned unchanged beside the cleaned spin blocks. The caller must choose the
-minimum acceptable occupied-Gram eigenvalue.
+Orthonormal orbitals in a Cartesian basis that are as close as possible to those of another program. `result.alpha.coefficients` and
+`result.beta.coefficients` have them in their columns. If both spins share the orbitals, `beta` is `nothing`. `result.imported` is what
+[`import_external_gto_orbitals`](@ref) returns.
+
+You must say how much may be lost: the call stops if a combination of the orbitals keeps less than the part `minimum_gram_eigenvalue` of its
+density. 0.999 is a careful choice.
+
+`working` must have a Hamiltonian, like the result of [`cartesian_residual_gto_mwg_system`](@ref). Its nuclei and its numbers of electrons
+must agree with those of the packet.
 """
 function closest_external_gto_determinant(working, packet::ExternalGTOOrbitalPacket;
     minimum_gram_eigenvalue)

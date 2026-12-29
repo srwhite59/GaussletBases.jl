@@ -1,7 +1,7 @@
 """
     StencilTerm
 
-Coefficient and primitive pair from a `FunctionStencil`.
+One term of a [`FunctionStencil`](@ref): a coefficient and a simple function.
 """
 struct StencilTerm
     coefficient::Float64
@@ -15,8 +15,7 @@ end
 """
     FunctionStencil
 
-Exact public stencil of a one-dimensional function in terms of the lowest-level
-primitive functions exposed by the library.
+A function as a sum of simple ones, mostly Gaussians. See [`stencil`](@ref).
 """
 struct FunctionStencil{C <: AbstractVector{Float64}, P <: AbstractVector{AbstractPrimitiveFunction1D}}
     coefficient_data::C

@@ -1,22 +1,21 @@
-# Reference overview
+# Reference
 
-This is the first curated API-reference slice for `GaussletBases.jl`.
+The description of every public function and type. In Julia, type `?` and the name to read it there.
 
-It is intentionally built from selected `@docs` blocks rather than a full
-automatic export dump. The goal of this first pass is to document the main
-entry points that a user is most likely to call directly.
+| Page | Content |
+| --- | --- |
+| [Atoms in spherical harmonics](atoms.md) | radial functions, their matrices, Hartree–Fock, two electrons |
+| [Angular gausslets](angular_gausslets.md) | functions and points on the sphere, h and V of an atom |
+| [Atoms and molecules in Cartesian gausslets](molecules.md) | Hamiltonians, potentials of your own, Gaussian basis sets, chains |
+| [The repulsion V](interaction.md) | what V is divided by, V between new functions, 1/r as a sum of Gaussians |
+| [Gausslets and rows of gausslets](one_dimension.md) | the functions of one variable, maps, and the Gaussians inside |
+| [Orbitals from elsewhere](orbitals.md) | overlaps with Gaussians, PySCF, from one basis to another |
+| [Corrections](corrections.md) | Hartree screening, exact repulsion for chosen orbitals |
+| [Files and timing](files.md) | what the library writes and reads |
+| [Older constructions](older.md) | functions that older programs use |
 
-Use these topic pages:
+## All names
 
-- [Bases and mappings](bases_and_mappings.md)
-- [Operators and diagnostics](operators_and_diagnostics.md)
-- [Atomic and ordinary workflows](atomic_and_ordinary.md)
-- [Export layer](export.md)
-
-If you are learning the package, start in the [Manual](../manual/index.md)
-first. Come here when you want the API meaning of a specific object or
-function.
-
-The narrative pages still carry the workflow and interpretation. The reference
-pages answer the more standard API questions: what a function or object is,
-what it returns, and how it fits into the current model.
+```@index
+Pages = ["one_dimension.md", "atoms.md", "angular_gausslets.md", "molecules.md", "interaction.md", "orbitals.md", "corrections.md", "files.md", "older.md"]
+```

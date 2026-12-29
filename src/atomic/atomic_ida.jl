@@ -1,10 +1,7 @@
 """
     AtomicOrbital
 
-One atomic orbital index in the first static IDA assembly layer.
-
-The ordering is channel-major: channels follow the `YlmChannelSet`, and within
-each channel the radial basis index runs from `1:nradial`.
+One function of an atom, a radial function times a harmonic. Its fields say which. See [`orbitals`](@ref).
 """
 struct AtomicOrbital
     index::Int
@@ -34,19 +31,7 @@ end
 """
     AtomicIDAOperators
 
-Static interacting atomic IDA ingredients built on top of the radial substrate
-and the explicit `(l,m)` channel layer.
-
-The object bundles:
-
-- the one-body atomic blocks
-- the underlying radial multipole tables
-- a sparse/block Gaunt table
-- sectorized M-summed angular-kernel preparation
-- orbital indexing metadata
-
-It does **not** solve the many-electron problem. It only assembles the static
-ingredients needed for later He / IDA work.
+What [`atomic_ida_operators`](@ref) returns: h, and the repulsion between the electrons as a radial and an angular part.
 """
 struct AtomicIDAOperators{A <: AbstractDiagonalApproximation}
     one_body::AtomicOneBodyOperators
@@ -149,24 +134,17 @@ function _atomic_orbitals(channels::YlmChannelSet, radial_dim::Int)
 end
 
 """
-    atomic_ida_operators(radial_ops::RadialAtomicOperators, channels::YlmChannelSet)
-    atomic_ida_operators(radial_ops::RadialAtomicOperators; lmax::Int)
+    atomic_ida_operators(radial_operators; lmax)
+    atomic_ida_operators(radial_operators, channels::YlmChannelSet)
 
-Build the first static interacting atomic IDA ingredient bundle on top of the
-current radial and angular layers.
+An atom with several electrons, in radial functions times all harmonics up to `lmax`. `radial_operators` comes from
+[`atomic_operators`](@ref) and must have the same `lmax` or a larger one. The result is what [`uhf_scf`](@ref) and
+[`atomic_ida_two_electron_problem`](@ref) need. It holds
 
-The result contains:
-
-- the one-body atomic blocks
-- the radial multipole tables from `radial_ops`, [already divided by the integrals](@ref "Is V divided by the integrals?")
-- sparse/block Gaunt data for the complex `Y_{lm}` channels
-- sectorized M-summed angular kernels `Q_L`
-- channel-major orbital indexing metadata
-
-This object assembles the Hamiltonian ingredients but does not solve the
-many-electron problem. The dense `gaunt_tensor` and `angular_kernel` accessors
-remain available and reconstruct those objects on demand from the sparse and
-sectorized internal data.
+- h for one electron, as [`atomic_one_body_operators`](@ref) makes it,
+- the radial part of the repulsion for each L, [already divided by the integrals](@ref "Is V divided by the integrals?"), see
+  [`radial_multipole`](@ref),
+- the angular part, from integrals over three harmonics (Gaunt coefficients), see [`angular_kernel`](@ref).
 """
 function atomic_ida_operators(radial_ops::RadialAtomicOperators, channels::YlmChannelSet)
     maximum_l = _maximum_l(channels)

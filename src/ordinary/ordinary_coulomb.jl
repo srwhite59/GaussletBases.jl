@@ -1,13 +1,8 @@
 """
     CoulombGaussianExpansion(coefficients, exponents; del, s, c, maxu)
 
-Finite callable representation
-`sum_i coefficients[i] * exp(-exponents[i] * r^2)`. The constructor requires
-matching counts and positive exponents, copies both inputs into `Float64`
-vectors, and records the generator parameters `del`, `s`, `c`, and `maxu`.
-
-This is a finite Coulomb approximation, not an exact operator or a claim of
-uniform accuracy on every interval.
+1/r as a sum of Gaussians, Σ_k coefficients[k] exp(−exponents[k] r²). [`coulomb_gaussian_expansion`](@ref) makes it. `expansion(r)` is its
+value.
 """
 struct CoulombGaussianExpansion
     coefficients::Vector{Float64}
@@ -152,26 +147,21 @@ function _short_gaucoulomb_coefficients(
 end
 
 """
-    coulomb_gaussian_expansion(; doacc = true, del = nothing, s = nothing, c = nothing, maxu = nothing)
+    coulomb_gaussian_expansion(; doacc = true)
 
-Build the deterministic Gaussian expansion
+1/r as a sum of Gaussians, Σ_k coefficients[k] exp(−exponents[k] r²). In a product of three rows every Gaussian of r is a product of three
+factors, and that makes the integrals of Cartesian bases easy.
 
-```text
-1 / r ≈ sum_k coefficients[k] * exp(-exponents[k] * r^2)
-```
+The sum has 135 terms, and 45 with `doacc = false`. At a nucleus it does not follow 1/r all the way. So the attraction of a 1s-like Gaussian
+to the nucleus is too weak, by this much for each unit of charge:
 
-using the internal `ShortGaucoulomb`-derived source-of-truth implementation.
+| Exponent of the Gaussian | 135 terms | 45 terms |
+| --- | --- | --- |
+| 4,000 | 3e-9 Ha | 0.003 Ha |
+| 100,000 | 3.5e-7 Ha | 0.41 Ha |
+| 1,000,000 | 1.1e-5 Ha | |
 
-By default this uses the legacy high-accuracy branch (`doacc = true`), which in
-the present repo means:
-
-- `del = 1.0`
-- `s = 0.16`
-- `c = 0.01`
-- `maxu = 135.0`
-
-No fitting is performed at runtime. The same parameters always produce the same
-coefficient and exponent lists.
+`del`, `s`, `c` and `maxu` change the construction: the exponents are (c sinh(s u))² for u = del/2, 3 del/2, … up to `maxu`.
 """
 function coulomb_gaussian_expansion(;
     doacc::Bool = true,
@@ -361,20 +351,9 @@ function _gaussian_factor_matrices(
 end
 
 """
-    gaussian_factor_matrices(layer; exponents, center = 0.0)
+    gaussian_factor_matrices(basis; exponents, center = 0.0)
 
-Build a batch of one-dimensional Gaussianized one-body matrices
-
-```text
-<phi_mu | exp(-exponents[k] * (x - center)^2) | phi_nu>
-```
-
-for a primitive set or any basis-like layer with a visible primitive set and a
-contraction matrix.
-
-This is the multi-exponent companion to `gaussian_factor_matrix(...)`. It is
-especially useful when the same basis must be evaluated against many Gaussian
-factors, as in the separable Coulomb expansion of `1/r`.
+For each exponent ζ the matrix ∫ φ_i exp(−ζ (x − center)²) φ_j dx. `basis` is a one-dimensional basis or a list of simple functions.
 """
 function gaussian_factor_matrices(
     set::PrimitiveSet1D;
@@ -401,20 +380,10 @@ function gaussian_factor_matrices(
 end
 
 """
-    gaussian_factor_matrix(layer; exponent, center = 0.0)
+    gaussian_factor_matrix(basis; exponent, center = 0.0)
 
-Build the one-dimensional Gaussianized one-body matrix
-
-```text
-<phi_mu | exp(-exponent * (x - center)^2) | phi_nu>
-```
-
-for a primitive set or any basis-like layer with a visible primitive set and a
-contraction matrix.
-
-For plain full-line Gaussian primitives, the primitive-space matrix uses the
-analytic Gaussian triple-product formula. For all others it is integrated
-numerically, on panels that are refined until the matrix is converged.
+The matrix ∫ φ_i exp(−exponent (x − center)²) φ_j dx. `basis` is a one-dimensional basis or a list of simple functions. For plain Gaussians
+this is an exact formula. Otherwise it is integrated numerically until the matrix no longer changes.
 """
 function gaussian_factor_matrix(
     set::PrimitiveSet1D;

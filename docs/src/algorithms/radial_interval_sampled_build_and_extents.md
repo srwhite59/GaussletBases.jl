@@ -1,189 +1,49 @@
-# Radial Interval-sampled Build And Extents
+# Radial functions and their integrals
 
-## Pseudocode
+This page says how [`build_basis`](@ref) makes the radial functions of an atom, and how their integrals are done. The method is from *Radial
+gausslets* ([paper](https://doi.org/10.1063/5.0337425)).
 
-1. Start from one `RadialBasisSpec`.
-   The front-door radial recipe chooses:
-   - family
-   - one public extent: `rmax` or `count`
-   - mapping
-   - reference spacing
-   - seed-window parameters
-   - optional `xgaussian` supplement
-   Code: `src/foundation/bases.jl`
+An orbital is χ(r)/r times a harmonic. χ is zero at the nucleus, and all functions below describe χ.
 
-2. Separate the public extent from the internal extents.
-   The current contract is:
-   - `rmax`: public last-center extent
-   - `build_umax`: internal setup/build extent in mapped `u`
-   - `quadrature_umax`: internal active quadrature extent in mapped `u`
-   Code: `src/foundation/bases.jl`, `src/foundation/quadrature.jl`
+## The functions
 
-3. Determine the internal build target in reference/mapped space.
-   The construction logic derives:
-   - odd-count seed window
-   - internal build/setup extent
-   - setup grid extent large enough for localization and cleanup
-   Code: `src/foundation/bases.jl`
+Everything is done first in the even variable u, with a step of 1. The map u(r) comes last.
 
-4. Build the setup-grid sampled layer with interval support, not dense full
-   columns.
-   For each shifted seed gausslet and each injected `xgaussian`, construct a
-   setup-grid object only on the interval where it is numerically active.
-   Code: `src/foundation/bases.jl`
+1. **Start with a row of gausslets** ``G_j(u)`` for j from −L to L, and use only u > 0. L is larger than the number of functions in the end.
+2. **Odd combinations** ``G_k(u) - G_{-k}(u)`` for k = 1 to L. They are zero at u = 0. Make them orthonormal and localized.
+3. **Even combinations** ``G_k(u) + G_{-k}(u)`` for k = 0 to K, with K = 6 (`odd_even_kmax`). Take away what the odd ones describe already. One combination of
+   what is left is not zero at u = 0. It is left out, so K functions remain.
+4. **Two narrow functions at the nucleus,** ``u\,e^{-u^2/(2\alpha^2)}`` with α = 0.0936 and 0.0236. They describe the part that falls between the nucleus and the first
+   function.
+5. **Make all of them orthonormal and localized:** the matrix of u becomes diagonal, and each function gets a positive integral. The last six functions (`tails`)
+   belong to the cut end of the row and are left out.
+6. **Stretch them:** ``\chi_a(r) = \sqrt{u'(r)}\; g_a(u(r))``.
 
-5. Use the runtime machine-significant family support for that setup layer.
-   The runtime family tables are trimmed after the last coefficient with
-   `abs(c) >= 1e-17`, while the full high-precision family tables remain in the
-   repo as internal reference data.
-   Code: `src/foundation/families.jl`, `src/foundation/internal/families_high_prec.jl`
+Steps 1 to 5 use a grid in u that is refined up to five times, until the functions are orthonormal to 1e-6. If that fails, the call warns.
 
-6. Assemble the seed overlap and position data by overlap-range weighted dot
-   products.
-   The interval-sampled layer supplies:
-   - seed Gram matrices
-   - seed position matrices
-   - seed-to-`xgaussian` cross terms
-   without storing long dense zero-tail columns.
-   Code: `src/foundation/bases.jl`
+## Three ends
 
-7. Keep the later dense seed-space linear algebra unchanged.
-   Materialize dense samples from the interval layer for final localization;
-   the complete build is not dense-free.
-   The present radial build still does:
-   - odd/even cleanup
-   - delta-direction removal
-   - COMX localization
-   - final QR/sign-fix flow
-   - primitive contraction into the public `RadialBasis`
-   Code: `src/foundation/bases.jl`
+- `rmax`, which you set: the center of the last function lies there, or up to one spacing beyond.
+- The end of the row in step 1. It lies further out, and the library chooses it.
+- The end of the grid for the integrals. It lies where the last function has died out, and `radial_quadrature` chooses it.
 
-8. Build the final public basis in the same form as before.
-   The interval-sampled objects are construction-time helpers only. Once the
-   final localized basis is formed, they are discarded and the public result is
-   the ordinary `RadialBasis`.
-   Code: `src/foundation/bases.jl`
+## The integrals
 
-9. Derive the default quadrature extent from retained support, not setup
-   padding.
-   The current automatic rule takes:
-   - retained radial centers
-   - runtime family support width
-   - retained `xgaussian` support
-   and builds `quadrature_umax` from those active retained objects.
-   Code: `src/foundation/bases.jl`, `src/foundation/quadrature.jl`
+`radial_quadrature` divides the axis into intervals and puts 16 Gauss–Legendre points into each. The first interval begins at the nucleus. The others are
+short enough for the functions and for powers of r. The grid is refined until the overlaps and a few other integrals no longer change. With
+`accuracy = :high`, the usual setting, the call warns if that does not happen.
 
-10. Build the physical quadrature grid from that retained-support extent.
-    The automatic default path maps `quadrature_umax` to physical space and
-    uses a bounded refinement schedule. Exhausted `:high` and `:veryhigh`
-    return the last grid with achieved measures, targets, and unmet criteria
-    in one warning; only `:medium` retains the quiet overlap-only fallback.
-    Construction separately tries at most five setup grids and warns if its
-    half-grid overlap target remains unmet, returning the best attempt.
-    `quadrature_rmax` remains only as an expert override.
-    Code: `src/foundation/quadrature.jl`, `src/foundation/diagnostics.jl`
+The repulsion of two charges at r and r′ contains the smaller radius to the power L and the larger one to the power −L − 1:
 
-## Operator Integration
-
-The generated physical grid uses 16-point Gauss-Legendre panels, including a
-scale-derived first panel touching zero. With reference spacing `h` and hint
-`k = refine`, subsequent panel radius ratios are at most `exp(2/k)` and their
-mapped-coordinate widths at most `24h/k`. The support cutoff and existing
-accuracy/refinement schedules remain unchanged; this does not alter the
-construction/localization grids in steps 4–7.
-
-Radial Coulomb integration uses partial-panel polynomial integrals and
-panel-edge carries with bounded local ratios, not global positive/negative
-radial powers or a universal diagonal-kink correction. Local work buffers are
-reused. A private rule and geometry digest accompany generated grids and
-retained samples, so stored and on-demand tables use the same mathematics.
-Mutated tagged geometry is rejected; caller-created untagged grids keep their
-original discrete rule. No quadrature fix certifies a basis or many-body energy.
-Form physical functions before centrifugal integration; separately accumulated
-primitive inverse-square matrices are finite-grid diagnostics, not a continuum roundtrip.
-
-## What This Builds
-
-This page records the current trusted radial construction route:
-
-- fast interval-sampled basis construction
-- public `rmax` semantics separated from internal numerical extents
-- automatic quadrature extent derived from retained support
-
-It is the current source-of-truth algorithm page for the radial front door.
-
-## Current Repo Status
-
-The repo now has the radial line in the state described on this page:
-
-- runtime family tables use machine-significant tails
-- full high-precision family tables are preserved internally for reference
-- basis construction uses interval-sampled setup-grid objects
-- the standard radial path is no longer dominated by `build_basis`
-- `rmax`, `build_umax`, and `quadrature_umax` are now distinct concepts in both
-  code and docs
-
-The normal public story is therefore:
-
-- users choose `rmax`
-- the library owns `build_umax`
-- the library owns `quadrature_umax`
-
-## Why This Matters
-
-This algorithm page replaces two older confusions:
-
-- treating `rmax` as if it directly set every internal extent
-- treating the old dense setup-grid build as if it were the defining radial
-  algorithm rather than an implementation bottleneck
-
-The present route is both faster and conceptually cleaner.
-
-## Code Map
-
-The current trusted radial path is split across three files:
-
-- `src/foundation/bases.jl`
-  - `_select_construction_data(...)`
-    build-grid selection and refinement framing for steps `3` and `7`
-  - `_sample_shifted_gausslets(...)` and `_sample_xgaussian_intervals(...)`
-    production interval sampling for step `4`
-  - `_interval_gram_matrix(...)` and `_interval_cross_gram_matrix(...)`
-    overlap-range Gram and position assembly for step `6`
-  - `_interval_sample_matrix(...)` and `_finalize_localized_basis(...)`
-    dense final-localization samples and cleanup for step `7`
-  - `_build_radial_coefficients(...)`
-    main radial construction path for steps `3`-`8`
-  - `_radial_overlap_deviation(...)`
-    construction-quality gate used during grid refinement
-  - `build_basis(spec::RadialBasisSpec; ...)`
-    public front door for the whole build route
-- `src/foundation/quadrature.jl`
-  - `radial_quadrature(basis::RadialBasis; ...)`
-    automatic retained-support quadrature construction for steps `9` and `10`
-- `src/foundation/diagnostics.jl`
-  - `basis_diagnostics(basis::RadialBasis; ...)`
-    public diagnostics path sharing the same automatic quadrature policy
-
-The dense `_xgaussian_sample_matrix(...)` remains a test oracle in
-`test/radial/runtests.jl`, not the production radial sampler.
-`_seed_scalar_integrals(...)` also supports that oracle comparison and live
-half-line construction/refinement in `src/foundation/bases.jl`; it is not
-dead code or the production radial interval sampler. Both helpers are retained.
-
-## Implementation Notes
-
-At a meaningful implementation boundary, a concise backlink may use a stable
-step reference, for example:
-
-```julia
-# Alg Radial-Build step 4: Sample shifted seeds and xgaussians only on their
-# active setup-grid intervals.
-# See docs/src/algorithms/radial_interval_sampled_build_and_extents.md.
+```math
+R^L_{ab} = \frac{1}{w_a w_b} \iint \chi_a(r)\, \frac{r_<^L}{r_>^{L+1}}\, \chi_b(r')\, dr\, dr' .
 ```
 
-Guidelines:
+It has a kink at r = r′. Inside each interval the integral up to r is done with the polynomial through the 16 points, so the kink does no
+harm. From one interval to the next only ratios of radii are passed on, so no power overflows, even at large L.
 
-- keep any step references accurate; do not require one comment per operation
-- prefer boundary-level backlinks over comment density
-- use this page for the trusted radial build/extents contract
+A grid that you make yourself is used as a plain sum over its points. Near the diagonal, that is less exact.
+
+## Where it is in the code
+
+`src/foundation/bases.jl` has the functions (`_build_radial_coefficients`), `src/foundation/quadrature.jl` the grid, and `src/radial/` the matrices.

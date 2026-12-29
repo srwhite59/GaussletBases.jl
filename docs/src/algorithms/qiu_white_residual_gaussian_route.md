@@ -1,4 +1,8 @@
-# Qiu-White Residual-Gaussian Route
+# The construction of Qiu and White
+
+**This page describes the first construction with residual Gaussians, on a full lattice without shells.** Its public function is
+`ordinary_cartesian_qiu_white_operators`. For new work use the [present construction](cartesian_ida_overview.md). The steps are numbered
+because comments in the code name the numbers.
 
 ## Pseudocode
 
@@ -126,14 +130,6 @@ Current split:
   built from `LegacyAtomicGaussianSupplement`
 - `src/ordinary/ordinary_hybrid.jl` adds Gaussians to the gausslets of each axis instead. It is
   another, older construction and not the Qiu-White route
-
-This page is still the source-of-truth algorithm for the Qiu-White reference
-implementation.
-
-When this route emits geometric point or path datasets for inspection, the repo
-`viz/` viewers can be used to inspect them quickly. For the lightweight entry
-points and usage conventions, see
-[Visualization utilities](../howto/visualization.md).
 
 ## Code Map
 

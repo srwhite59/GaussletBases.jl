@@ -140,7 +140,7 @@ The page [For developers](index.md) says how to run a group of tests.
 - On the parent lattice z runs fastest, then y. The final basis lists the blocks in order, then the residual Gaussians.
 - For harmonics, `atomic_ida_density_interaction_matrix` and the files hold only the interaction of the densities |Y_lm|².
   `uhf_scf` and `atomic_ida_two_electron_problem` use all angular terms.
-- [Is V divided by the integrals?](../reference/operators_and_diagnostics.md#Is-V-divided-by-the-integrals?) lists every
+- [Is V divided by the integrals?](../reference/interaction.md#Is-V-divided-by-the-integrals?) lists every
   public function that returns V. A new one says so in its docstring and joins that list.
 - No public writer saves the functions of a basis. There is no writer for nuclei on a line, or for angular functions from
   `coiflet_angular_profile`.

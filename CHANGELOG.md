@@ -19,7 +19,7 @@
   nuclei. `position_matrices` gives those of x, y and z. `evaluate_basis`, `centers` and `integral_weights` also accept
   Cartesian bases, with or without residual Gaussians, and `gausslet_range` says which functions are gausslets.
 - The functions that return the interaction V, and the files that hold it, say whether it is already divided by the integrals
-  of the functions. [One table](docs/src/reference/operators_and_diagnostics.md) lists them all. The readers of Cartesian
+  of the functions. [One table](docs/src/reference/interaction.md) lists them all. The readers of Cartesian
   Hamiltonians refuse a file that says that it is not.
 
 ### Faster
@@ -197,8 +197,7 @@
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,
   `..._hfdmrg_hf_adapter`, `..._hf_style_benchmark`, `..._small_ed_benchmark`,
   `build_atomic_fixed_radial_angular_sequence`) now sums multipoles through the shell interaction
-  moment `lcap` (new keyword `interaction_lmax = :auto`), as described in
-  `docs/src/explanations/angular_research_track.md`. Previously the sum silently stopped at the
+  moment `lcap` (new keyword `interaction_lmax = :auto`). Previously the sum silently stopped at the
   multipoles stored by `atomic_operators`, `L <= 2 * lmax`, e.g. L <= 12 for the common
   `lmax = 6`, while the moment tables reach L = 34 / 46 / 52 / 66 for NΩ = 50 / 98 / 130 / 200.
   Reviewed packet cases: the Be2+ pair energy at s = 0.25 and NΩ = 98 drops by 0.41 µHa, and
