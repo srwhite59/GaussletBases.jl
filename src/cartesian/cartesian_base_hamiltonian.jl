@@ -1382,6 +1382,21 @@ same-construction data needed for GTO cross overlaps. The supported expert
 surface is `result.hamiltonian`, `gto_overlap_matrix(result, probes)`, and
 `import_external_gto_orbitals(result, packet)`.
 
+`system` and `basis` are those of [`cartesian_base_hamiltonian`](@ref). `supplement` says which Gaussians to add:
+
+- `basis_by_center`: the name of a Gaussian basis set for each nucleus, the same one for both nuclei of a molecule;
+- `lmax`: the largest angular momentum to take from the set, from 0 to 6;
+- `uncontracted = false`: with `true` each primitive Gaussian becomes a function of its own;
+- `width_filtering`: `(; max_width)` leaves out the primitives whose width 1/√(2ζ) is above `max_width` bohr;
+- `basisfile`: a file with basis sets to read in place of the library's own.
+
+```julia
+beryllium = (; atom_symbols = ["Be"], nuclear_charges = [4.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 2, ndn = 2)
+result = cartesian_residual_gto_mwg_system(beryllium;
+    basis = (; q = 4, core_spacing = 0.1, radius = 10.0),
+    supplement = (; basis_by_center = ["cc-pVTZ"], lmax = 1))
+```
+
 The returned concrete type is intentionally opaque. It is not a generalized
 basis representation and does not provide final-basis self overlaps or
 Hamiltonian transformations.
