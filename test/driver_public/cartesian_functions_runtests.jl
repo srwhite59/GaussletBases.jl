@@ -37,13 +37,16 @@ using Test
     check(atom, 157, 157)
     attraction = cartesian_base_hamiltonian(hydrogen; basis).nuclear_attraction_unit_by_center[1]
     @test norm(potential_matrix(atom, (x, y, z) -> -1 / sqrt(x^2 + y^2 + z^2)) - attraction) < 1.0e-8
+    # The same with another step of the lattice before the mapping.
+    stretched = cartesian_base_working_basis(hydrogen; basis = (; core_spacing = 0.2, radius = 6.0, q = 3, reference_spacing = 2.0))
+    check(stretched, size(centers(stretched), 1), size(centers(stretched), 1))
 
-    # Two unlike atoms, without and with Gaussians of their own. The attraction is linear in the charges.
+    # Two unlike atoms, without and with Gaussians of their own, one of them very narrow. The attraction is linear in the charges.
     z, Z, expansion = [-1.0, 2.0], [3.0, 1.0], coulomb_gaussian_expansion()
     molecule = cartesian_collinear_working_basis(z, Z; core_spacing = 0.4, transverse_spacing = 0.4, padding_parallel = 3.0,
         padding_transverse = 3.0, core_side = 3, angular_reference_count = 3, outer_face_count = 3, tail_spacing = 2.8,
         angular_resolution_scale = 1.4, expansion)
-    supplement = gaussians([orbital((0, 0, 0), (0.0, 0.0, -1.0), 40.0), orbital((0, 0, 1), (0.0, 0.0, -1.0), 2.0), orbital((0, 0, 0), (0.0, 0.0, 2.0), 6.0)])
+    supplement = gaussians([orbital((0, 0, 0), (0.0, 0.0, -1.0), 12000.0), orbital((0, 0, 1), (0.0, 0.0, -1.0), 2.0), orbital((0, 0, 0), (0.0, 0.0, 2.0), 6.0)])
     system, doubled = [cartesian_residual_gto_mwg_system(molecule, z, charges; supplement, expansion) for charges in (Z, 2Z)]
     n = molecule.terminal_basis.final_dimension
     check(molecule, n, n)
@@ -61,7 +64,20 @@ using Test
     nested = lattice(white_lindsey_atomic_mapping(Z = 2.0, d = 0.2, tail_spacing = 10.0))
     check(one_center_atomic_full_parent_fixed_block(nested; nside = 5), 321, 321)
 
+    # A potential that grows outward counts far beyond the last centers. In a basis of products X_i(x) X_j(y) X_k(z), the matrix of
+    # x⁴ + y⁴ + z⁴ follows from integrals over one line, here the x axis, where j and k are the function in the middle.
+    stretch = AsinhMapping(c = 0.4, s = 0.6)
+    products = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = stretch, reference_spacing = 1.0))
+    x = [xofu(stretch, u) for u in -20:0.02:20]
+    widths = 0.02 ./ dudx.(Ref(stretch), x)
+    values = evaluate_basis(products, [x zero(x) zero(x)])[:, 13:25:125]
+    values ./= sqrt.(sum(widths .* values .^ 2; dims = 1))
+    powers, one = transpose(values) * (widths .* x .^ 4 .* values), Matrix(1.0I, 5, 5)
+    expected = kron(powers, one, one) + kron(one, powers, one) + kron(one, one, powers)
+    @test norm(potential_matrix(products, (x, y, z) -> x^4 + y^4 + z^4) - expected) < 2.0e-7
+
     # What has no integral, or no meaning, stops.
+    @test_throws ArgumentError potential_matrix(atom, (x, y, z) -> exp(sqrt(x^2 + y^2 + z^2)))
     @test_throws ArgumentError potential_matrix(atom, (x, y, z) -> NaN)
     @test_throws ArgumentError potential_matrix(atom, (x, y, z) -> 1 / (x^2 + y^2 + z^2)^2)
     @test_throws ArgumentError evaluate_basis(atom, [0.0 0.0])

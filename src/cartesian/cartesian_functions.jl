@@ -4,11 +4,14 @@
 # lattice functions, combinations of such products in blocks (one for each box or shell), and Gaussians. A residual Gaussian
 # is a combination of all of these.
 struct _CartesianFunctions
-    axes::Vector{NamedTuple}        # for x, y and z: (; primitives, coefficients, mapping, centers) of the lattice functions
+    axes::Vector{NamedTuple}        # for x, y and z: (; primitives, coefficients, mapping, centers, step) of the lattice functions
     blocks::Vector{NamedTuple}      # (; states, coefficients, count), with `I` for the products themselves
     orbitals::Vector{CartesianGaussianShellOrbitalRepresentation3D}
     residual::Matrix{Float64}       # a column for each residual Gaussian: first the blocks, then the Gaussians
 end
+
+# The mapping makes the lattice even. This is the distance between its functions there.
+_lattice_step(mapping, centers) = (uofx(mapping, last(centers)) - uofx(mapping, first(centers))) / (length(centers) - 1)
 
 _function_block(states, ::Nothing) = (; states, coefficients = LinearAlgebra.I, count = length(states))
 _function_block(states, coefficients) = (; states, coefficients, count = size(coefficients, 2))
@@ -19,7 +22,7 @@ function _cartesian_functions(basis::_CartesianCollinearWorkingBasis;
         lattice = _nested_axis_pgdg(basis.parent_axis_bundles, axis)
         layer = lattice.auxiliary_layer
         (; primitives = primitive_set(layer), coefficients = Matrix(stencil_matrix(layer)),
-            mapping = mapping(lattice.basis), lattice.centers)
+            mapping = mapping(lattice.basis), lattice.centers, step = _lattice_step(mapping(lattice.basis), lattice.centers))
     end
     blocks = [_function_block(block.support_states, block.coefficients) for block in basis.terminal_basis.blocks]
     return _CartesianFunctions(axes, blocks, orbitals, residual)
@@ -41,8 +44,9 @@ function _cartesian_functions(basis)
     raw = _cartesian_raw_components(_gto_working_representation(basis))
     axes = map([:x, :y, :z]) do axis
         lattice = raw.gausslets.axis_representations[axis]
+        (; mapping_value, center_data) = lattice.metadata
         (; primitives = lattice.primitive_set, coefficients = lattice.coefficient_matrix,
-            mapping = lattice.metadata.mapping_value, centers = lattice.metadata.center_data)
+            mapping = mapping_value, centers = center_data, step = _lattice_step(mapping_value, center_data))
     end
     parent = _cartesian_parent_state_basis(raw.gausslets)
     n = raw.gausslets.metadata.final_dimension
@@ -238,22 +242,27 @@ function integral_weights(basis::_CartesianBasis)
     return reduce(vcat, [vec(_on_grid(set, factors, gaussians)) for set in _final_sets(functions)])
 end
 
-# Points and weights along axis a between two places given in lattice steps: Gauss-Legendre points, mapped so that they lie
-# more evenly. This many integrate the product of two lattice functions to about 1e-9.
+# Places on an axis are counted in lattice steps.
+_place(axis, x) = uofx(axis.mapping, x) / axis.step
+_coordinate(axis, place) = xofu(axis.mapping, axis.step * place)
+
+# Points and weights along axis a between two places: Gauss-Legendre points, mapped so that they lie more evenly. This many
+# integrate the product of two lattice functions to about 1e-9.
 _point_count(steps) = 2ceil(Int, 8 + 2.35steps)
 function _box_points(functions, a, (lower, upper), extra)
-    count = _point_count(upper - lower) + extra
+    count, axis = _point_count(upper - lower) + extra, functions.axes[a]
     nodes, weights = _radial_gauss_legendre(count)
-    c, map = 1 / cosh(11.5 / count), functions.axes[a].mapping
-    points = [xofu(map, (lower + upper) / 2 + (upper - lower) / 2 * asin(c * node) / asin(c)) for node in nodes]
-    return points, (upper - lower) / 2 * c / asin(c) .* weights ./ sqrt.(1 .- (c .* nodes) .^ 2) ./ [dudx(map, x) for x in points]
+    c = 1 / cosh(11.5 / count)
+    points = [_coordinate(axis, (lower + upper) / 2 + (upper - lower) / 2 * asin(c * node) / asin(c)) for node in nodes]
+    lengths = (upper - lower) / 2 * c / asin(c) .* weights ./ sqrt.(1 .- (c .* nodes) .^ 2)
+    return points, axis.step .* lengths ./ [dudx(axis.mapping, x) for x in points]
 end
 
 # The grid of a box: the factors of all functions, times the roots of the weights, and the potential at [z, y, x].
 function _box_grid(functions, potential, box, extra)
-    grids = [_box_points(functions, a, box[a], extra) for a in 1:3]
-    values = if _is_short(box)
-        _averaged_potential(potential, grids, Tuple(xofu.(Ref(functions.axes[a].mapping), box[a]) for a in 1:3))
+    grids = [_box_points(functions, a, box.places[a], extra) for a in 1:3]
+    values = if box.averaged
+        _averaged_potential(potential, grids, Tuple(_coordinate.(Ref(functions.axes[a]), box.places[a]) for a in 1:3))
     else
         _potential_values(potential, first.(grids))
     end
@@ -264,18 +273,16 @@ function _box_grid(functions, potential, box, extra)
     return factors, values
 end
 
-function _potential_values(potential, (x, y, z))
-    values = [Float64(potential(x[i], y[j], z[k])) for k in eachindex(z), j in eachindex(y), i in eachindex(x)]
-    all(isfinite, values) && return values
-    k, j, i = Tuple(findfirst(!isfinite, values))
-    throw(ArgumentError("the potential is $(values[k, j, i]) at ($(x[i]), $(y[j]), $(z[k]))"))
+function _potential_value(potential, x, y, z)
+    value = Float64(potential(x, y, z))
+    isfinite(value) || throw(ArgumentError("the potential is $value at ($x, $y, $z)"))
+    return value
 end
+_potential_values(potential, (x, y, z)) = [_potential_value(potential, x[i], y[j], z[k])
+    for k in eachindex(z), j in eachindex(y), i in eachindex(x)]
 
-# In a box of half a lattice step the functions are smooth, whatever the potential does.
-_is_short(box) = all(upper - lower <= 0.5 for (lower, upper) in box)
-
-# The potential in a short box, averaged around each point so that the sum over the points gives the integral of the potential
-# times any product of the functions: that product is a polynomial there. So only the potential needs smaller boxes.
+# The potential in a box, averaged around each point so that the sum over the points gives the integral of the potential times
+# any product of the functions, as far as that product is a polynomial there. So only the potential needs smaller boxes.
 function _averaged_potential(potential, grids, ends)
     nodes, node_weights = _radial_gauss_legendre(14)
     # The integrals over a smaller box of the potential times the polynomials that are 1 at one point and 0 at the others.
@@ -304,20 +311,50 @@ function _averaged_potential(potential, grids, ends)
     return total ./ (z .* reshape(y, 1, :) .* reshape(x, 1, 1, :))
 end
 
-# Boxes that hold all functions, at most 14 lattice steps long, and shorter where a Gaussian is narrow. Only about 3e-11 of
-# the square of a lattice function lies more than eight steps beyond the last centers.
-function _first_boxes(functions)
+# How many lattice steps the boxes must go beyond the last centers. Eight are enough for most potentials, since only about 3e-11
+# of the square of a lattice function lies farther out. A potential that grows outward, like x², needs more. What the boxes leave
+# out is at most the sum of |U| times the squares of all lattice functions, taken here over cells that are one step long.
+function _steps_beyond(functions, potential, tolerance)
+    cells = map(1:3, functions.axes) do a, axis
+        low, high = _place.(Ref(axis), extrema(axis.centers))
+        map(range(low - 16, high + 15; length = round(Int, high - low) + 32)) do lower
+            points, weights = _box_points(functions, a, (lower, lower + 1), 0)
+            squares = dot(weights, sum(abs2, _factors(functions, a, points).lattice; dims = 2))
+            # A place that is not quite the middle, where a potential can be singular by symmetry.
+            (; steps = round(Int, max(low - lower - 1, lower - high)), place = _coordinate(axis, lower + 0.47), squares)
+        end
+    end
+    left_out = _left_out(potential, cells...)
+    beyond = findfirst(steps -> sum(left_out[steps:end]) <= tolerance / 10, 8:15)
+    beyond === nothing && throw(ArgumentError("the potential grows too fast: 15 lattice steps beyond the last centers it is " *
+        "still felt by the functions"))
+    return beyond + 7
+end
+
+# The sum over the cells that begin 1, 2, ... 15 steps beyond the last centers. Only those from 8 on are needed.
+function _left_out(potential, cells_x, cells_y, cells_z)
+    sums = zeros(15)
+    for x in cells_x, y in cells_y, z in cells_z
+        steps = max(x.steps, y.steps, z.steps)
+        steps < 8 && continue
+        sums[steps] += abs(_potential_value(potential, x.place, y.place, z.place)) * x.squares * y.squares * z.squares
+    end
+    return sums
+end
+
+# Boxes that hold all functions, at most 14 lattice steps long, and shorter where a Gaussian is narrow.
+function _first_boxes(functions, beyond)
     pieces = map(1:3, functions.axes) do a, axis
-        reach = [(g.center[a], sqrt(14 / minimum(g.exponents))) for g in functions.orbitals]
-        lower = minimum([uofx(axis.mapping, first(axis.centers)) - 8; [uofx(axis.mapping, c - r) for (c, r) in reach]])
-        upper = maximum([uofx(axis.mapping, last(axis.centers)) + 8; [uofx(axis.mapping, c + r) for (c, r) in reach]])
+        reach = [(g.center[a], sqrt(23 / minimum(g.exponents))) for g in functions.orbitals]
+        lower = minimum([_place(axis, first(axis.centers)) - beyond; [_place(axis, c - r) for (c, r) in reach]])
+        upper = maximum([_place(axis, last(axis.centers)) + beyond; [_place(axis, c + r) for (c, r) in reach]])
         ends = range(lower, upper; length = 1 + ceil(Int, (upper - lower) / 14))
         collect(zip(ends[1:(end - 1)], ends[2:end]))
     end
     boxes = vec(collect(Iterators.product(pieces...)))
     while true
-        coarse = [_misses_gaussian(functions, box) for box in boxes]
-        any(coarse) || return boxes
+        coarse = [_misses_gaussian(functions, places) for places in boxes]
+        any(coarse) || return [(; places, averaged = false) for places in boxes]
         boxes = [boxes[.!coarse]; reduce(vcat, _halves.(boxes[coarse]))]
     end
 end
@@ -327,13 +364,23 @@ function _halves(box)
     return vec([Tuple((halves[a][part[a]], halves[a][part[a] + 1]) for a in 1:3) for part in Iterators.product(1:2, 1:2, 1:2)])
 end
 
-# Is there a primitive Gaussian in the box that is too narrow for its points?
-function _misses_gaussian(functions, box)
-    ends = [xofu.(Ref(functions.axes[a].mapping), box[a]) for a in 1:3]
-    spacing = maximum((ends[a][2] - ends[a][1]) / _point_count(box[a][2] - box[a][1]) for a in 1:3)
+# What to do where the error is too large. In a box of half a lattice step the functions are smooth, so averaging the potential
+# may be enough there.
+_is_short(box) = all(upper - lower <= 0.5 for (lower, upper) in box.places)
+_refined(box) = _is_short(box) && !box.averaged ? [(; box.places, averaged = true)] :
+    [(; places, averaged = false) for places in _halves(box.places)]
+
+# Is there a primitive Gaussian in the box that is too narrow for the points around it?
+function _misses_gaussian(functions, places)
+    ends = [_coordinate.(Ref(functions.axes[a]), places[a]) for a in 1:3]
     return any(functions.orbitals) do g
-        distance2 = sum(max(ends[a][1] - g.center[a], g.center[a] - ends[a][2], 0.0)^2 for a in 1:3)
-        any(exponent -> exponent * distance2 < 14 && spacing * sqrt(exponent) > 1, g.exponents)
+        nearest = clamp.(g.center, first.(ends), last.(ends))
+        spacing = maximum(1:3) do a
+            lower, upper = places[a]
+            (upper - lower) / _point_count(upper - lower) * functions.axes[a].step / dudx(functions.axes[a].mapping, nearest[a])
+        end
+        distance2 = sum(abs2, nearest .- g.center)
+        any(exponent -> exponent * distance2 < 14 && spacing * sqrt(exponent) > 0.6, g.exponents)
     end
 end
 
@@ -344,20 +391,24 @@ The matrix ∫ φ_f(r) U(r) φ_g(r) d³r of a potential U between the functions 
 returns U.
 
 The integrals are done numerically in boxes. A box is halved until the estimated error of the whole matrix (the root of the sum
-of its squares) is below `tolerance`. So U can be singular at a point, like −1/r at a nucleus. If U changes too fast, for example
-because it jumps, the call stops and says where. It can miss a feature that is much narrower than the lattice around it.
+of its squares) is below `tolerance`, or below 1e-11 of the matrix if that is more. So U can be singular at a point, like −1/r at
+a nucleus. If U changes too fast, for example because it jumps, the call stops and says where. It can miss a feature that is
+about a hundred times narrower than the distance between the lattice functions around it.
 
-The functions reach beyond the box in which their centers lie. So U must have a value there too, up to eight lattice steps
-beyond the last centers, which can be 60 bohr or more from the nuclei.
+The functions reach beyond the box in which their centers lie. So U must have a value there too, up to 16 lattice steps beyond
+the last centers, which can be 150 bohr or more from the nuclei.
 
 ```julia
-base = cartesian_base_working_basis(system; basis)
+hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
+base = cartesian_base_working_basis(hydrogen; basis = (; core_spacing = 0.4, radius = 6.0, q = 3))
 trap = potential_matrix(base, (x, y, z) -> (x^2 + y^2 + z^2) / 2)
 ```
 """
 function potential_matrix(basis, potential; tolerance::Real = 1.0e-7)
     tolerance > 0 || throw(ArgumentError("tolerance must be positive"))
     functions = _cartesian_functions(basis)
+    all(axis -> length(axis.centers) > 1, functions.axes) ||
+        throw(ArgumentError("the lattice of the basis needs at least two functions along each axis"))
     # Four combinations of all functions with random signs. The errors of the integrals between them are as large as that of the
     # whole matrix, at a small part of the work.
     n = _gausslet_count(functions)
@@ -371,20 +422,30 @@ function potential_matrix(basis, potential; tolerance::Real = 1.0e-7)
         products = transpose(reshape(trials, :, 4)) * reshape(values .* trials, :, 4)
         return [products[a, b] for a in 1:4 for b in 1:(a - 1)]
     end
-    estimate(box) = _is_short(box) ? 0.0 : norm(trial_integrals(box, 0) - trial_integrals(box, 6)) / sqrt(6)
+    # The error and the size of what a box gives.
+    function estimate(box)
+        coarse, fine = trial_integrals(box, 0), trial_integrals(box, 6)
+        return (norm(fine - coarse), norm(fine)) ./ sqrt(6)
+    end
 
-    boxes = _first_boxes(functions)
-    errors = estimate.(boxes)
-    while sum(errors) > tolerance
-        if length(boxes) > 20_000 + 20n
-            x, y, z = [xofu(functions.axes[a].mapping, sum(boxes[argmax(errors)][a]) / 2) for a in 1:3]
+    boxes = _first_boxes(functions, _steps_beyond(functions, potential, tolerance))
+    estimates = estimate.(boxes)
+    boxes_before, total_before = 1, Inf
+    # Rounding alone gives errors of about 3e-12 of the integrals.
+    while (total = sum(first, estimates)) > (limit = max(tolerance, 1.0e-11 * sum(last, estimates)))
+        errors = first.(estimates)
+        # How many boxes it takes if the error goes on falling as in the last step. With a jump of U that would be billions.
+        power = max(log(total_before / total) / log(length(boxes) / boxes_before), 0.0)
+        if length(boxes) > 5_000 && length(boxes) * (total / limit)^(1 / power) > 20_000 + 20n
+            x, y, z = [_coordinate(functions.axes[a], sum(boxes[argmax(errors)].places[a]) / 2) for a in 1:3]
             throw(ArgumentError("the potential changes too fast near ($x, $y, $z): with $(length(boxes)) boxes the estimated " *
-                "error of the matrix is still $(sum(errors)). Use a larger tolerance or a smoother potential."))
+                "error of the matrix is still $total. Use a larger tolerance or a smoother potential."))
         end
+        boxes_before, total_before = length(boxes), total
         order = sortperm(errors)
-        kept = searchsortedlast(cumsum(errors[order]), tolerance / 2)
-        halves = reduce(vcat, _halves.(boxes[order[(kept + 1):end]]))
-        boxes, errors = [boxes[order[1:kept]]; halves], [errors[order[1:kept]]; estimate.(halves)]
+        kept = searchsortedlast(cumsum(errors[order]), limit / 2)
+        refined = reduce(vcat, _refined.(boxes[order[(kept + 1):end]]))
+        boxes, estimates = [boxes[order[1:kept]]; refined], [estimates[order[1:kept]]; estimate.(refined)]
     end
 
     return _matrix_on_grids(functions, box -> _box_grid(functions, potential, box, 0), boxes)
