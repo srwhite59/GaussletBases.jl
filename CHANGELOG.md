@@ -138,7 +138,8 @@
   bohr could not be rebuilt from its file. Files of contact integrals record the signs of the harmonics. Files of H₂ at one geometry no longer
   hold a fixed number, `h2_self_coulomb_reference`, that was not computed.
 - Residual Gaussians of uncontracted sets with very narrow functions, such as cc-pV5Z of Ne, can be built. Before, the call
-  stopped, because the grid on which they are made orthonormal was a little too coarse.
+  stopped, because the grid on which they are made orthonormal was a little too coarse. With the finer grid, matrix
+  elements of sets with narrow functions change by up to 10⁻⁶ Ha, energies by less than 10⁻⁸ Ha.
 - Residual Gaussians need much less memory. For Cr₂ with s, p and d functions at q = 5 it is 7 GiB in all. Before, the call
   expected to need 24 and stopped on every computer, because its limit was fixed in the code. The limit is now an option of
   `cartesian_residual_gto_mwg_system`, `memory_limit_gib`, with the value 16 unless you choose another. A call that needs
