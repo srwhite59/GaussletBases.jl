@@ -112,8 +112,8 @@ high, and with `lmax = 2` those of O and F still 1.4 mHa.
 
 **The call can miss the lowest state.** It starts from a round atom, and the energy never rises from one step to the next. For the atoms up
 to Ca this leads to the known ground state. With a partly filled d shell, as in Ti, the call can end in an excited state, and it prints a
-warning. For Be there is a state 0.3 mHa lower, in which the two spins have different densities. The call keeps the closed shells, as the
-paper does.
+warning. For Be and Ca there are states 0.3 and 0.1 mHa lower, in which the two spins have different densities. The call keeps the closed
+shells, as the paper does for Be.
 
 ## Two electrons exactly
 
