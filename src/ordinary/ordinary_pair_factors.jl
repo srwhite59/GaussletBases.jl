@@ -72,33 +72,8 @@ function _primitive_pair_gaussian_factor_matrices(
     ]
 end
 
-function _primitive_pair_gaussian_factor_matrices(
-    set::PrimitiveSet1D,
-    ::_NumericalPrimitiveMatrixBackend;
-    exponents::AbstractVector{<:Real},
-)
-    all(exponent -> exponent >= 0.0, exponents) ||
-        throw(ArgumentError("pair-factor exponents must be >= 0"))
-    extents = _primitive_extents(set)
-    lower, upper = minimum(first, extents), maximum(extent -> extent[2], extents)
-    narrowest = minimum(last, extents)
-    return map(exponents) do exponent
-        width = 1 / sqrt(2exponent)
-        # The same points for x and x', on panels that are fine enough for the Gaussian too. For one that is narrower than all
-        # functions, x' = x + t with its own points for t.
-        grid = width > narrowest ? [extents; (lower, upper, width)] : extents
-        only(_converged_integrals(grid, "pair-factor matrix") do points, weights
-            weighted_values = weights .* _primitive_sample_matrix(set, points)
-            partner = if width > narrowest
-                exp.(-exponent .* (points .- transpose(points)) .^ 2) * weighted_values
-            else
-                shifts, shift_weights = _make_midpoint_grid(-10width, 10width, 0.55width)
-                sum(w * exp(-exponent * t^2) .* _primitive_sample_matrix(set, points .+ t) for (t, w) in zip(shifts, shift_weights))
-            end
-            (_symmetrize_primitive_matrix(transpose(weighted_values) * partner),)
-        end)
-    end
-end
+_primitive_pair_gaussian_factor_matrices(::PrimitiveSet1D, ::_NumericalPrimitiveMatrixBackend; exponents) = throw(ArgumentError(
+    "pair factors are only calculated for sums of plain Gaussians, not for functions cut at 0 or distorted by a map"))
 
 function _pair_gaussian_factor_matrices(
     layer;

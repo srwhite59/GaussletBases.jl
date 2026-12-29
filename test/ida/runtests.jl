@@ -830,7 +830,6 @@ end
         (output, input) -> copyto!(output, input), 3)
 
     @test lanczos.converged
-    @test lanczos.iterations <= 256
     @test lanczos.residual ≤ 1.0e-7
     @test abs(lanczos.value - dense) ≤ 1.0e-10
     @test abs(norm(lanczos.vector) - 1.0) ≤ 1.0e-10

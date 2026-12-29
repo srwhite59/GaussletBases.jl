@@ -683,6 +683,9 @@ end
     @test cleaned.diagnostics.kept_norm ≈ 0.8 atol = 1.0e-14
     @test transfer_orbitals([3.0 1.0; 4.0 -2.0], contraction).diagnostics.kept_norm ≈ 0.8 atol = 1.0e-14
     @test transfer_orbitals([3.0, 4.0], contraction).diagnostics.kept_norm ≈ hypot(0.6, 0.64) atol = 1.0e-14
+    # Two orbitals in a target with one function: one combination is lost, whatever the overlap.
+    one_function = CartesianBasisProjector3D([0.6 0.8], CartesianBasisTransferDiagnostics(2, 1, :test, nothing))
+    @test transfer_orbitals([1.0 1.0; 0.0 1.0], one_function).diagnostics.kept_norm == 0
 
     axis = build_basis(MappedUniformBasisSpec(:G10; count=3,
         mapping=AsinhMapping(c=0.2, s=0.5, tail_spacing=2.8)))

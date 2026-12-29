@@ -65,7 +65,8 @@ function _plb_recipe_from_artifact(path::AbstractString)
     end
 end
 
-_plb_with_ns(recipe, ns::Integer) = merge(recipe, (; ns = Int(ns)))
+# `q` belongs to the old `ns`, so it goes.
+_plb_with_ns(recipe, ns::Integer) = merge(Base.structdiff(recipe, NamedTuple{(:q,)}), (; ns = Int(ns)))
 _plb_get(recipe, key::Symbol, default) = hasproperty(recipe, key) ? getproperty(recipe, key) : default
 
 function _plb_system_spec(recipe)
@@ -77,7 +78,7 @@ function _plb_system_spec(recipe)
 end
 
 const _PLB_RECIPE_KEYS = (:source_artifact, :source_commit, :atom_symbols, :nuclear_charges, :atom_locations, :nup, :ndn,
-    :ns, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :nesting, :source_span, :s_factor, :coulomb_accuracy,
+    :ns, :q, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :nesting, :source_span, :s_factor, :coulomb_accuracy,
     :reference_spacing, :tail_spacing, :parent_axis_family, :basisname, :basis_by_center, :basisfile, :lmax, :uncontracted,
     :width_filtering, :gaussian_count, :residual_occupation_cutoff, :tau_neg_abs, :tau_neg_rel, :tau_merge_abs, :tau_merge_rel,
     :protected_s_cut, :protected_occ_cut, :source_mode_overrides)
@@ -85,7 +86,7 @@ const _PLB_RECIPE_KEYS = (:source_artifact, :source_commit, :atom_symbols, :nucl
 function _plb_basis_spec(recipe)
     unknown = setdiff(propertynames(recipe), _PLB_RECIPE_KEYS)
     isempty(unknown) || throw(ArgumentError("the recipe has entries that nothing reads: $(join(unknown, ", "))"))
-    keys = (:ns, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :nesting, :source_span, :s_factor,
+    keys = (:ns, :q, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :nesting, :source_span, :s_factor,
         :coulomb_accuracy, :reference_spacing, :tail_spacing, :parent_axis_family)
     return NamedTuple{filter(key -> hasproperty(recipe, key), keys)}(recipe)
 end
