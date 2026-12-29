@@ -1,11 +1,7 @@
 """
-    density_matrix(Cocc)
+    density_matrix(C)
 
-Build the spatial one-particle density matrix from occupied orbital
-coefficients in the current orthonormal atomic IDA orbital basis.
-
-If `Cocc` is a vector, it is interpreted as one occupied orbital. If it is a
-matrix, its columns are interpreted as occupied orbitals.
+The density matrix C Cᵀ of the occupied orbitals in the columns of `C`. A vector is one orbital.
 """
 function density_matrix(coefficients::AbstractVector{<:Real})
     orbitals = Vector{Float64}(coefficients)
@@ -49,26 +45,13 @@ function _diagonalize_fock(fock::AbstractMatrix{<:Real}, nocc::Int)
 end
 
 """
-    uhf_energy(
-        ops::AtomicIDAOperators,
-        density_alpha::AbstractMatrix,
-        density_beta::AbstractMatrix,
-    )
+    uhf_energy(operators::AtomicIDAOperators, density_alpha, density_beta)
 
-Build the UHF total energy for the present atomic IDA approximation.
+The energy of an atom for the density matrices A and B of the two spins,
 
-The densities are spatial one-particle density matrices in the channel-major
-orbital basis. The energy is evaluated as
+    E = tr h(A + B) + ½ tr J[A + B](A + B) − ½ tr K[A]A − ½ tr K[B]B,
 
-```text
-E = tr[h (rho_alpha + rho_beta)]
-    + 1/2 tr[J[rho_alpha + rho_beta] (rho_alpha + rho_beta)]
-    - 1/2 tr[K[rho_alpha] rho_alpha]
-    - 1/2 tr[K[rho_beta] rho_beta]
-```
-
-This is still the current atomic IDA mean-field model. It is not a fully
-general four-index Coulomb energy.
+with J from [`direct_matrix`](@ref) and K from [`exchange_matrix`](@ref).
 """
 function uhf_energy(
     ops::AtomicIDAOperators,
@@ -91,21 +74,10 @@ function uhf_energy(
 end
 
 """
-    uhf_step(
-        ops::AtomicIDAOperators,
-        density_alpha::AbstractMatrix,
-        density_beta::AbstractMatrix;
-        nalpha::Int,
-        nbeta::Int,
-    )
+    uhf_step(operators::AtomicIDAOperators, density_alpha, density_beta; nalpha, nbeta)
 
-Take one undamped UHF fixed-point update in the current atomic IDA model.
-
-The input densities are interpreted as `rho_alpha` and `rho_beta` in the
-current orthonormal channel-major orbital basis. The function builds
-`F_alpha`, `F_beta`, diagonalizes them, occupies the lowest `nalpha` and
-`nbeta` orbitals, and returns the updated densities together with the Fock
-data and a simple density residual.
+One step of [`uhf_scf`](@ref) without damping: makes the Fock matrices of the two densities, fills the `nalpha` and `nbeta` lowest orbitals,
+and returns the new densities with the Fock matrices and the change of the densities.
 """
 function uhf_step(
     ops::AtomicIDAOperators,
@@ -157,39 +129,24 @@ function _initial_uhf_density(ops::AtomicIDAOperators, nocc::Int)
 end
 
 """
-    uhf_scf(
-        ops::AtomicIDAOperators;
-        nalpha::Int,
-        nbeta::Int,
-        maxiter::Int = 50,
-        damping::Real = 0.25,
-        tol::Real = 1e-8,
-    )
+    uhf_scf(operators::AtomicIDAOperators; nalpha, nbeta, maxiter=50, damping=0.25, tol=1e-8)
 
-Run a minimal damped UHF fixed-point iteration for the current atomic IDA
-model.
+Unrestricted Hartree–Fock for an atom with `nalpha` electrons of one spin and `nbeta` of the other. It starts from the orbitals of h. In
+each step it fills the lowest orbitals and mixes the new densities with `damping` times the old ones. It stops when the energy and the
+densities change by less than `tol`.
 
-This is intentionally a small kernel:
+**Look at `converged` in the result.** The call does not stop with an error if the iteration did not converge. Other fields are
+`energy`, `density_alpha`, `occupied_coefficients_alpha`, `orbital_energies_alpha`, `fock_alpha`, the same with `beta`, and `iterations`.
 
-- initialize from the one-body atomic Hamiltonian
-- build `F_alpha` and `F_beta`
-- occupy the lowest orbitals
-- rebuild the densities
-- mix with simple damping
+An open shell, as in C or O, can end in different states, because the harmonics are complex and m is conserved.
 
-No DIIS, no large SCF framework, and no occupation management beyond fixed
-`nalpha` and `nbeta`.
-
-The damping convention is:
-
-```text
-rho_next = (1 - d) rho_new + d rho_old
+```julia
+stretch = AsinhMapping(c = 0.1, s = 0.2)
+radial = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = stretch))
+matrices = atomic_operators(radial, radial_quadrature(radial); Z = 2.0, lmax = 0)
+helium = uhf_scf(atomic_ida_operators(matrices; lmax = 0); nalpha = 1, nbeta = 1)
+helium.converged, helium.energy                       # true, -2.86168 Ha
 ```
-
-so `damping = 0` means a full fixed-point update. The `residuals` history
-records the max-entry size of each mixed density step. Convergence requires
-the energy change and the undamped fixed-point defect to meet `tol`, with
-the defect also checked at the returned densities.
 """
 function uhf_scf(
     ops::AtomicIDAOperators;

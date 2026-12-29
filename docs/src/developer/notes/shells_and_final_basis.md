@@ -5,8 +5,8 @@ This note explains code that has no comments yet. It goes when the comments are 
 The code starts from all products of mapped gausslets in x, y and z, the *parent lattice*. It contracts them into a much
 smaller basis. A small box of parent functions around each nucleus stays as it is. Shells surround the boxes. This note
 follows the code for one atom, two atoms and a row of atoms. For the method, read
-[PQS shell construction](../../algorithms/pqs_shell_construction.md) and
-[Projected q-shells](../../manual/projected_q_shells.md).
+[The shells](../../algorithms/pqs_shell_construction.md) and
+[Molecules and chains](../../manual/molecules.md).
 
 `terminal_geometry.jl` is in `src/cartesian/cartesian_shellification/`. The files `pqs_terminal_*.jl`,
 `terminal_face_product_blocks.jl` and `white_lindsey_terminal_basis_realization.jl` are in
@@ -14,10 +14,10 @@ follows the code for one atom, two atoms and a row of atoms. For the method, rea
 
 ## Words
 
-- *Site*: one function G_i of the parent lattice, or its place.
+- *Site*: one function G\_i of the parent lattice, or its place.
 - *Region*: a set of sites. It is a core box, a shell one site thick, or a *slab*, a stack of flat layers.
 - *Block*: the final functions of a region or of a part of it. A *direct* block keeps the parent functions as they are.
-- n_s (`ns`): the number of functions along a shell edge. PQS contracts with q = n_s, White–Lindsey with q = n_s − 2.
+- n\_s (`ns`): the number of functions along a shell edge. PQS contracts with q = n\_s, White–Lindsey with q = n\_s − 2.
 - *Contraction*: the COMX functions of the paper on an interval of one axis.
 
 In the code, *terminal* means final, *support* the sites of a block, *doside* a contraction, *source modes* the products
@@ -39,26 +39,26 @@ its matrix. A *stratum* is a face, an edge or a corner. A *CPB* (coordinate prod
 
 ## 1. The parent lattice
 
-Each axis carries the gausslets of the papers, G̃_i(x) = √u′(x) G(u(x) − i). For one atom at the origin the map is
+Each axis carries the gausslets of the papers, G̃\_i(x) = √u′(x) G(u(x) − i). For one atom at the origin the map is
 
     u(x) = (1/s) sinh⁻¹(x/a) + x/T,    s = √(Z d),    a = d/s.
 
 d is `core_spacing`, and T is `tail_spacing` (default 10 bohr). `s_factor` multiplies s, and for a molecule it also divides
-each a_A. The spacing at the nucleus is (1/d + 1/T)⁻¹, slightly below d (`white_lindsey_atomic_mapping`,
+each a\_A. The spacing at the nucleus is (1/d + 1/T)⁻¹, slightly below d (`white_lindsey_atomic_mapping`,
 `src/foundation/mappings.jl`). For a molecule,
 
     u(x) = x/T + Σ_A β_A sinh⁻¹((x − x_A)/a_A),    a_A = √(d/Z_A),    u′(x_A) = 1/d.
 
-The last condition fixes the β_A of each axis, so here the spacing at a nucleus is exactly d
+The last condition fixes the β\_A of each axis, so here the spacing at a nucleus is exactly d
 (`fit_combined_invsqrt_mapping`, same file). Nuclei with the same coordinate share one term, with the smallest a.
 
-The axis has 2⌈u(x_max)⌉ + 1 sites. x_max is `radius` for an atom. For two atoms it is `xmax_parallel` along the bond
+The axis has 2⌈u(x\_max)⌉ + 1 sites. x\_max is `radius` for an atom. For two atoms it is `xmax_parallel` along the bond
 and `xmax_transverse` across it, both measured from the middle of the molecule. So let `xmax_parallel` include half the
 bond. The term x/T is measured from there too, so the lattice moves along with the molecule.
 
 The code replaces each distorted Gaussian by a plain one with the local width and makes the axis orthonormal again
 (`mapped_pgdg_localized`, `src/ordinary/ordinary_pgdg.jl`; see
-[PGDG](../../algorithms/distorted_gausslet_pgdg_refinement_hierarchy.md)). So all 1D integrals are analytic. The nearest
+[How a Cartesian basis is built](../../algorithms/cartesian_ida_overview.md)). So all 1D integrals are analytic. The nearest
 site stands for a nucleus when the code lays out the boxes. The potential uses the true position.
 
 ## 2. The contraction of one axis
@@ -67,13 +67,13 @@ On an interval the code takes the q combinations that span
 
     w, x w, …, x^(q−1) w,
 
-where w is the vector of the integrals w_i = ∫ G_i and x the position matrix on the interval. These are the polynomials
+where w is the vector of the integrals w\_i = ∫ G\_i and x the position matrix on the interval. These are the polynomials
 up to degree q − 1. The code makes them orthonormal, diagonalizes x, orders them by their centers, and gives each a
 positive integral (`_nested_doside_1d`, `cartesian_nested_faces.jl`).
 
 ## 3. One atom
 
-The core box is a cube of n_s sites per side around the nucleus, or n_s + 1 if n_s is even. It is direct. Shells one
+The core box is a cube of n\_s sites per side around the nucleus, or n\_s + 1 if n\_s is even. It is direct. Shells one
 site thick surround it, up to the end of the lattice, which is a cube too (`grow_single_atom!`). This function and those
 named in Sections 4 and 5 are inside `raw_terminal_geometry`.
 
@@ -81,7 +81,7 @@ named in Sections 4 and 5 are inside `raw_terminal_geometry`.
 
 Both atoms get the same core box. The *gap* is the number of sites on the bond between the two boxes (`grow_diatomic!`).
 
-- *Gap smaller than n_s:* the smallest box around both becomes one direct *contact core*.
+- *Gap smaller than n\_s:* the smallest box around both becomes one direct *contact core*.
 - *Otherwise* each atom gets its own shells, in step, until the gap is 0 or 1. Layers that are left between them become
   *midpoint slabs*, each one layer thick (`push_central_gap_regions!`).
 
@@ -90,8 +90,8 @@ each shell the 45-degree rule may lengthen the box. The rest of the lattice beco
 site belongs to exactly one region, and the code checks this.
 
 One case fails. In a narrow lattice with a long bond, the side of the lattice stops the atoms' shells while the gap is
-still n_s or more. Then the run stops with the message that the nuclei are too far apart for this box.
-With n_s = 5, d = 0.3, T = 2.8 and 10 bohr sideways, this starts at a bond of about 28 bohr.
+still n\_s or more. Then the run stops with the message that the nuclei are too far apart for this box.
+With n\_s = 5, d = 0.3, T = 2.8 and 10 bohr sideways, this starts at a bond of about 28 bohr.
 
 ## 5. The 45-degree rule
 
@@ -99,11 +99,11 @@ t is the smallest distance from the bond axis to a side face of the new box. A f
 the last site. The code moves each end of the box outward until its end face is at least t beyond the nucleus at that
 end (`angular_target_box`). Seen from that nucleus, the middle of an edge of the end face is then at most 45 degrees off
 the bond axis. The rule leaves the layers that later shells need, and it works only along z. The added layers become
-*extension slabs* of at most n_s layers (`push_angular_z_extension_slabs!`). The next shell starts from the longer box.
+*extension slabs* of at most n\_s layers (`push_angular_z_extension_slabs!`). The next shell starts from the longer box.
 
 ## 6. Slabs
 
-Each layer gets n_s × n_s functions: products of two contractions in its plane. Nothing is contracted across the layers.
+Each layer gets n\_s × n\_s functions: products of two contractions in its plane. Nothing is contracted across the layers.
 PQS and White–Lindsey bases use the same slabs (`_terminal_compact_thin_slab_block`, `terminal_face_product_blocks.jl`).
 
 ## 7. A PQS shell
@@ -115,40 +115,40 @@ products with at least one edge function, the first or last function on some axi
 sites of the shell. The inverse square root makes the block orthonormal. Each function then gets a positive integral
 (`_shell_seed`, `_realize_shell`, `pqs_terminal_basis_realization.jl`).
 
-A shell around one atom has n_s × n_s × n_s products in its box. A shared shell has n_s × n_s × L. The code chooses L by
+A shell around one atom has n\_s × n\_s × n\_s products in its box. A shared shell has n\_s × n\_s × L. The code chooses L by
 equal angles (`_nested_diatomic_source_box_dimension_plan`, `cartesian_nested_diatomic.jl`):
 
 - The *angle step* of two neighboring centers is their distance divided by the distance from their midpoint to the
   nearest nucleus. The code takes it along the four edges of the outer box that are parallel to the bond.
-- The reference is a centered cube. Its side is the smallest width of the box, with n_s equally spaced points.
-- L − 2 is the smallest number, from n_s − 2 up, whose steps all lie between 1.4 times the smallest and 1.4 times the
+- The reference is a centered cube. Its side is the smallest width of the box, with n\_s equally spaced points.
+- L − 2 is the smallest number, from n\_s − 2 up, whose steps all lie between 1.4 times the smallest and 1.4 times the
   largest step of the reference. The centers are those of a contraction of the interval without its two end layers.
 - If no number fits, only the upper limit counts. If that fails too, the code takes every site.
 
-The same rule sets the numbers for x and y. They are normally n_s, but the outermost shells can get n_s + 1. The field
+The same rule sets the numbers for x and y. They are normally n\_s, but the outermost shells can get n\_s + 1. The field
 `source_mode_shape` of `terminal_due_diligence` shows them.
 
 ## 8. A White–Lindsey shell
 
 White and Lindsey cut the same shell into 6 faces, 12 edges and 8 corners that share no sites. Each is its own block. A
-face gets (n_s − 2)² products of two contractions, an edge n_s − 2 functions, and a corner one. Along the bond of a
-shared shell, L − 2 replaces n_s − 2. The pieces are orthonormal from the start. The regions, L and the numbers of
+face gets (n\_s − 2)² products of two contractions, an edge n\_s − 2 functions, and a corner one. Along the bond of a
+shared shell, L − 2 replaces n\_s − 2. The pieces are orthonormal from the start. The regions, L and the numbers of
 functions are the same as for PQS (`_wl_boundary_stratum_block`, `white_lindsey_terminal_basis_realization.jl`).
 
 ## 9. The counts
 
 | Region | Functions |
-| --- | --- |
+| :--- | :--- |
 | core box | its number of sites |
-| shell of n_s × n_s × n_s products | n_s³ − (n_s − 2)³ |
-| shell of n_s × n_s × L products | n_s² L − (n_s − 2)² (L − 2) |
-| slab | n_s² for each layer |
+| shell of n\_s × n\_s × n\_s products | n\_s³ − (n\_s − 2)³ |
+| shell of n\_s × n\_s × L products | n\_s² L − (n\_s − 2)² (L − 2) |
+| slab | n\_s² for each layer |
 
-Example: H₂⁺ at R = 2 bohr with d = 0.3, T = 2.8, n_s = 5 and a lattice that reaches 10 bohr beyond the nuclei (Table I
+Example: H₂⁺ at R = 2 bohr with d = 0.3, T = 2.8, n\_s = 5 and a lattice that reaches 10 bohr beyond the nuclei (Table I
 of the PQS paper). The lattice has 21 × 21 × 29 = 12,789 sites. The basis has 1,285 functions: 275 in the contact core
 of 5 × 5 × 11 sites, 960 in eight shared shells, and 50 in two extension slabs of one layer (Section 5), which are added
-after the first shell. The table also has 923 functions for n_s = 4 and 1,999 for n_s = 6. There the outermost shells start
-from (n_s + 1)³ products, so the formulas with n_s do not give these numbers.
+after the first shell. The table also has 923 functions for n\_s = 4 and 1,999 for n\_s = 6. There the outermost shells start
+from (n\_s + 1)³ products, so the formulas with n\_s do not give these numbers.
 
 ## 10. Why blocks do not overlap
 
@@ -169,8 +169,8 @@ them for 1/r. `assemble_terminal_product_operator!` and `_accumulate_terminal_ga
     V_ff' = Σ_ij C_if C_jf' ∬ G_i(r) G_j(r') / |r − r'| / (w_f w_f')
 
 (`assemble_terminal_ida_interaction!`, `pqs_terminal_ida.jl`). See
-[IDA overview](../../algorithms/cartesian_ida_overview.md) and
-[low-dimensional assembly](../../algorithms/cartesian_low_dimensional_operator_assembly.md).
+[How a Cartesian basis is built](../../algorithms/cartesian_ida_overview.md) and
+[Matrices from one-dimensional tables](../../algorithms/cartesian_low_dimensional_operator_assembly.md).
 
 ## 12. A row of atoms
 
@@ -201,19 +201,19 @@ Gaussians lack two of these numbers, see [Files](file_formats.md).
 ## 14. Checks that stop a run
 
 - The box does not suit the shells. A core box does not fit into the lattice ("the box is too small"), the nuclei are too
-  far apart for this box (Section 4), or an outer slab would be thicker than n_s, because the lattice is much longer in one
+  far apart for this box (Section 4), or an outer slab would be thicker than n\_s, because the lattice is much longer in one
   direction than in the others. The message says which, and what to change.
-- d is not smaller than T, or a β_A is not positive.
+- d is not smaller than T, or a β\_A is not positive.
 - A site is covered twice or not at all, or a block is not orthonormal to 1e-8 (1e-10 for a row).
-- An interval has fewer sites than functions, or an integral w_f is 1e-12 or smaller.
+- An interval has fewer sites than functions, or an integral w\_f is 1e-12 or smaller.
 
 The code does not look at the eigenvalues of YᵀY themselves. A tiny one shows up as a block that is not orthonormal.
 
 ## 15. Rarely used parts
 
-`source_mode_overrides`, an option of `cartesian_base_working_basis`, sets another n_s for chosen shells of two atoms
+`source_mode_overrides`, an option of `cartesian_base_working_basis`, sets another n\_s for chosen shells of two atoms
 (PQS only). The field `terminal_due_diligence` of its result is a table of the regions with their sizes. The private
 `_matched_h4_terminal_bases` (`pqs_source_box_route_driver_helpers.jl`) builds four hydrogens in a rectangle, as PQS and
 as White–Lindsey basis on one lattice. `src/ordinary/sliced_hydrogen_chain.jl` is separate code without shells. Its
-functions are g_i(z) φ_i(x, y), a gausslet along the chain times one transverse function. φ_i is the leading eigenvector
-of the density of the atoms' Gaussians in the plane z = z_i.
+functions are g\_i(z) φ\_i(x, y), a gausslet along the chain times one transverse function. φ\_i is the leading eigenvector
+of the density of the atoms' Gaussians in the plane z = z\_i.

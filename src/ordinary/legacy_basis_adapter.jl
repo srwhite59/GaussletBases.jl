@@ -1,16 +1,8 @@
 """
     LegacyAtomicGaussianShell
 
-One filtered shell from the legacy named-basis loader.
-
-Each shell records:
-
-- angular momentum `l`
-- primitive exponents / widths
-- shell contraction coefficients
-
-This stays atomic-only and centered on one atom. It is not a molecule-wide
-placement object.
+One shell of a Gaussian set: the angular momentum `l`, the `exponents`, the `widths` (1/√(2 exponent)) and the `coefficients` of the
+contraction.
 """
 struct LegacyAtomicGaussianShell
     l::Int
@@ -22,36 +14,11 @@ end
 """
     LegacyAtomicGaussianSupplement
 
-Shared atomic named-basis-plus-`lmax` supplement object for the ordinary-QW
-atomic comparison line on the full product grid.
+The Gaussians of a named set for one atom, from [`legacy_atomic_gaussian_supplement`](@ref). `shells` holds them all, as
+[`LegacyAtomicGaussianShell`](@ref). `basis_representation(set).orbitals` gives them as functions in space.
 
-The object keeps two views at once:
-
-- the full legacy shell list up to the requested `lmax`
-- the active centered `l = 0` projection used by the present analytic 1D
-  supplement route where that still applies
-
-That mirrors the legacy `basisaddname` / `lmaxadd` intent while staying honest
-about the current consumer split:
-
-- the one-dimensional hybrid builder still only has a true active centered `s`
-  channel and rejects non-`s` shells
-- the ordinary-QW atomic path can consume the full shell metadata through an
-  explicit atomic-centered 3D Cartesian shell route for `lmax <= 6`
-- the bond-aligned two-center molecular QW routes use the same explicit
-  Cartesian shell machinery through `lmax <= 6`
-
-The stored active fields:
-
-- `primitive_exponents`
-- `primitive_widths`
-- `primitive_gaussians`
-- `contraction_matrix`
-- `widths`
-- `gaussians`
-
-are exactly the active centered `s` supplement seen by the present hybrid/QW
-code. The broader shell metadata is kept in `shells`.
+The other fields describe the s functions along one axis: `primitive_exponents`, `primitive_widths` and `primitive_gaussians` for the single
+Gaussians, `contraction_matrix`, and in `widths` and `gaussians` one Gaussian for each contracted function, with the same mean square width.
 """
 struct LegacyAtomicGaussianSupplement
     atom::String
@@ -77,16 +44,7 @@ const _LEGACY_BOND_ALIGNED_DIATOMIC_CARTESIAN_MAX_L = 6
 """
     LegacyBondAlignedDiatomicGaussianSupplement
 
-Narrow bond-aligned diatomic molecular supplement assembled from one named
-atomic basis and two explicit nuclear centers.
-
-This stays deliberately small in scope:
-
-- one homonuclear atomic shell definition loaded by the legacy named-basis path
-- two physical centers on a bond-aligned diatomic
-- explicit 3D Cartesian shell content through `lmax <= 6` for the active QW routes
-
-It is not yet a general arbitrary-molecule placement object.
+One Gaussian set on two equal nuclei, from [`legacy_bond_aligned_diatomic_gaussian_supplement`](@ref).
 """
 struct LegacyBondAlignedDiatomicGaussianSupplement
     atomic_source::LegacyAtomicGaussianSupplement
@@ -97,17 +55,7 @@ end
 """
     LegacyBondAlignedHeteronuclearGaussianSupplement
 
-Narrow bond-aligned diatomic molecular supplement assembled from two explicit
-named atomic sources and two nuclear centers.
-
-This is still deliberately small in scope:
-
-- one named atomic shell definition for nucleus A
-- one named atomic shell definition for nucleus B
-- two physical centers on a bond-aligned diatomic
-- explicit 3D Cartesian shell content through `lmax <= 6` for the active ordinary QW route
-
-It is not yet a general arbitrary-molecule placement object.
+Gaussian sets on two different nuclei, from [`legacy_bond_aligned_heteronuclear_gaussian_supplement`](@ref).
 """
 struct LegacyBondAlignedHeteronuclearGaussianSupplement
     atomic_sources::NTuple{2,LegacyAtomicGaussianSupplement}
@@ -702,40 +650,32 @@ function _legacy_atomic_shell_data(
 end
 
 """
-    legacy_atomic_gaussian_supplement(
-        atom,
-        basis_name;
-        lmax = 0,
-        basisfile = nothing,
-        center = 0.0,
-        uncontracted = false,
-        max_width = nothing,
-    )
+    legacy_atomic_gaussian_supplement(atom, basis_name; lmax = 0, basisfile = nothing, center = 0.0,
+                                      uncontracted = false, max_width = nothing)
 
-Load one atom's legacy named basis in the old `getbasis(...; maxl = lmax)`
-style and form the shared atomic supplement object used by the ordinary-QW
-atomic comparison path on the full product grid.
+Reads a Gaussian basis set by its name, for example `("Be", "cc-pVQZ")`, up to the angular momentum `lmax`. The gausslet bases take at
+most `lmax = 6`.
 
-This pass is intentionally atomic-only. It does not place functions on multiple
-atoms. It records all shell metadata up to `lmax` and also exposes the centered
-`s` projection through the analytic 1D primitive route still used by the
-one-dimensional hybrid builder.
+With `uncontracted = true` each Gaussian of the set becomes a function of its own. One that several contracted functions share counts once.
+`max_width` leaves out all Gaussians that are wider, where the width is 1/√(2 exponent). The functions stand at the
+point (`center`, `center`, `center`).
 
-The basis-file lookup order is:
+The sets are read from `basisfile`. If you give none, they come from the file that the environment variable `GAUSSLETBASES_BASISSETS_PATH`
+names, or else from the library's own file. The page [Orbitals from PySCF](../manual/external_cartesian_gto_transfer.md) shows how orbitals
+in such a set are taken into a gausslet basis.
 
-1. explicit `basisfile = ...`
-2. `GAUSSLETBASES_BASISSETS_PATH`
-3. vendored repo copy at `data/legacy/BasisSets`
-4. legacy fallback `~/BasisSets`
+A file of your own has the format of NWChem, as the Basis Set Exchange writes it. Only the first line of each set is different. After
+`#BASIS SET:` it must have the atom and the name of the set:
 
-With `uncontracted = true` each primitive becomes a function of its own. A primitive that several contracted functions share
-counts once. `max_width` leaves out all primitives that are wider.
+    #BASIS SET: He my-set
+    He    S
+          4.0        0.5
+          0.9        0.6
+    He    P
+          1.2        1.0
+    END
 
-For atomic ordinary-QW, all shell content up to `lmax = 6`,
-including pure `s` shells, is now consumed through an explicit atomic-centered
-3D Cartesian shell supplement route. The one-dimensional hybrid builder remains
-honestly `s`-only; the bond-aligned two-center molecular shell route uses the
-same Cartesian shell cap.
+A line `He    S` begins a shell. Each line below it has an exponent and a coefficient for each contracted function.
 """
 function legacy_atomic_gaussian_supplement(
     atom::AbstractString,
@@ -761,29 +701,11 @@ function legacy_atomic_gaussian_supplement(
 end
 
 """
-    legacy_bond_aligned_diatomic_gaussian_supplement(
-        atom,
-        basis_name,
-        nuclei;
-        lmax = 0,
-        basisfile = nothing,
-        uncontracted = false,
-        max_width = nothing,
-    )
+    legacy_bond_aligned_diatomic_gaussian_supplement(atom, basis_name, nuclei; lmax = 0, basisfile = nothing,
+                                                     uncontracted = false, max_width = nothing)
 
-Build the first narrow molecular supplement object for a bond-aligned
-homonuclear diatomic.
-
-The object reuses one atomic named-basis shell definition and places the
-resulting explicit Cartesian shell content on the two supplied nuclear centers.
-It is intended for the first honest molecular QW residual-Gaussian completion
-and does not yet attempt arbitrary molecular placement. Shells through
-`lmax = 6` are supported by the shared Cartesian shell machinery.
-
-When `max_width` is supplied, it is a molecular core/locality cutoff: primitives
-wider than `max_width` are removed from each contracted shell before placement,
-and a shell contributes no supplement orbital only if all of its primitives are
-removed.
+The same Gaussian set on two equal nuclei. `nuclei` holds their two positions, and the other arguments are those of
+[`legacy_atomic_gaussian_supplement`](@ref).
 """
 function legacy_bond_aligned_diatomic_gaussian_supplement(
     atom::AbstractString,
@@ -814,30 +736,11 @@ function legacy_bond_aligned_diatomic_gaussian_supplement(
 end
 
 """
-    legacy_bond_aligned_heteronuclear_gaussian_supplement(
-        atom_a,
-        basis_name_a,
-        atom_b,
-        basis_name_b,
-        nuclei;
-        lmax = 0,
-        basisfile = nothing,
-        uncontracted = false,
-        max_width = nothing,
-    )
+    legacy_bond_aligned_heteronuclear_gaussian_supplement(atom_a, basis_name_a, atom_b, basis_name_b, nuclei; lmax = 0,
+                                                          basisfile = nothing, uncontracted = false, max_width = nothing)
 
-Build the first narrow mixed-species molecular supplement object for a
-bond-aligned heteronuclear diatomic.
-
-The object places one named atomic shell source on nucleus A and one distinct
-named atomic shell source on nucleus B. It is intentionally limited to the
-first honest two-center heteronuclear ordinary-QW line. Shells through
-`lmax = 6` are supported by the shared Cartesian shell machinery.
-
-When `max_width` is supplied, it is a molecular core/locality cutoff: primitives
-wider than `max_width` are removed from each contracted shell before placement,
-and a shell contributes no supplement orbital only if all of its primitives are
-removed.
+Gaussian sets on two different nuclei. `nuclei` holds their two positions, and the other arguments are those of
+[`legacy_atomic_gaussian_supplement`](@ref).
 """
 function legacy_bond_aligned_heteronuclear_gaussian_supplement(
     atom_a::AbstractString,
@@ -881,9 +784,7 @@ end
 """
     legacy_s_gaussian_data(atom, basis_name; kwargs...)
 
-Thin compatibility wrapper for the earlier He-`s` supplement helper.
-
-This now forwards to `legacy_atomic_gaussian_supplement(...; lmax = 0)`.
+An older name for [`legacy_atomic_gaussian_supplement`](@ref) with `lmax = 0`.
 """
 function legacy_s_gaussian_data(
     atom::AbstractString,

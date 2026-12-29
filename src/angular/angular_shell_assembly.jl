@@ -1,11 +1,9 @@
 """
     AtomicShellLocalInjectedAngularAssembly
 
-Experimental atom-side angular assembly built from shell-local injected angular
-bases across a list of shell radii.
-
-This object is still angular-only. It does not yet include radial coupling,
-Coulomb assembly, or any end-to-end atomic workflow.
+An angular basis for every radial function of an atom, made by [`build_atomic_shell_local_angular_assembly`](@ref). The functions of radial
+function a are the `shell_dimensions[a]` functions from number `shell_offsets[a]` on. `overlap` and `kinetic` are the matrices of 1 and of
+L²/2 between all angular functions. The other fields can change.
 """
 struct AtomicShellLocalInjectedAngularAssembly
     shell_radii::Vector{Float64}
@@ -45,21 +43,27 @@ function Base.show(io::IO, assembly::AtomicShellLocalInjectedAngularAssembly)
 end
 
 """
-    atomic_contact_integrals(rb, assembly; radial_grid, angular_quadrature,
-        supplements=nothing, supplement_labels=nothing, provenance=nothing)
-    atomic_contact_integrals(rb, shells, ranges; labels, kwargs...)
+    atomic_contact_integrals(basis, assembly; radial_grid, angular_quadrature, supplements = nothing, supplement_labels = nothing)
 
-Exact real-function contact geometry on explicit quadrature, not an IDA interaction.
-Returns `(factors, site_map, diagnostics, provenance)` in the supplied final order.
-The lower entrance uses actual angular bases and contiguous base-site ranges.
-Base site-map labels identify localized functions, not individual harmonics.
-Supplement input `(grid, reduced_values, channels)` supplies final phased reduced
-radial columns and one actual YlmChannel per appended function, with explicit labels.
-The harmonics of a supplement are real ones with the factor (-1)^m; the file that is
-written says so.
-No function reconstruction, normalization or phase alignment occurs. Volume
-weights are squared signed integrals; zero weights are legal (and diagnostic
-only for supplements). Accuracy and support coverage remain caller obligations.
+Integrals over products of four functions at one point, for an atom in angular gausslets:
+
+- `U_ij = ∫ φ_i² φ_j² d³r`,
+- `T_ij = ∫ φ_i³ φ_j d³r`,
+- `w_i = (∫ φ_i d³r)²`.
+
+They are what a correction needs that acts when two electrons meet. The result holds their radial and angular factors.
+[`materialize_atomic_contact_integrals`](@ref) makes the matrices, and [`write_atomic_contact_integrals_jld2`](@ref) a file.
+
+- `basis` holds the radial functions, `assembly` their angular ones ([`build_atomic_shell_local_angular_assembly`](@ref)).
+- `radial_grid` and `angular_quadrature = (; directions, weights)` are the points for the integrals. The products of four functions need a
+  finer grid than the overlaps. `diagnostics.overlap` of the result only says how well the grid does the overlaps, so repeat the calculation
+  with more points.
+- `supplements = (; grid, reduced_values, channels)` adds functions `u(r)/r · Y_lm`, with a column of u on the points of the same radial
+  grid and a [`YlmChannel`](@ref) for each. The harmonics are those of [`real_spherical_harmonic`](@ref). `supplement_labels` names them.
+  They must be orthonormal, among each other and to the other functions, before.
+
+In place of `assembly` the call takes a list of angular bases and one with the ranges of their functions. Then `labels` must name the
+functions.
 """
 function atomic_contact_integrals(rb::RadialBasis, assembly::AtomicShellLocalInjectedAngularAssembly; kwargs...)
     ranges = [o:o+d-1 for (o, d) in zip(assembly.shell_offsets, assembly.shell_dimensions)]
@@ -186,8 +190,7 @@ end
 """
     materialize_atomic_contact_integrals(result)
 
-Derive dense `(U,T,w)` from atomic contact factors, including every appended
-supplement. T remains signed and directed; no quadrature is repeated.
+The matrices `U` and `T` and the vector `w` from the result of [`atomic_contact_integrals`](@ref).
 """
 function materialize_atomic_contact_integrals(result)
     radial, angular, sites = result.factors.radial, result.factors.angular, result.site_map
@@ -240,11 +243,10 @@ function _promote_to_available_shell_order(order::Int, available_orders::Vector{
 end
 
 """
-    assign_atomic_angular_shell_orders(shell_radii; ord_min, ord_max, r_lo=0.15, r_hi=7.0, w_lo=0.2, w_hi=0.7, available_orders=sphere_point_set_orders())
+    assign_atomic_angular_shell_orders(radii; ord_min, ord_max, r_lo = 0.15, r_hi = 7.0, w_lo = 0.2, w_hi = 0.7)
 
-Assign experimental angular shell orders across a list of shell radii using the
-first narrow smooth schedule, then promote each requested order to the next
-available vendored point-set order.
+A number of points on the sphere for each radius: up to `ord_max` between `r_lo` and `r_hi` (in bohr), and down to `ord_min` closer to the
+nucleus and further out. `w_lo` and `w_hi` are the widths of the two transitions. The result is meant for the keyword `shell_orders`.
 """
 function assign_atomic_angular_shell_orders(
     shell_radii::AbstractVector{<:Real};
@@ -278,20 +280,14 @@ function assign_atomic_angular_shell_orders(
 end
 
 """
-    assign_atomic_angular_shell_orders(radial_ops::RadialAtomicOperators;
-                                      ord_max, estimated_energy_cutoff, required_l=1)
+    assign_atomic_angular_shell_orders(radial_operators; ord_max, estimated_energy_cutoff, required_l = 1)
 
-Experimental inner-shell point counts from one estimated angular-correlation
-budget in Ha. A correlated radial s-sector reference and projected IDA couplings
-estimate discarded channels; this is not a guaranteed reconstructed/continuum
-energy bound. Only the first `min(12,n)` shells may shrink, retaining at least
-`required_l` (s/p by default). Outer shells retain `ord_max`.
+The same with an estimate of the correlation energy. Close to the nucleus the high angular momenta give little of it, so fewer points are
+enough there. `estimated_energy_cutoff` is the energy in hartree that may be lost. It is an estimate for two electrons and no strict limit,
+so compare with a calculation that has `ord_max` points everywhere.
 
-Supports 1:40 radial functions and vendored 10:100 point rules, with
-`IntegralDiagonal` radial operators, inverse-r2 and all required multipoles
-(stored or available from retained samples). The bounded dense s-reference
-uses O(n^4) storage. Pass the returned `Vector{Int}` as `shell_orders` to the
-normal builder; keep `interaction_lmax=:auto`. Radius/default paths are unchanged.
+At most the 12 innermost radial functions get fewer points, and all functions keep the harmonics up to `required_l`. The call takes at most
+40 radial functions, and sets of 10 to 100 points.
 """
 function assign_atomic_angular_shell_orders(
     radial_ops::RadialAtomicOperators; ord_max, estimated_energy_cutoff, required_l=1,
@@ -567,11 +563,14 @@ function _assemble_shell_block_matrix(blocks::Matrix{Matrix{Float64}}, offsets::
 end
 
 """
-    build_atomic_shell_local_angular_assembly(shell_radii; shell_orders=nothing, beta=2.0, l_inject=:auto, tau=1e-12, whiten=:svd, ord_min=minimum(sphere_point_set_orders()), ord_max=maximum(sphere_point_set_orders()), r_lo=0.15, r_hi=7.0, w_lo=0.2, w_hi=0.7)
+    build_atomic_shell_local_angular_assembly(radii; shell_orders, beta = 2.0, l_inject = :auto)
 
-Build the first experimental atom-side angular assembly layer by assigning one
-shell-local injected angular basis to each shell radius and assembling exact
-pairwise overlap plus injected-sector angular kinetic blocks.
+An angular basis for every radial function of an atom, with the overlaps and kinetic energies between all of them. `radii` are the centers
+of the radial functions, `centers(basis)`, and `shell_orders` has a number of points on the sphere for each. The points are the library's
+sets, and [`shell_local_angular_profile`](@ref) makes the functions with `beta`, `l_inject`, `tau` and `whiten`.
+
+Without `shell_orders` the numbers come from the radii, as [`assign_atomic_angular_shell_orders`](@ref) says, with its keywords. Give
+`ord_min` and `ord_max` then, because without them they are the smallest and the largest set of the library.
 """
 function build_atomic_shell_local_angular_assembly(
     shell_radii::AbstractVector{<:Real};
@@ -613,15 +612,17 @@ function build_atomic_shell_local_angular_assembly(
 end
 
 """
-    build_atomic_shell_local_angular_assembly(shell_radii, profiles)
+    build_atomic_shell_local_angular_assembly(radii, profiles)
 
-Assemble one explicit `ShellLocalAngularProfile` per radial shell, preserving
-its actual basis, order and gauge. Input containers are copied; profile entries
-and repeated-key moment/pair arrays are shared read-only. Reported shell orders
-are final function counts. No family or radial schedule is inferred.
+The same with angular bases of your choice, such as the aligned ones. `profiles` has a [`ShellLocalAngularProfile`](@ref) for each radial
+function, and the same one can occur many times.
 
-Reuses expanded tables per profile and overlap/kinetic blocks per ordered key
-pair within this assembly. Final dense matrices still require O(D^2) storage.
+```julia
+stretch = AsinhMapping(c = 0.05, s = 0.2)
+basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = stretch))
+sphere = coiflet_angular_profile("Ih_32")
+shells = build_atomic_shell_local_angular_assembly(centers(basis), fill(sphere, length(basis)))
+```
 """
 function build_atomic_shell_local_angular_assembly(
     shell_radii::AbstractVector{<:Real},
@@ -755,10 +756,11 @@ function _assemble_shell_local_angular_profiles(
 end
 
 """
-    atomic_shell_local_angular_diagnostics(assembly::AtomicShellLocalInjectedAngularAssembly)
+    atomic_shell_local_angular_diagnostics(assembly)
 
-Return compact diagnostics for the first experimental shell-to-atom angular
-assembly layer.
+How exact the angular bases of an atom are: the largest errors of [`shell_local_injected_angular_diagnostics`](@ref) over all radial
+functions, and how much of the functions lies in harmonics beyond the last l that was taken into account (`max_shell_kinetic_tail`,
+`max_shell_interaction_tail`).
 """
 function atomic_shell_local_angular_diagnostics(assembly::AtomicShellLocalInjectedAngularAssembly)
     nshells = length(assembly.shells)

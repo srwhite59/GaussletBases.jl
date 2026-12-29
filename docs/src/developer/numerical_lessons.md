@@ -12,8 +12,8 @@ nobody has confirmed since. All times were measured once.
   shell or a slab. A *slab* is a thin flat region between two atoms or at the end of a box.
 - *d* is the grid spacing at a nucleus, and ``n_s`` the number of functions along the edge of a
   shell. Projected q-shells (PQS) have ``q = n_s``, White–Lindsey shells (WL) ``q = n_s - 2``.
-- A *matched Gaussian* stands for a residual Gaussian in the interaction. It has the same center and
-  the same width along each axis.
+- A *matched Gaussian* stands for a residual Gaussian in the interaction. The squares of the two have
+  the same center and the same width along each axis.
 
 ## Radial and angular bases
 
@@ -124,7 +124,7 @@ nobody has confirmed since. All times were measured once.
 - **Know whether a matrix is already divided by w.** Mistakes with w entered the code three times
   in 2026. Of the one-dimensional tables, `pair_factor_terms_raw` is not divided and
   `pair_factor_terms` is. In memory a finished matrix carries no label. The files say it, and
-  the reference has a table: [Is V divided by the integrals?](../reference/operators_and_diagnostics.md#Is-V-divided-by-the-integrals?)
+  the reference has a table: [Is V divided by the integrals?](../reference/interaction.md#Is-V-divided-by-the-integrals?)
 - **To put given orbitals into the basis exactly, replace functions and do not append.** Let A be
   the overlap of the new basis with the old one. The transformation ``W = A(A^T A)^{-1/2}`` brings
   each function as close as possible to one old function. Transform only the one-electron matrices

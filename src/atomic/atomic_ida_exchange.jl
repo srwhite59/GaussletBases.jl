@@ -68,23 +68,10 @@ function _sectorized_exchange_blocks(
 end
 
 """
-    exchange_matrix(ops::AtomicIDAOperators, density::AbstractMatrix)
+    exchange_matrix(operators::AtomicIDAOperators, density)
 
-Build the exchange/Fock-style one-body matrix in the current atomic IDA/local
-diagonal approximation from a spatial one-particle density matrix.
-
-The input density is interpreted in the spatial-orbital basis exposed by
-`orbitals(ops)`. Unlike `direct_matrix`, this exchange term uses the full
-radial-pair density blocks
-
-```math
-\rho_{(p,\alpha),(q,\beta)}
-```
-
-and produces a full two-site one-body matrix on that same spatial-orbital
-basis. The current approximation still comes from the local diagonal radial
-multipole tables in `AtomicIDAOperators`; it is not a fully general Coulomb
-contraction beyond the present atomic IDA structure.
+The exchange matrix K for the electrons of one spin with the density matrix `density`. The page [The exchange matrix of an atom](@ref) has
+the formula.
 """
 function exchange_matrix(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real})
     radial_dim = size(radial_multipole(ops, 0), 1)

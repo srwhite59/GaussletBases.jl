@@ -320,7 +320,9 @@ end
 """
     GaussletFamily(name)
 
-Canonical built-in gausslet family descriptor such as `GaussletFamily(:G10)`.
+A kind of gausslet, for example `GaussletFamily(:G10)`. Everywhere the name alone is enough, `:G10`. There are four kinds. A row of `:G4`
+describes polynomials exactly up to degree 2, `:G6` up to degree 4, `:G8` up to 6 and `:G10` up to 8. The higher the number, the longer the
+tails.
 """
 struct GaussletFamily
     name::Symbol
@@ -338,7 +340,12 @@ end
 """
     Gausslet(family; center=0.0, spacing=1.0)
 
-Callable one-dimensional gausslet defined exactly by a compact Gaussian stencil.
+One gausslet. `g(x)` is its value. It is a fixed sum of Gaussians, see [`stencil`](@ref).
+
+```julia
+g = Gausslet(:G10; center = 1.0, spacing = 0.5)
+g(1.0), derivative(g, 1.2), integral_weight(g)   # the integral is the root of the spacing
+```
 """
 struct Gausslet <: AbstractBasisFunction1D
     family::GaussletFamily

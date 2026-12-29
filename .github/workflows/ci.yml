@@ -25,9 +25,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Functions, atoms and documents
+          - name: Functions and atoms
             julia: "1.10"
-            groups: core,ida,radial,misc,angular_public,docs
+            groups: core,ida,radial,misc,angular_public
+          - name: Programs in the documents
+            julia: "1.13"
+            groups: docs
           - name: Molecular bases and examples
             julia: "1.10"
             groups: cartesian,examples

@@ -1,10 +1,9 @@
 """
     ScreenedHartreeCorrection
 
-Accessor-only result of [`screened_hartree_correction`](@ref). Read its public
-correction matrix, scalar, signed consistency error, and field kind through the
-four `screened_hartree_*` accessors; its fields and internal representation are
-not a stable public interface.
+The result of [`screened_hartree_correction`](@ref). Read it with [`screened_hartree_delta_one_body`](@ref),
+[`screened_hartree_energy_constant`](@ref), [`screened_hartree_consistency_error`](@ref) and [`screened_hartree_field_kind`](@ref). Its
+fields can change.
 """
 struct ScreenedHartreeCorrection
     delta_one_body::Matrix{Float64}
@@ -111,15 +110,11 @@ function _public_hartree_field(name, matrix, self_integral, provenance)
 end
 
 """
-    ExactRepresentedHartreeField(matrix, reference_coulomb_self_integral;
-        provenance)
+    ExactRepresentedHartreeField(J, self_repulsion; provenance)
 
-Supplied direct Hartree field evaluated for the declared represented density.
-The constructor copies and symmetrizes `matrix`; when assembling a correction,
-it must share one orthonormal basis and ordering with the interaction and
-reference coefficients. `reference_coulomb_self_integral` is
-`Tr(P0 * matrix) = (rho0|rho0)`. "Exact" refers to the declared represented
-density and Coulomb representation, not continuum exactness.
+The potential of a reference density ρ₀ in the basis, for [`screened_hartree_correction`](@ref). J is the matrix of ∫ ρ₀(r′)/|r − r′| d³r′,
+and `self_repulsion` the integral (ρ₀|ρ₀) = ∫∫ ρ₀(r) ρ₀(r′)/|r − r′| d³r d³r′. The density must be exactly that of orbitals in the basis,
+because the call checks that Tr(P₀ J) = (ρ₀|ρ₀). `provenance` is a note of your own and is needed.
 """
 struct ExactRepresentedHartreeField
     matrix::Matrix{Float64}
@@ -139,14 +134,10 @@ struct ExactRepresentedHartreeField
 end
 
 """
-    FittedReferenceHartreeField(matrix, density_coulomb_self_integral;
-        provenance)
+    FittedReferenceHartreeField(J, self_repulsion; provenance)
 
-Supplied fitted-potential direct Hartree field. The constructor copies and
-symmetrizes `matrix`; when assembling a correction, it must share one
-orthonormal basis and ordering with the interaction and reference coefficients.
-`density_coulomb_self_integral` is the self integral of the underlying fitted
-density representation and is not redefined by the potential fit.
+The same for a potential that was fitted, for example with Gaussians. `self_repulsion` is (ρ₀|ρ₀) of the density itself. Then Tr(P₀ J) and
+(ρ₀|ρ₀) differ by the error of the fit. [`screened_hartree_consistency_error`](@ref) returns the difference.
 """
 struct FittedReferenceHartreeField
     matrix::Matrix{Float64}
@@ -402,15 +393,22 @@ function _public_screened_hartree_tolerances(representation_atol,
 end
 
 """
-    screened_hartree_correction(
-        V_IDA, field, reference_coefficients, occupations; kwargs...)
+    screened_hartree_correction(V, field, orbitals, occupations; representation_atol = 1e-8, density_nonnegativity_atol = 1e-12, symmetry_atol = 1e-10,
+        closure_atol = 1e-8)
 
-Assemble a direct screened-Hartree correction from an
-[`ExactRepresentedHartreeField`](@ref) or [`FittedReferenceHartreeField`](@ref).
-`V_IDA`, the supplied field matrix, and `reference_coefficients` must use the
-same orthonormal basis and ordering. `occupations` are finite, nonnegative,
-spin-summed occupations and may be fractional. This operation consumes an
-already evaluated field; it does not construct or fit one.
+Gives a reference density ρ₀ its exact Coulomb energy and potential, and leaves V only the difference to it. The page
+[Hartree screening](@ref) explains the method and has an example.
+
+- `V` is the interaction, [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
+- `orbitals` are the orbitals of ρ₀, in columns, in the same orthonormal basis. They must be orthonormal, or the call stops. `occupations`
+  are their numbers of electrons, both spins together. They can be fractions.
+- `field` is the potential of ρ₀: an [`ExactRepresentedHartreeField`](@ref) or a [`FittedReferenceHartreeField`](@ref). The call does not
+  compute it.
+
+The functions must have the same order in `V`, `field` and `orbitals`. The call can only warn if V does not fit the other two.
+
+Add [`screened_hartree_delta_one_body`](@ref) to h and [`screened_hartree_energy_constant`](@ref) to the energy, and keep V as it is. The
+keywords are the limits of the checks.
 """
 function screened_hartree_correction(
     V_IDA,
@@ -460,23 +458,22 @@ end
 """
     screened_hartree_delta_one_body(correction)
 
-Return a copy of the screened direct one-body correction matrix.
+The matrix that you add to h: J₀ − diagonal(V q₀), with the density q₀ of the reference on the functions.
 """
 screened_hartree_delta_one_body(c::ScreenedHartreeCorrection) = copy(c.delta_one_body)
 
 """
     screened_hartree_energy_constant(correction)
 
-Return the separate screened direct total-energy constant.
+The number that you add to the energy: ½ q₀ᵀ V q₀ − ½ (ρ₀|ρ₀).
 """
 screened_hartree_energy_constant(c::ScreenedHartreeCorrection) = c.energy_constant
 
 """
     screened_hartree_consistency_error(correction)
 
-Return the signed field-consistency error
-`Tr(P0 * J0) - (rho0|rho0)`. The exact represented route enforces closure;
-the fitted route reports this signed fit discrepancy.
+Tr(P₀ J₀) − (ρ₀|ρ₀). It is zero up to rounding for an exact potential. For a fitted one it shows the error of the fit. It is not the error
+of the energy.
 """
 screened_hartree_consistency_error(c::ScreenedHartreeCorrection) =
     _screened_hartree_trace_product(c.P0, c.J0_G) - c.E0_G
@@ -484,7 +481,7 @@ screened_hartree_consistency_error(c::ScreenedHartreeCorrection) =
 """
     screened_hartree_field_kind(correction)
 
-Return `:exact_represented` or `:fitted_reference` for the supplied field route.
+`:exact_represented` or `:fitted_reference`, for the two kinds of `field`.
 """
 function screened_hartree_field_kind(correction::ScreenedHartreeCorrection)
     kind = correction.packet_summary.source

@@ -110,22 +110,14 @@ function _gto_overlap_matrix(
 end
 
 """
-    gto_overlap_matrix(working, probes; block_indices = nothing)
+    gto_overlap_matrix(working, gaussians; block_indices = nothing)
 
-Return the exact overlap matrix `S_BG = <B|G>` between a supported Cartesian
-working basis `B` and a legacy Gaussian probe family `G`.
+The overlaps between the functions of a Cartesian basis and Gaussians: a row for each function of the basis, a column for each Gaussian.
+With the coefficients C of an orbital in these Gaussians, S C is its projection on the basis. `block_indices` picks rows.
 
-`working` may be the result of `cartesian_base_working_basis`,
-`cartesian_collinear_working_basis` or `cartesian_residual_gto_mwg_system`, a
-`CartesianBasisRepresentation3D`, a supported public
-Cartesian basis object such as a bond-aligned ordinary basis or nested fixed
-block, a `MappedUniformBasis` interpreted as its 3D Cartesian direct product, or
-an `OrdinaryCartesianOperators3D`, with or without residual Gaussians. `probes` may be a legacy Gaussian
-supplement or a `CartesianGaussianShellSupplementRepresentation3D`.
-
-When `block_indices` is supplied, only those working-basis rows are returned.
-Block policy is intentionally external: this helper does not choose octants,
-shells, DG regions, or any other geometry partition.
+`working` is the result of `cartesian_base_working_basis`, `cartesian_collinear_working_basis` or `cartesian_residual_gto_mwg_system`, one
+of the older bases, or a one-dimensional basis with a map, which then stands for the product of three. `gaussians` is a set such as
+[`legacy_atomic_gaussian_supplement`](@ref) returns, or a [`CartesianGaussianShellSupplementRepresentation3D`](@ref).
 """
 function gto_overlap_matrix(working, probes; block_indices = nothing)
     working_representation = _gto_working_representation(working)
@@ -179,19 +171,11 @@ function gto_overlap_matrix(
 end
 
 """
-    gto_occupancy_matrix(working, probes; weights = :uniform, block_indices = nothing)
+    gto_occupancy_matrix(working, gaussians; weights = :uniform, block_indices = nothing)
 
-Build a density-like GTO importance operator for basis-design work:
-
-`M_I = S_{I,G} W S_{G,I}`
-
-where `S_{I,G}` is the exact block-restricted overlap from
-`gto_overlap_matrix(...)`. The result is an RDM-like design/occupancy matrix,
-not a physical one-particle density matrix and not an SCF object.
-
-First-pass weighting supports `weights = :uniform` and explicit real weight
-vectors with one entry per probe orbital. `weights = :shell_equalized` is a
-reserved future option and is intentionally not implemented yet.
+S W Sᵀ with the overlaps S from [`gto_overlap_matrix`](@ref) and a weight for each Gaussian. Its eigenvectors with large eigenvalues are the
+combinations of the basis functions that these Gaussians need most. This helps to design smaller bases. It is not a density matrix.
+`weights` is `:uniform` or a list of numbers.
 """
 function gto_occupancy_matrix(working, probes; weights = :uniform, block_indices = nothing)
     overlap = gto_overlap_matrix(working, probes; block_indices = block_indices)

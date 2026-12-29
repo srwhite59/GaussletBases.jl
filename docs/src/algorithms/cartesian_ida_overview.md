@@ -1,129 +1,83 @@
-# Cartesian PQS and IDA Overview
+# How a Cartesian basis is built
 
-This page is the entry point for the Cartesian PQS and integral-diagonal
-approximation (IDA) algorithm pages. It fixes common notation and the dependency
-graph used by the public algorithm suite.
+This page gives the whole construction in short. The pages behind the links have the details, and the
+[notes for developers](../developer/index.md) follow the code.
 
-## Dependency Graph
+## 1. A row of gausslets
 
-The intended construction order is:
-
-```text
-1D gausslet / PGDG data
--> Cartesian product operators
--> PQS localized shell basis
--> localized IDA Hamiltonian
--> optional residual-Gaussian extension
--> optional deliberate orbital transformations
-```
-
-The basis-construction steps are separate from later orbital rotations. A
-later frozen-core or natural-orbital transformation may rotate orbitals on
-purpose, but it is not a repair step for basis construction.
-
-## Notation
-
-- `S`: overlap matrix.
-- `K`: kinetic-energy matrix.
-- `U_A`: uncharged attraction matrix for center `A`,
-  `<chi_i|-1/r_A|chi_j>`.
-- `Z_A`: nuclear charge at center `A`.
-- `Vee`: two-index IDA electron-electron interaction matrix in the localized
-  IDA basis.
-- `C`: orbital coefficient matrix in a localized IDA basis.
-- `L_s`: shell-local Lowdin transform for projected PQS shell `s`.
-- `L_R`: residual-Gaussian Lowdin transform after projection out of the fixed
-  gausslet/PQS space.
-
-`T` is reserved for kinetic energy only. Orbital coefficient matrices are
-called `C`, not `T`.
-
-## Spaces and Dimensions
-
-The base all-electron Cartesian IDA Hamiltonian has one localized working
-basis. In that basis:
-
-- `K` is `n x n`.
-- each `U_A` is `n x n`.
-- `Vee` is `n x n`.
-- nuclear positions are stored as `ncenter x 3`, one row per center.
-- orbital coefficient matrices `C` are `n x m` when a later calculation chooses
-  `m` orbitals.
-
-There is no public all-electron density-transform map in this base contract.
-Under a deliberate orbital rotation, IDA contractions use elementwise products
-of orbital coefficients in the same localized IDA basis.
-
-## Algorithm Pages
-
-- [Cartesian low-dimensional operator assembly](cartesian_low_dimensional_operator_assembly.md)
-  defines how one-dimensional data build Cartesian overlap, kinetic, nuclear,
-  moment, and IDA pair quantities.
-- [PQS shell construction](pqs_shell_construction.md) defines the localized
-  shell-projection algorithm, the bond-aligned diatomic atom-contact core
-  hull rule, and the allowed shell-local Lowdin transforms.
-- [Residual-Gaussian extension](residual_gaussian_extension.md) defines the
-  one-sided residualization and residual-block Lowdin for Gaussian supplements.
-- [IDA Hamiltonian and counterpoise](ida_hamiltonian_and_counterpoise.md)
-  defines the public base Hamiltonian convention: `K`, separated unit-nuclear
-  `{U_A}`, `Vee`, charges, positions, and nuclear repulsion.
-
-## Allowed Orthogonalizations
-
-Only two orthogonalization steps are part of the PQS plus residual-Gaussian
-algorithm:
-
-1. shell-local Lowdin transforms inside each projected PQS shell block;
-2. residual-Gaussian Lowdin transforms inside the Gaussian residual block after
-   projection out of the fixed gausslet/PQS space.
-
-## Forbidden Operations
-
-- No symmetric Lowdin over all assembled PQS core and shell functions.
-- No symmetric Lowdin over gausslets/PQS plus residual Gaussians.
-- No rotation of previously accepted shell blocks while constructing a later
-  shell.
-- No use of a global orthogonalization to hide a shell-projection error.
-- No public all-electron split between a "final orbital basis" and a separate
-  "density gauge" for IDA. The base all-electron IDA contract has one localized
-  working basis.
-
-## Numerical Invariants
-
-The completed localized basis should satisfy:
+A gausslet G is a fixed sum of Gaussians of equal width, a third of a step apart:
 
 ```math
-B^T S B \approx I.
+G(x) = \frac{1}{\sqrt{2\pi}} \sum_k c_k \, e^{-(3x-k)^2/2}, \qquad c_{-k} = c_k .
 ```
 
-For residual Gaussians appended to a fixed PQS/gausslet basis `G`, the expected
-checks are:
+The numbers ``c_k`` are chosen so that the functions ``G(x - i)`` of a row are orthonormal, and so that each one integrates smooth
+functions like a point. `:G10`, the usual kind, does this for polynomials of high degree.
+
+Near a nucleus the functions must be closer together. A map u(x) says at which place of the even row the point x lies. The stretched
+functions are orthonormal again:
 
 ```math
-G^T S G \approx I,
-\qquad
-G^T S R \approx 0,
-\qquad
-R^T S R \approx I.
+g_i(x) = \sqrt{u'(x)}\; G(u(x) - i), \qquad \text{distance between neighbors at } x: \; 1/u'(x) .
 ```
 
-## Code Map
+For one atom with charge Z the map is ``u(x) = \sinh^{-1}(x/a)/s + x/T`` with ``a = d/s`` and ``s = \sqrt{Zd}``. Here d is `core_spacing` and T is
+`tail_spacing`. For several nuclei the map has one such term for each.
 
-Current implementation surfaces are:
+A stretched Gaussian is no longer a Gaussian. The library takes a plain Gaussian of the local width in its place and makes the row
+orthonormal again. Then every integral is one between Gaussians, and is done exactly.
 
-- `src/cartesian/cartesian_final_basis_realization/pqs_terminal_basis_realization.jl`
-  for current support-local terminal realization.
-- `src/cartesian/cartesian_final_basis_realization/pqs_terminal_one_body.jl` and
-  `src/cartesian/cartesian_final_basis_realization/pqs_terminal_ida.jl` for current
-  terminal one-body and IDA assembly.
-- `src/cartesian/cartesian_ida_hamiltonian.jl` for the public one-basis IDA Hamiltonian
-  object and minimal artifact reader/writer.
-- `src/cartesian/cartesian_gaussian_axis_integrals.jl` for shared Cartesian Gaussian axis
-  integral kernels where present.
+## 2. The lattice
 
-## Current Implementation Deviations
+The products ``g_i(x)\,g_j(y)\,g_k(z)`` form a lattice in space. Their matrices are products of
+[one-dimensional tables](cartesian_low_dimensional_operator_assembly.md). For the potential of a nucleus and for V, 1/r is written as a sum of 135
+Gaussians, because a Gaussian of r is a product of three factors.
 
-The active PQS route no longer applies the forbidden global core/shell Lowdin
-cleanup. The public base facade exposes bounded origin-centered one-center and
-homonuclear z-axis diatomic constructions; supplements, corrections, and
-broader molecular geometries remain separate workflows.
+## 3. The shells
+
+A lattice for H₂ easily has 13,000 functions. A cube around each nucleus is kept. Everything around it is divided into shells, and in each
+shell the functions of the lattice are combined into fewer. [The shells](pqs_shell_construction.md) has the rules.
+
+After this step a function ``\chi_f = \sum_i C_{if}\, G_i`` is a sum of lattice functions ``G_i``, all in one shell. It is still localized,
+and ``w_f = \sum_i C_{if}\, w_i`` is its integral.
+
+## 4. The residual Gaussians
+
+Gaussians of an ordinary basis set are added at the nuclei. The gausslets are projected out of them, and what is left is made
+orthonormal. See [Residual Gaussians](residual_gaussian_extension.md).
+
+## 5. The repulsion between the electrons
+
+```math
+V_{fg} = \frac{1}{w_f\,w_g} \iint \frac{\chi_f(\mathbf r)\,\chi_g(\mathbf r')}{|\mathbf r-\mathbf r'|}\, d^3r\, d^3r' .
+```
+
+This is the *integral diagonal approximation*. It uses that ``\chi_f`` acts like a point: the density ``\chi_f\chi_g`` counts as ``\delta_{fg}\,\chi_f/w_f``.
+[The Hamiltonian](ida_hamiltonian_and_counterpoise.md) shows how V is used.
+
+## Rules for new constructions
+
+**V belongs to the functions it was made for.** A one-electron matrix h changes with every change of the basis: ``C^T h C``. V does not. So the
+construction mixes functions in three places only, and V is made afterwards:
+
+- along a row, when it is made orthonormal again;
+- inside one shell;
+- among the residual Gaussians.
+
+Never make all functions together orthonormal at the end. That would mix gausslets with each other and with Gaussians, and they would no longer
+act like points.
+
+**Two shells never overlap,** because each function of the lattice belongs to one shell only, and these functions are orthonormal. If two shells do
+overlap, a list of functions is wrong. An orthogonalization would only hide it.
+
+At the end all functions together are orthonormal, to better than 1e-7. The code checks this and stops if it is not so.
+
+## Where it is in the code
+
+| Step | File in `src` |
+| :--- | :--- |
+| rows and maps | `foundation/bases.jl`, `foundation/mappings.jl`, `ordinary/ordinary_pgdg.jl` |
+| cubes, shells and slabs | `cartesian/cartesian_shellification/terminal_geometry.jl` |
+| the functions of the shells | `cartesian/cartesian_final_basis_realization/` |
+| residual Gaussians | `cartesian/cartesian_residual_gaussians/` |
+| the public functions | `cartesian/cartesian_base_hamiltonian.jl` |

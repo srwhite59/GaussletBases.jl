@@ -1,11 +1,8 @@
 """
     EGOIDensityDensityCorrectionResult
 
-Matrix-level result returned by [`egoi_density_density_correction`](@ref).
-`interaction_matrix` is the corrected density-density interaction matrix,
-`interaction_delta` is the symmetric correction added to the input matrix, and
-`diagnostics` records target-space residuals, correction sizes, and product
-matrix conditioning.
+The result of [`egoi_density_density_correction`](@ref): the corrected V (`interaction_matrix`), what was added to it (`interaction_delta`),
+and `diagnostics` with the errors that remain and the size of the change.
 """
 struct EGOIDensityDensityCorrectionResult
     interaction_matrix::Matrix{Float64}
@@ -16,9 +13,8 @@ end
 """
     StationaryFockCorrectionResult
 
-Matrix-level result returned by [`stationary_fock_one_body_correction`](@ref).
-`fock_matrix` is `F + one_body_delta`; the same symmetric `one_body_delta` is
-intended to be added to the one-body Hamiltonian that generated `F`.
+The result of [`stationary_fock_one_body_correction`](@ref): the symmetric matrix `one_body_delta`, which you add to h, and `fock_matrix`,
+the Fock matrix with it.
 """
 struct StationaryFockCorrectionResult
     fock_matrix::Matrix{Float64}
@@ -29,10 +25,8 @@ end
 """
     HamiltonianCorrectionResult
 
-Combined matrix-level result returned by
-[`egoi_stationary_hamiltonian_correction`](@ref) and the ordinary convenience
-adapter. `one_body_hamiltonian` and `interaction_matrix` are the final matrices;
-`one_body_delta` and `interaction_delta` are final-minus-initial matrix deltas.
+A corrected Hamiltonian: `one_body_hamiltonian` and `interaction_matrix`, and the changes `one_body_delta` and `interaction_delta`.
+[`egoi_stationary_hamiltonian_correction`](@ref) makes it.
 """
 struct HamiltonianCorrectionResult
     one_body_hamiltonian::Matrix{Float64}
@@ -45,11 +39,9 @@ end
 """
     OrdinaryProjectedHamiltonianCorrectionTarget
 
-Convenience target object produced by
-[`ordinary_cartesian_projected_gaussian_target`](@ref). It carries Gaussian
-target coefficients, their projection into an orthonormal ordinary working
-basis, the dense Gaussian exact target Coulomb matrix, occupations, selected
-Gaussian column indices, and projection diagnostics.
+The chosen orbitals for a correction, made by [`ordinary_cartesian_projected_gaussian_target`](@ref): in the basis (`projected_orbitals`)
+and in Gaussians (`gaussian_coefficients`), with their exact repulsion integrals (`exact_target`) and the numbers of electrons
+(`occupations`).
 """
 struct OrdinaryProjectedHamiltonianCorrectionTarget
     projected_orbitals::Matrix{Float64}
@@ -128,12 +120,10 @@ function _hc_qr_orthonormalize_columns(matrix::AbstractMatrix{<:Real})
 end
 
 """
-    egoi_target_product_matrix(Qtarget)
+    egoi_target_product_matrix(Q)
 
-Return the density-product matrix used by the EGOI correction. `Qtarget`
-columns are target orbitals represented in an orthonormal working basis. Output
-columns are pointwise products `Qtarget[:, i] .* Qtarget[:, j]`, with target
-pair index `(j - 1) * ntarget + i`.
+The products Q[:, i] .* Q[:, j] of all pairs of orbitals, a column for each. The pair (i, j) stands in column (j − 1) n + i for n orbitals.
+The orbitals are columns of Q in an orthonormal basis.
 """
 function egoi_target_product_matrix(Qtarget::AbstractMatrix{<:Real})
     q = Matrix{Float64}(Qtarget)
@@ -199,12 +189,10 @@ function _egoi_gaussian_pair_transform(Ctarget::AbstractMatrix{<:Real})
 end
 
 """
-    egoi_target_coulomb_matrix(pair_coulomb, Ctarget)
+    egoi_target_coulomb_matrix(pair_coulomb, C)
 
-Transform a dense Gaussian pair Coulomb matrix into target-orbital pair space. The result holds the integrals of the orbitals
-themselves, not divided by anything.
-`pair_coulomb` uses the [`gaussian_coulomb_pair_index`](@ref) convention, and
-`Ctarget` columns are target orbitals in that Gaussian basis.
+The repulsion integrals between the products of orbitals, from the table [`gaussian_coulomb_pair_matrix`](@ref) of the Gaussians. The
+orbitals are the columns of C. These are the integrals themselves, not divided by anything.
 """
 function egoi_target_coulomb_matrix(
     pair_coulomb::AbstractMatrix{<:Real},
@@ -226,17 +214,15 @@ function egoi_target_coulomb_matrix(
 end
 
 """
-    egoi_density_density_correction(V, Qtarget, exact_target; regularization=1e-18)
+    egoi_density_density_correction(V, Q, exact; regularization = 1e-18)
 
-Compute a symmetric density-density correction `ΔV` so the target-orbital pair
-space reproduces `exact_target` as closely as possible:
-`P' * (V + ΔV) * P ≈ exact_target`, where `P =
-egoi_target_product_matrix(Qtarget)`. `V` must be
+Changes V so that a few orbitals, the columns of Q in an orthonormal basis, get their exact repulsion integrals. Among all symmetric
+matrices ΔV with Pᵀ (V + ΔV) P = `exact`, where P are the products of the orbitals ([`egoi_target_product_matrix`](@ref)), the smallest one
+is taken. `exact` comes from [`egoi_target_coulomb_matrix`](@ref). V must be
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 
-Positive regularization uses the CR2 smooth SVD filter in the product basis.
-At zero, the correction uses a pseudoinverse on the numerical product rank,
-leaving discarded product directions uncorrected. Diagnostics report the rank.
+Products that are nearly the same make the change large. `regularization` damps them. With 0 the call leaves out products that depend on the
+others, and `diagnostics` says how many were kept.
 """
 function egoi_density_density_correction(
     V::AbstractMatrix{<:Real},
@@ -283,10 +269,9 @@ function egoi_density_density_correction(
 end
 
 """
-    projected_orbital_density(Qtarget, occupations)
+    projected_orbital_density(Q, occupations)
 
-Return the full projected density matrix `sum_a occupations[a] * q_a*q_a'` in
-an orthonormal working basis.
+The density matrix `Σ_a n_a q_a q_aᵀ` of orbitals with `n_a` electrons each. The orbitals are the columns of Q in an orthonormal basis.
 """
 function projected_orbital_density(
     Qtarget::AbstractMatrix{<:Real},
@@ -306,12 +291,10 @@ function projected_orbital_density(
 end
 
 """
-    density_density_restricted_fock(H, V, D)
+    density_density_restricted_fock(h, V, D)
 
-Build the density-density restricted Fock matrix
-`H + Diagonal(V * diag(D)) - 0.5 .* (D .* V)`. `V` must be
-[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. `D` is the full projected working-basis density matrix
-from [`projected_orbital_density`](@ref).
+The Fock matrix for closed shells, h + diagonal(V n) − ½ V .* D, with the density matrix D of all electrons and its diagonal n. V must be
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function density_density_restricted_fock(
     H::AbstractMatrix{<:Real},
@@ -330,10 +313,9 @@ function density_density_restricted_fock(
 end
 
 """
-    occupied_virtual_fock_residual(F, Qocc)
+    occupied_virtual_fock_residual(F, Q)
 
-Return `(I - P) * F * P` in the Euclidean working-basis metric, where columns
-of `Qocc` are QR-orthonormalized before forming `P = Q * Q'`.
+(1 − P) F P, where P projects on the occupied orbitals, the columns of Q in an orthonormal basis. It is zero for a solution of Hartree–Fock.
 """
 function occupied_virtual_fock_residual(
     F::AbstractMatrix{<:Real},
@@ -349,12 +331,10 @@ function occupied_virtual_fock_residual(
 end
 
 """
-    stationary_fock_one_body_correction(F, Qocc)
+    stationary_fock_one_body_correction(F, Q)
 
-Return a symmetric one-body correction that cancels the occupied-virtual Fock
-residual for the QR-orthonormalized occupied subspace. This routine assumes an
-orthonormal Euclidean working basis and intentionally has no general
-metric-overlap API.
+A symmetric change of h that makes the occupied orbitals Q a solution of Hartree–Fock: it cancels (1 − P) F P and its transpose. The basis
+must be orthonormal. The result is a [`StationaryFockCorrectionResult`](@ref).
 """
 function stationary_fock_one_body_correction(
     F::AbstractMatrix{<:Real},
@@ -408,13 +388,14 @@ function _hc_occupied_target_columns(
 end
 
 """
-    egoi_stationary_hamiltonian_correction(H, V, Qtarget, exact_target, occupations;
-        include_egoi=true, include_stationary=true, regularization=1e-18)
+    egoi_stationary_hamiltonian_correction(h, V, Q, exact, occupations; include_egoi = true, include_stationary = true, regularization = 1e-18)
 
-Compose the EGOI density-density interaction correction and the stationary-Fock
-one-body correction on dense matrices in an orthonormal working basis. `V` must be
-[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions, and `exact_target` holds the
-integrals of the target orbitals themselves.
+Changes V so that a few orbitals get their exact repulsion integrals ([`egoi_density_density_correction`](@ref)), and then h so that these
+orbitals stay a solution of Hartree–Fock ([`stationary_fock_one_body_correction`](@ref)). The orbitals are the columns of Q in an
+orthonormal basis, and `occupations` are their numbers of electrons, both spins together.
+
+V must be [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. `exact` holds the integrals of the
+orbitals themselves. The result is a [`HamiltonianCorrectionResult`](@ref).
 """
 function egoi_stationary_hamiltonian_correction(
     H::AbstractMatrix{<:Real},
@@ -478,18 +459,12 @@ function egoi_stationary_hamiltonian_correction(
 end
 
 """
-    ordinary_cartesian_projected_gaussian_target(operators, supplement, coefficients;
-        indices=nothing, occupations=2 for each orbital, expansion=coulomb_gaussian_expansion(),
-        max_orbitals=64)
+    ordinary_cartesian_projected_gaussian_target(operators, gaussians, coefficients; indices = nothing, occupations, expansion, max_orbitals = 64)
 
-Project selected Gaussian target orbitals into an ordinary Cartesian working
-basis, normalize each projected column, and build their dense Gaussian exact
-Coulomb target matrix, not divided by anything. Diagnostics retain the raw projected Gram/column norms
-and the normalized Gram so projection quality remains visible. `occupations` are
-the numbers of electrons in the orbitals, both spins together, because
-[`density_density_restricted_fock`](@ref) needs them so. This is a
-convenience adapter for the shared matrix correction layer, not a separate
-ordinary-specific correction model.
+Prepares chosen orbitals for a correction in the older bases of `ordinary_cartesian_qiu_white_operators`. The orbitals are the columns of
+`coefficients` in the Gaussians, or those that `indices` picks. They are projected on the basis and normalized, and their exact repulsion
+integrals are computed, not divided by anything. `occupations` are the numbers of electrons in them, both spins together, 2 if not given.
+`diagnostics` says how much of each orbital the basis holds.
 """
 function ordinary_cartesian_projected_gaussian_target(
     operators::OrdinaryCartesianOperators3D,
@@ -565,13 +540,11 @@ function ordinary_cartesian_projected_gaussian_target(
 end
 
 """
-    ordinary_cartesian_egoi_stationary_correction(operators; target,
-        nuclear_charges=nothing, include_egoi=true, include_stationary=true,
-        regularization=1e-18, overlap_tol=1e-8)
+    ordinary_cartesian_egoi_stationary_correction(operators; target, nuclear_charges = nothing, include_egoi = true, include_stationary = true,
+        regularization = 1e-18, overlap_tol = 1e-8)
 
-Apply the shared matrix-level EGOI/stationary correction machinery to an
-ordinary Cartesian QW operator payload. The result is a
-[`HamiltonianCorrectionResult`](@ref), not a new operator payload. Its V is
+[`egoi_stationary_hamiltonian_correction`](@ref) for the older bases of `ordinary_cartesian_qiu_white_operators`, with the orbitals from
+[`ordinary_cartesian_projected_gaussian_target`](@ref). V of the result is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions, like the one of `operators`.
 """
 function ordinary_cartesian_egoi_stationary_correction(

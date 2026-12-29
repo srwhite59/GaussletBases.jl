@@ -374,81 +374,78 @@ export AbstractFunction1D,
 """
     AbstractFunction1D
 
-Abstract supertype for callable one-dimensional function objects.
+Any function of one variable that this library makes. `f(x)` gives its value.
 """
 abstract type AbstractFunction1D end
 
 """
     AbstractPrimitiveFunction1D <: AbstractFunction1D
 
-Abstract supertype for lowest-level primitive function objects.
+The simple functions, such as [`Gaussian`](@ref), of which all others are sums.
 """
 abstract type AbstractPrimitiveFunction1D <: AbstractFunction1D end
 
 """
     AbstractBasisFunction1D <: AbstractFunction1D
 
-Abstract supertype for higher-level callable basis functions.
+The functions of a basis, such as `basis[3]`.
 """
 abstract type AbstractBasisFunction1D <: AbstractFunction1D end
 
 """
     AbstractCoordinateMapping
 
-Abstract supertype for coordinate maps between physical `x` and reference `u`.
+Any map u(x), such as [`AsinhMapping`](@ref). For a map of your own write methods for [`uofx`](@ref), [`xofu`](@ref), [`dudx`](@ref) and
+[`du2dx2`](@ref).
 """
 abstract type AbstractCoordinateMapping end
 
 """
     AbstractBasisSpec
 
-Abstract supertype for public basis-construction recipes.
+Any recipe for a one-dimensional basis, such as [`RadialBasisSpec`](@ref). [`build_basis`](@ref) makes the basis.
 """
 abstract type AbstractBasisSpec end
 
 """
     AbstractDiagonalApproximation
 
-Abstract supertype for supported diagonal-approximation choices in the radial
-electron-electron operator layer.
+Any choice for the radial part of the repulsion, such as [`IntegralDiagonal`](@ref).
 """
 abstract type AbstractDiagonalApproximation end
 
 """
     value(f, x)
 
-Evaluate `f` at physical coordinate `x` through its normal evaluation route.
-Calling an `AbstractFunction1D` as `f(x)` delegates here.
+The value of the function f at x, the same as `f(x)`.
 """
 function value end
 
 """
     direct_value(f, x)
 
-Evaluate `f` at physical `x` directly from `stencil(f)`. This is exact for
-that representation, not an independent analytic oracle.
+The value of f at x from the sum of its simple functions, [`stencil`](@ref)`(f)`. It agrees with `f(x)` and serves as a check.
 """
 function direct_value end
 
 """
-    derivative(f, x; order=1)
+    derivative(f, x; order = 1)
 
-Evaluate the requested nonnegative derivative order of `f` with respect to
-physical coordinate `x`.
+A derivative of the function f at x. A stretched function has only the first one.
 """
 function derivative end
 
 """
     center(f)
 
-Return the physical-coordinate center of `f`.
+The place x of the function f.
 """
 function center end
 
 """
     reference_center(f)
 
-Return the pre-mapping, reference-coordinate center corresponding to `f`.
+The place of the function f in the even row, u(x) of its center.
 """
 function reference_center end
 function moment_center end
@@ -456,15 +453,14 @@ function moment_center end
 """
     integral_weight(f)
 
-Return the integral of one function `f`. This is distinct from basis-level
-`integral_weights` and from quadrature weights.
+The integral w = ∫ f dx. A gausslet integrates smooth functions like a point with this weight.
 """
 function integral_weight end
 
 """
     stencil(f)
 
-Return the ordered primitive expansion representing `f` as a `FunctionStencil`.
+The function f as a sum of simple functions, a `FunctionStencil`.
 """
 function stencil end
 function stencil_matrix end
@@ -473,9 +469,8 @@ function build_basis end
 """
     basis_metadata(object)
 
-Return metadata associated with a supported basis, layer, representation, or
-supplement. Its concrete type, fields, ownership, and copy behavior are defined
-by the owning object; no universal metadata schema is promised.
+What is stored about a basis or its matrices, such as the kind of the gausslets, the map and the centers. Which fields there are depends
+on the object.
 """
 function basis_metadata end
 function basis_representation end
@@ -588,42 +583,42 @@ function box_coupling end
 """
     basis_spec(object)
 
-Return the construction specification associated with a supported basis-like object.
+The recipe from which a basis was made.
 """
 function basis_spec end
 
 """
     family(object)
 
-Identify the gausslet family associated with a supported basis-like object.
+The kind of the gausslets, for example `:G10`, as a [`GaussletFamily`](@ref).
 """
 function family end
 
 """
     mapping(object)
 
-Return the map connecting the object's reference and physical coordinates.
+The map u(x) of a basis.
 """
 function mapping end
 
 """
     centers(object)
 
-Return the object's basis centers in physical coordinates.
+The centers of the functions of a basis.
 """
 function centers end
 
 """
     reference_centers(object)
 
-Return the object's basis centers in reference coordinates.
+The places of the functions in the even row, u(x) of their centers.
 """
 function reference_centers end
 
 """
     integral_weights(object)
 
-Return the integrals of the object's basis functions. These are not quadrature weights.
+The integral `w_i` of each function of a basis. V is divided by them. They are not the weights of a grid.
 """
 function integral_weights end
 function contract_primitive_vector end
@@ -728,26 +723,26 @@ function channel_hamiltonian end
 function channel_overlap end
 
 """
-    orbitals(owner)
+    orbitals(operators)
 
-Return the owner's stored orbital records in its construction-defined order.
-Treat the returned storage and records as read-only; no universal ordering is implied.
+The functions of an atom in the order of its matrices, each an [`AtomicOrbital`](@ref): first all radial functions with the first harmonic,
+then all with the second, and so on. Do not change the list.
 """
 function orbitals end
 
 """
     two_electron_states(problem)
 
-Return the tiny problem's stored state records in its defined order. Treat the
-returned storage and records as read-only.
+The products of two orbitals in the order of the matrices of `problem`, each with an `up_orbital` and a `down_orbital`. Do not change the
+list.
 """
 function two_electron_states end
 
 """
-    radial_multipole(operators, L)
+    radial_multipole(operators::AtomicIDAOperators, L)
 
-Return the requested stored radial multipole matrix from `AtomicIDAOperators`. It is [already divided by the integrals](@ref "Is V divided by the integrals?")
-of the radial functions. Treat the matrix as read-only.
+The radial part of the repulsion for one L, [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial
+functions. Do not change the matrix.
 """
 function radial_multipole end
 function direct_matrix end
@@ -761,58 +756,58 @@ function uhf_step end
 function uhf_scf end
 
 """
-    gaunt_tensor(operators, L)
+    gaunt_tensor(operators::AtomicIDAOperators, L)
 
-Reconstruct the requested dense Gaunt tensor on demand. The result is not a
-retained cache or a scalable large-angular-momentum representation.
+The integrals ``∫ Y_a^* Y_{LM} Y_{a'} dΩ`` of three complex harmonics for one L, as an array with the indices `[a, a′, M + L + 1]`. a and a′
+are the harmonics of `operators` in the order of [`ylm_channels`](@ref).
 """
 function gaunt_tensor end
 
 """
-    gaunt_coefficient(operators, L, M, left, right)
+    gaunt_coefficient(operators::AtomicIDAOperators, L, M, left, right)
 
-Return one complex spherical-harmonic Gaunt coefficient.
+One integral of three complex harmonics, ``∫ Y_{left}^* Y_{LM} Y_{right} dΩ``. `left` and `right` are harmonics like
+`YlmChannel(1, 0)`, from [`YlmChannel`](@ref).
 """
 function gaunt_coefficient end
 
 """
-    angular_kernel(operators, L)
+    angular_kernel(operators::AtomicIDAOperators, L)
 
-Reconstruct the requested dense angular kernel on demand. The result is not a
-retained cache or a scalable large-angular-momentum representation.
+The angular part `Q_L` of the repulsion for one L, as an array with the indices `[a, a′, b, b′]`: the first electron goes from the harmonic
+a′ to a, the second from b′ to b. The harmonics have the order of [`ylm_channels`](@ref). The array is made anew at each call and grows with
+the fourth power of their number.
 """
 function angular_kernel end
 
 """
     apply_overlap(problem, coefficients)
 
-Validate the coefficient dimension and apply the tiny problem's stored dense
-overlap matrix.
+The overlap matrix of `problem` times a vector.
 """
 function apply_overlap end
 
 """
     apply_hamiltonian(problem, coefficients)
 
-Validate the coefficient dimension and apply the tiny problem's stored dense
-Hamiltonian matrix.
+The Hamiltonian of `problem` times a vector.
 """
 function apply_hamiltonian end
 
 """
     ground_state_energy(problem)
 
-Return the lowest eigenvalue of the tiny problem's stored dense Hermitian
-Hamiltonian.
+The lowest energy of two electrons: the lowest eigenvalue of `problem.hamiltonian`, from a full diagonalization. What remains are the
+errors of the basis and of the approximated V. The second can bring the energy below the exact one.
 """
 function ground_state_energy end
 
 """
     lanczos_ground_state(problem; krylovdim=200, maxiter=200, tol=1e-10, v0=nothing)
 
-Run the small, fully reorthogonalized reference Lanczos routine. It returns
-`value`, `vector`, `residual`, `iterations`, and `converged` and is not a
-general many-electron or production eigensolver.
+The lowest energy and its state for two electrons, from the Lanczos method. The result has the fields `value`, `vector`, `residual`,
+`iterations` and `converged`. **Look at `converged`:** in stretched bases h has very large eigenvalues, and then the method often needs more
+steps than it gets. The smaller of `krylovdim` and `maxiter` limits them, so raise both. [`ground_state_energy`](@ref) has no such problem.
 """
 function lanczos_ground_state end
 function atomic_operators end
@@ -822,8 +817,7 @@ function multipole end
 """
     coefficients(object)
 
-Return stored coefficient data. For a `FunctionStencil`, its order matches
-`primitives(stencil)`.
+The stored coefficients of a sum of functions, in the order of `primitives(object)`.
 """
 function coefficients end
 function primitives end
@@ -831,35 +825,35 @@ function primitives end
 """
     terms(stencil)
 
-Materialize the ordered coefficient/primitive pairs as `StencilTerm` values.
+The parts of a sum of functions, each a `StencilTerm` with a coefficient and a simple function.
 """
 function terms end
 
 """
     uofx(mapping, x)
 
-Map physical coordinate `x` to reference coordinate `u`.
+u(x), the place in the even row that belongs to x.
 """
 function uofx end
 
 """
     xofu(mapping, u)
 
-Map reference coordinate `u` to physical coordinate `x`, the inverse of `uofx`.
+The point x with u(x) = u.
 """
 function xofu end
 
 """
     dudx(mapping, x)
 
-Evaluate the first derivative `du/dx` of the reference map `u(x)` at physical `x`.
+The derivative u′(x). Its inverse is the distance between neighboring functions at x.
 """
 function dudx end
 
 """
     du2dx2(mapping, x)
 
-Evaluate the second derivative `d^2u/dx^2` of the reference map `u(x)` at physical `x`.
+The second derivative u″(x).
 """
 function du2dx2 end
 function fit_asinh_mapping_for_extent end

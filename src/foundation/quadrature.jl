@@ -155,8 +155,8 @@ end
 """
     RadialQuadratureGrid(points, weights; mapping=nothing)
 
-Quadrature grid on the physical half line used for radial and half-line
-diagnostics and integrals.
+Points and weights for integrals over the radius. [`radial_quadrature`](@ref) makes a grid that fits a basis. With points of your own,
+the repulsion integrals are plain sums over the points. They are less exact, above all near the nucleus and for large L.
 """
 struct RadialQuadratureGrid{M}
     point_data::Vector{Float64}
@@ -197,43 +197,34 @@ end
 """
     quadrature_points(grid)
 
-Return the physical-space quadrature points of `grid`.
+The points of a grid, in bohr.
 """
 quadrature_points(grid::RadialQuadratureGrid) = grid.point_data
 
 """
     quadrature_weights(grid)
 
-Return the physical-space quadrature weights of `grid`.
+The weights of a grid: `∫ f(r) dr ≈ Σ_k weights[k] f(points[k])`.
 """
 quadrature_weights(grid::RadialQuadratureGrid) = grid.weight_data
 
 """
     radial_quadrature(basis::RadialBasis; accuracy=:high, refine=nothing, quadrature_rmax=nothing)
 
-Build a fine physical-space quadrature grid matched to `basis`.
+A grid for the integrals of a radial basis. Pass it on to `atomic_operators`. The axis is divided into intervals with 16 Gauss–Legendre
+points each. It ends where the last function has died out, beyond `rmax`. The intervals are made shorter until the overlaps no longer
+change.
 
-With no keywords, the routine chooses a conservative quadrature cutoff from the
-retained radial basis support itself and uses the `:high` accuracy profile.
-Construction/setup extents used while building the basis are separate internal
-objects and are not set by this API.
+- `accuracy = :high` also checks the integrals of 1/r between the functions and their mean positions. `:veryhigh` asks for more, and
+  `:medium` checks only the overlaps. If a check fails to the end, the call warns, says what is missing, and returns its last and finest
+  grid.
+- `refine` says how short the intervals are: at most 24/`refine` of the distance between neighbors. The call begins with this number and
+  doubles it until the checks hold: for `:high` and `:veryhigh` at least once, because they compare each grid with the one before, and at
+  most to eight times the number. Without `refine` the numbers go from 24 to 64 for `:high` and from 48 to 128 for `:veryhigh`. Take 128 for
+  a finer grid.
+- `quadrature_rmax` sets the end of the grid. If it cuts off a function, the call warns.
 
-`accuracy` may be `:medium`, `:high`, or `:veryhigh`. All use polynomial panels;
-`:medium` keeps cheaper overlap-only acceptance. `:high` is the default and also checks
-that simple basis diagnostics have stabilized across refinement. `:veryhigh`
-pushes the same checks farther. `refine` is an optional expert starting
-resolution hint. `quadrature_rmax` is an optional explicit physical-space
-cutoff override kept for expert compatibility. If an explicit cutoff is too
-short to cover the retained basis support, the routine warns rather than
-silently reporting good overlap on a truncated grid. Exhausted `:high` and
-`:veryhigh` schedules return the last best-effort grid with one warning listing
-unmet criteria, achieved values, and targets. `refine` bounds physical-radius
-growth and reference-coordinate panel width; it is not a no-refinement switch.
-The historical no-explicit-cutoff overlap-only fallback remains for `:medium`.
-To request more work, use e.g. `radial_quadrature(basis; refine=128)`; this starts
-the existing doubling schedule, not a fixed-grid request or convergence promise.
-Matrix changes are maximum-entry changes, not energy-error estimates; the
-inverse-radius measure is in bohr^-1 and the moment-center measure is in bohr.
+The checks compare numbers in the matrices, not energies.
 """
 function radial_quadrature(
     basis::RadialBasis;
@@ -315,7 +306,7 @@ end
 """
     moment_center(f, grid)
 
-Return the first-moment center of `f` evaluated on `grid`.
+The mean position ∫ x f(x) dx / ∫ f(x) dx of a function, integrated on `grid`.
 """
 function moment_center(f::AbstractFunction1D, grid)
     return _moment_center_from_points_weights(f, quadrature_points(grid), quadrature_weights(grid))
@@ -335,7 +326,8 @@ Values of the functions of a one-dimensional basis: one row for each point and o
 `RadialBasis` are χ(r) = r R(r).
 
 ```julia
-basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.1, s = 0.2)))
+stretch = AsinhMapping(c = 0.1, s = 0.2)
+basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = stretch))
 grid = radial_quadrature(basis)
 chi = evaluate_basis(basis, quadrature_points(grid))
 overlap = chi' * (quadrature_weights(grid) .* chi)      # the unit matrix, to about 1e-8

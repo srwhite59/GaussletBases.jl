@@ -1,39 +1,19 @@
 """
     TimeG
 
-Internal timing utilities for lightweight scope-level instrumentation inside
-`GaussletBases`.
+Measures how long named parts of the library take. [`@timeg`](@ref) marks a part. The measurement is on at the start, and
+[`timing_report`](@ref) shows a table in which the parts inside others are indented:
 
-`TimeG` is for:
-- hierarchical wall-clock timing of selected code regions
-- low-friction live timing during development
-- capturing compact timing trees for later rendering
-
-`TimeG` is not for:
-- full statistical profiling
-- allocation or memory attribution
-- persistent benchmarking infrastructure
-
-Main public entry points:
-- `@timeg`
-- `timing_enabled`, `timing_live_enabled`
-- `set_timing!`, `set_timing_live!`, `set_timing_thresholds!`
-- `reset_timing_report!`, `current_timing_report`, `timing_report`
-
-Example:
 ```julia
-julia> using GaussletBases
-
-julia> reset_timing_report!(); set_timing!(true); set_timing_live!(false);
-
-julia> @timeg "demo" begin
-           sleep(0.01)
-       end
-
-julia> println(timing_report())
-GaussletBases timing report
-demo: elapsed=...
+reset_timing_report!()
+set_timing_thresholds!(expand = 0.0)
+hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0],
+            atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
+cartesian_base_hamiltonian(hydrogen; basis = (; q = 3, core_spacing = 0.6, radius = 8.0))
+println(timing_report())
 ```
+
+The first call of a function includes the time in which Julia compiles it.
 """
 module TimeG
 
@@ -50,13 +30,8 @@ export @timeg,
 """
     TimingConfig
 
-Internal global timing configuration shared by `@timeg`.
-
-Fields:
-- `enabled`: whether timed scopes are recorded at all
-- `live_print`: whether completed scopes are printed immediately
-- `expand_threshold_seconds`: minimum elapsed time for recursive report expansion
-- `drop_threshold_seconds`: minimum elapsed time shown in reports or live output
+The settings of the measurement: `enabled`, `live_print`, and the shortest times that a report shows (`expand_threshold_seconds`,
+`drop_threshold_seconds`).
 """
 struct TimingConfig
     enabled::Bool
@@ -68,15 +43,8 @@ end
 """
     TimingNode
 
-One node in a timing report tree.
-
-This is the public-facing report record returned through `TimingReport.roots`.
-Its fields are stable for inspection:
-- `label`: scope label passed to `@timeg`
-- `elapsed_seconds`: total wall-clock time for the scope
-- `self_seconds`: elapsed time excluding recorded children
-- `call_count`: merged call count in rendered reports
-- `children`: nested timing nodes
+One part in a `TimingReport`: its name (`label`), its time (`elapsed_seconds`), the time that no part inside it accounts for
+(`self_seconds`), how often it ran (`call_count`), and the parts inside it (`children`).
 """
 mutable struct TimingNode
     label::String
@@ -115,9 +83,7 @@ end
 """
     TimingReport
 
-Immutable snapshot of the current task's collected timing tree.
-
-`roots` contains top-level `TimingNode`s in execution order.
+The measured times, from [`current_timing_report`](@ref). `roots` has a `TimingNode` for each part that is not inside another.
 """
 struct TimingReport
     roots::Vector{TimingNode}
@@ -141,23 +107,23 @@ function _timing_state()
 end
 
 """
-    timing_enabled() -> Bool
+    timing_enabled()
 
-Return whether `@timeg` currently records timed scopes.
+Whether [`@timeg`](@ref) measures at present.
 """
 timing_enabled() = _TIMING_CONFIG[].enabled
 
 """
-    timing_live_enabled() -> Bool
+    timing_live_enabled()
 
-Return whether completed timed scopes are printed immediately as they finish.
+Whether each time is printed as soon as its part ends.
 """
 timing_live_enabled() = _TIMING_CONFIG[].live_print
 
 """
-    set_timing!(enabled::Bool) -> Bool
+    set_timing!(enabled)
 
-Enable or disable `@timeg` collection globally for the current process.
+Turns the measurement of [`@timeg`](@ref) on (`true`) or off (`false`). It is on at the start.
 """
 function set_timing!(enabled::Bool)
     config = _TIMING_CONFIG[]
@@ -171,9 +137,10 @@ function set_timing!(enabled::Bool)
 end
 
 """
-    set_timing_live!(enabled::Bool) -> Bool
+    set_timing_live!(enabled)
 
-Enable or disable live printing for completed timed scopes.
+Prints how long each part of the library took as soon as it ends (`true`), or only collects the times (`false`). At the start the times of
+all parts that take 0.1 seconds or more are printed. `set_timing_live!(false)` turns this off.
 """
 function set_timing_live!(enabled::Bool)
     config = _TIMING_CONFIG[]
@@ -187,13 +154,10 @@ function set_timing_live!(enabled::Bool)
 end
 
 """
-    set_timing_thresholds!(; expand = ..., drop = ...) -> TimingConfig
+    set_timing_thresholds!(; expand, drop)
 
-Set the elapsed-time thresholds used by `timing_report` and live printing.
-
-- `expand`: minimum elapsed time required before child nodes are recursively
-  shown in the rendered report
-- `drop`: minimum elapsed time required for a node to appear at all
+The shortest times, in seconds, that are shown: parts below `drop` (at the start 0.1) are left out, and a report lists the parts inside
+another part only if that takes at least `expand` (at the start 10).
 """
 function set_timing_thresholds!(;
     expand::Real = _TIMING_CONFIG[].expand_threshold_seconds,
@@ -215,7 +179,7 @@ end
 """
     reset_timing_report!()
 
-Clear the current task's accumulated timing tree and active timing stack.
+Forgets all times measured so far.
 """
 function reset_timing_report!()
     state = _timing_state()
@@ -225,12 +189,10 @@ function reset_timing_report!()
 end
 
 """
-    current_timing_report() -> TimingReport
+    current_timing_report()
 
-Return a snapshot of the current task's recorded timing tree.
-
-This requires all timed scopes to be closed; otherwise an `ArgumentError` is
-thrown.
+The times measured so far, for [`timing_report`](@ref). `roots` lists the parts with `label`, `elapsed_seconds`, `self_seconds`,
+`call_count` and `children`. All measured parts must have ended.
 """
 function current_timing_report()
     state = _timing_state()
@@ -286,13 +248,10 @@ function _time_scope(f, label)
 end
 
 """
-    @timeg label expr
+    @timeg name expression
 
-Evaluate `expr` while recording a named timing scope.
-
-When timing is disabled, `expr` is evaluated directly with no report entry.
-When timing is enabled, the scope is added to the current task's timing tree
-and may also be printed immediately if live timing is enabled.
+Runs the expression and measures its time under this name, if the measurement is on ([`set_timing!`](@ref)). The value of the expression is
+returned.
 """
 macro timeg(label, expr)
     time_scope = GlobalRef(@__MODULE__, :_time_scope)
@@ -346,11 +305,10 @@ function _timing_report_lines!(
 end
 
 """
-    timing_report(io::IO, report::TimingReport = current_timing_report())
-    timing_report(report::TimingReport = current_timing_report()) -> String
+    timing_report()
+    timing_report(io, report = current_timing_report())
 
-Render a human-readable timing report for the current task or a supplied
-`TimingReport`.
+A table of the measured times, as a text or written to `io`.
 """
 function timing_report(io::IO, report::TimingReport = current_timing_report())
     config = _TIMING_CONFIG[]

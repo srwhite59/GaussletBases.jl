@@ -20,11 +20,8 @@ const _RADIAL_BOUNDARY_PROTOTYPE_CACHE =
 """
     RadialBoundaryPrototype
 
-Validated, artifact-backed description of a frozen radial boundary
-construction for expert paper-parity comparisons. Instances returned by
-[`radial_boundary_prototype`](@ref) are shared cached records; treat the record
-and its contained arrays, coefficients, diagnostics, checksums, and provenance
-as read-only inspection data rather than a mutable construction API.
+The radial functions next to r = 0 as they were made for *Radial Gausslets*, with 256 bits, and stored in a file. Do not change the
+arrays, because all calls share them.
 """
 struct RadialBoundaryPrototype
     name::Symbol
@@ -62,9 +59,7 @@ end
 """
     radial_boundary_prototype_names()
 
-Return the names of available frozen radial boundary prototypes. The sole
-currently supported name is `:paper_parity_g10_k6_x2`; this list is not a
-general registry or plugin mechanism.
+The names of the stored radial functions. There is one, `:paper_parity_g10_k6_x2`.
 """
 radial_boundary_prototype_names() = [_RADIAL_BOUNDARY_PROTOTYPE_NAME]
 
@@ -972,11 +967,10 @@ function _radial_boundary_prototype_cache()
 end
 
 """
-    radial_boundary_prototype(name::Symbol=:paper_parity_g10_k6_x2)
+    radial_boundary_prototype(name = :paper_parity_g10_k6_x2)
 
-Return the validated cached prototype named by `name`, rejecting unknown
-names. The frozen prototype uses exact X-Gaussian widths `0.09358986806` and
-`0.02357750369`, distinct from the rounded normal-workflow presets.
+The stored radial functions next to r = 0, a [`RadialBoundaryPrototype`](@ref). They contain x-Gaussians of the widths 0.09358986806 and
+0.02357750369. [`RadialBasisSpec`](@ref) uses the rounded values 0.0936 and 0.0236.
 """
 function radial_boundary_prototype(name::Symbol = _RADIAL_BOUNDARY_PROTOTYPE_NAME)
     cache = _radial_boundary_prototype_cache()
@@ -991,14 +985,11 @@ function radial_boundary_prototype(name::Symbol = _RADIAL_BOUNDARY_PROTOTYPE_NAM
 end
 
 """
-    build_paper_parity_radial_basis(prototype; rmax, mapping=IdentityMapping(), rmax_count_policy=:legacy_strict_trim)
-    build_paper_parity_radial_basis(; rmax, mapping=IdentityMapping(), prototype_name=:paper_parity_g10_k6_x2, rmax_count_policy=:legacy_strict_trim)
+    build_paper_parity_radial_basis(; rmax, mapping = IdentityMapping(), rmax_count_policy = :legacy_strict_trim)
+    build_paper_parity_radial_basis(prototype; rmax, mapping = IdentityMapping(), rmax_count_policy = :legacy_strict_trim)
 
-Extend the frozen boundary construction to the requested `rmax` and mapping.
-The boundary data remain fixed, and the default count policy preserves the
-legacy strict-trim convention. This expert route supports controlled
-paper-parity comparisons; it neither reproduces an entire paper calculation
-nor replaces the normal [`RadialBasisSpec`](@ref) construction path.
+A radial basis from the stored functions of *Radial Gausslets*, for a comparison with that paper. As in the paper, the last center lies
+before `rmax`. For all other work use [`RadialBasisSpec`](@ref) and [`build_basis`](@ref).
 """
 function build_paper_parity_radial_basis(
     prototype::RadialBoundaryPrototype;

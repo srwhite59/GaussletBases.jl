@@ -1,7 +1,7 @@
 """
     IdentityMapping()
 
-Identity coordinate mapping with `uofx(map, x) == x`.
+The map u(x) = x, which stretches nothing.
 """
 struct IdentityMapping <: AbstractCoordinateMapping
 end
@@ -15,18 +15,12 @@ du2dx2(::IdentityMapping, x::Real) = 0.0
     AsinhMapping(; c, s, tail_spacing=10.0)
     AsinhMapping(; a, s, tail_spacing=10.0)
 
-Forward mapping
+The usual map for one atom,
 
-    u(x) = x / tail_spacing + asinh(x / a) / s
+    u(x) = asinh(x / a) / s + x / tail_spacing,    a = c / s.
 
-The linear tail term is built in for this mapping. The keyword `a` is the
-direct parameter in the asinh term. The keyword `c` is the derived near-origin
-control with
-
-    c = a * s
-
-so `AsinhMapping(c=c0, s=s0)` is equivalent to
-`AsinhMapping(a=c0 / s0, s=s0)`.
+The functions are 1/u′(x) apart. That is about `c` at the nucleus, about `s` times x farther out, and never more than `tail_spacing`. For a
+nucleus with the charge Z a good choice is c = s/(2Z) with s = 0.2. Smaller `s` gives more functions and smaller errors.
 """
 struct AsinhMapping <: AbstractCoordinateMapping
     a::Float64
@@ -47,15 +41,12 @@ end
 """
     CombinedInvsqrtMapping(; centers, core_ranges, amplitudes, tail_spacing=10.0, origin=0.0)
 
-Smooth multi-center inverse-sqrt-density mapping
+A map for several nuclei on one axis,
 
-    u(x) = (x - origin) / tail_spacing + sum(amplitudes[i] * asinh((x - centers[i]) / core_ranges[i]))
-    dudx(x) = 1 / tail_spacing + sum(amplitudes[i] / sqrt((x - centers[i])^2 + core_ranges[i]^2))
+    u(x) = (x − origin) / tail_spacing + Σ_i amplitudes[i] asinh((x − centers[i]) / core_ranges[i]).
 
-This is the narrow modernized analogue of the legacy combined multi-center
-inverse-sqrt mapping used on molecular bond axes. The local densities at the
-requested centers are set by solving for `amplitudes`. If `origin` moves along with
-the centers, so does the whole lattice, and the basis stays the same relative to them.
+[`fit_combined_invsqrt_mapping`](@ref) finds the amplitudes for given distances of the functions at the nuclei. If `origin` moves along with
+the nuclei, the whole basis moves along with them.
 """
 struct CombinedInvsqrtMapping <: AbstractCoordinateMapping
     centers::Vector{Float64}
@@ -174,15 +165,12 @@ end
 """
     fit_combined_invsqrt_mapping(; centers, core_ranges, target_spacings, tail_spacing=10.0, origin=0.0)
 
-Fit a positive-amplitude `CombinedInvsqrtMapping` whose local spacing at each
-requested center matches `target_spacings`.
+The [`CombinedInvsqrtMapping`](@ref) for which neighbors are `target_spacings[i]` apart at `centers[i]`. It solves the linear equations
 
-The fit solves the same linear matching condition used by the legacy
-multi-center inverse-sqrt construction:
+    1 / target_spacings[j] = 1 / tail_spacing + Σ_i amplitudes[i] / sqrt((x_j − x_i)² + core_ranges[i]²).
 
-```text
-1 / d_core[j] = 1 / tail_spacing + sum_i amplitudes[i] / sqrt((x_j - x_i)^2 + a_i^2)
-```
+Every target spacing must be smaller than `tail_spacing`. The call stops if an amplitude would not be positive. This happens when centers
+with very different spacings lie close together.
 """
 function fit_combined_invsqrt_mapping(;
     centers::AbstractVector{<:Real},
@@ -251,30 +239,8 @@ end
 """
     white_lindsey_atomic_mapping(; Z, d, tail_spacing=10.0, s_factor=1.0)
 
-Return the one-center atomic White-Lindsey-style mapping as a repo-native
-`AsinhMapping`.
-
-This is the old one-center atomic inverse-sqrt/asinh family written in the
-modern repo parameterization:
-
-```text
-u(x) = x / tail_spacing + asinh(x / a) / s
-s = s_factor * sqrt(d Z)
-a = d / s
-```
-
-Equivalently, the modern near-origin parameter is
-
-```text
-c = a s = d
-```
-
-so this helper is exactly the same map as
-`AsinhMapping(c=d, s=s_factor * sqrt(d * Z), tail_spacing=tail_spacing)`.
-
-This helper is only for the one-center atomic White-Lindsey contract. The
-legacy multi-center `getmapping(...)` construction is a separate combined
-inverse-sqrt-density path and is not represented by this helper.
+The map of White and Lindsey for an atom with the charge `Z`, whose functions are about `d` apart at the nucleus. It is
+`AsinhMapping(; c = d, s = s_factor * sqrt(d * Z), tail_spacing)`. The Cartesian bases of one atom use it.
 """
 function white_lindsey_atomic_mapping(;
     Z::Real,
@@ -338,32 +304,8 @@ end
 """
     fit_asinh_mapping_for_extent(; npoints, xmax, reference_spacing=1.0, tail_spacing=10.0)
 
-Build the symmetric one-parameter `AsinhMapping(c=s, s=s)` used in the current
-working mapped ordinary Cartesian hydrogen path, choosing `s` so that the
-outer basis centers of an odd-count full-line basis land at `x = ±xmax`.
-
-This helper is intentionally narrow:
-
-- odd `npoints`
-- full-line basis centered at the origin
-- reference centers spaced by `reference_spacing`
-- the single-parameter family `AsinhMapping(c=s, s=s, tail_spacing=...)`
-
-The endpoint condition is
-
-```text
-u(xmax) = ((npoints - 1) / 2) * reference_spacing
-```
-
-which gives the closed-form choice
-
-```text
-s = asinh(xmax) / ( ((npoints - 1) / 2) * reference_spacing - xmax / tail_spacing ).
-```
-
-This helper should be read as a narrow current working choice, not as a claim
-that `AsinhMapping` or the present coupled `c,s` tuning is already final for
-the ordinary mapped branch.
+The map `AsinhMapping(; c = s, s, tail_spacing)` for which the first and the last of `npoints` functions lie at −`xmax` and `xmax`.
+`npoints` must be odd. The formula is `s = asinh(xmax) / ((npoints − 1)/2 * reference_spacing − xmax/tail_spacing)`.
 """
 function fit_asinh_mapping_for_extent(;
     npoints::Int,
@@ -393,25 +335,8 @@ end
 """
     fit_asinh_mapping_for_strength(; s, npoints, xmax, reference_spacing=1.0, tail_spacing=10.0)
 
-Build an `AsinhMapping(a=a_fit, s=s, tail_spacing=tail_spacing)` with a fixed
-distortion strength `s`, choosing `a_fit` so that the outer centers of an odd
-full-line basis land at `x = ±xmax`.
-
-This is the fixed-extent companion to `fit_asinh_mapping_for_extent`. It is
-intentionally narrow:
-
-- odd `npoints`
-- full-line basis centered at the origin
-- fixed `s`
-- `a` chosen by a one-dimensional solve
-- the endpoint condition
-
-```text
-u(xmax) = ((npoints - 1) / 2) * reference_spacing
-```
-
-This is again a narrow current working helper for mapped ordinary studies, not
-a claim that the present mapping family or `c,s` heuristics are settled.
+The [`AsinhMapping`](@ref) with the given `s` for which the first and the last of `npoints` functions lie at −`xmax` and `xmax`. `npoints`
+must be odd.
 """
 function fit_asinh_mapping_for_strength(;
     s::Real,

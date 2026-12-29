@@ -283,9 +283,9 @@ This is a thin convenience wrapper around
 [`build_one_center_atomic_full_parent_shell_sequence`](@ref) followed by
 `_nested_fixed_block(...)`.
 
-The block holds the functions of the basis and their matrices. `pair_sum` is V, [already divided by the integrals](@ref "Is V divided by the integrals?")
-of the functions. Since residual Gaussians are no longer added to it, no function of
-the library makes a Hamiltonian from it. For a new calculation use [`cartesian_base_hamiltonian`](@ref) or
+The block holds the functions of the basis and their matrices. `pair_sum` is V,
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. Since residual Gaussians are no longer added to
+it, no function of the library makes a Hamiltonian from it. For a new calculation use [`cartesian_base_hamiltonian`](@ref) or
 [`cartesian_residual_gto_mwg_system`](@ref).
 """
 function one_center_atomic_full_parent_fixed_block(
@@ -364,9 +364,9 @@ This is a thin convenience wrapper around
 [`build_one_center_atomic_legacy_profile_shell_sequence`](@ref) followed by
 `_nested_fixed_block(...)`.
 
-The block holds the functions of the basis and their matrices. `pair_sum` is V, [already divided by the integrals](@ref "Is V divided by the integrals?")
-of the functions. Since residual Gaussians are no longer added to it, no function of
-the library makes a Hamiltonian from it. For a new calculation use [`cartesian_base_hamiltonian`](@ref) or
+The block holds the functions of the basis and their matrices. `pair_sum` is V,
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. Since residual Gaussians are no longer added to
+it, no function of the library makes a Hamiltonian from it. For a new calculation use [`cartesian_base_hamiltonian`](@ref) or
 [`cartesian_residual_gto_mwg_system`](@ref).
 """
 function one_center_atomic_legacy_profile_fixed_block(

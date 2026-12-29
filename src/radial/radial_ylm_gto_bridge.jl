@@ -1,16 +1,9 @@
 """
     RadialYlmSolidHarmonicGTOFit
 
-Fit result for the narrow radial/Ylm-to-GTO validation bridge.
-
-The fitted functions use the reduced-radial convention
-`u(r) = r R(r)`. For angular channel `l`, each centered Gaussian radial
-factor is `r^(l + 1) * exp(-beta * r^2)` in the one-dimensional `dr`
-metric, corresponding to a solid-harmonic radial convention for
-`(u(r) / r) * Y_lm`.
-
-This object is not a Cartesian-GTO shell representation. Cartesian
-solid-harmonic-to-Cartesian conversion is intentionally a later bridge slice.
+Radial orbitals as sums of Gaussians, made by [`fit_radial_ylm_to_solid_harmonic_gto`](@ref):
+`u(r) = r R(r) ≈ Σ_k C_k r^(l+1) exp(−ζ_k r²)`, with the `ζ_k` in `exponents` and a column of `coefficients` for each orbital. `diagnostics`
+has the errors of the fit.
 """
 struct RadialYlmSolidHarmonicGTOFit
     radial_convention::Symbol
@@ -26,19 +19,8 @@ coefficients(fit::RadialYlmSolidHarmonicGTOFit) = fit.coefficients
 """
     RadialYlmCartesianGTOAdapter
 
-Centered Cartesian-GTO adapter for a `RadialYlmSolidHarmonicGTOFit`.
-
-The `supplement` field is a repo-compatible
-`CartesianGaussianShellSupplementRepresentation3D`. The fitted radial/Ylm
-orbitals are obtained as linear combinations of the supplement columns through
-`coefficient_map`, so downstream projection uses
-
-    gto_overlap_matrix(working, adapter.supplement) * adapter.coefficient_map
-
-The coefficient map explicitly converts the unnormalized reduced-radial fit
-coefficients into the repo's axiswise normalized Cartesian primitive
-convention. Diagnostics record the real-Ylm and primitive-normalization
-contracts used for that conversion.
+A [`RadialYlmSolidHarmonicGTOFit`](@ref) in Cartesian Gaussians, made by [`radial_ylm_fit_cartesian_gto_adapter`](@ref). `supplement` has
+the Gaussians, and a column of `coefficient_map` makes each orbital from them.
 """
 struct RadialYlmCartesianGTOAdapter
     supplement::CartesianGaussianShellSupplementRepresentation3D
@@ -50,14 +32,8 @@ end
 """
     RadialYlmCartesianProjectionResult
 
-Projection diagnostics for one or more radial/Ylm Cartesian GTO adapters into
-a Cartesian final working basis.
-
-`cartesian_coefficients` and `projected_overlap` are the same matrix by design:
-the normal final-basis policy assumes the Cartesian final basis is orthonormal
-and uses `C_F = gto_overlap_matrix(working, supplement) * coefficient_map`.
-Any final self-overlap is diagnostic-only and is never used to compute
-`cartesian_coefficients`.
+The result of [`project_radial_ylm_gto_adapter_to_cartesian`](@ref): the orbitals in the Cartesian basis (`cartesian_coefficients`), and in
+`diagnostics` how much of each the basis holds.
 """
 struct RadialYlmCartesianProjectionResult
     cartesian_coefficients::Matrix{Float64}
@@ -69,11 +45,8 @@ end
 """
     CartesianGTOSubspaceProjectionResult
 
-Metric-aware diagnostic projection of Cartesian-GTO source columns into a
-Cartesian-GTO supplement subspace.
-
-This is a supplement-space diagnostic utility. It does not change
-`gto_overlap_matrix`, and it is not a generalized final-basis transfer API.
+The result of [`project_cartesian_gto_to_supplement_subspace`](@ref): the coefficients in the second set (`subspace_coefficients`), and in
+`diagnostics` how much of each function that set holds.
 """
 struct CartesianGTOSubspaceProjectionResult
     subspace_coefficients::Matrix{Float64}
@@ -347,20 +320,11 @@ function _fit_radial_ylm_values_to_solid_harmonic_gto(
 end
 
 """
-    fit_radial_ylm_to_solid_harmonic_gto(grid, reduced_radial_values, exponents; l, m=0, ...)
+    fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l, m = 0)
 
-Fit one or more reduced radial orbitals `u(r)` on a `RadialQuadratureGrid` to
-centered solid-harmonic Gaussian radial factors
-`r^(l + 1) * exp(-beta * r^2)` in the one-dimensional `dr` metric.
-
-`reduced_radial_values` may be a vector or a matrix whose columns are separate
-orbitals evaluated at `quadrature_points(grid)`. The fit uses an explicit
-Gaussian radial metric with SVD truncation and optional Tikhonov
-regularization.
-
-The returned `RadialYlmSolidHarmonicGTOFit` is intentionally not a
-Cartesian-GTO shell representation; Cartesian conversion is deferred to the
-next bridge slice.
+Fits radial orbitals with Gaussians: `u(r) = r R(r) ≈ Σ_k C_k r^(l+1) exp(−ζ_k r²)` for the given `exponents` `ζ_k`. `u` holds the values at
+`quadrature_points(grid)`, a column for each orbital. The fit makes ∫ (u − fit)² dr as small as possible. l and m say which spherical
+harmonic the orbitals belong to. The result is a [`RadialYlmSolidHarmonicGTOFit`](@ref).
 """
 function fit_radial_ylm_to_solid_harmonic_gto(
     grid::RadialQuadratureGrid,
@@ -385,11 +349,9 @@ function fit_radial_ylm_to_solid_harmonic_gto(
 end
 
 """
-    fit_radial_ylm_to_solid_harmonic_gto(basis, radial_coefficients, exponents; l, m=0, radial_grid=nothing, ...)
+    fit_radial_ylm_to_solid_harmonic_gto(basis, coefficients, exponents; l, m = 0, radial_grid = nothing)
 
-Evaluate `radial_coefficients` in a `RadialBasis` and fit the resulting
-reduced radial columns to the same centered solid-harmonic Gaussian radial
-factors as the grid-level method.
+The same for orbitals given by their coefficients in a radial basis.
 """
 function fit_radial_ylm_to_solid_harmonic_gto(
     basis::RadialBasis,
@@ -426,10 +388,9 @@ function fit_radial_ylm_to_solid_harmonic_gto(
 end
 
 """
-    evaluate_radial_ylm_gto_fit(fit, grid_or_points)
+    evaluate_radial_ylm_gto_fit(fit, points)
 
-Evaluate a `RadialYlmSolidHarmonicGTOFit` as reduced radial values `u(r)` on
-the supplied `RadialQuadratureGrid` or vector of radial points.
+The values u(r) of the fitted orbitals at a list of radii or on the points of a radial grid.
 """
 function evaluate_radial_ylm_gto_fit(
     fit::RadialYlmSolidHarmonicGTOFit,
@@ -447,16 +408,10 @@ function evaluate_radial_ylm_gto_fit(
 end
 
 """
-    radial_ylm_fit_cartesian_gto_adapter(fit; center=(0,0,0), label_prefix="radial_ylm")
+    radial_ylm_fit_cartesian_gto_adapter(fit; center = (0, 0, 0), label_prefix = "radial_ylm")
 
-Convert a centered `RadialYlmSolidHarmonicGTOFit` into a
-`RadialYlmCartesianGTOAdapter`.
-
-This first adapter slice supports `l = 0, 1, 2`. It expands the repo's real
-`YlmChannel(l,m)` convention into Cartesian solid-harmonic polynomials at a
-single center, then emits one axiswise normalized Cartesian primitive probe per
-`(exponent, polynomial term)`. The returned `coefficient_map` combines those
-probe columns back into the fitted radial/Ylm orbital columns.
+Writes fitted radial orbitals, times their spherical harmonic, in Cartesian Gaussians at `center`. It works for l = 0, 1 and 2. The
+harmonics are those of [`real_spherical_harmonic`](@ref). The result is a [`RadialYlmCartesianGTOAdapter`](@ref).
 """
 function radial_ylm_fit_cartesian_gto_adapter(
     fit::RadialYlmSolidHarmonicGTOFit;
@@ -786,16 +741,10 @@ function _radial_ylm_projection_norm_diagnostics(
 end
 
 """
-    project_radial_ylm_gto_adapter_to_cartesian(working, adapter; ...)
+    project_radial_ylm_gto_adapter_to_cartesian(working, adapter)
 
-Project one `RadialYlmCartesianGTOAdapter`, or a vector of adapters, into a
-supported Cartesian final working basis using existing `gto_overlap_matrix`.
-
-The default path assumes the final Cartesian working basis is orthonormal and
-uses `C_F = S_FG * D`, where `S_FG = gto_overlap_matrix(working,
-adapter.supplement)` and `D = adapter.coefficient_map`. Any final-basis
-self-overlap is checked only as a diagnostic trust gate and is not used for a
-generalized-overlap projection.
+Projects orbitals of an atom, one [`RadialYlmCartesianGTOAdapter`](@ref) or a list of them, on a Cartesian basis. `working` is one of the
+bases that [`gto_overlap_matrix`](@ref) takes. The result is a [`RadialYlmCartesianProjectionResult`](@ref).
 """
 function project_radial_ylm_gto_adapter_to_cartesian(
     working,
@@ -1012,20 +961,12 @@ function _cartesian_gto_subspace_projection_diagnostics(
 end
 
 """
-    project_cartesian_gto_to_supplement_subspace(source, subspace; source_coefficients=nothing, metric_svd_cutoff=1e-12)
+    project_cartesian_gto_to_supplement_subspace(source, subspace; source_coefficients = nothing, metric_svd_cutoff = 1e-12)
 
-Project Cartesian-GTO source columns into a selected
-`CartesianGaussianShellSupplementRepresentation3D` subspace and report
-metric-aware capture diagnostics.
-
-`source` may be either a `CartesianGaussianShellSupplementRepresentation3D` or
-a `RadialYlmCartesianGTOAdapter`. For a plain supplement, omitted
-`source_coefficients` means identity columns. For a radial/Ylm adapter, omitted
-`source_coefficients` means `adapter.coefficient_map`.
-
-The least-squares projection solves `S_bb * C_b = S_bs * C_s` using an
-eigen/SVD cutoff on the subspace metric. This is a GTO supplement diagnostic
-only; it is not a final-basis transfer API.
+How well one set of Gaussians describes functions of another. The functions are the Gaussians of `source`, their combinations in the columns
+of `source_coefficients`, or the orbitals of a [`RadialYlmCartesianGTOAdapter`](@ref). They are projected on the Gaussians of `subspace`.
+Combinations of these that are nearly dependent, below `metric_svd_cutoff`, are left out. The result is a
+[`CartesianGTOSubspaceProjectionResult`](@ref).
 """
 function project_cartesian_gto_to_supplement_subspace(
     source,

@@ -1,9 +1,8 @@
 """
     write_atomic_contact_integrals_jld2(path, result)
 
-Write a new JLD2 companion containing contact factors, exact site order,
-diagnostics, caller provenance and derived dense U/T/w. Refuses existing paths;
-never use the Hamiltonian/basis file as the destination.
+Saves the result of [`atomic_contact_integrals`](@ref) in a new JLD2 file, with the matrices `U` and `T` and the vector `w`. A file that
+exists is not overwritten.
 """
 function write_atomic_contact_integrals_jld2(path::AbstractString, result)
     (ispath(path) || islink(path)) && throw(ArgumentError("contact companion destination already exists"))
@@ -23,10 +22,8 @@ end
 """
     AtomicFixedRadialAngularSequenceLevel
 
-One angular-resolution level in an experimental fixed-radial sequence. Levels
-share the sequence's radial basis, shell inventory, and shell centers while
-`N_sph`, the angular profile, and dense `payload` change. Level and profile IDs
-are provenance/integrity identities rather than numerical-equivalence claims.
+One atom of an [`AtomicFixedRadialAngularSequence`](@ref), with `N_sph` functions on the sphere for each radial function. `payload` has h
+and V ([`AtomicInjectedAngularHFDMRGHFAdapter`](@ref)), and `profile` the angular functions.
 """
 struct AtomicFixedRadialAngularSequenceLevel
     sequence_id::String
@@ -45,10 +42,8 @@ end
 """
     AtomicFixedRadialAngularSequenceOverlapSidecar
 
-Source-to-target angular overlap data for one level pair. `pair_kind`
-distinguishes adjacent from direct non-adjacent pairs; labels, gauge versions,
-profile IDs, partition counts, and diagnostics preserve transfer provenance.
-The overlap is shell-independent and is not generalized-overlap authority.
+The overlaps between the angular functions of two atoms of an [`AtomicFixedRadialAngularSequence`](@ref). `overlap` has a row for each
+function of the first and a column for each function of the second. It is the same for all radial functions.
 """
 struct AtomicFixedRadialAngularSequenceOverlapSidecar
     sequence_id::String
@@ -77,11 +72,9 @@ end
 """
     AtomicFixedRadialAngularSequence
 
-Experimental producer result for increasing angular resolution on one fixed
-radial substrate. `levels` share the radial basis and shell geometry,
-`adjacent_overlaps` covers neighboring levels, and `direct_overlaps` covers the
-complete non-adjacent upper triangle. `sequence_id` is a provenance/integrity
-identity; restart orchestration and downstream campaigns remain external.
+The same atom with more and more points on the sphere and always the same radial functions, made by
+[`build_atomic_fixed_radial_angular_sequence`](@ref). `levels` has an [`AtomicFixedRadialAngularSequenceLevel`](@ref) for each number of
+points, `adjacent_overlaps` the overlaps between neighbors in this list, and `direct_overlaps` those between all other pairs.
 """
 struct AtomicFixedRadialAngularSequence
     sequence_id::String
@@ -358,28 +351,14 @@ function _build_atomic_fixed_radial_direct_overlaps(
 end
 
 """
-    build_atomic_fixed_radial_angular_sequence(
-        radial_ops::RadialAtomicOperators,
-        N_sph_values;
-        beta=2.0,
-        l_inject=:auto,
-        tau=1e-12,
-        whiten=:svd,
-        nelec=round(Int, radial_ops.source_manifest.nuclear_charge),
-        interaction_lmax=:auto,
-    )
+    build_atomic_fixed_radial_angular_sequence(radial_operators, numbers; nelec, beta = 2.0, l_inject = :auto, interaction_lmax = :auto)
 
-Build the fixed-radial-basis angular profile ladder for a user-specified list
-of `N_sph` values. The interaction of each level is
-[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
+The same atom with several numbers of points on the sphere, for example `[12, 18, 32]`. Orbitals of one can start the calculation with the
+next, because the overlaps between the angular functions are kept too. The result is an [`AtomicFixedRadialAngularSequence`](@ref).
 
-The radial substrate is held fixed across every level. Each level reuses one
-cached shell-local angular profile for its `N_sph` value and exports the dense
-HF-facing bridge data independently. The returned sequence also carries:
-
-- `adjacent_overlaps` for each neighboring `N_sph[k] -> N_sph[k+1]` pair
-- `direct_overlaps` for every non-adjacent source-target pair inside the same
-  sequence
+Every radial function gets the same number of points, from the library's sets. `nelec` is the nuclear charge if it is not given. V is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. The other keywords are those of
+[`shell_local_angular_profile`](@ref) and [`atomic_interaction`](@ref).
 """
 function build_atomic_fixed_radial_angular_sequence(
     radial_ops::RadialAtomicOperators,
@@ -507,10 +486,9 @@ function _fixed_radial_level_meta_values(
 end
 
 """
-    atomic_fixed_radial_angular_level_dense_payload(level; meta=nothing)
+    atomic_fixed_radial_angular_level_dense_payload(level; meta = nothing)
 
-Build the current dense per-level bridge payload for one fixed-radial angular
-sequence level without writing a file. Its interaction `Vee` is
+What [`write_atomic_fixed_radial_angular_level_jld2`](@ref) writes, without a file. Its interaction `Vee` is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function atomic_fixed_radial_angular_level_dense_payload(
@@ -561,16 +539,11 @@ function atomic_fixed_radial_angular_level_dense_payload(
 end
 
 """
-    write_atomic_fixed_radial_angular_level_jld2(path, level; meta=nothing)
+    write_atomic_fixed_radial_angular_level_jld2(path, level; meta = nothing)
 
-Write one native dense per-level artifact for the fixed-radial increasing-`N_sph`
-sequence line.
-
-This writer stores the current level Hamiltonian, the interaction
-([already divided by the integrals](@ref "Is V divided by the integrals?") of the functions), seeds, stable
-radial shell metadata, and stable within-shell labels from the cached angular
-profile. The labels identify localized sites, not individual harmonics. The
-injected-channel transform is not stored; use the matching in-memory profile.
+Saves one atom of an [`AtomicFixedRadialAngularSequence`](@ref) in a JLD2 file: h (`H1`), V (`Vee`,
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions), starting orbitals, and which functions belong
+to which radial function. `meta` can hold notes of your own. The angular functions themselves are not in the file.
 """
 function write_atomic_fixed_radial_angular_level_jld2(
     path::AbstractString,
@@ -702,10 +675,9 @@ function _legacy_dmrgatom_meta_values(
 end
 
 """
-    atomic_fixed_radial_angular_overlap_sidecar_payload(sidecar; meta=nothing)
+    atomic_fixed_radial_angular_overlap_sidecar_payload(sidecar; meta = nothing)
 
-Build one shell-local profile-overlap sidecar for a source-target pair inside
-the fixed-radial `N_sph` sequence without writing a file.
+What [`write_atomic_fixed_radial_angular_overlap_sidecar_jld2`](@ref) writes, without a file.
 """
 function atomic_fixed_radial_angular_overlap_sidecar_payload(
     sidecar::AtomicFixedRadialAngularSequenceOverlapSidecar;
@@ -750,14 +722,10 @@ function atomic_fixed_radial_angular_overlap_sidecar_payload(
 end
 
 """
-    write_atomic_fixed_radial_angular_overlap_sidecar_jld2(path, sidecar; meta=nothing)
+    write_atomic_fixed_radial_angular_overlap_sidecar_jld2(path, sidecar; meta = nothing)
 
-Write the native shell-local profile-overlap sidecar for one source-target pair
-in the fixed-radial sequence line.
-
-This writer stores the compact shell-local cross-overlap, stable source/target
-labels, and overlap diagnostics/provenance needed by external continuation
-consumers.
+Saves the overlaps between the angular functions of two atoms of a series ([`AtomicFixedRadialAngularSequenceOverlapSidecar`](@ref)) in a
+JLD2 file.
 """
 function write_atomic_fixed_radial_angular_overlap_sidecar_jld2(
     path::AbstractString,
@@ -776,21 +744,9 @@ function write_atomic_fixed_radial_angular_overlap_sidecar_jld2(
 end
 
 """
-    atomic_fixed_radial_legacy_dmrgatom_payload(level; meta=nothing)
+    atomic_fixed_radial_legacy_dmrgatom_payload(level; meta = nothing)
 
-Build the narrow legacy-direct dense payload for the `dmrgatom.jl` consumer
-family from one fixed-radial angular sequence level without writing a file.
-
-The required top-level datasets are:
-
-- `H1`
-- `Vee`
-- `basis_centers`
-- `dims_per_shell`
-
-with `meta/Z` and additional provenance carried under `meta/` and `bridge/`.
-The exported `basis_centers` use a representative-center policy for legacy
-ordering heuristics, not exact physical orbital centers. `Vee` is
+What [`write_atomic_fixed_radial_legacy_dmrgatom_jld2`](@ref) writes, without a file. `Vee` is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function atomic_fixed_radial_legacy_dmrgatom_payload(
@@ -840,13 +796,10 @@ function atomic_fixed_radial_legacy_dmrgatom_payload(
 end
 
 """
-    write_atomic_fixed_radial_legacy_dmrgatom_jld2(path, level; meta=nothing)
+    write_atomic_fixed_radial_legacy_dmrgatom_jld2(path, level; meta = nothing)
 
-Write the narrow legacy-direct dense export for the `dmrgatom.jl` consumer
-family from one fixed-radial angular sequence level.
-
-This writer is intentionally consumer-specific. It does not attempt to solve
-the broader legacy chemistry-style JLD2 compatibility problem.
+Saves one atom of an [`AtomicFixedRadialAngularSequence`](@ref) for the older program `dmrgatom.jl`, with `H1`, `Vee`, `dims_per_shell` and
+`basis_centers`. The centers serve only to put the functions in order. They are not the exact places of the functions.
 """
 function write_atomic_fixed_radial_legacy_dmrgatom_jld2(
     path::AbstractString,

@@ -9,13 +9,8 @@ end
 """
     PrimitiveSet1D(primitives; name=nothing, labels=nothing)
 
-Explicit ordered set of lowest-level primitives used as a common matrix-building
-layer for ordinary, mapped, and later nested constructions.
-
-The set may contain plain primitives such as `Gaussian` or explicit mapped
-primitives such as `Distorted(Gaussian(...), mapping)`. Matrix builders such as
-`overlap_matrix` and `kinetic_matrix` choose analytic or numerical evaluation
-internally, depending on what the primitive content allows.
+A list of simple functions, for example Gaussians, plain or stretched. `overlap_matrix`, `kinetic_matrix`, `position_matrix` and
+`gaussian_factor_matrix` make matrices between them. For plain Gaussians these are exact formulas, otherwise numerical integrals.
 """
 struct PrimitiveSet1D
     primitive_data::Vector{AbstractPrimitiveFunction1D}
@@ -55,8 +50,8 @@ end
 """
     BasisMetadata1D
 
-Minimal basis-level metadata bundle for downstream export or reconstruction of
-matrix workflows from the shared primitive layer.
+What [`basis_metadata`](@ref) returns for a one-dimensional basis: its kind, the kind of its gausslets, its map, the centers and integrals
+of its functions, and the simple functions with the coefficients that make them.
 """
 struct BasisMetadata1D{M}
     basis_kind::Symbol
@@ -86,9 +81,7 @@ end
 """
     BasisRepresentation1D
 
-Small in-memory downstream-consumer object bundling basis metadata, the shared
-primitive layer, the contraction matrix, and selected primitive- and
-basis-level matrices built through that layer.
+What [`basis_representation`](@ref) returns for a one-dimensional basis: its simple functions, the coefficients, and matrices.
 """
 struct BasisRepresentation1D{M, PT <: NamedTuple, BT <: NamedTuple}
     metadata::BasisMetadata1D{M}
@@ -140,11 +133,7 @@ end
 """
     primitive_set(basis)
 
-Return the explicit shared primitive layer underlying `basis` as a
-`PrimitiveSet1D`.
-
-Use `stencil_matrix(basis)` as the contraction map from this primitive layer to
-the final basis functions.
+The simple functions of a one-dimensional basis as a [`PrimitiveSet1D`](@ref). [`stencil_matrix`](@ref) has the coefficients.
 """
 function primitive_set(basis::Union{UniformBasis, MappedUniformBasis, HalfLineBasis, RadialBasis})
     return PrimitiveSet1D(
@@ -211,19 +200,9 @@ end
 """
     basis_representation(basis; operators = (:overlap, :position, :kinetic))
 
-Build a small in-memory representation object for `basis` that a downstream
-consumer can use without depending on GaussletBases internals.
-
-The returned `BasisRepresentation1D` stores:
-
-- `metadata`
-- `primitive_set`
-- `coefficient_matrix`
-- `primitive_matrices`
-- `basis_matrices`
-
-The operator matrices are built through the shared primitive layer and
-contracted upward with the existing basis stencil matrix.
+A one-dimensional basis in numbers, for programs that do not know this library. The fields are `metadata`, `primitive_set` (the simple
+functions), `coefficient_matrix`, and the matrices of `operators` between the simple functions (`primitive_matrices`) and between the basis
+functions (`basis_matrices`).
 """
 function basis_representation(
     basis::Union{UniformBasis, MappedUniformBasis, HalfLineBasis, RadialBasis};
@@ -291,7 +270,7 @@ end
 """
     cross_overlap(left::BasisRepresentation1D, right::BasisRepresentation1D)
 
-Build the exact 1D basis overlap between two explicit basis representations.
+The overlaps between the functions of two one-dimensional bases: a row for each function of `left`, a column for each function of `right`.
 """
 function cross_overlap(
     left::BasisRepresentation1D,
@@ -536,12 +515,7 @@ end
 """
     overlap_matrix(set::PrimitiveSet1D)
 
-Build the primitive overlap matrix for `set`.
-
-The public call chooses the available backend automatically. Plain full-line
-Gaussian sets use analytic formulas. Distorted or otherwise unsupported
-primitive content falls back to numerical quadrature over the explicit
-primitive support.
+The overlaps `∫ p_μ p_ν dx` of simple functions.
 """
 function overlap_matrix(set::PrimitiveSet1D)
     return _primitive_overlap_matrix(set, _select_primitive_matrix_backend(set))
@@ -550,14 +524,7 @@ end
 """
     position_matrix(set::PrimitiveSet1D)
 
-Build the primitive one-body position matrix
-
-    <phi_mu | x | phi_nu>
-
-for `set`.
-
-As with `overlap_matrix(set)`, the public call chooses the available backend
-automatically.
+The matrix `∫ p_μ x p_ν dx` between simple functions.
 """
 function position_matrix(set::PrimitiveSet1D)
     return _primitive_position_matrix(set, _select_primitive_matrix_backend(set))
@@ -566,14 +533,7 @@ end
 """
     kinetic_matrix(set::PrimitiveSet1D)
 
-Build the primitive one-body kinetic matrix
-
-    <phi_mu | -0.5 d^2/dx^2 | phi_nu>
-
-for `set`.
-
-As with `overlap_matrix(set)`, the public call chooses the available backend
-automatically.
+The matrix `½ ∫ p_μ′ p_ν′ dx` of the kinetic energy between simple functions.
 """
 function kinetic_matrix(set::PrimitiveSet1D)
     return _primitive_kinetic_matrix(set, _select_primitive_matrix_backend(set))

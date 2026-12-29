@@ -269,21 +269,10 @@ function _atomic_sliced_payload_impl(
 end
 
 """
-    sliced_ham_payload(ops::AtomicIDAOperators; nelec=nothing, meta=nothing, threshold=0.0)
+    sliced_ham_payload(ops; nelec = nothing, meta = nothing, threshold = 0.0)
 
-Build the current sliced/block atomic Hamiltonian export payload in memory
-without writing a JLD2 file. The interaction in it is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
-
-The returned named tuple contains:
-
-- `layout_values`
-- `basis_values`
-- `ordering_values`
-- `onebody_values`
-- `twobody_values`
-- `meta_values`
-
-and matches the data written by [`write_sliced_ham_jld2`](@ref).
+What [`write_sliced_ham_jld2`](@ref) writes, without a file. The interaction in it is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 """
 function sliced_ham_payload(
     ops::AtomicIDAOperators;
@@ -309,13 +298,9 @@ function sliced_ham_payload(
 end
 
 """
-    atomic_hamv6_payload(ops::AtomicIDAOperators; nelec=nothing, meta=nothing, threshold=0.0)
+    atomic_hamv6_payload(ops; nelec = nothing, meta = nothing, threshold = 0.0)
 
-Build the current atomic IDA sliced/block payload in the explicit HamV6 /
-`HamIO.jl` compatibility ordering used by the present downstream bridge stack.
-
-This keeps the current atomic density-density IDA model and grouped COO block
-storage, but adapts the within-slice orbital order to `mzigzag_then_l`. The interaction is
+What [`write_atomic_hamv6_jld2`](@ref) writes, without a file. The interaction is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 """
 function atomic_hamv6_payload(
@@ -381,21 +366,10 @@ function _angular_benchmark_exact_hamv6_payload_impl(
 end
 
 """
-    angular_benchmark_exact_hamv6_payload(
-        benchmark::AtomicInjectedAngularHFStyleBenchmark;
-        nelec=nothing,
-        meta=nothing,
-        threshold=0.0,
-    )
+    angular_benchmark_exact_hamv6_payload(result; nelec = nothing, meta = nothing, threshold = 0.0)
 
-Build an explicit HamV6 / `HamIO.jl` compatibility payload for the exact common
-low-`l` reference embedded in the angular benchmark line. The interaction is
+What [`write_angular_benchmark_exact_hamv6_jld2`](@ref) writes, without a file. The interaction is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
-
-This is intentionally narrow. It does **not** export the full mixed shell-local
-angular basis, because that basis is not yet representable in the current
-consumer language that assumes definite per-orbital `l,m` labels. Instead, it
-exports the honest exact common reference already carried by the benchmark.
 """
 function angular_benchmark_exact_hamv6_payload(
     benchmark::AtomicInjectedAngularHFStyleBenchmark;
@@ -416,15 +390,9 @@ function angular_benchmark_exact_hamv6_payload(
 end
 
 """
-    angular_benchmark_exact_hamv6_payload(
-        benchmark::AtomicInjectedAngularSmallEDBenchmark;
-        nelec=nothing,
-        meta=nothing,
-        threshold=0.0,
-    )
+    angular_benchmark_exact_hamv6_payload(two_electrons; kwargs...)
 
-Build the same exact-common-reference HamV6 payload starting from the small-ED
-benchmark wrapper.
+The same from the result of [`build_atomic_injected_angular_small_ed_benchmark`](@ref).
 """
 function angular_benchmark_exact_hamv6_payload(
     benchmark::AtomicInjectedAngularSmallEDBenchmark;
@@ -445,10 +413,10 @@ function angular_benchmark_exact_hamv6_payload(
 end
 
 """
-    write_atomic_hamv6_jld2(path, ops::AtomicIDAOperators; nelec=nothing, meta=nothing, threshold=0.0)
+    write_atomic_hamv6_jld2(path, ops; nelec = nothing, meta = nothing, threshold = 0.0)
 
-Write the explicit HamV6 / `HamIO.jl` compatibility export for the current
-atomic density-density IDA model. With p, d, … functions the file lacks part of the interaction, as
+Saves an atom like [`write_sliced_ham_jld2`](@ref), with the harmonics of each radial function in the order that the program `HamV6`
+expects: by m, in the order 0, −1, 1, −2, 2, …, and by l for the same m. With p, d, … functions the file lacks part of the interaction, as
 [`write_fullida_dense_jld2`](@ref) explains.
 """
 function write_atomic_hamv6_jld2(
@@ -471,19 +439,12 @@ function write_atomic_hamv6_jld2(
 end
 
 """
-    write_angular_benchmark_exact_hamv6_jld2(
-        path,
-        benchmark::Union{
-            AtomicInjectedAngularHFStyleBenchmark,
-            AtomicInjectedAngularSmallEDBenchmark,
-        };
-        nelec=nothing,
-        meta=nothing,
-        threshold=0.0,
-    )
+    write_angular_benchmark_exact_hamv6_jld2(path, result; nelec = nothing, meta = nothing, threshold = 0.0)
 
-Write the narrow angular bridge artifact that reuses the proven HamV6 grouped
-shape for the benchmark's exact common low-`l` reference only.
+Saves the atom in spherical harmonics that a calculation with angular gausslets has for comparison, in the format of
+[`write_atomic_hamv6_jld2`](@ref). `result` comes from [`build_atomic_injected_angular_hf_style_benchmark`](@ref) or
+[`build_atomic_injected_angular_small_ed_benchmark`](@ref). The angular gausslets themselves do not fit this format, because they have no l
+and m.
 """
 function write_angular_benchmark_exact_hamv6_jld2(
     path::AbstractString,
@@ -513,27 +474,15 @@ function write_angular_benchmark_exact_hamv6_jld2(
 end
 
 """
-    write_sliced_ham_jld2(path, ops::AtomicIDAOperators; nelec=nothing, meta=nothing, threshold=0.0)
+    write_sliced_ham_jld2(path, ops; nelec = nothing, meta = nothing, threshold = 0.0)
 
-Write the grouped sliced/block Hamiltonian export for the current atomic IDA model.
+Saves an atom from [`atomic_ida_operators`](@ref) in a JLD2 file for programs that go through the radial functions one after the other, such
+as `slicedmrgutils` (`HamIO.jl`). The matrices are cut into blocks, one for each pair of radial functions, and each block lists its elements
+above `threshold` in size. The groups in the file are `layout`, `basis`, `ordering`, `onebody`, `twobody` and `meta`. A file that exists is
+overwritten.
 
-The written file follows the existing `HamIO.jl` grouped structure:
-
-- `layout/*`
-- `basis/*`
-- `ordering/*`
-- `onebody/*`
-- `twobody/*`
-- `meta/*`
-
-The present export remains honest about the current model:
-
-- atomic-only
-- density-density / two-index IDA interaction, [already divided by the integrals](@ref "Is V divided by the integrals?") of
-  the radial functions
-- not a full four-index Coulomb Hamiltonian
-
-With p, d, … functions the file lacks part of the interaction, as [`write_fullida_dense_jld2`](@ref) explains.
+The interaction has two indices and is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
+With p, d, … functions the file lacks part of it, as [`write_fullida_dense_jld2`](@ref) explains.
 """
 function write_sliced_ham_jld2(
     path::AbstractString,

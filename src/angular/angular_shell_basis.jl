@@ -1,12 +1,9 @@
 """
     ShellLocalInjectedAngularBasis
 
-Experimental shell-local injected angular basis built on one vendored sphere
-point set.
-
-This is the first narrow scientific import for the angular research track. It
-is intentionally shell-local only: no radial coupling, no shell schedule, and
-no atom-wide assembly are included here yet.
+The functions of a [`ShellLocalAngularProfile`](@ref) with everything that belongs to them. `point_set` holds the points, `final_count` the
+number of functions and `l_inject` the highest l of the spherical harmonics that the functions describe exactly. `final_overlap` and
+`final_kinetic` are the matrices of 1 and of L²/2 between the functions. The other fields are steps of the construction and can change.
 """
 struct ShellLocalInjectedAngularBasis
     point_set::SpherePointSet
@@ -48,14 +45,12 @@ end
 """
     ShellLocalAngularProfile
 
-Experimental ordinary or polar coiflet profile with localized working sites.
-The exact harmonic subspace is not a prefix of individual harmonic sites.
-Legacy exact/mixed labels and counts describe a site prefix and its complement.
-In the matching profile gauge, `basis.injected_channels` gives channel order
-and `O = basis.injected_overlap` has entries `O[a,j] = <Y_a|site_j>`.
-Use `O * c_site` to project onto injected channels and `O' * c_channel` to
-represent an injected harmonic combination in the orthonormal working basis.
-The profile ID records provenance, not numerical equivalence.
+Localized functions `φ_α(Ω)` on the sphere, one for each point of a point set. [`shell_local_angular_profile`](@ref) and
+[`coiflet_angular_profile`](@ref) make them. They are orthonormal, and together they describe every spherical harmonic up to l =
+`basis.l_inject` exactly.
+
+`basis.injected_overlap[a, α]` is the integral of `φ_α` times the harmonic `basis.injected_channels[a]`. The entries of `labels` only count
+the functions: no single function is a harmonic, also not the one with the label `exact_l1_m0`. `profile_id` is a checksum.
 """
 struct ShellLocalAngularProfile
     key::ShellLocalAngularProfileKey
@@ -72,13 +67,8 @@ end
 """
     ShellLocalAngularProfileOverlap
 
-Shell-independent source-to-target overlap between two shell-local angular
-profiles, with the associated IDs, labels, exact/mixed counts, and diagnostics.
-The counts refer to site prefixes. The legacy `exact_block_inf_norm` is
-the induced infinity norm of the leading site slice, not an injected-channel
-overlap.
-The final working bases are intended to be orthonormal, so this object supports
-continuation and transfer rather than a generalized-overlap interpretation.
+The overlaps between the functions of two angular bases, made by [`adjacent_shell_local_angular_profile_overlap`](@ref). `overlap` has a row
+for each function of the first basis and a column for each function of the second.
 """
 struct ShellLocalAngularProfileOverlap
     source_profile_id::String
@@ -98,11 +88,10 @@ const _SHELL_LOCAL_ANGULAR_PROFILE_GAUGE_VERSION =
     :v1_seed_order_dominant_positive
 
 """
-    evaluate_angular_basis(shell, directions)
+    evaluate_angular_basis(angular_basis, directions)
 
-Evaluate the actual signed final angular functions at finite unit directions
-(one row per direction). Accepts an injected angular basis or its profile;
-columns retain the supplied function order and gauge, without reconstruction.
+The values of the functions of an angular basis: a row for each direction, a column for each function. `directions` has a direction (x, y,
+z) of length one in each row.
 """
 function evaluate_angular_basis(shell::ShellLocalInjectedAngularBasis, directions::AbstractMatrix{<:Real})
     size(directions, 2) == 3 && all(isfinite, directions) ||
@@ -777,12 +766,21 @@ function _wrap_shell_local_angular_profile(
 end
 
 """
-    shell_local_angular_profile(order::Int; beta=2.0, l_inject=:auto, tau=1e-12, whiten=:svd)
-    shell_local_angular_profile(point_set::SpherePointSet; beta=2.0, l_inject=:auto, tau=1e-12, whiten=:svd)
+    shell_local_angular_profile(n; beta = 2.0, l_inject = :auto)
+    shell_local_angular_profile(point_set; beta = 2.0, l_inject = :auto)
 
-Construct the experimental profile for one sphere-point set. Its deterministic
-labels identify sites, not individual injected harmonics. See
-[`ShellLocalAngularProfile`](@ref) for the signed channel transform.
+Angular gausslets: n localized functions on the sphere, one for each point of the library's set
+[`sphere_point_set(n)`](@ref sphere_point_set) or of your own [`SpherePointSet`](@ref). The result is a [`ShellLocalAngularProfile`](@ref).
+
+Each function begins as exp(κ (cos θ − 1)), where θ is the angle to its point. Then the spherical harmonics up to l = `l_inject` are put in
+exactly, and the functions are made orthonormal while they change as little as possible.
+
+- `beta` sets the width: κ = `beta`²/θ₁² with the angle θ₁ to the nearest other point. A larger number makes the functions narrower.
+- `l_inject = :auto` takes at most half as many harmonics as there are points.
+- `tau` and `whiten` (`:svd` or `:chol`) say how nearly dependent combinations of functions are found and removed. The usual values need no
+  change.
+
+For the most accurate interaction take [`coiflet_angular_profile`](@ref).
 """
 function shell_local_angular_profile(
     order::Int;
@@ -826,13 +824,12 @@ function shell_local_angular_profile(
 end
 
 """
-    adjacent_shell_local_angular_profile_overlap(source, target)
-    adjacent_shell_local_angular_profile_overlap(source_order, target_order; kwargs...)
+    adjacent_shell_local_angular_profile_overlap(first, second)
+    adjacent_shell_local_angular_profile_overlap(n₁, n₂; beta = 2.0, l_inject = :auto)
 
-Construct the shell-independent overlap from a source angular profile to a
-target profile. Sequence producers retain neighboring overlaps as adjacent
-sidecars and classify complete non-adjacent upper-triangle overlaps separately.
-These are overlaps of localized sites in the two profiles' gauges.
+The overlaps `∫ φ_α ψ_β dΩ` between the functions φ of one angular basis and ψ of another. With them orbitals can be taken from one to the
+other. The result is a [`ShellLocalAngularProfileOverlap`](@ref). Two numbers stand for the bases that [`shell_local_angular_profile`](@ref)
+makes from them.
 """
 function adjacent_shell_local_angular_profile_overlap(
     source::ShellLocalAngularProfile,
@@ -893,15 +890,10 @@ function adjacent_shell_local_angular_profile_overlap(
 end
 
 """
-    build_shell_local_injected_angular_basis(order::Int; beta=2.0, l_inject=:auto, tau=1e-12, whiten=:svd)
-    build_shell_local_injected_angular_basis(point_set::SpherePointSet; beta=2.0, l_inject=:auto, tau=1e-12, whiten=:svd)
+    build_shell_local_injected_angular_basis(n; kwargs...)
+    build_shell_local_injected_angular_basis(point_set; kwargs...)
 
-Build the first experimental shell-local injected angular basis on one vendored
-sphere point set.
-
-This constructor intentionally stops at shell-local overlap and angular kinetic
-diagnostics. It does not couple shells radially or assemble atom-wide angular
-workflows yet.
+`shell_local_angular_profile(…).basis`. Use [`shell_local_angular_profile`](@ref): all calls take its result.
 """
 function build_shell_local_injected_angular_basis(
     order::Int;
@@ -936,10 +928,12 @@ function build_shell_local_injected_angular_basis(
 end
 
 """
-    shell_local_injected_angular_diagnostics(shell::ShellLocalInjectedAngularBasis)
+    shell_local_injected_angular_diagnostics(profile.basis)
 
-Return a compact diagnostic bundle for one experimental shell-local injected
-angular basis.
+How exact an angular basis is. `profile` is the result of [`shell_local_angular_profile`](@ref) or [`coiflet_angular_profile`](@ref).
+`overlap_error` says how far the functions are from orthonormal, `injected_exactness_error` how far they are
+from describing the harmonics up to `l_inject` exactly, and `injected_kinetic_error` how far the kinetic energies of these harmonics are
+from l(l+1)/2.
 """
 function shell_local_injected_angular_diagnostics(shell::ShellLocalInjectedAngularBasis)
     identity_final = Matrix(I, shell.final_count, shell.final_count)

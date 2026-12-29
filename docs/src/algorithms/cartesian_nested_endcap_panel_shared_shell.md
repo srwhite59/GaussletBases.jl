@@ -1,8 +1,8 @@
-# Cartesian Nested Endcap/Panel Shared-Shell Route
+# Nested bases for two atoms: end caps and panels
 
-This page records the guarded opt-in endcap/panel shared-shell route for the
-bond-aligned diatomic nested source builder. It is an experimental mainline
-route, not the default diatomic nested policy and not a broad OPCU import.
+**This page describes another way to divide the shells around two atoms, for an older nested basis.** The keyword
+`shared_shell_layer_policy = :endcap_panel_owned` chooses it in `bond_aligned_diatomic_nested_fixed_block`. For new work use the
+[present construction](cartesian_ida_overview.md).
 
 ## Pseudocode
 

@@ -1,10 +1,8 @@
 """
     PQSH2PlusRow
 
-One result row from [`pqs_h2plus_comparison`](@ref). Public fields identify the
-basis, dimension, captured parent-state norm, electronic and nuclear-repulsion
-energies, total energy, and the contraction and independent-reference errors,
-all in hartree where applicable.
+A row of the table that [`pqs_h2plus_comparison`](@ref) makes, for one basis: its number of functions, which part of the best state on the
+full lattice it holds, its energies and its errors, in hartree.
 """
 struct PQSH2PlusRow
     basis::Symbol
@@ -20,9 +18,8 @@ end
 """
     PQSH2PlusComparison
 
-Matched full-parent, PQS, and White-Lindsey H2+ rows returned by
-[`pqs_h2plus_comparison`](@ref), together with the supplied independent
-reference energy and common parent/core/shell/slab dimension accounting.
+The result of [`pqs_h2plus_comparison`](@ref): the rows for the three bases, the exact energy that you gave, and the numbers of functions in
+the parts of the bases.
 """
 struct PQSH2PlusComparison
     rows::NTuple{3,PQSH2PlusRow}
@@ -336,8 +333,9 @@ end
 """
     pqs_h2plus_comparison(; independent_reference_total_energy_hartree)
 
-Reconstruct the frozen R=2 H2+ full-parent, PQS, and matched White-Lindsey
-one-body comparison. The external reference is used only for reported errors.
+The comparison for H₂⁺ at 2 bohr in the paper on projected q-shells: the full lattice with 12,789 functions, projected q-shells and
+White–Lindsey shells with 1,285 functions each. The settings are fixed. You give the exact energy, −0.6026342144949 Ha. It is only used for
+the errors.
 """
 function pqs_h2plus_comparison(;
     independent_reference_total_energy_hartree::Real,

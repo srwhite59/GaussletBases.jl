@@ -20,11 +20,11 @@ Only the last term uses the two-index interaction V. The code adds a matrix ΔJ0
     ΔJ0 = J0 − Diag(V q0),    C = ½ q0'V q0 − ½ E0.
 
 | Quantity | Meaning | Source |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | P0 | density matrix of ρ0 in the final basis | occupied orbitals of the atoms |
 | q0 | the diagonal of P0 | P0 |
 | J0 | matrix of the potential of ρ0 in the final basis | fit of the potential |
-| E0 | (ρ0\|ρ0), **without the factor ½**; the paper's E_H⁰ is half of it | fit of the density |
+| E0 | (ρ0\|ρ0), **without the factor ½**; the paper's E\_H⁰ is half of it | fit of the density |
 
 Both terms belong to the electron–electron energy. Report them there, not with the kinetic and nuclear energy, which
 stay as they are. V must be the V of the Hamiltonian that receives the correction, because the correction takes out the
@@ -51,19 +51,19 @@ or two fits. The packet stores the value from the orbitals too (`exact_self_ener
 
 ## The fit of the density
 
-`fit_atomic_reference_density` writes ρ(r) = Σ_k c_k (β_k/π)^{3/2} exp(−β_k r²).
+`fit_atomic_reference_density` writes ρ(r) = Σ\_k c\_k (β\_k/π)^{3/2} exp(−β\_k r²).
 
-- The widths 1/√β_k are fixed: 56 values from 0.002 to 2.7 bohr, each 1.14 times the one before.
+- The widths 1/√β\_k are fixed: 56 values from 0.002 to 2.7 bohr, each 1.14 times the one before.
 - The code takes ρ from the orbitals **on the x axis only**, from 0 to 30 bohr. It first compares 86 directions and
   stops if the density is not spherical.
-- It finds the c_k by least squares. One extra equation with a large weight keeps Σ c_k at the number of electrons.
+- It finds the c\_k by least squares. One extra equation with a large weight keeps Σ c\_k at the number of electrons.
 - The full list has 63 widths, up to 6 bohr. The default drops the 7 largest (`drop_high = 7`).
 - E0 is (ρ|ρ) of this fit, with 45 Gaussians for 1/r. With 135 it would be 4.4 µHa larger for Ne. The potential
   below has an error of the same size and sign, so change both or neither.
 
 ## The fit of the potential
 
-The potential of the density fit is Σ_k c_k erf(√β_k r)/r. `fit_atomic_reference_potential` replaces it by 33 Gaussians.
+The potential of the density fit is Σ\_k c\_k erf(√β\_k r)/r. `fit_atomic_reference_potential` replaces it by 33 Gaussians.
 This makes J0 much cheaper: 1.4 s instead of 116 s in a test for Ne.
 
 1. Start with the 45 Gaussians for 1/r, times the charge of the density fit. Far from the atom this is already right.
@@ -83,9 +83,9 @@ with none. It was 4.5e-5 Ha with 14 and 7.8e-4 Ha with 16. Test this again for a
 
 The atom is computed at the origin and then placed at each nucleus.
 
-- P0 = Σ_a P_a. The orbitals of two atoms overlap, and the code does not make them orthogonal, because ρ0 is the sum of
+- P0 = Σ\_a P\_a. The orbitals of two atoms overlap, and the code does not make them orthogonal, because ρ0 is the sum of
   the atomic densities. So P0 is not the density matrix of one determinant.
-- J0 = Σ_a J_a, and E0 = Σ_ab (ρ_a|ρ_b) with all pairs, from the density fits.
+- J0 = Σ\_a J\_a, and E0 = Σ\_ab (ρ\_a|ρ\_b) with all pairs, from the density fits.
 - The final basis must contain the occupied orbitals of every atom exactly. The code refuses a loss of charge above 1e-8.
   This is why the basis for screening keeps all Gaussians that those orbitals need.
 - `atomic_reference_packet_occupied_embedding` puts the orbitals into the rows of the molecule's Gaussians. It refuses

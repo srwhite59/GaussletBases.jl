@@ -1,15 +1,7 @@
 """
     AtomicIDATwoElectronState
 
-One product-basis state in the first tiny two-electron IDA application layer.
-
-The ordering is up-major:
-
-- the spin-up orbital index runs slowest
-- the spin-down orbital index runs fastest
-
-This is the natural product ordering for a `1 up, 1 down` problem built on the
-channel-major spatial orbital ordering of `AtomicIDAOperators`.
+One state of two electrons with opposite spins: which orbital each of them is in. See [`two_electron_states`](@ref).
 """
 struct AtomicIDATwoElectronState
     index::Int
@@ -38,18 +30,7 @@ end
 """
     AtomicIDATwoElectronProblem
 
-    Tiny interacting `1 up, 1 down` consumer built on top of `AtomicIDAOperators`.
-
-The object keeps the first many-electron step intentionally explicit:
-
-- product-basis state indexing
-- orbital and two-electron overlap diagnostics
-- the one-body contribution
-- the two-body contribution
-- the total dense Hamiltonian
-
-It is meant to validate the interacting Hamiltonian assembly, not to provide a
-general many-electron framework.
+What [`atomic_ida_two_electron_problem`](@ref) returns: the matrices for two electrons with opposite spins, stored in full.
 """
 struct AtomicIDATwoElectronProblem{A <: AbstractDiagonalApproximation}
     operators::AtomicIDAOperators{A}
@@ -193,24 +174,17 @@ function _atomic_ida_density_interaction_orbitals(
 end
 
 """
-    atomic_ida_density_interaction_matrix(ops::AtomicIDAOperators; ordering=:channel_major)
+    atomic_ida_density_interaction_matrix(operators::AtomicIDAOperators; ordering=:channel_major)
 
-Return the interaction as a matrix with one row and one column for each orbital, in an explicit
-orbital ordering. It is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
+The repulsion as one matrix with a row and a column for each orbital. It is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 
-Such a matrix holds only the terms in which each electron keeps its complex spherical harmonic ``Y_{lm}``.
-With s functions alone these are all terms. With p, d, … functions it lacks part of the exchange and all angular
-correlation. `direct_matrix`, `exchange_matrix` and `atomic_ida_two_electron_problem` use the complete interaction.
+**With p, d, … functions this matrix is not the complete repulsion.** It holds only the terms in which each electron keeps its harmonic
+``Y_{lm}``. So it lacks part of the exchange and all angular correlation. With s functions alone it is complete. `direct_matrix`,
+`exchange_matrix` and `atomic_ida_two_electron_problem` always use the complete repulsion.
 
-Supported symbolic orderings are:
-
-- `:channel_major`
-- `:shell_major`
-- `:sliced_native`
-- `:hamv6`
-
-An explicit orbital permutation vector may also be supplied through
-`ordering = perm`.
+`ordering` is `:channel_major` (harmonic by harmonic, as in all other functions), `:shell_major` (radial function by radial function),
+`:sliced_native` or `:hamv6` (as in the files), or a permutation of your own.
 """
 function atomic_ida_density_interaction_matrix(
     ops::AtomicIDAOperators;
@@ -241,26 +215,15 @@ function _ida_two_body_matrix(ops::AtomicIDAOperators, orbital_data::AbstractVec
 end
 
 """
-    atomic_ida_two_electron_problem(ops::AtomicIDAOperators; orbital_indices=nothing)
+    atomic_ida_two_electron_problem(operators::AtomicIDAOperators; orbital_indices=nothing)
 
-Build the first tiny interacting `1 up, 1 down` IDA problem on top of
-`AtomicIDAOperators`. The interaction is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
+The Hamiltonian of two electrons with opposite spins in an atom, in all products of two orbitals. [`ground_state_energy`](@ref) gives its
+lowest energy.
 
-The spatial-orbital basis is the channel-major orbital basis already exposed by
-`ops`, optionally restricted to an explicit active subset through
-`orbital_indices`. The two-electron product basis is ordered with spin-up
-orbital index running slowest and spin-down orbital index running fastest.
-
-The result exposes:
-
-- `problem.orbital_overlap`
-- `problem.overlap`
-- `problem.one_body`
-- `problem.two_body`
-- `problem.hamiltonian`
-
-and can be used directly in an ordinary Hermitian solve. The overlap matrices
-are retained as diagnostics.
+The matrix `problem.hamiltonian` is stored in full, with n² rows for n orbitals. So are its parts `problem.one_body` and
+`problem.two_body`, and the overlaps `problem.overlap`. Together they take 80 MB for 40 orbitals and 3.2 GB for 100. `orbital_indices`
+picks some of the orbitals. In the products the orbital of the first electron varies slowest. The repulsion is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 """
 function atomic_ida_two_electron_problem(ops::AtomicIDAOperators; orbital_indices = nothing)
     all_orbitals = orbitals(ops)

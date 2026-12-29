@@ -1,4 +1,8 @@
-# Cartesian Nested Diatomic Coordinate Distortion
+# Maps for two atoms
+
+**This page describes the older maps for two atoms and for chains.** Its public functions are `bond_aligned_homonuclear_qw_basis`,
+`bond_aligned_heteronuclear_qw_basis` and `bond_aligned_homonuclear_chain_qw_basis`. For new work use the [present
+construction](cartesian_ida_overview.md). The steps are numbered because comments in the code name the numbers.
 
 ## Pseudocode
 

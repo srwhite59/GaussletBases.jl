@@ -25,8 +25,8 @@ end
 """
     CartesianBasisProjector3D
 
-Exact metric-consistent Cartesian basis transfer matrix together with light
-diagnostics describing how it was built.
+The result of [`basis_projector`](@ref). `matrix` has a row for each function of the new basis and a column for each function of the old
+one.
 """
 struct CartesianBasisProjector3D
     matrix::Matrix{Float64}
@@ -47,12 +47,8 @@ end
 """
     CartesianOrbitalTransferResult
 
-Returned by `transfer_orbitals(...)`. Bundles the transferred coefficients,
-the exact basis projector when one was materialized, and transfer diagnostics.
-
-`projector === nothing` means the caller selected a supported no-projector
-transfer path, so the exact `C_B = S_BA * C_A` transfer was applied directly to
-the supplied coefficient block without storing the dense `S_BA` matrix.
+The result of [`transfer_orbitals`](@ref): the orbitals in the new basis (`coefficients`), the matrix that was used (`projector`, or
+`nothing`), and `diagnostics`, a [`CartesianBasisTransferDiagnostics`](@ref).
 """
 struct CartesianOrbitalTransferResult{CT <: Union{Vector{Float64},Matrix{Float64}}}
     coefficients::CT
@@ -164,23 +160,11 @@ function _cartesian_coefficients_matrix(source_coefficients::AbstractMatrix{<:Re
 end
 
 """
-    basis_projector(
-        source::CartesianBasisRepresentation3D,
-        target::CartesianBasisRepresentation3D,
-    )
+    basis_projector(source, target)
 
-Return the exact metric-consistent basis-to-basis transfer operator from
-`source` into `target` for the currently supported Cartesian representations.
-
-For the final working-basis contract used in this repo, the transfer matrix is
-the exact final-basis cross overlap
-
-`T_{B <- A} = S_{BA} = <B|A>`.
-
-This first pass supports the same representation families as `cross_overlap(...)`,
-including hybrid residual-Gaussian final bases whose public representation
-exposes the exact mixed raw-space identity.
-
+The matrix that takes orbitals from one Cartesian basis to another: the overlaps between the functions of `target` (rows) and `source`
+(columns). Both are [`CartesianBasisRepresentation3D`](@ref), which says for which bases this works. If there are many orbitals to
+transfer, give the matrix to [`transfer_orbitals`](@ref) in place of the two bases.
 """
 function basis_projector(
     source::CartesianBasisRepresentation3D,
@@ -228,31 +212,20 @@ function transfer_orbitals(
 end
 
 """
-    transfer_orbitals(
-        source_coefficients::AbstractVecOrMat,
-        source::CartesianBasisRepresentation3D,
-        target::CartesianBasisRepresentation3D,
-        ;
-        materialize_projector::Bool = true,
-    )
+    transfer_orbitals(coefficients, source, target; materialize_projector = true)
+    transfer_orbitals(coefficients, projector)
 
-For the final orthonormal working-basis contract used in this repo, the transfer
-formula is
+Takes orbitals from one Cartesian basis to another: C′ = S C, with the overlaps S between the two bases. The orbitals are the columns of
+`coefficients`. `source` and `target` are [`CartesianBasisRepresentation3D`](@ref), which exist for the older bases only, and `projector`
+comes from [`basis_projector`](@ref).
+The result is a [`CartesianOrbitalTransferResult`](@ref).
 
-`C_B = S_{BA} * C_A`.
+If there are two or more source orbitals and they are orthonormal, the returned ones are made orthonormal again, and the call stops if one
+of them is lost completely. A single orbital, or orbitals that are not orthonormal, are returned as they come out. In both cases
+`result.diagnostics.kept_norm` says how much of them the target basis holds: 1 is everything.
 
-With the default `materialize_projector = true`, this preserves the historical
-explicit-projector route: build the exact dense projector `S_BA` with
-`basis_projector(...)`, then apply it to `source_coefficients`.
-
-With `materialize_projector = false`, supported mixed-raw hybrid transfers apply
-the same exact formula directly to the supplied coefficient block and may return
-`CartesianOrbitalTransferResult.projector === nothing`. Unsupported source/target
-pairs throw rather than silently falling back to projector materialization.
-
-If there are two or more source orbitals and they are orthonormal, the returned ones are made orthonormal again, and the
-call stops if one of them is lost completely. A single orbital, or orbitals that are not orthonormal, are returned as they
-come out. In both cases `result.diagnostics.kept_norm` says how much of them the target basis holds: 1 is everything.
+With `materialize_projector = false` the matrix S is not stored. This saves memory in large bases with added Gaussians. For other bases the
+call then stops.
 """
 function transfer_orbitals(
     source_coefficients::AbstractVecOrMat{<:Real},

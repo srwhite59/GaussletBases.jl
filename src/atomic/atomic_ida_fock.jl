@@ -1,24 +1,8 @@
 """
-    fock_matrix(ops::AtomicIDAOperators, density::AbstractMatrix)
+    fock_matrix(operators::AtomicIDAOperators, density)
 
-Build the narrow spinless / same-spin Fock-style effective one-body matrix for
-the current atomic IDA approximation:
-
-```math
-F = h + J - K
-```
-
-where:
-
-- `h` is the existing atomic one-body Hamiltonian
-- `J` is `direct_matrix(ops, density)`
-- `K` is `exchange_matrix(ops, density)`
-
-This helper treats the supplied density as both the Hartree density and the
-same-spin exchange density. It is therefore useful as a narrow algebraic or
-spinless-model helper, but it does **not** by itself fix a physically complete
-HF spin convention. A spin-aware mean-field step should instead use
-`fock_matrix_alpha` and `fock_matrix_beta`.
+h + J − K, both from the same density. This is the Fock matrix of electrons that all have the same spin. For an atom with both spins use
+[`fock_matrix_alpha`](@ref) and [`fock_matrix_beta`](@ref).
 """
 function fock_matrix(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real})
     size(density) == size(ops.one_body.hamiltonian) ||
@@ -32,30 +16,9 @@ function fock_matrix(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real})
 end
 
 """
-    fock_matrix_alpha(ops::AtomicIDAOperators, density_alpha::AbstractMatrix, density_beta::AbstractMatrix)
-    fock_matrix_beta(ops::AtomicIDAOperators, density_alpha::AbstractMatrix, density_beta::AbstractMatrix)
+    fock_matrix_alpha(operators::AtomicIDAOperators, density_alpha, density_beta)
 
-Build the UHF-style spin-aware Fock matrices for the current atomic IDA
-approximation.
-
-For the present channel-major spatial-orbital basis, the first spin-aware
-convention is:
-
-```math
-F^\alpha = h + J[\rho^\alpha + \rho^\beta] - K[\rho^\alpha]
-```
-
-```math
-F^\beta = h + J[\rho^\alpha + \rho^\beta] - K[\rho^\beta]
-```
-
-So:
-
-- the direct/Hartree term depends on the total density
-- the exchange term depends only on the same-spin density
-
-This is still a small assembly layer. It does not manage occupations, mixing,
-or SCF iterations.
+The Fock matrix h + J[A + B] − K[A] for the electrons of the first spin. A and B are the density matrices of the two spins.
 """
 function fock_matrix_alpha(
     ops::AtomicIDAOperators,
@@ -73,17 +36,9 @@ function fock_matrix_alpha(
 end
 
 """
-    fock_matrix_beta(ops::AtomicIDAOperators, density_alpha::AbstractMatrix, density_beta::AbstractMatrix)
+    fock_matrix_beta(operators::AtomicIDAOperators, density_alpha, density_beta)
 
-Build the beta-spin UHF-style Fock matrix for the current atomic IDA
-approximation:
-
-```math
-F^\beta = h + J[\rho^\alpha + \rho^\beta] - K[\rho^\beta]
-```
-
-Use this together with `fock_matrix_alpha` when assembling a spin-aware UHF
-step in the current density-density / IDA model.
+The Fock matrix h + J[A + B] − K[B] for the electrons of the second spin. A and B are the density matrices of the two spins.
 """
 function fock_matrix_beta(
     ops::AtomicIDAOperators,

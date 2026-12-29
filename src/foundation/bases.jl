@@ -725,7 +725,7 @@ end
 """
     UniformBasisSpec(family; xmin, xmax, spacing=1.0)
 
-Recipe for building a uniform full-line gausslet basis over `[xmin, xmax]`.
+The recipe for a row of equal gausslets, `spacing` apart, from `xmin` to `xmax`. `family` is the kind of gausslet, usually `:G10`.
 """
 struct UniformBasisSpec <: AbstractBasisSpec
     family_value::GaussletFamily
@@ -749,16 +749,10 @@ UniformBasisSpec(family_value::Union{GaussletFamily, Symbol}; xmin::Real, xmax::
 """
     MappedUniformBasisSpec(family; count, mapping, reference_spacing=1.0)
 
-Recipe for building a full-line gausslet basis from one global coordinate map
-applied to a uniform reference-coordinate gausslet array.
+The recipe for a row of `count` gausslets, stretched by `mapping`. Before the stretching they are `reference_spacing` apart, with the
+middle of the row at u = 0. Function i is centered where
 
-The basis centers in reference space are
-
-```text
--(count-1)/2, ..., +(count-1)/2
-```
-
-times `reference_spacing`, then mapped into physical space.
+    u(x) = (i - (count + 1) / 2) * reference_spacing.
 """
 struct MappedUniformBasisSpec{M <: AbstractCoordinateMapping} <: AbstractBasisSpec
     family_value::GaussletFamily
@@ -790,8 +784,8 @@ MappedUniformBasisSpec(
     HalfLineBasisSpec(family; xmax, reference_spacing=1.0, tails=6,
                       mapping=IdentityMapping())
 
-Recipe for building a boundary-correct half-line gausslet basis on `[0, xmax]`
-or, when mapped, over approximately the corresponding physical range.
+The recipe for gausslets on the half line from 0 to `xmax`. They describe smooth functions up to the boundary at 0. For that, `tails`
+gausslets from the other side of 0 are used too. The radial functions of an atom need [`RadialBasisSpec`](@ref) instead.
 """
 struct HalfLineBasisSpec{M <: AbstractCoordinateMapping} <: AbstractBasisSpec
     family_value::GaussletFamily
@@ -825,17 +819,23 @@ HalfLineBasisSpec(
 ) = HalfLineBasisSpec(_as_family(family_value), xmax, reference_spacing, tails, mapping)
 
 """
-    RadialBasisSpec(family; rmax, mapping, reference_spacing=1.0, tails=6,
-                    odd_even_kmax=6, xgaussian_count=2, xgaussians=nothing)
-    RadialBasisSpec(family; count, mapping, reference_spacing=1.0, tails=6,
-                    odd_even_kmax=6, xgaussian_count=2, xgaussians=nothing)
+    RadialBasisSpec(family; rmax, mapping, xgaussian_count=2, xgaussians=nothing, odd_even_kmax=6, tails=6,
+                    reference_spacing=1.0, rmax_count_policy=:ceil_reference)
+    RadialBasisSpec(family; count, mapping, ...)
 
-Recipe for building a radial gausslet basis for the reduced radial function
-`u(r) = r R(r)`.
+The recipe for the radial functions of an atom. They are the functions χ(r) = r R(r), which are zero at the nucleus. `build_basis` makes
+them.
 
-By default this uses the current preset two-`XGaussian` supplement from
-`recommended_xgaussians(2)`. Advanced users can override that by passing an
-explicit `xgaussians` vector.
+- `family` is the kind of gausslet, usually `:G10`.
+- `rmax` is the center of the last function in bohr. It lies there, or up to one spacing beyond. The number of functions, `count`, can take
+  its place.
+- `mapping` says how close together the functions are, for example `AsinhMapping(c = 0.1, s = 0.2)`.
+- `xgaussian_count` narrow functions are added at the nucleus: 0, 1 or 2. `xgaussians` takes a list of your own.
+- `odd_even_kmax` and `tails` say how many even combinations, and how many functions beyond the last one, take part in the construction.
+- `reference_spacing` is the distance of the gausslets before they are stretched.
+- With `rmax_count_policy = :legacy_strict_trim` the last function lies before `rmax`, as in the paper.
+
+The page [Radial functions and their integrals](@ref) explains the construction, and [Atoms](@ref) how to choose `c`, `s` and `rmax`.
 """
 struct RadialBasisSpec{M <: AbstractCoordinateMapping} <: AbstractBasisSpec
     family_value::GaussletFamily
@@ -895,7 +895,8 @@ end
 """
     UniformBasis
 
-Concrete uniform full-line gausslet basis.
+A row of equal gausslets, made by `build_basis` from a [`UniformBasisSpec`](@ref). `basis[i]` is the function i, and `basis[i](x)` its
+value.
 """
 struct UniformBasis
     spec::UniformBasisSpec
@@ -908,8 +909,8 @@ end
 """
     MappedUniformBasis
 
-Concrete full-line gausslet basis built from one global coordinate map applied
-to a uniform reference-coordinate gausslet array.
+A stretched row of gausslets, made by `build_basis` from a [`MappedUniformBasisSpec`](@ref). `basis[i]` is the function i, and `basis[i](x)`
+its value.
 """
 struct MappedUniformBasis{M <: AbstractCoordinateMapping}
     spec::MappedUniformBasisSpec{M}
@@ -923,7 +924,8 @@ end
 """
     HalfLineBasis
 
-Concrete boundary-correct half-line gausslet basis.
+Gausslets on a half line, made by `build_basis` from a [`HalfLineBasisSpec`](@ref). `basis[i]` is the function i, and `basis[i](x)` its
+value.
 """
 struct HalfLineBasis{M <: AbstractCoordinateMapping}
     spec::HalfLineBasisSpec{M}
@@ -937,7 +939,8 @@ end
 """
     RadialBasis
 
-Concrete radial gausslet basis for the reduced radial function `u(r) = r R(r)`.
+The radial functions χ(r) = r R(r) of an atom, made by `build_basis` from a [`RadialBasisSpec`](@ref). `basis[i]` is the function i, and
+`basis[i](r)` its value. The functions are orthonormal: `∫ χ_a(r) χ_b(r) dr = δ_ab`.
 """
 struct RadialBasis{M <: AbstractCoordinateMapping}
     spec::RadialBasisSpec{M}
@@ -952,7 +955,7 @@ end
 """
     BoundaryGausslet
 
-Lightweight callable basis-function view returned by `HalfLineBasis[i]`.
+One function of a [`HalfLineBasis`](@ref), `basis[i]`.
 """
 struct BoundaryGausslet{B <: HalfLineBasis} <: AbstractBasisFunction1D
     basis::B
@@ -962,7 +965,7 @@ end
 """
     RadialGausslet
 
-Lightweight callable basis-function view returned by `RadialBasis[i]`.
+One function χ(r) = r R(r) of a [`RadialBasis`](@ref), `basis[i]`.
 """
 struct RadialGausslet{B <: RadialBasis} <: AbstractBasisFunction1D
     basis::B
@@ -972,7 +975,7 @@ end
 """
     MappedGausslet
 
-Lightweight callable basis-function view returned by `MappedUniformBasis[i]`.
+One function of a [`MappedUniformBasis`](@ref), `basis[i]`.
 """
 struct MappedGausslet{B <: MappedUniformBasis} <: AbstractBasisFunction1D
     basis::B
@@ -1178,7 +1181,7 @@ end
 """
     primitives(basis)
 
-Return the ordered primitive function layer underlying `basis`.
+The simple functions of which all functions of `basis` are sums, mostly Gaussians. The coefficients are in [`stencil_matrix`](@ref).
 """
 primitives(basis::UniformBasis) = basis.primitive_data
 primitives(basis::MappedUniformBasis) = basis.primitive_data
@@ -1188,7 +1191,7 @@ primitives(basis::RadialBasis) = basis.primitive_data
 """
     stencil_matrix(basis)
 
-Return the exact primitive-to-basis coefficient matrix for `basis`.
+The coefficients S of the basis functions in the simple functions of [`primitives`](@ref): `φ_i(x) = Σ_μ S[μ, i] p_μ(x)`.
 """
 stencil_matrix(basis::UniformBasis) = basis.coefficient_matrix
 stencil_matrix(basis::MappedUniformBasis) = basis.coefficient_matrix
@@ -1212,9 +1215,10 @@ integral_weight(f::BoundaryGausslet) = f.basis.integral_weight_data[f.index]
 integral_weight(f::RadialGausslet) = f.basis.integral_weight_data[f.index]
 
 """
-    contract_primitive_vector(basis, vmu)
+    contract_primitive_vector(basis, v)
 
-Contract a primitive-space vector into basis space.
+Makes Sᵀ v, with S from [`stencil_matrix`](@ref). If v holds the integrals of the simple functions, these are the integrals of the basis
+functions.
 """
 function contract_primitive_vector(basis, vmu::AbstractVector)
     coefficient_matrix = stencil_matrix(basis)
@@ -1224,9 +1228,9 @@ function contract_primitive_vector(basis, vmu::AbstractVector)
 end
 
 """
-    contract_primitive_diagonal(basis, dmu)
+    contract_primitive_diagonal(basis, d)
 
-Contract a primitive-space diagonal operator into basis space.
+Makes Sᵀ D S, with S from [`stencil_matrix`](@ref) and the diagonal matrix D of the numbers d.
 """
 function contract_primitive_diagonal(basis, dmu::AbstractVector)
     coefficient_matrix = stencil_matrix(basis)
@@ -1236,9 +1240,10 @@ function contract_primitive_diagonal(basis, dmu::AbstractVector)
 end
 
 """
-    contract_primitive_matrix(basis, Amunu)
+    contract_primitive_matrix(basis, A)
 
-Contract a primitive-space operator matrix into basis space.
+Makes Sᵀ A S, with S from [`stencil_matrix`](@ref): from the matrix of an operator between the simple functions its matrix between the basis
+functions.
 """
 function contract_primitive_matrix(basis, Amunu::AbstractMatrix)
     coefficient_matrix = stencil_matrix(basis)
@@ -1265,25 +1270,21 @@ function _mapped_uniform_reference_centers(count::Int, reference_spacing::Float6
 end
 
 """
-    build_basis(spec::UniformBasisSpec)
-    build_basis(spec::HalfLineBasisSpec; grid_h=nothing, refine_grid_h=true)
-    build_basis(spec::RadialBasisSpec; grid_h=nothing, refine_grid_h=true)
+    build_basis(spec)
 
-Build the concrete basis described by `spec`.
+Makes the functions that a recipe describes:
 
-This is the main public entry point for turning a basis recipe into an actual
-basis object. The returned type depends on `spec`:
-
-- `UniformBasisSpec` -> `UniformBasis`
-- `MappedUniformBasisSpec` -> `MappedUniformBasis`
-- `HalfLineBasisSpec` -> `HalfLineBasis`
-- `RadialBasisSpec` -> `RadialBasis`
-
-Typical usage is:
+| Recipe | Result |
+| :--- | :--- |
+| [`RadialBasisSpec`](@ref) | [`RadialBasis`](@ref), the radial functions of an atom |
+| [`UniformBasisSpec`](@ref) | [`UniformBasis`](@ref), a row of equal gausslets |
+| [`MappedUniformBasisSpec`](@ref) | [`MappedUniformBasis`](@ref), a stretched row |
+| [`HalfLineBasisSpec`](@ref) | [`HalfLineBasis`](@ref), gausslets on a half line |
 
 ```julia
-spec = RadialBasisSpec(:G10; rmax = 30.0, mapping = AsinhMapping(c = 0.1, s = 0.2))
-rb = build_basis(spec)
+stretch = AsinhMapping(c = 0.1, s = 0.2)
+radial = build_basis(RadialBasisSpec(:G10; rmax = 30.0, mapping = stretch))
+length(radial), centers(radial)
 ```
 """
 function build_basis(spec::UniformBasisSpec)
@@ -1296,7 +1297,7 @@ end
 """
     build_basis(spec::MappedUniformBasisSpec)
 
-Build the concrete globally mapped full-line basis described by `spec`.
+Makes a stretched row of gausslets. The coefficients of the Gaussians in it are those of the even row.
 """
 function build_basis(spec::MappedUniformBasisSpec)
     reference_center_data = _mapped_uniform_reference_centers(spec.count, spec.reference_spacing)
@@ -1318,15 +1319,10 @@ end
 """
     build_basis(spec::HalfLineBasisSpec; grid_h=nothing, refine_grid_h=true)
 
-Build the concrete half-line basis described by `spec`.
-
-`grid_h` controls the internal construction-grid spacing used while
-orthonormalizing and localizing the basis. It is a build-time control, not part
-of `HalfLineBasisSpec`. When `refine_grid_h=true`, construction starts from the
-supplied or default `grid_h`, evaluating at most five candidates separated by
-halvings. It exits once the half-grid overlap deviation is at most `1e-6`;
-exhaustion warns and returns the best attempt. `refine_grid_h=false` builds
-once without evaluating that quality check or issuing its exhaustion warning.
+Makes gausslets on a half line. The integrals for this are done on a grid in the variable u of the map, with the spacing `grid_h`. If you
+give none, it is 0.02, or less if the lattice step is below 0.5. The spacing is halved up to four times, until the functions are orthonormal
+to 1e-6 on a grid twice as fine. If that does not happen, the call warns and returns the best result. `refine_grid_h = false` takes the
+first grid without a check.
 """
 function build_basis(spec::HalfLineBasisSpec; grid_h = nothing, refine_grid_h::Bool = true)
     start_h = _basis_grid_h(spec.reference_spacing, grid_h)
@@ -1358,15 +1354,10 @@ end
 """
     build_basis(spec::RadialBasisSpec; grid_h=nothing, refine_grid_h=true)
 
-Build the concrete radial basis described by `spec`.
-
-`grid_h` controls the internal construction-grid spacing used while building
-and localizing the reference-coordinate basis. It is a build-time control, not
-part of `RadialBasisSpec`. When `refine_grid_h=true`, construction starts from
-the supplied or default `grid_h`, evaluating at most five candidates separated
-by halvings. It exits once the half-grid overlap deviation is at most `1e-6`;
-exhaustion warns and returns the best attempt. `refine_grid_h=false` builds
-once without evaluating that quality check or issuing its exhaustion warning.
+Makes the radial functions of an atom. The integrals for this are done on a grid in the variable u of the map, with the spacing `grid_h`. If
+you give none, it is 0.02, or less if the lattice step is below 0.5. The spacing is halved up to four times, until the functions are
+orthonormal to 1e-6 on a grid twice as fine. If that does not happen, the call warns and returns the best result. `refine_grid_h = false`
+takes the first grid without a check.
 """
 function build_basis(spec::RadialBasisSpec; grid_h = nothing, refine_grid_h::Bool = true)
     start_h = _basis_grid_h(spec.reference_spacing, grid_h)

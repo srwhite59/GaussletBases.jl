@@ -29,7 +29,6 @@ const _FAST_TEST_GROUPS = Set((
     :radial,
     :core,
     :ida,
-    :docs,
 ))
 
 function _parse_selected_test_groups(spec::AbstractString)
@@ -992,31 +991,6 @@ if _RUN_SLOW_TESTS
         @test _run_example_script("31_atomic_fullida_dense_export.jl")
         @test _run_example_script("32_atomic_sliced_export.jl")
         @test _run_example_script("38_qiu_white_reference_vee.jl")
-    end
-
-    @testset "README example slice" begin
-        Z = 2.0
-        s = 0.2
-        map = AsinhMapping(c = s / (2Z), s = s)
-        rb = build_basis(RadialBasisSpec(:G10;
-            rmax = 30.0,
-            mapping = map,
-            reference_spacing = 1.0,
-            tails = 6,
-            odd_even_kmax = 6,
-            xgaussians = XGaussian[],
-        ))
-        diag = basis_diagnostics(rb)
-        grid = radial_quadrature(rb)
-        ops = atomic_operators(rb, grid; Z = Z, lmax = 2)
-
-        @test diag.overlap_error < 1.0e-5
-        @test diag.D < 1.0e-3
-        @test length(quadrature_points(grid)) > 0
-        @test quadrature_weights(grid)[1] > 0.0
-        @test size(ops.overlap) == (length(rb), length(rb))
-        @test size(centrifugal(ops, 2)) == (length(rb), length(rb))
-        @test size(multipole(ops, 1)) == (length(rb), length(rb))
     end
 end
 

@@ -566,7 +566,7 @@ end
 
 The exact overlap matrix `<left|right>` of two Cartesian bases, one row for each function of `left`. Each basis is a product
 basis, a contraction of one (nested bases), or one of these with residual Gaussians. With residual Gaussians the
-one-dimensional functions must be sums of Gaussians.
+one-dimensional functions must be sums of Gaussians. [`CartesianBasisRepresentation3D`](@ref) says for which bases this works.
 """
 function cross_overlap(
     left::CartesianBasisRepresentation3D,

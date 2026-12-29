@@ -1,18 +1,8 @@
 """
     CartesianBasisMetadata3D
 
-Minimal public metadata bundle identifying a three-dimensional Cartesian basis.
-
-This is the Cartesian analogue of `BasisMetadata1D`. It records:
-
-- the high-level basis kind, such as `:direct_product`, `:nested_fixed_block`,
-  or `:hybrid_residual`
-- the axis-level one-dimensional metadata reused from the existing 1D contract
-- the defining parent-space contract and final basis size
-- light basis-level geometric data such as labels, centers, and working-box
-  metadata when that construction metadata already exists
-
-The object is basis-defining metadata only. It is not an operator cache.
+What a [`CartesianBasisRepresentation3D`](@ref) says about its basis: the kind (`basis_kind`), the three rows it comes from, the number of
+functions (`final_dimension`), their names and centers (`basis_labels`, `basis_centers`).
 """
 struct CartesianBasisMetadata3D{AT <: NamedTuple, RT <: NamedTuple}
     basis_kind::Symbol
@@ -46,21 +36,13 @@ end
 """
     CartesianBasisRepresentation3D
 
-Public in-memory three-dimensional Cartesian basis representation.
+A Cartesian basis written down in full: the three rows of one-dimensional functions, and the coefficients that make the functions of the
+basis from their products and, where there are any, from added Gaussians. [`basis_representation`](@ref) makes it, and
+[`cross_overlap`](@ref) and [`transfer_orbitals`](@ref) take it. It holds no matrices of a Hamiltonian.
 
-The representation stores:
-
-- `metadata`
-- explicit 1D axis representations reused from the existing 1D contract
-- the contraction from the stored parent/raw basis to the final basis
-- parent-space labels and centers
-- support-space indexing data when the construction is support-local
-- optional parent-data sidecars needed to make mixed raw-space contracts
-  explicit, for example the Cartesian parent representation and supplement
-  orbital metadata in the QW residual-Gaussian route
-
-This first-pass contract is representation-only. It deliberately avoids any
-operator cache beyond the basis-defining contraction data itself.
+**It exists for the older bases only,** such as [`bond_aligned_homonuclear_qw_basis`](@ref) and the nested bases made from them, not for the
+results of [`cartesian_base_working_basis`](@ref), [`cartesian_residual_gto_mwg_system`](@ref) and
+[`cartesian_collinear_working_basis`](@ref).
 """
 struct CartesianBasisRepresentation3D{
     MT <: CartesianBasisMetadata3D,
@@ -97,25 +79,11 @@ basis_metadata(representation::CartesianBasisRepresentation3D) = representation.
 basis_representation(representation::CartesianBasisRepresentation3D) = representation
 
 """
-    CartesianGaussianShellOrbitalRepresentation3D
+    CartesianGaussianShellOrbitalRepresentation3D(label, angular_powers, center, exponents, coefficients, primitive_normalization)
 
-Public basis-defining representation of one contracted 3D Cartesian Gaussian
-shell orbital used on the supplement side of the hybrid residual-Gaussian
-routes.
-
-The stored data is exact enough for overlap:
-
-- `label`
-- `angular_powers`
-- `center`
-- `exponents`
-- `coefficients`
-- `primitive_normalization`
-
-The current normalization contract is
-`:axiswise_normalized_cartesian_gaussian`, meaning each primitive uses the same
-axiswise normalized Cartesian-Gaussian prefactor already used in the live
-QW/nested residual construction.
+A sum of Gaussians on one center A: `Σ_k coefficients[k] N_k (x − A_x)^i (y − A_y)^j (z − A_z)^l exp(−exponents[k] |r − A|²)`, with
+`angular_powers` = (i, j, l). The factor `N_k` normalizes each Gaussian for itself. The sum need not be normalized. `label` is a name, and
+`primitive_normalization` always `:axiswise_normalized_cartesian_gaussian`.
 """
 struct CartesianGaussianShellOrbitalRepresentation3D
     label::String
@@ -144,17 +112,10 @@ function Base.show(io::IO, orbital::CartesianGaussianShellOrbitalRepresentation3
 end
 
 """
-    CartesianGaussianShellSupplementRepresentation3D
+    CartesianGaussianShellSupplementRepresentation3D(kind, orbitals, metadata)
 
-Public representation of the explicit supplement-orbital sector used in the
-hybrid residual-Gaussian Cartesian routes.
-
-It stores:
-
-- `supplement_kind`
-- explicit orbital representations
-- light source metadata such as basis name, `lmax`, and nuclei when that data
-  already exists on the legacy supplement object
+A list of Gaussians, for example to add them to a Cartesian basis. `orbitals` has a [`CartesianGaussianShellOrbitalRepresentation3D`](@ref)
+for each. `kind` is a name of your choice, such as `:my_gaussians`, and `metadata` holds notes, `(;)` for none.
 """
 struct CartesianGaussianShellSupplementRepresentation3D{MT <: NamedTuple}
     supplement_kind::Symbol

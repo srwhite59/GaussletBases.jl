@@ -1,7 +1,9 @@
 """
     CubatureSpherePointSet
 
-Read-only positive-weight spherical cubature entry for coiflet angular shells.
+Points on the sphere with positive weights (`point_set`, `cubature_weights`) that integrate every spherical harmonic up to l =
+`cubature_degree` exactly. `default_beta`, `default_l_inject` and `default_l_flat` are the values that [`coiflet_angular_profile`](@ref)
+uses.
 """
 struct CubatureSpherePointSet
     name::String
@@ -56,14 +58,14 @@ end
 """
     cubature_sphere_point_set_names()
 
-Return a copied list of available positive-cubature sphere point-set names.
+The names of the point sets for [`coiflet_angular_profile`](@ref).
 """
 cubature_sphere_point_set_names() = copy(_cubature_sphere_point_set_cache()[1])
 
 """
     cubature_sphere_point_set(name)
 
-Return one cached positive-cubature entry. Treat its arrays as read-only.
+The [`CubatureSpherePointSet`](@ref) with this name. Do not change its arrays.
 """
 function cubature_sphere_point_set(name::Union{Symbol,AbstractString})
     names, entries = _cubature_sphere_point_set_cache()

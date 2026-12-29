@@ -1,121 +1,44 @@
 # GaussletBases.jl
 
-This is the development documentation for `main`. For the published
-v0.2.1 API, use the [stable documentation](https://srwhite59.github.io/GaussletBases.jl/stable/).
-The footer identifies the checkout revision. Expert/experimental labels
-distinguish interface support from scientific maturity.
+Gausslets are basis functions for electrons in atoms and molecules. Each one is smooth, localized around a point, and orthogonal to its
+neighbors. Each one also acts like a point of a grid. So the repulsion between the electrons needs a matrix `V_ij` with N² numbers, not a
+table (ij|kl) with N⁴.
 
-Post-v0.2.1 workflows include finite collinear PQS,
-`cubature_sphere_point_set`, `coiflet_angular_profile`,
-`evaluate_angular_basis`, and `atomic_contact_integrals` with its
-materialization and export helpers. The tag already has radius-based `assign_atomic_angular_shell_orders`
-and keyword-driven `build_atomic_shell_local_angular_assembly`. The
-operator-based estimated allocation and positional explicit-profile
-assembly overloads shown in the development docs require `main`.
+![Two rows of gausslets](assets/gausslets.svg)
 
-Gausslets are localized, orthogonal basis functions constructed from short
-linear combinations of Gaussians.
+GaussletBases.jl makes these bases and the two matrices of a system: h, with the kinetic energy and the nuclei, and V. Hartree–Fock,
+DMRG, coupled cluster and other methods can start from them. The library is made for people who want to do something new with gausslets.
 
-They were developed to combine several properties that are rarely available in
-one basis at the same time: orthogonality, locality, smoothness, systematic
-improvability by refining the spacing, and a moment structure that supports
-diagonal or integral-diagonal approximations for the Coulomb interaction.
+## Where to begin
 
-The practical attraction of gausslets is that they can produce compact
-second-quantized Hamiltonians. Compared with standard Gaussian orbital bases,
-they are much more local and naturally orthogonal; compared with ordinary grid
-or DVR constructions, they retain an explicit Gaussian primitive structure and
-fit naturally with variable-resolution mappings and hybrid Gaussian
-augmentations near nuclei.
+| You want to | Go to |
+| :--- | :--- |
+| install the library and get the energies of helium and H₂ | [First steps](first_steps.md) |
+| compute an atom | [Atoms](manual/atoms.md) |
+| compute an atom beyond Hartree–Fock | [Angular gausslets](manual/angular_gausslets.md) |
+| compute a molecule or a chain of atoms | [Molecules and chains](manual/molecules.md) |
+| put something new into a gausslet basis: a potential, a field, a function | [Something of your own](@ref), then the program [`42_your_own_potential.jl`](https://github.com/srwhite59/GaussletBases.jl/blob/main/examples/42_your_own_potential.jl) |
+| know which function belongs to which paper | [The papers](papers.md) |
+| understand how a basis is made | [How a Cartesian basis is built](algorithms/cartesian_ida_overview.md) |
+| look up a function | [Reference](reference/index.md) |
+| change the library | [For developers](developer/index.md) |
 
-`GaussletBases.jl` is a Julia package for building those basis functions,
-constructing the quadrature grids that go with them, and forming the current
-one-body operators and integral-diagonal approximation (IDA)-style
-interaction objects on top of them.
+## What you can compute today
 
-## Start here
+| System | What the library gives | How accurate |
+| :--- | :--- | :--- |
+| An atom in [spherical harmonics](manual/atoms.md) | its matrices, and Hartree–Fock | helium and neon within 10⁻⁷ Ha of the Hartree–Fock limit, with 36 and 44 radial functions |
+| An atom in [angular gausslets](manual/angular_gausslets.md), which are localized on the sphere too | h and V | helium with both electrons exact: 0.07 mHa with 828 functions |
+| One atom, or [nuclei on a line](manual/molecules.md) | h and V, the positions of the functions, and the matrix of any potential U(x, y, z) | H₂ with 945 functions: 0.4 mHa in Hartree–Fock, 0.7 mHa with both electrons exact |
+| Chains of hundreds of hydrogen atoms | h and V in a compact form | a small basis, made for studying the method |
 
-If you are new to the package, use this short path:
+There are also a [correction for the core electrons](manual/reference_density_hartree_screening.md) and a way to
+[read orbitals from PySCF](manual/external_cartesian_gto_transfer.md) into a gausslet basis.
 
-1. [Manual](manual/index.md)
-2. [Examples](examples/index.md)
-3. [First radial workflow](tutorials/first_radial_workflow.md)
-4. [Recommended atomic setup](howto/recommended_atomic_setup.md)
+Nuclei that are not on a line, such as those of water, are not yet possible. [First steps](first_steps.md) has the full list of what is
+missing.
 
-For lightweight point-cloud and path inspection utilities, also see
-[Visualization utilities](howto/visualization.md).
+## Which version
 
-That is still the best front door because the radial line is the current
-mature numerical workflow.
-
-For Cartesian construction, continue to
-[Projected q-shells (PQS)](manual/projected_q_shells.md), the standard default
-base route. The facade constructs unsupplemented, uncorrected all-electron IDA
-Hamiltonians for origin-centered atoms and equal-label/equal-charge z-axis
-diatomics; White-Lindsey is a matched alternative.
-
-Two separate guides cover [Reference-density Hartree screening](manual/reference_density_hartree_screening.md)
-from a supplied field and [External Cartesian GTO transfer](manual/external_cartesian_gto_transfer.md)
-from validated packets. Neither adds a general molecular solver.
-
-## Primary documents
-
-The docs site is intentionally organized around this home page plus five
-primary clickable documents rather than a large visible page tree:
-
-- [Manual](manual/index.md)  
-  The user-facing guide to what the package does today, where to start, and
-  which workflow to follow next.
-- [Projected q-shells (PQS)](manual/projected_q_shells.md)
-  A small public PQS/White-Lindsey H2+ construction.
-- [Algorithms](algorithms/index.md)  
-  Implementation-facing basis-construction and operator-construction recipes,
-  with pseudocode, code pointers, and references.
-- [Examples](examples/index.md)  
-  The curated runnable-example entry point.
-- [Reference](reference/index.md)  
-  Curated API reference built from real docstrings.
-- [For developers](developer/index.md)  
-  How the code is organized, and the numerical lessons behind its rules.
-
-If you only want the practical reading order, go straight to the
-[Manual](manual/index.md). If you already know what object or function you want
-to call, use the [Reference](reference/index.md).
-
-## Manual first, Reference second
-
-The Manual, Algorithms, Examples, and Reference now divide the work in the
-standard Julia-package way:
-
-- the [Manual](manual/index.md) explains workflows, branch status, and what to
-  run first
-- the [Algorithms](algorithms/index.md) record the exact construction order for
-  important basis and operator paths
-- the [Examples](examples/index.md) show which scripts to run and in what order
-- the [Reference](reference/index.md) answers API questions about the main
-  exported entry points
-- the [developer pages](developer/index.md) say how the code is organized and
-  which numerical lessons it rests on
-
-## Current scope
-
-The current package includes:
-
-- a mature radial / atomic workflow
-- supported bounded PQS, screening, and external-transfer interfaces
-- expert ordinary Cartesian mapped/hybrid workflows
-- a separate advanced/research line for contraction, hierarchy, and supporting
-  PGDG-related work
-
-It is not yet a broad electronic-structure workflow package. The package is a
-basis, quadrature, and operator package, with narrow solver-facing layers only
-where they are already scientifically justified.
-
-## Build the docs locally
-
-From the repository root:
-
-```bash
-julia --project=docs -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
-julia --project=docs docs/make.jl
-```
+The top left corner names the version that these pages describe. `dev` is the newest state, and `stable` the last release. The
+[changelog](https://github.com/srwhite59/GaussletBases.jl/blob/main/CHANGELOG.md) says what changed, and which numbers moved.

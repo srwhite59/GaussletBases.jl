@@ -1,160 +1,59 @@
-# Residual-Gaussian Extension
+# Residual Gaussians
 
-This page defines the residual-Gaussian extension for a fixed localized
-gausslet/PQS basis. It is the normative rule for adding Gaussian supplement
-orbitals without changing the already-built gausslet/PQS functions.
+The density has a sharp peak at a nucleus, which gausslets describe only slowly. A few Gaussians from an ordinary basis set help. This page says
+how they are added. The idea is from *Hybrid gausslet/Gaussian basis sets* ([paper](https://doi.org/10.1063/5.0068887)).
 
-## Spaces and Dimensions
+G are the gausslets, already orthonormal, and A the Gaussians to be added. S is the overlap matrix in all formulas.
 
-Let `G` be the fixed localized gausslet/PQS basis, orthonormal in metric `S`.
-Let `A` be the matrix of Gaussian supplement candidates. If `k` residual
-directions survive the cutoff, the residual block `R` has `k` columns.
+## The functions
 
-## Inputs
-
-- fixed localized basis `G`;
-- overlap metric `S`;
-- Gaussian supplement candidates `A`;
-- supplement self-overlap `A^T S A`;
-- cross overlap `G^T S A`;
-- residual eigenvalue cutoff.
-
-## Outputs
-
-- residual Gaussian basis block `R`;
-- residual transform `L_R`;
-- retained residual eigenvalues and rank;
-- overlap diagnostics for `G`, `R`, and their cross block.
-
-## Pseudocode
-
-1. Keep the localized gausslet/PQS basis fixed.
-
-2. Project Gaussian candidates out of the fixed basis. If `G^T S G = I`:
+1. **The gausslets stay as they are.** Everything below changes only the Gaussians.
+2. **Take away what the gausslets describe already:**
 
    ```math
-   A_\perp = A - G (G^T S A).
+   A_\perp = A - G\,X, \qquad X = \langle G | A\rangle .
    ```
 
-   In the general form:
+3. **The overlap of what is left,** a small matrix:
 
    ```math
-   A_\perp =
-   \left[I - G(G^T S G)^{-1}G^T S\right]A.
+   M = \langle A | A\rangle - X^T X = U \lambda U^T .
    ```
 
-3. Form only the small residual overlap:
+4. **Leave out combinations with λ below 1e-8.** The gausslets contain them already, or the Gaussians depend on each other.
+5. **Make the rest orthonormal:** ``R = A_\perp M^{-1/2}``. If a combination was left out, the library takes ``R = A_\perp U \lambda^{-1/2}`` with the
+   others.
 
-   ```math
-   S_R = A_\perp^T S A_\perp.
-   ```
+Steps 3 to 5 are done for the Gaussians of each atom separately. Then the functions of all atoms are made orthonormal together, so those of one atom
+can depend a little on the others.
 
-   Equivalently, in the orthonormal fixed-basis case:
+The two forms in step 5 describe the same space, but the functions differ, and so does their V. An energy can therefore jump by a small amount when
+one λ passes the threshold, for example along a bond. For LiH at q = 3 the jump is about 2 mHa, at q = 5 it is 0.02 mHa.
 
-   ```math
-   S_R = A^T S A - (G^T S A)^T(G^T S A).
-   ```
+## Two lessons about the threshold
 
-4. Diagonalize the residual overlap:
+- **Use a fixed threshold, not a fraction of the largest λ.** Beside good gausslets all λ are small. In a test for Ne, with 25 s and p functions beside
+  2,523 gausslets, the largest was 0.0019. A threshold at a tenth of it removed 17 of the 25, and none of the 17 was a rounding error.
+- **Take all integrals from the same one-dimensional tables.** A residual Gaussian with a small λ multiplies the errors of the integrals by up to 1/λ. In
+  one test the integrals between gausslets and Gaussians came from a grid, and the others from sums of plain Gaussians. One electron in He then had an
+  energy of −2.53 Ha, far below the exact −2 Ha. This mismatch was the most likely cause.
 
-   ```math
-   S_R = U \Lambda U^T.
-   ```
+## Their matrices
 
-5. Keep eigenvectors with eigenvalues above cutoff and define:
+A one-electron matrix is exact. It follows from the integrals between G and A by the formulas above.
 
-   ```math
-   L_R = U_{\rm keep}\Lambda_{\rm keep}^{-1/2},
-   \qquad
-   R = A_\perp L_R.
-   ```
+V is an approximation. A residual Gaussian is not localized like a gausslet, and its integral can be near zero. So a simple Gaussian takes its place in V.
+Its square has the same center and the same widths along x, y and z as the density of the residual Gaussian. It is called the *matched-width Gaussian*, and it is divided
+by its own integral. For a round Gaussian this gives only 0.71 of its true repulsion with itself. That matters little as long as residual Gaussians hold few
+electrons: 0.015 in LiH at q = 3 and 0.0003 at q = 5.
 
-   Use a fixed threshold for these eigenvalues, not a fraction of the largest one. Beside a good
-   gausslet basis all of them are small. In a test of 2026 for Ne, with 25 s and p functions beside 2,523 gausslets the
-   largest was 0.0019. A threshold at a tenth of it removed 17 of the 25, and none of the 17 was a
-   rounding error.
+## What must hold at the end
 
-   Take all blocks of a matrix from the same one-dimensional tables. A residual Gaussian with a small
-   eigenvalue λ multiplies the errors of the integrals by up to 1/λ. In one test the blocks between
-   gausslets and Gaussians came from a grid and the other blocks from sums of plain Gaussians. One
-   electron in He had an energy of −2.53 Ha, far below the exact −2 Ha. This mismatch was the most
-   likely cause.
+``\langle G|G\rangle = 1``, ``\langle G|R\rangle = 0`` and ``\langle R|R\rangle = 1``. Never make G and R orthonormal together, because that would
+change the gausslets, and V no longer belongs to them.
 
-6. Append `R` to the fixed basis without reorthogonalizing `[G, R]`.
+## Where it is in the code
 
-## Linear Algebra
-
-Residualization is one-sided. The fixed gausslet/PQS basis is not changed. The
-only Lowdin transform is the small residual-block transform `L_R`.
-
-For an implementation that carries residual coefficients in the raw carrier
-`[G, A]`, the residual carrier is:
-
-```math
-\begin{bmatrix}
--X \\
-I
-\end{bmatrix}
-L_R,
-\qquad
-X = G^T S A.
-```
-
-There is no multiplication by a global PQS cleanup matrix.
-
-## Allowed Orthogonalizations
-
-- Lowdin of the residual overlap `S_R` after projection out of the fixed
-  gausslet/PQS basis.
-- Eigenvalue truncation inside the residual Gaussian block.
-
-## Forbidden Operations
-
-- No Lowdin of `[G, R]`.
-- No rotation of the fixed gausslet/PQS basis.
-- No use of a residual Gaussian as if it were an unprojected supplement
-  Gaussian.
-- No construction of residual two-electron data by blindly applying the
-  one-body residual transform to unrelated pair data.
-
-## Numerical Invariants
-
-The completed residual extension must satisfy:
-
-```math
-G^T S G \approx I,
-\qquad
-G^T S R \approx 0,
-\qquad
-R^T S R \approx I.
-```
-
-The retained residual eigenvalues should be positive and above the selected
-cutoff.
-
-## Operator and Gauge Conventions
-
-One-body matrices involving residual Gaussians can be built exactly from raw
-Gaussian/PQS blocks and then transformed with `L_R`.
-
-Two-electron terms involving residual Gaussians remain in the IDA model. The
-current route uses matched-width-Gaussian (MWG) residual descriptors for
-residual-containing IDA interaction terms; the Qiu-White reference route also
-documents GGT and MWG variants.
-
-## Code Map
-
-- `src/cartesian/cartesian_residual_gaussians/` chooses the residual Gaussians,
-  makes them orthonormal and adds their operators. The public function is
-  `cartesian_residual_gto_mwg_system`. The note
-  [Residual Gaussians](../developer/notes/residual_gaussians.md) follows the
-  code step by step.
-- `src/ordinary/ordinary_qw_residuals.jl` and
-  `src/ordinary/ordinary_qw_operator_assembly.jl` contain the older Qiu-White
-  construction. See [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md).
-
-## Where the Code Differs
-
-The code carries out steps 3 to 5 for the Gaussians of each atom separately. Then
-it makes the functions that were kept on all atoms orthonormal together. The
-functions of one atom can therefore depend a little on the other atoms.
+`src/cartesian/cartesian_residual_gaussians/` chooses the functions and makes their matrices, and the public function is
+[`cartesian_residual_gto_mwg_system`](@ref). The note [Residual Gaussians](../developer/notes/residual_gaussians.md) follows the code step by step. An older
+code for a full lattice is on the page [The construction of Qiu and White](qiu_white_residual_gaussian_route.md).

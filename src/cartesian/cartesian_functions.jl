@@ -233,8 +233,9 @@ centers(basis::_CartesianBasis) = reduce(hcat, [diag(matrix) for matrix in posit
     integral_weights(basis)
 
 For a Cartesian basis: the integral `∫ φ_f d³r` of each function. The interaction between gausslets is divided by two such
-integrals. A residual Gaussian enters it as a Gaussian with the same center and widths, whose own integral takes this place. That is
-the product of (8πσ²)^(1/4) over x, y and z, where σ² is the variance of the residual Gaussian in that direction.
+integrals. A residual Gaussian enters it as another Gaussian, and the integral of that one takes this place. The squares of the two have the
+same center and the same widths. So the integral is the product of (8πσ²)^(1/4) over x, y and z, where σ² is the variance of the residual
+Gaussian in that direction.
 """
 function integral_weights(basis::_CartesianBasis)
     functions = _cartesian_functions(basis)
@@ -401,9 +402,14 @@ And a feature that is a hundred times narrower than the distance between the lat
 The functions reach beyond the box in which their centers lie. So U must have a value there too, up to 16 lattice steps beyond
 the last centers, which can be 150 bohr or more from the nuclei.
 
+U is evaluated at tens of millions of points. So write it as a function that uses only its arguments and constants. With global
+variables that can change it takes many times longer.
+
 ```julia
-hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
-base = cartesian_base_working_basis(hydrogen; basis = (; core_spacing = 0.4, radius = 6.0, q = 3))
+hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0],
+            atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
+basis = (; q = 3, core_spacing = 0.4, radius = 6.0)
+base = cartesian_base_working_basis(hydrogen; basis)
 trap = potential_matrix(base, (x, y, z) -> (x^2 + y^2 + z^2) / 2)
 ```
 """

@@ -1,187 +1,70 @@
-# IDA Hamiltonian and Counterpoise
-
-This page defines the public base Hamiltonian convention for Cartesian IDA
-routes. The base all-electron Hamiltonian has one localized IDA working basis.
-
-## Spaces and Dimensions
-
-For a localized IDA basis with `n` functions:
-
-- `K` is `n x n`.
-- each unit-nuclear attraction matrix `U_A` is `n x n`.
-- `Vee` is `n x n`.
-- nuclear charges have length `ncenter`.
-- nuclear positions are `ncenter x 3`, one row per center.
-
-## Inputs
-
-- localized IDA basis;
-- kinetic matrix `K`;
-- separated uncharged attraction matrices `{U_A}`;
-- two-index IDA electron-electron matrix `Vee`;
-- nuclear charges `{Z_A}`;
-- nuclear positions `{R_A}`;
-- spin counts `nup`, `ndn`.
-
-## Outputs
-
-- base Hamiltonian data:
-  - `K`;
-  - `{U_A}`;
-  - `Vee`;
-  - `nup`, `ndn`;
-  - nuclear charges and positions;
-  - nuclear repulsion `E_nn`;
-- caller-assembled one-body matrices for normal and counterpoise branches.
-
-## Pseudocode
-
-1. Construct the localized IDA basis by the PQS shell and optional
-   residual-Gaussian algorithms.
-
-2. Build kinetic in that basis:
-
-   ```math
-   K_{ij} = \langle \chi_i | -\tfrac{1}{2}\nabla^2 | \chi_j \rangle.
-   ```
-
-3. Build each uncharged nuclear attraction matrix separately:
-
-   ```math
-   (U_A)_{ij} = \langle \chi_i | -1/r_A | \chi_j \rangle.
-   ```
-
-4. Build the two-index IDA electron-electron matrix `Vee` in the same
-   localized basis.
-
-5. Store nuclear charges and positions separately.
-
-6. Let consumers assemble the charged one-body Hamiltonian:
-
-   ```math
-   H_1 = K + \sum_A Z_A U_A.
-   ```
-
-7. For monomer or counterpoise branches, keep the same basis and `Vee`, but
-   choose the electron/spin counts and center weights `w_A`. A branch one-body
-   matrix is assembled as:
-
-   ```math
-   H_1(w)=K+\sum_A w_A Z_A U_A.
-   ```
-
-   The branch nuclear repulsion uses the same weights:
-
-   ```math
-   E_{nn}(w)=\sum_{A<B}\frac{(w_AZ_A)(w_BZ_B)}{|R_A-R_B|}.
-   ```
-
-## Linear Algebra
-
-The IDA electron-electron approximation in the localized basis is:
+# The Hamiltonian
 
 ```math
-(ij|kl)_{\rm IDA} \approx \delta_{ij}\delta_{kl} Vee_{ik}.
+H = \sum_{ij\sigma} h_{ij}\, c^\dagger_{i\sigma} c_{j\sigma}
+  + \tfrac12 \sum_{ij\sigma\sigma'} V_{ij}\, n_{i\sigma} \left(n_{j\sigma'} - \delta_{ij}\delta_{\sigma\sigma'}\right) + E_{\rm nuc} .
 ```
 
-Under a deliberate orbital rotation `C`, the corresponding orbital-basis
-contraction is:
+Two electrons of opposite spin in the same function i have the repulsion `V_ii`. One electron does not repel itself.
+
+## One electron
 
 ```math
-(pq|rs)_{\rm IDA}
-=
-(C_{\cdot p}\odot C_{\cdot q})^T
-Vee
-(C_{\cdot r}\odot C_{\cdot s}).
+h = K + \sum_A Z_A U_A, \qquad
+K_{ij} = \langle\chi_i|-\tfrac12\nabla^2|\chi_j\rangle, \qquad
+(U_A)_{ij} = \langle\chi_i|-1/r_A|\chi_j\rangle .
 ```
 
-This is the intended IDA model. It is not a placeholder for dense four-index
-ERI storage.
+The library keeps K and the matrix `U_A` of each nucleus apart, `U_A` for a charge of 1. `one_body_hamiltonian(ham)` puts them together.
 
-## Allowed Orthogonalizations
+## Two electrons
 
-None at Hamiltonian assembly. Orthogonalization belongs to shell construction
-and residual-Gaussian construction. Later orbital transformations are deliberate
-consumer transformations, not Hamiltonian-construction repair.
-
-## Forbidden Operations
-
-- Do not charge and sum nuclear attraction matrices before the public
-  Hamiltonian boundary if counterpoise is needed.
-- Do not store only `H_1` when the consumer needs `{U_A}`.
-- Do not introduce a public all-electron density-transform map for the base
-  localized IDA basis.
-- Do not replace IDA with dense four-index ERIs as the public Cartesian route.
-- Do not use a global Lowdin cleanup as part of Hamiltonian assembly.
-
-## Numerical Invariants
-
-- `K`, each `U_A`, and `Vee` are finite and symmetric.
-- `E_nn` is finite for nonzero internuclear separations.
-- `H_1 = K + sum_A Z_A U_A` reproduces the normal charged one-body matrix.
-- Counterpoise branches use the same basis and `Vee` as the full system while
-  allowing branch-specific electron/spin counts and center weights.
-
-## Operator and Gauge Conventions
-
-For a two-center system `A`, `B`:
+An integral over four basis functions is replaced by
 
 ```math
-H_1^{AB}=K+Z_AU_A+Z_BU_B,
+(ij|kl) \approx \delta_{ij}\,\delta_{kl}\,V_{ik} .
 ```
+
+So for orbitals p, q, r, s with the coefficients C it is
 
 ```math
-H_1^{A+\mathrm{ghost},B}=K+Z_AU_A,
+(pq|rs) = \sum_{ik} C_{ip} C_{iq}\, V_{ik}\, C_{kr} C_{ks} .
 ```
+
+No table with four indices is ever stored. For Hartree–Fock with the density matrix D of each spin σ and the density n of both spins:
 
 ```math
-H_1^{\mathrm{ghost},A+B}=K+Z_BU_B.
+F_\sigma = h + \mathrm{diag}(V n) - V \circ D_\sigma ,
 ```
 
-The basis and `Vee` remain fixed for these branches.
+where ∘ multiplies element by element.
 
-Equivalently, these are center-weight choices `w=(1,1)`, `w=(1,0)`,
-and `w=(0,1)` using the stored physical charges.
+**V does not change like h if you change the functions.** The formula above is right for orbitals. For *new basis functions* made from the old
+ones see [V between new functions](@ref).
 
-Center weights change only the nuclear attraction and nuclear repulsion terms.
-They do not change `nup` or `ndn`; branch electron/spin counts are owned by the
-caller constructing the branch Hamiltonian.
+## Counterpoise
 
-## Public API
+Two atoms in one basis help each other: each uses the functions at the other. A binding energy is less wrong if the atoms are
+computed in the basis of the molecule too. For that, only the weight w of each nucleus changes:
 
-`CartesianIDAHamiltonian` is the public in-memory object for this all-electron
-one-basis contract. Use `one_body_hamiltonian(ham; center_weights=...)` and
-`nuclear_repulsion(ham; center_weights=...)` for full and counterpoise
-branches.
+```math
+h(w) = K + \sum_A w_A Z_A U_A, \qquad E_{\rm nuc}(w) = \sum_{A<B} \frac{w_A Z_A\, w_B Z_B}{|R_A - R_B|} .
+```
 
-`cartesian_base_hamiltonian(system; basis, hamfile=nothing)` is the current
-public producer for the base Cartesian IDA Hamiltonian in the supported
-origin-centered one-center and homonuclear z-axis diatomic cases. It returns
-`CartesianIDAHamiltonian{Float64}` directly. A non-`nothing` `hamfile` writes
-the existing Hamiltonian artifact and adds fixed producer provenance under
-`producer_provenance/`.
+```julia
+one_body_hamiltonian(ham; center_weights = [1, 0])   # the first atom, in the basis of both
+nuclear_repulsion(ham; center_weights = [1, 0])
+```
 
-`write_cartesian_ida_hamiltonian` and `read_cartesian_ida_hamiltonian` provide
-the minimal versioned JLD2 artifact. The artifact stores only `K`, `{U_A}` as
-an `n x n x ncenter` tensor, `Vee`, charges, `ncenter x 3` positions, and spin
-counts. It does not store nuclear repulsion, route diagnostics, solver results,
-or a Hamiltonian wrapper. Artifacts written through
-`cartesian_base_hamiltonian` additionally carry producer provenance; the
-matrix readback path ignores those extra keys.
+K and V stay the same. The number of electrons is your choice. The weights do not change it.
 
-## Code Map
+## In a file
 
-- `src/cartesian/cartesian_final_basis_realization/pqs_terminal_one_body.jl` builds
-  current terminal one-body operators and separated unit-nuclear fields.
-- `src/cartesian/cartesian_final_basis_realization/pqs_terminal_ida.jl` builds the
-  current terminal IDA interaction.
-- `src/cartesian/cartesian_ida_hamiltonian.jl` contains the public one-basis IDA
-  Hamiltonian object and minimal artifact reader/writer.
-- `src/cartesian/cartesian_base_hamiltonian.jl` contains the bounded public facade.
+`write_cartesian_ida_hamiltonian(path, ham)` stores K, all `U_A`, V, the charges, the positions and the numbers of electrons. The nuclear
+repulsion is not in the file, because it follows from these. With the setting `hamfile = path`, `cartesian_base_hamiltonian` also writes how
+the basis was made. The note [Files](../developer/notes/file_formats.md) lists all entries.
 
-## Current Implementation Deviations
+## Where it is in the code
 
-The public base producer is intentionally limited to origin-centered
-one-center atoms and homonuclear diatomics on the Cartesian z axis.
-Heteronuclear, x/y-aligned, or arbitrarily oriented molecules, supplements,
-corrections, and solver handoff are separate lanes.
+`src/cartesian/cartesian_ida_hamiltonian.jl` has the object and its files. In `src/cartesian/cartesian_final_basis_realization/`,
+`pqs_terminal_one_body.jl` makes K and `U_A`, and `pqs_terminal_ida.jl` makes V.

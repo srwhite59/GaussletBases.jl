@@ -1,126 +1,106 @@
-# External Cartesian GTO Transfer
+# Orbitals from PySCF
 
-GaussletBases can transfer occupied orbitals from an ordinary molecular PySCF
-Hartree-Fock checkpoint into a supported orthonormal Cartesian working basis.
-The transfer preserves the raw projection and its capture diagnostics. A
-separate optional step can prepare the closest orthonormal determinant inside
-the captured subspace.
+[PySCF](https://pyscf.org) and GaussletBases can work together: PySCF finds the Hartree–Fock orbitals of a molecule in a Gaussian basis
+set, and GaussletBases expresses them in its own basis. Such orbitals are a good start for a correlated method, and they show how much
+of a known state your basis can describe.
 
-## Export A Checkpoint
+## An example: H₂
 
-First run a real molecular RHF or collinear UHF calculation in PySCF and save
-its checkpoint. From a GaussletBases checkout, convert that existing checkpoint
-to a same-stem version-1 `.toml`/`.f64` bundle:
+**1. Hartree–Fock in PySCF.** Save the result in a checkpoint file:
+
+```python
+from pyscf import gto, scf
+
+molecule = gto.M(atom="H 0 0 -0.7; H 0 0 0.7", unit="Bohr", basis="cc-pVQZ")
+hartree_fock = scf.RHF(molecule)
+hartree_fock.chkfile = "h2.chk"
+print(hartree_fock.kernel())            # -1.1334590336 Ha
+```
+
+**2. Write the orbitals to a file for Julia.** The script belongs to GaussletBases. Julia says where it is:
+
+```
+using GaussletBases
+joinpath(pkgdir(GaussletBases), "bin", "export_pyscf_cartesian_gto.py")
+```
+
+It reads the checkpoint and runs no calculation. Write its path in place of SCRIPT:
 
 ```bash
-python bin/export_pyscf_cartesian_gto.py \
-    --checkpoint state.chk \
-    --output state.toml
+python SCRIPT --checkpoint h2.chk --output h2.toml
 ```
 
-This is a checkpoint-only exporter: it runs no SCF calculation. PySCF and
-NumPy are optional dependencies of this external Python command, not Julia
-package dependencies.
+This makes two files that belong together, `h2.toml` with the description and `h2.f64` with the numbers.
 
-Running the exporter is also a producer attestation that the checkpoint came
-from the ordinary all-electron nuclear-Coulomb Hartree-Fock Hamiltonian. The
-checkpoint fields alone cannot prove that DFT or a custom one-body operator was
-absent.
+**3. Read them into a gausslet basis.** The nuclei and the numbers of electrons must be the same as in PySCF. Take care, because
+`import_external_gto_orbitals` does not check it. Only `closest_external_gto_determinant` below does:
 
-## Construct The Working Object
+```julia-repl
+julia> using GaussletBases, LinearAlgebra
 
-Construct the GaussletBases object with the same nuclei, positions, and
-electron sector as the checkpoint. For example, a two-center residual-GTO/MWG
-working object can be built entirely through public names:
+julia> nuclei = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
+                   atom_locations = [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)], nup = 1, ndn = 1);
 
-```julia
-using GaussletBases
+julia> basis = (; q = 5, core_spacing = 0.3, xmax_parallel = 10.7, xmax_transverse = 10.0);
 
-nuclei = [(0.0, 0.0, -2.0), (0.0, 0.0, 2.0)]
-system = (;
-    atom_symbols = ["H", "H"],
-    nuclear_charges = [1.0, 1.0],
-    atom_locations = nuclei,
-    nup = 1,
-    ndn = 1,
-)
-basis = (;
-    q = 5,
-    core_spacing = 0.5,
-    xmax_parallel = 6.0,
-    xmax_transverse = 4.0,
-)
-supplement = (;
-    basis_by_center = ["cc-pVTZ", "cc-pVTZ"],
-    lmax = 1,
-    uncontracted = false,
-    width_filtering = nothing,
-)
-working = cartesian_residual_gto_mwg_system(
-    system; basis, supplement)
+julia> gaussians = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1);
+
+julia> molecule = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = gaussians);
+
+julia> packet = read_external_cartesian_gto_packet("h2.toml");
+
+julia> projected = import_external_gto_orbitals(molecule, packet);
+
+julia> projected.alpha.orbital_captures
+1-element Vector{Float64}:
+ 0.9999958402218007
 ```
 
-The returned working object deliberately has a narrow public surface. Its
-Hamiltonian is `working.hamiltonian`; the transfer operations consume the
-same-construction overlap data without exposing a general basis carrier.
+The orbital keeps 99.9996 percent of its density: 0.000008 of the two electrons are lost, because this basis cannot describe the rest.
 
-## Read, Inspect, And Project
+`projected.alpha.imported_coefficients` holds the plain projection, one orbital in each column. Its columns are a little shorter than 1.
+Most programs want orthonormal orbitals. This call returns the nearest ones:
 
-Read the bundle, inspect the final-by-source overlap, and retain the unchanged
-raw projection:
+```julia-repl
+julia> start = closest_external_gto_determinant(molecule, packet;
+                                                minimum_gram_eigenvalue = 0.999);
 
-```julia
-packet = read_external_cartesian_gto_packet("state.toml")
-S_FG = gto_overlap_matrix(working, packet.probes)
-raw = import_external_gto_orbitals(working, packet)
+julia> c = start.alpha.coefficients[:, 1];
 
-size(S_FG) == raw.cross_overlap_size
-raw.alpha.orbital_captures
-raw.alpha.density_trace_loss
-raw.alpha.worst_orbital_capture
+julia> h = one_body_hamiltonian(molecule.hamiltonian);
+
+julia> V = molecule.hamiltonian.electron_electron_ida;
+
+julia> 2dot(c, h, c) + dot(c .^ 2, V, c .^ 2) + nuclear_repulsion(molecule.hamiltonian)
+-1.133165410049097
 ```
 
-For UHF packets, inspect `raw.beta` as well. The import is exactly
-`C_F = S_FG * C_G`; it does not repair, renormalize, or rotate the projected
-columns. Raw projection can lose norm when the working basis does not contain
-the complete occupied space.
+Hartree–Fock in the gausslet basis itself gives −1.1332476 Ha, only 0.08 mHa lower. So this is a good starting point.
 
-## Optional Determinant Preparation
+`minimum_gram_eigenvalue` is your own condition: if some combination of the orbitals keeps less than this part of its density, the call
+stops. The basis is then too coarse or its box too small for these orbitals, and making them orthonormal would only hide that.
 
-If a downstream solver requires an orthonormal determinant, choose and record
-an explicit capture requirement for that calculation:
+## What you get
 
-```julia
-minimum_capture = 0.99  # example choice; replace with your justified criterion
-start = closest_external_gto_determinant(
-    working,
-    packet;
-    minimum_gram_eigenvalue = minimum_capture,
-)
+| Field | Content |
+| :--- | :--- |
+| `projected.alpha.imported_coefficients` | the projected orbitals: C = S C₀, with the overlaps S of your functions and PySCF's |
+| `projected.alpha.orbital_captures` | the part of each orbital that the basis keeps |
+| `projected.alpha.worst_orbital_capture` | the same for the worst combination of the orbitals |
+| `projected.alpha.density_trace_loss` | how many electrons are lost |
+| `start.alpha.coefficients` | the nearest orthonormal orbitals |
+| `start.alpha.maximum_principal_angle_radians` | the largest angle by which they were turned |
 
-start.alpha.gram_eigenvalues
-start.alpha.principal_angles_radians
-start.alpha.orthonormality_error
-start.imported.alpha.imported_coefficients == raw.alpha.imported_coefficients
-```
+With different orbitals for the two spins, `alpha` holds those with spin up and `beta` those with spin down. Otherwise `beta` is `nothing`.
 
-The minimum Gram eigenvalue is the invariant occupied-subspace capture
-criterion. GaussletBases supplies no universal threshold. The cleanup
-orthonormalizes only the captured occupied subspace and cannot recover a
-missing direction. `start.imported` preserves the unchanged raw projection
-beside the cleaned `start.alpha` and optional `start.beta` blocks.
+`gto_overlap_matrix(molecule, packet.probes)` gives S itself. With it you can bring in other orbitals too, as long as they are made from
+Gaussians: [`CartesianGaussianShellSupplementRepresentation3D`](@ref) describes any set of Gaussians.
 
-Closest-determinant preparation requires occupations of `2` for each
-restricted orbital, or `1` for each alpha and beta orbital. Other positive
-occupations may be represented by a packet and inspected through the raw
-projection, but they do not define this determinant cleanup.
+## What works and what does not
 
-## Supported Boundary
-
-Version 1 supports real finite-molecule RHF, alpha-only, and collinear UHF
-checkpoints. Basis-only export, export from a live mean-field object, GHF,
-spinors, complex orbitals, periodic systems, ECP or pseudopotential states,
-ROHF determinant semantics, and arbitrary Hamiltonian transfer are unsupported.
-
-The result is a set of transferred orbitals and capture diagnostics. It is not
-an HFDMRG state, another solver's restart, or a transformed Hamiltonian.
+- Real orbitals from ordinary Hartree–Fock for a molecule: RHF, or UHF with separate orbitals for the two spins.
+- No restricted open-shell orbitals (ROHF), no complex or spinor orbitals (GHF), no periodic systems and no effective core potentials. The script refuses them.
+- **The file cannot show that the orbitals come from a different calculation**, such as density-functional theory or a changed Hamiltonian. You have to
+  know that.
+- `closest_external_gto_determinant` wants occupations of 2, or of 1 for each spin. Orbitals with other occupations can be projected, but no single
+  determinant belongs to them.

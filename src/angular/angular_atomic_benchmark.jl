@@ -1,12 +1,12 @@
 """
     AtomicInjectedAngularOneBodyBenchmark
 
-Experimental atom-side one-electron angular benchmark built from a radial
-one-body substrate and an `AtomicShellLocalInjectedAngularAssembly`.
+One electron in an atom, in radial functions times angular gausslets, made by [`build_atomic_injected_angular_one_body_benchmark`](@ref).
 
-This is the first benchmark-layer import on the angular research track. It
-keeps the scope narrow: exact shell-pair Galerkin assembly for the one-electron
-central atomic Hamiltonian, plus the exact injected low-`l` comparison surface.
+- `hamiltonian` is h, and `overlap` the overlap matrix, which is the identity to about 1e-8.
+- `shell_ranges[a]` are the functions of radial function a.
+- `radial_operators` and `angular_assembly` are the two inputs.
+- `exact_hamiltonian` is h between the spherical harmonics up to l = `exact_common_lmax`, which all angular bases describe exactly.
 """
 struct AtomicInjectedAngularOneBodyBenchmark{R <: RadialAtomicOperators}
     radial_operators::R
@@ -26,17 +26,8 @@ end
 """
     AtomicInjectedAngularCartesianMomentBundle
 
-In-memory Cartesian one-electron moment bundle for the injected angular atomic
-line.
-
-This bundle stays on the same mixed radial/angular assembly contract as
-`AtomicInjectedAngularOneBodyBenchmark`, but exposes Cartesian dipole and
-quadratic one-body matrices directly:
-
-- `S`
-- `X`, `Y`, `Z`
-- `X2`, `Y2`, `Z2`
-- `R2`
+The matrices of x, y, z (`X`, `Y`, `Z`), of their squares (`X2`, `Y2`, `Z2`), of r² (`R2`) and of 1 (`S`) between the functions of an atom,
+made by [`build_atomic_injected_angular_cartesian_moments`](@ref).
 """
 struct AtomicInjectedAngularCartesianMomentBundle{R <: RadialAtomicOperators}
     radial_operators::R
@@ -57,24 +48,17 @@ end
 """
     AtomicInjectedAngularHFStyleBenchmark
 
-Experimental closed-shell density-density SCF benchmark on top of the injected
-angular assembly layer.
+Hartree–Fock for an atom with closed shells, made by [`build_atomic_injected_angular_hf_style_benchmark`](@ref).
 
-This stays intentionally narrow. It uses the assembled one-electron operators
-from `AtomicInjectedAngularOneBodyBenchmark`, a two-index density-density
-interaction assembled from shell moment blocks, and a simple orthonormal-basis
-closed-shell SCF iteration aligned with the current HFnn / HFDMRG
-density-density model. The overlap matrix is kept only as a conditioning
-diagnostic. It is an HF-style benchmark path, not a general HF framework.
+- `one_body` is the [`AtomicInjectedAngularOneBodyBenchmark`](@ref) with h.
+- `interaction` is V between all pairs of functions, [already divided by the integrals](@ref "Is V divided by the integrals?").
+- `scf_result` has the energy, the orbitals and `converged`, which tells whether the iteration reached `tol`. If it did not, the call prints
+  a warning.
+- `exact_scf_result` has the energy, the orbital energies and `converged` of the same calculation in the same radial functions times the
+  spherical harmonics up to `one_body.exact_common_lmax`, with the complete interaction.
 
-`interaction` is V between all pairs of functions, [already divided by the integrals](@ref "Is V divided by the integrals?").
-
-`exact_scf_result` is the Hartree-Fock result in the same radial functions times the spherical harmonics up to
-`exact_common_lmax`, with the complete interaction. The field `converged` of both results tells whether the iteration
-reached `tol`. If one did not, the builder prints a warning.
-
-Compare the two only for closed shells. The harmonics are complex and the angular gausslets real, so with a partly filled
-shell, as in C or O, the two can end in different states. Then the builder prints a warning too.
+Compare the two results only for closed shells. The harmonics are complex and the angular gausslets real, so with a partly filled shell, as
+in C or O, the two can end in different states. Then the call prints a warning too.
 """
 struct AtomicInjectedAngularHFStyleBenchmark{
     B <: AtomicInjectedAngularOneBodyBenchmark,
@@ -96,16 +80,9 @@ AtomicInjectedAngularHFStyleBenchmark{B,I}(args::Vararg{Any,5}) where {B,I} =
 """
     AtomicInjectedAngularHFDMRGHFAdapter
 
-Experimental in-memory HFDMRG-facing HF adapter for the current angular
-benchmark line.
-
-This adapter is intentionally narrow. It reuses the shell-assembled one-body
-and interaction matrices already present in
-`AtomicInjectedAngularHFStyleBenchmark` and packages them into the dense
-`H, V, psiup0, psidn0` handshake expected by `HFDMRG.solve_hfdmrg(...)`.
-
-It is the current in-memory payload/adapter surface for HFDMRG-facing HF
-hand-off, not a general many-body or file-export contract.
+An atom in angular gausslets as [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) takes it: `hamiltonian` (h), `interaction` (V,
+[already divided by the integrals](@ref "Is V divided by the integrals?")), the starting orbitals `psiup0` and `psidn0`, and the numbers of
+electrons `nup` and `ndn`. [`build_atomic_injected_angular_hfdmrg_payload`](@ref) makes it.
 """
 struct AtomicInjectedAngularHFDMRGHFAdapter{
     O <: AtomicInjectedAngularOneBodyBenchmark,
@@ -134,14 +111,8 @@ AtomicInjectedAngularHFDMRGHFAdapter{O}(args::Vararg{Any,13}) where {O} =
 """
     AtomicInjectedAngularSmallEDBenchmark
 
-Experimental tiny `1 up, 1 down` density-density benchmark on top of the
-injected angular assembly line.
-
-This is the next narrow ladder step after the first angular HF-style
-benchmark. It reuses the same shell-assembled one-body and interaction
-ingredients and solves the closed-shell He reference-sized product problem with
-a matrix-free Lanczos kernel. It is a benchmark path, not a general ED
-framework.
+The exact ground state of two electrons in an atom, made by [`build_atomic_injected_angular_small_ed_benchmark`](@ref). `lanczos_result` has
+the energy, and `hf_style` the Hartree–Fock calculation before it.
 """
 struct AtomicInjectedAngularSmallEDBenchmark{
     H <: AtomicInjectedAngularHFStyleBenchmark,
@@ -765,10 +736,12 @@ last L that `atomic_operators` has stored. The angular benchmark of an atom (`bu
 can take the place of the first two arguments.
 
 ```julia
-basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.05, s = 0.2)))
+stretch = AsinhMapping(c = 0.05, s = 0.2)
+basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = stretch))
 operators = atomic_operators(basis, radial_quadrature(basis); Z = 2.0, lmax = 1)
 sphere = shell_local_angular_profile(32)
-V = atomic_interaction(operators, build_atomic_shell_local_angular_assembly(centers(basis), fill(sphere, length(basis))))
+shells = build_atomic_shell_local_angular_assembly(centers(basis), fill(sphere, length(basis)))
+V = atomic_interaction(operators, shells)
 ```
 """
 function atomic_interaction(
@@ -925,28 +898,13 @@ function _closed_shell_density_density_scf(
 end
 
 """
-    build_atomic_injected_angular_one_body_benchmark(radial_ops::RadialAtomicOperators;
-                                                     shell_orders=nothing,
-                                                     beta=2.0,
-                                                     l_inject=:auto,
-                                                     tau=1e-12,
-                                                     whiten=:svd,
-                                                     ord_min=minimum(sphere_point_set_orders()),
-                                                     ord_max=maximum(sphere_point_set_orders()),
-                                                     r_lo=0.15,
-                                                     r_hi=7.0,
-                                                     w_lo=0.2,
-                                                     w_hi=0.7)
+    build_atomic_injected_angular_one_body_benchmark(radial_operators; shell_orders, kwargs...)
 
-Build the first atom-side angular one-electron benchmark on top of the
-shell-local injected angular assembly layer.
+h for one electron in an atom, in radial functions times angular gausslets. `radial_operators` comes from [`atomic_operators`](@ref),
+`shell_orders` has a number of points on the sphere for each radial function, and the further keywords are those of
+[`build_atomic_shell_local_angular_assembly`](@ref).
 
-The benchmark uses the shell centers already present in `radial_ops` as the
-radial-shell schedule and assembles the one-electron central Hamiltonian
-
-    T_r + V_nuc + (1 / r^2) L^2
-
-with exact shell-pair angular overlap and kinetic blocks.
+The result is an [`AtomicInjectedAngularOneBodyBenchmark`](@ref) with the matrix `hamiltonian`. V comes from [`atomic_interaction`](@ref).
 """
 function build_atomic_injected_angular_one_body_benchmark(
     radial_ops::RadialAtomicOperators;
@@ -980,11 +938,9 @@ function build_atomic_injected_angular_one_body_benchmark(
 end
 
 """
-    build_atomic_injected_angular_one_body_benchmark(radial_ops::RadialAtomicOperators,
-                                                     assembly::AtomicShellLocalInjectedAngularAssembly)
+    build_atomic_injected_angular_one_body_benchmark(radial_operators, assembly)
 
-Assemble the first atom-side angular one-electron benchmark from an explicit
-radial one-body substrate and a prebuilt shell-local angular assembly.
+The same with angular bases of your choice, from [`build_atomic_shell_local_angular_assembly`](@ref).
 """
 function build_atomic_injected_angular_one_body_benchmark(
     radial_ops::RadialAtomicOperators,
@@ -1033,28 +989,13 @@ function build_atomic_injected_angular_one_body_benchmark(
 end
 
 """
-    build_atomic_injected_angular_cartesian_moments(benchmark::AtomicInjectedAngularOneBodyBenchmark;
-                                                    radial_basis=nothing,
-                                                    radial_grid=nothing,
-                                                    overlap_tol=1e-8)
+    build_atomic_injected_angular_cartesian_moments(one_body; radial_basis = nothing, radial_grid = nothing, overlap_tol = 1e-8)
 
-Build the in-memory Cartesian one-electron moment bundle for the injected
-angular atomic line on top of an existing one-body benchmark.
+The matrices of x, y, z, x², y², z² and r² between the functions of an atom, for example for its polarizability. `one_body` comes from
+[`build_atomic_injected_angular_one_body_benchmark`](@ref), and the result is an [`AtomicInjectedAngularCartesianMomentBundle`](@ref).
 
-The bundle returns:
-
-- `S`
-- `X`, `Y`, `Z`
-- `X2`, `Y2`, `Z2`
-- `R2`
-
-Moments use the radial operators' retained quadrature samples without
-rebuilding the basis or grid. Supply both `radial_basis` and `radial_grid`
-only when their ordered nodes, weights, and signed basis samples match the
-retained data exactly. Both routes check the retained overlap with
-`overlap_tol`. Operators without retained samples cannot verify this source.
-The source field records `:retained_quadrature_samples` or
-`:explicit_basis_and_grid` for a verified pair.
+The radial integrals use the points that `atomic_operators` has kept. For operators without them give the radial basis and its grid. The
+call then checks that they fit: the overlaps must agree to `overlap_tol`.
 """
 function build_atomic_injected_angular_cartesian_moments(
     benchmark::AtomicInjectedAngularOneBodyBenchmark;
@@ -1122,12 +1063,9 @@ function build_atomic_injected_angular_cartesian_moments(
 end
 
 """
-    build_atomic_injected_angular_cartesian_moments(radial_ops::RadialAtomicOperators,
-                                                    assembly::AtomicShellLocalInjectedAngularAssembly;
-                                                    kwargs...)
+    build_atomic_injected_angular_cartesian_moments(radial_operators, assembly; kwargs...)
 
-Build the in-memory Cartesian moment bundle from an explicit radial substrate
-and a prebuilt shell-local angular assembly.
+The same from the radial matrices and the angular bases.
 """
 function build_atomic_injected_angular_cartesian_moments(
     radial_ops::RadialAtomicOperators,
@@ -1139,24 +1077,10 @@ function build_atomic_injected_angular_cartesian_moments(
 end
 
 """
-    build_atomic_injected_angular_cartesian_moments(radial_ops::RadialAtomicOperators;
-                                                    shell_orders=nothing,
-                                                    beta=2.0,
-                                                    l_inject=:auto,
-                                                    tau=1e-12,
-                                                    whiten=:svd,
-                                                    ord_min=minimum(sphere_point_set_orders()),
-                                                    ord_max=maximum(sphere_point_set_orders()),
-                                                    r_lo=0.15,
-                                                    r_hi=7.0,
-                                                    w_lo=0.2,
-                                                    w_hi=0.7,
-                                                    radial_basis=nothing,
-                                                    radial_grid=nothing,
-                                                    overlap_tol=1e-8)
+    build_atomic_injected_angular_cartesian_moments(radial_operators; shell_orders, kwargs...)
 
-Build the in-memory Cartesian moment bundle directly from the same high-level
-arguments used by the injected angular one-body benchmark path.
+The same with the library's point sets. The further keywords are `radial_basis`, `radial_grid` and `overlap_tol` as above, and those of
+[`build_atomic_shell_local_angular_assembly`](@ref).
 """
 function build_atomic_injected_angular_cartesian_moments(
     radial_ops::RadialAtomicOperators;
@@ -1198,10 +1122,15 @@ function build_atomic_injected_angular_cartesian_moments(
 end
 
 """
-    atomic_injected_angular_one_body_diagnostics(benchmark::AtomicInjectedAngularOneBodyBenchmark)
+    atomic_injected_angular_one_body_diagnostics(one_body)
 
-Return compact diagnostics for the first atom-side angular one-electron
-benchmark.
+How exact h is, compared with the same radial functions times spherical harmonics. The result has many fields. The most useful are
+
+- `benchmark_ground_state_energy` and `exact_ground_state_energy`, the lowest energies in the angular gausslets and in the harmonics, and
+  `benchmark_ground_state_error`, their difference;
+- `projected_exact_low_eigenvalue_error`, the largest difference among the four lowest energies, when h of the angular gausslets is taken
+  between the harmonics that they describe exactly;
+- `min_overlap_eigenvalue`, which is 1 for orthonormal functions.
 """
 function atomic_injected_angular_one_body_diagnostics(
     benchmark::AtomicInjectedAngularOneBodyBenchmark,
@@ -1257,26 +1186,15 @@ function _apply_density_density_two_electron_hamiltonian!(
 end
 
 """
-    build_atomic_injected_angular_hf_style_benchmark(radial_ops::RadialAtomicOperators;
-                                                     shell_orders=nothing,
-                                                     beta=2.0,
-                                                     l_inject=:auto,
-                                                     tau=1e-12,
-                                                     whiten=:svd,
-                                                     nelec::Int=2,
-                                                     maxiter::Int=50,
-                                                     damping::Real=0.25,
-                                                     tol::Real=1e-8,
-                                                     ord_min=minimum(sphere_point_set_orders()),
-                                                     ord_max=maximum(sphere_point_set_orders()),
-                                                     r_lo=0.15,
-                                                     r_hi=7.0,
-                                                     w_lo=0.2,
-                                                     w_hi=0.7)
+    build_atomic_injected_angular_hf_style_benchmark(radial_operators; nelec = 2, shell_orders, maxiter = 50, damping = 0.25, tol = 1e-8, kwargs...)
 
-Hartree-Fock for an atom with closed shells, in radial gausslets times angular gausslets, and in the same radial functions
-times spherical harmonics. The result is an [`AtomicInjectedAngularHFStyleBenchmark`](@ref), which says when the two can be
+Hartree–Fock for an atom with closed shells and `nelec` electrons, in radial functions times angular gausslets, and in the same radial
+functions times spherical harmonics. The result is an [`AtomicInjectedAngularHFStyleBenchmark`](@ref), which says when the two can be
 compared.
+
+`nelec` must be even. Each step takes the part `damping` of the old density and the rest of the new one, until the change is below `tol`.
+`interaction_lmax` limits L in the repulsion, see [`atomic_interaction`](@ref). The further keywords are those of
+[`build_atomic_shell_local_angular_assembly`](@ref). It also says where the numbers of points come from if you give no `shell_orders`.
 """
 function build_atomic_injected_angular_hf_style_benchmark(
     radial_ops::RadialAtomicOperators;
@@ -1385,9 +1303,9 @@ function build_atomic_injected_angular_hf_style_benchmark(
 end
 
 """
-    atomic_injected_angular_hf_style_diagnostics(benchmark::AtomicInjectedAngularHFStyleBenchmark)
+    atomic_injected_angular_hf_style_diagnostics(result)
 
-Return compact diagnostics for the first angular HF-style benchmark.
+A summary of a Hartree–Fock calculation: the two energies and their difference, whether both iterations converged, and in how many steps.
 """
 function atomic_injected_angular_hf_style_diagnostics(
     benchmark::AtomicInjectedAngularHFStyleBenchmark,
@@ -1424,47 +1342,16 @@ function atomic_injected_angular_hf_style_diagnostics(
 end
 
 """
-    build_atomic_injected_angular_hfdmrg_hf_adapter(
-        radial_ops::RadialAtomicOperators;
-        shell_orders=nothing,
-        beta=2.0,
-        l_inject=:auto,
-        tau=1e-12,
-        whiten=:svd,
-        nelec::Int=2,
-        maxiter::Int=50,
-        damping::Real=0.25,
-        tol::Real=1e-8,
-        ord_min=minimum(sphere_point_set_orders()),
-        ord_max=maximum(sphere_point_set_orders()),
-        r_lo=0.15,
-        r_hi=7.0,
-        w_lo=0.2,
-        w_hi=0.7,
-        nup=nothing,
-        ndn=nothing,
-        psiup0=nothing,
-        psidn0=nothing,
-    )
+    build_atomic_injected_angular_hfdmrg_hf_adapter(radial_operators; nelec = 2, nup, ndn, shell_orders, interaction_lmax = :auto, kwargs...)
 
-Build the first in-memory HFDMRG-facing HF payload/adapter on top of the
-angular benchmark line.
+h, V and starting orbitals for [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl), for an atom in radial functions times angular gausslets.
+The result is an [`AtomicInjectedAngularHFDMRGHFAdapter`](@ref), and [`run_atomic_injected_angular_hfdmrg_hf`](@ref) runs HFDMRG with it.
 
-`interaction_lmax` sets the multipole cap of the density-density interaction.
-The default `:auto` uses every `L` in the shell interaction moment tables
-(`maximum(angular_assembly.shell_interaction_lcap)`) and evaluates radial
-multipoles that `radial_ops` does not store from its retained quadrature
-samples. `:stored` reproduces the pre-2026-10 cap, which stops at the
-stored range (`L <= 2 * lmax` of `atomic_operators`). An integer sets an
-explicit cap bounded by the available moment span. The cap actually used is reported by
-`atomic_injected_angular_hfdmrg_hf_adapter_diagnostics`.
-
-The current adapter uses the dense density-density route expected by
-`HFDMRG.solve_hfdmrg(H, V, psiup0, psidn0; ...)`, where V is
-[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. It deliberately avoids the
-separate mixed-basis file-export question. This entrypoint assembles the
-Hamiltonian and interaction directly from the one-body angular benchmark line;
-it does not run the repo's internal HF-style SCF.
+- `radial_operators` comes from [`atomic_operators`](@ref), and `shell_orders` has a number of points on the sphere for each radial
+  function. The further keywords are those of [`build_atomic_shell_local_angular_assembly`](@ref).
+- Without `nup` and `ndn` the call divides `nelec` electrons between the two spins.
+- V is [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. It comes from
+  [`atomic_interaction`](@ref), which explains `interaction_lmax`.
 """
 function build_atomic_injected_angular_hfdmrg_hf_adapter(
     radial_ops::RadialAtomicOperators;
@@ -1518,14 +1405,9 @@ function build_atomic_injected_angular_hfdmrg_hf_adapter(
 end
 
 """
-    build_atomic_injected_angular_hfdmrg_hf_seeds(
-        one_body::AtomicInjectedAngularOneBodyBenchmark;
-        nup=1,
-        ndn=nup,
-    )
+    build_atomic_injected_angular_hfdmrg_hf_seeds(one_body; nup = 1, ndn = nup)
 
-Build the default open-shell-capable HFDMRG seed orbitals from the current
-one-body angular benchmark object.
+Orbitals from which HFDMRG can start: the lowest `nup` and `ndn` states of h (`psiup0`, `psidn0`).
 """
 function build_atomic_injected_angular_hfdmrg_hf_seeds(
     benchmark::AtomicInjectedAngularOneBodyBenchmark;
@@ -1555,18 +1437,10 @@ function build_atomic_injected_angular_hfdmrg_hf_seeds(
 end
 
 """
-    build_atomic_injected_angular_hfdmrg_hf_adapter(
-        benchmark::AtomicInjectedAngularOneBodyBenchmark;
-        interaction=nothing,
-        nup=1,
-        ndn=nup,
-        psiup0=nothing,
-        psidn0=nothing,
-    )
+    build_atomic_injected_angular_hfdmrg_hf_adapter(one_body; interaction = nothing, nup = 1, ndn = nup, psiup0, psidn0, interaction_lmax = :auto)
 
-Build the dense in-memory HFDMRG-facing HF adapter directly from the current
-angular one-body benchmark object and density-density interaction, with explicit
-open-shell occupation and seed control.
+The same with h from [`build_atomic_injected_angular_one_body_benchmark`](@ref), so with angular bases of your choice. `interaction` can be
+a V of your own. `psiup0` and `psidn0` hold starting orbitals in their columns. Without them the lowest states of h are taken.
 """
 function build_atomic_injected_angular_hfdmrg_hf_adapter(
     benchmark::AtomicInjectedAngularOneBodyBenchmark;
@@ -1647,17 +1521,9 @@ function build_atomic_injected_angular_hfdmrg_hf_adapter(
 end
 
 """
-    build_atomic_injected_angular_hfdmrg_hf_adapter(
-        benchmark::AtomicInjectedAngularHFStyleBenchmark;
-        nup=size(benchmark.scf_result.occupied_coefficients, 2),
-        ndn=nup,
-        psiup0=nothing,
-        psidn0=nothing,
-    )
+    build_atomic_injected_angular_hfdmrg_hf_adapter(hartree_fock; nup, ndn = nup, psiup0, psidn0)
 
-Build the dense in-memory HFDMRG-facing HF adapter directly from the current
-angular HF-style benchmark object, with explicit open-shell occupation and seed
-control.
+The same with h and V from [`build_atomic_injected_angular_hf_style_benchmark`](@ref).
 """
 function build_atomic_injected_angular_hfdmrg_hf_adapter(
     benchmark::AtomicInjectedAngularHFStyleBenchmark;
@@ -1678,12 +1544,9 @@ function build_atomic_injected_angular_hfdmrg_hf_adapter(
 end
 
 """
-    build_atomic_injected_angular_hfdmrg_hf_adapter(
-        benchmark::AtomicInjectedAngularSmallEDBenchmark;
-        kwargs...
-    )
+    build_atomic_injected_angular_hfdmrg_hf_adapter(two_electrons; kwargs...)
 
-Build the same adapter starting from the small-ED benchmark wrapper.
+The same with h and V from [`build_atomic_injected_angular_small_ed_benchmark`](@ref).
 """
 function build_atomic_injected_angular_hfdmrg_hf_adapter(
     benchmark::AtomicInjectedAngularSmallEDBenchmark;
@@ -1695,25 +1558,18 @@ end
 """
     build_atomic_injected_angular_hfdmrg_payload(args...; kwargs...)
 
-Build the primary in-memory HFDMRG-facing HF payload for the current angular
-benchmark line.
-
-This is the recommended producer-side handshake for paper-facing and other
-consumer-side use. It returns the current
-`AtomicInjectedAngularHFDMRGHFAdapter` payload object containing the dense
-`H`, `V`, seeds, occupations, and diagnostics/provenance needed to call
-`HFDMRG.solve_hfdmrg(...)` directly. V is [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
+Another name of [`build_atomic_injected_angular_hfdmrg_hf_adapter`](@ref). V in the result is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function build_atomic_injected_angular_hfdmrg_payload(args...; kwargs...)
     return build_atomic_injected_angular_hfdmrg_hf_adapter(args...; kwargs...)
 end
 
 """
-    atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(
-        adapter::AtomicInjectedAngularHFDMRGHFAdapter
-    )
+    atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(adapter)
 
-Return compact diagnostics for the in-memory angular HFDMRG-facing HF adapter.
+A summary of what is handed to HFDMRG: the numbers of functions and electrons, how far the functions and the starting orbitals are from
+orthonormal, and up to which l the interaction goes.
 """
 function atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(
     adapter::AtomicInjectedAngularHFDMRGHFAdapter,
@@ -1751,24 +1607,11 @@ function atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(
 end
 
 """
-    run_atomic_injected_angular_hfdmrg_hf(
-        adapter::AtomicInjectedAngularHFDMRGHFAdapter;
-        hfmod=nothing,
-        nblockcenter=1,
-        maxiter=40,
-        blocksize=nothing,
-        cutoff=1e-10,
-        scf_cutoff=cutoff/10,
-        verbose=false,
-    )
+    run_atomic_injected_angular_hfdmrg_hf(adapter; maxiter = 40, cutoff = 1e-10, blocksize, nblockcenter = 1, scf_cutoff = cutoff / 10, verbose = false)
 
-Run the first in-memory HFDMRG-facing HF handshake on top of the angular
-benchmark line.
-
-This keeps the scope narrow: it is a thin convenience wrapper over
-`HFDMRG.solve_hfdmrg(...)` using the payload's dense density-density data. It
-is not a mixed-basis file-export solution and not a true many-body DMRG
-adapter.
+Hartree–Fock with [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) for an atom from
+[`build_atomic_injected_angular_hfdmrg_payload`](@ref). The result has `energy` and the orbitals `psiup` and `psidn`. HFDMRG is not part of
+this library: install it and say `using HFDMRG` first, or pass the module as `hfmod`. The other keywords go to `HFDMRG.solve_hfdmrg`.
 """
 function run_atomic_injected_angular_hfdmrg_hf(
     adapter::AtomicInjectedAngularHFDMRGHFAdapter;
@@ -1844,26 +1687,12 @@ function run_atomic_injected_angular_hfdmrg_hf(
 end
 
 """
-    build_atomic_injected_angular_small_ed_benchmark(radial_ops::RadialAtomicOperators;
-                                                     shell_orders=nothing,
-                                                     beta=2.0,
-                                                     l_inject=:auto,
-                                                     tau=1e-12,
-                                                     whiten=:svd,
-                                                     nelec::Int=2,
-                                                     maxiter::Int=50,
-                                                     damping::Real=0.25,
-                                                     tol::Real=1e-8,
-                                                     ord_min=minimum(sphere_point_set_orders()),
-                                                     ord_max=maximum(sphere_point_set_orders()),
-                                                     r_lo=0.15,
-                                                     r_hi=7.0,
-                                                     w_lo=0.2,
-                                                     w_hi=0.7)
+    build_atomic_injected_angular_small_ed_benchmark(radial_operators; shell_orders, kwargs...)
 
-Build the first narrow interacting small-ED angular benchmark on top of the
-existing one-electron and HF-style benchmark layer. The interaction is
-[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
+The exact ground state of two electrons in an atom, in radial functions times angular gausslets. V is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. The keywords are those of
+[`build_atomic_injected_angular_hf_style_benchmark`](@ref), and the result is an [`AtomicInjectedAngularSmallEDBenchmark`](@ref) with the
+energy in `lanczos_result.value`.
 """
 function build_atomic_injected_angular_small_ed_benchmark(
     radial_ops::RadialAtomicOperators;
@@ -1950,10 +1779,10 @@ function build_atomic_injected_angular_small_ed_benchmark(
 end
 
 """
-    atomic_injected_angular_small_ed_diagnostics(benchmark::AtomicInjectedAngularSmallEDBenchmark)
+    atomic_injected_angular_small_ed_diagnostics(result)
 
-Return compact diagnostics for the first narrow interacting angular small-ED
-benchmark.
+A summary of a calculation with two electrons: its energy, that of the same two electrons in spherical harmonics up to l =
+`exact_common_lmax`, and whether the iteration converged.
 """
 function atomic_injected_angular_small_ed_diagnostics(
     benchmark::AtomicInjectedAngularSmallEDBenchmark,

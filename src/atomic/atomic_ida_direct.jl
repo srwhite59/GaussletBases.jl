@@ -71,21 +71,10 @@ function _sectorized_direct_blocks(
 end
 
 """
-    direct_matrix(ops::AtomicIDAOperators, density::AbstractMatrix)
+    direct_matrix(operators::AtomicIDAOperators, density)
 
-Build the direct/Hartree one-body matrix in the current channel-major orbital
-basis from a spatial one-particle density matrix.
-
-The input density is interpreted in the spatial-orbital basis exposed by
-`orbitals(ops)`. Within the present local diagonal approximation, only the
-radial-diagonal density blocks contribute:
-
-- `density[(p, α), (p, β)]` contributes
-- `density[(p, α), (q, β)]` with `p != q` is ignored
-
-The result is an effective one-body matrix on that same spatial-orbital basis.
-It is block diagonal in the radial index and uses the sparse Gaunt table
-directly rather than the dense `angular_kernel` view.
+The matrix J of the repulsion by the electrons with the density matrix `density`, which is summed over both spins. In this approximation
+only elements of the density between functions with the same radial function count, and J connects only such functions.
 """
 function direct_matrix(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real})
     radial_dim = size(radial_multipole(ops, 0), 1)

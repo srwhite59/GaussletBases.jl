@@ -54,7 +54,13 @@ struct _SlicedDiagnostics
     retained_bytes::Int
 end
 
-"""Compact, in-memory minimal sliced hydrogen-chain operator owner."""
+"""
+    SlicedHydrogenChain
+
+A chain of hydrogen atoms with one function for each plane across it, made by [`sliced_hydrogen_chain`](@ref). [`sliced_h1`](@ref) and
+[`sliced_vee`](@ref) give its h and V, `nuclei` the places of the atoms and `nuclear_repulsion` their repulsion energy. Do not change its
+arrays.
+"""
 struct SlicedHydrogenChain
     nuclei::Vector{Float64}
     atom_spacing::Float64
@@ -702,9 +708,25 @@ function _sliced_h1_bands(longitudinal, transverse, coulomb, nuclei,
 end
 
 """
-    sliced_hydrogen_chain(natoms; R, spacing, sites_per_atom, ...)
+    sliced_hydrogen_chain(natoms; R, spacing, left_padding, right_padding = left_padding, transverse_mode = :finite,
+        one_body_tolerance = 1e-8, interaction_tolerance = 1e-5)
 
-Build the bare minimal sliced-chain basis and compact H1/IntegralDiagonal Vee resources.
+A chain of `natoms` hydrogen atoms, `R` bohr apart, with one function for each plane across the chain. Along the chain these are gausslets
+`spacing` apart. Across it each function has the shape of the STO-6G orbitals of the atoms at that place.
+
+- `spacing` must divide `R`. `sites_per_atom`, the number of functions per atom, can take its place.
+- The chain goes on for `left_padding` and `right_padding` bohr beyond the outermost atoms.
+- `transverse_mode = :periodic_template` gives all atoms the functions of an atom deep inside a long chain. **Take it for long chains.** With
+  100 atoms and 1,803 functions V times a vector takes 0.05 seconds then, and otherwise a minute. Only the ends of the chain come out
+  different. With a padding of 4 bohr the Hartree–Fock energy of the whole chain is 4 mHa higher at `R = 3.6` and about 20 mHa higher at
+  `R = 1.8`, however long the chain is.
+- Below `R = 1.8` this mode can stop with "periodic transverse projection window did not converge", for example at 1.4. Then give
+  `one_body_tolerance = 1e-6`.
+- The atoms lie on functions. This needs an odd number of atoms or an even number of functions per atom. In the other case the call stops,
+  and `phase = spacing/2` helps. `alignment = :explicit_phase` with `phase` puts the functions anywhere.
+
+[`sliced_h1`](@ref) and [`sliced_vee`](@ref) give h and V, and `chain.nuclear_repulsion` the energy of the nuclei. Do not change the arrays
+inside a chain.
 """
 function sliced_hydrogen_chain(natoms::Integer; R::Real, spacing = nothing,
     sites_per_atom = nothing, phase::Real = 0.0, left_padding::Real,
@@ -778,38 +800,24 @@ Base.length(chain::SlicedHydrogenChain) = length(chain.longitudinal.centers)
 """
     sliced_h1(chain::SlicedHydrogenChain)
 
-Return a read-only, lazily evaluated `AbstractMatrix{Float64}` view of the
-electronic one-body operator. The view retains `chain` and supports matrix
-size, scalar indexing, and `mul!` without owning an `N x N` dense matrix;
-`chain.nuclear_repulsion` remains a separate scalar.
-
-Use `sliced_h1_bandwidth(chain)` for the represented structural
-half-bandwidth. Entries outside it are exactly zero in this representation,
-not necessarily in the unrepresented continuum operator. The concrete view
-type is private; materialize `Matrix(sliced_h1(chain))` only for bounded
-diagnostics.
+h for one electron in a chain. It is not stored as a full matrix: `h[i, j]`, `mul!` and [`sliced_row!`](@ref) compute what is asked for, and
+`Matrix(h)` makes the full matrix. The repulsion of the nuclei is not in it.
 """
 sliced_h1(chain::SlicedHydrogenChain) = _SlicedH1View(chain)
 
 """
     sliced_vee(chain::SlicedHydrogenChain)
 
-Return a read-only, lazily evaluated two-index density-density interaction
-view, not a four-index electron-repulsion tensor. Along the chain it is
-[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions; across the
-chain it uses their densities. The view retains `chain` and
-supports matrix size, scalar indexing, and `mul!` without owning an `N x N`
-dense matrix. Its concrete type is private; explicit `Matrix` materialization
-is intended only for bounded diagnostics.
+V for a chain. It is not stored as a full matrix: `V[i, j]`, `mul!` and [`sliced_row!`](@ref) compute what is asked for, and `Matrix(V)`
+makes the full matrix. Along the chain V is [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
+Across the chain it uses their densities.
 """
 sliced_vee(chain::SlicedHydrogenChain) = _SlicedVeeView(chain)
 
 """
-    sliced_h1_bandwidth(chain::SlicedHydrogenChain)::Int
+    sliced_h1_bandwidth(chain::SlicedHydrogenChain)
 
-Return the structural half-bandwidth of `sliced_h1(chain)`. Entries farther
-than this distance are exactly zero. The query reads compact construction
-state and does not inspect H1 coefficients.
+The largest distance |i − j| at which `sliced_h1(chain)[i, j]` is not zero.
 """
 @inline sliced_h1_bandwidth(chain::SlicedHydrogenChain)::Int =
     min(chain.coulomb.h1_band, length(chain) - 1)
@@ -854,16 +862,10 @@ function Base.getindex(view::_SlicedVeeView, i::Int, j::Int)
 end
 
 """
-    sliced_row!(destination, view, row)
+    sliced_row!(destination, matrix, i)
 
-Validate `destination` length and `row`, completely overwrite the
-caller-owned destination, and return it. A compatible buffer follows the
-zero-allocation path. H1 extraction evaluates only its represented band and
-writes zeros elsewhere; Vee extraction evaluates every column. Vee is
+Writes row i of `sliced_h1(chain)` or `sliced_vee(chain)` into the vector `destination` and returns it. The call takes no memory. V is
 [already divided by the integrals](@ref "Is V divided by the integrals?") along the chain, see [`sliced_vee`](@ref).
-
-Obtain supported views from `sliced_h1` or `sliced_vee`; their concrete types
-are private.
 """
 function sliced_row!(destination::AbstractVector, view::_SlicedH1View, row::Integer)
     length(destination) == size(view, 2) ||
