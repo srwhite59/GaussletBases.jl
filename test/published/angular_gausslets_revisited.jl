@@ -23,18 +23,23 @@ end
     @test energy ≈ -128.54709807 atol = 1.0e-8 rtol = 0
 
     # The table for 21 radial functions: energy against the one with spherical harmonics, and spread of the 2p energies, in microhartree.
+    # `tails` and `odd_even_kmax` are not printed. They stand in the programs of the paper.
     # The energy with spherical harmonics is that of a separate program with accurate radial integrals. The paper's -128.5460448678 used
     # sums over a grid and is 67 microhartree higher. The differences in the table do not change.
     radial = radial_operators(0.45, 15.0; tails = 4, odd_even_kmax = 4)
-    spherical = uhf_scf(atomic_ida_operators(radial; lmax = 1); nalpha = 5, nbeta = 5, maxiter = 400, damping = 0.3, tol = 1.0e-10)
-    @test spherical.energy ≈ -128.5461115626 atol = 2.0e-9 rtol = 0
+    spherical = closed_shell_atom_hartree_fock(radial, (2, 1))
+    @test spherical ≈ -128.5461115626 atol = 2.0e-10 rtol = 0
     starting(N) = shell_local_angular_profile(N)
-    for (profile, N, difference, spread) in (
-            (starting(15), 315, 11499, 2280), (starting(32), 672, -4.60, 0.001), (starting(50), 1050, 8.38, 203.7),
-            (coiflet_angular_profile("Ih_12"), 252, 0, 0), (coiflet_angular_profile("Ih_32"), 672, 0, 0))
+    for (profile, N, difference, spread, tolerances) in (
+            (starting(15), 315, 11499, 2280, (0.6, 1.1)),
+            (starting(32), 672, -4.60, 0.001, (0.006, 0.01)),
+            (starting(50), 1050, 8.38, 203.7, (0.006, 0.1)),
+            # With exact moments the paper prints a difference below 1e-4 and a spread below 1e-3, or 0.001.
+            (coiflet_angular_profile("Ih_12"), 252, 0, 0, (1.0e-4, 2.0e-3)),
+            (coiflet_angular_profile("Ih_32"), 672, 0, 0, (1.0e-4, 2.0e-3)))
         dimension, energy, splitting = _ne_with_angular_functions(radial, profile)
         @test dimension == N
-        @test 1e6 * (energy - spherical.energy) ≈ difference atol = max(0.006, 5.0e-5 * abs(difference))
-        @test 1e6 * splitting ≈ spread atol = max(0.01, 5.0e-4 * spread)
+        @test 1e6 * (energy - spherical) ≈ difference atol = tolerances[1] rtol = 0
+        @test 1e6 * splitting ≈ spread atol = tolerances[2] rtol = 0
     end
 end

@@ -325,8 +325,8 @@ end
 function _atomic_injected_angular_small_ed_benchmark_fixture()
     return _cached_fixture(:atomic_injected_angular_small_ed_benchmark_fixture, () -> begin
         _, _, radial_ops, _, _, _ = _quick_radial_atomic_fixture()
-        # Pinned legacy anchor: keep the pre-2026-10 interaction cap (L <= 2 lmax = 4) so the
-        # recorded small-ED energy stays a regression check of the ED machinery itself.
+        # The interaction stops at L = 4, as in the separate calculation that the test compares with. With all terms up to L = 8 the
+        # energy is 12.976151032, 0.29 mHa lower.
         build_atomic_injected_angular_small_ed_benchmark(radial_ops; interaction_lmax = :stored)
     end)
 end
@@ -1018,4 +1018,6 @@ end
 
 end
 
-_RUN_SLOW_TESTS || @info "The longer tests were left out. GAUSSLETBASES_SLOW_TESTS=1 runs them too."
+if !_RUN_SLOW_TESTS && any(_test_group_enabled, (:core, :radial, :ida, :cartesian, :misc, :examples, :published_molecules))
+    @info "The longer tests of these groups were left out. GAUSSLETBASES_SLOW_TESTS=1 runs them too."
+end

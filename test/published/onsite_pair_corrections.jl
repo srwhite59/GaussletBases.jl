@@ -78,11 +78,14 @@ end
     @test length(kept) == 498
 
     # The other numbers are from the files of the paper's calculation of December 8, 2026: the lowest level of one electron in LiH, in H and in
-    # Li, each in the whole basis, and the interaction.
+    # Li, each in the whole basis, and the interaction. This library made them, so they only show a change. Independent are the exact
+    # levels. The one of LiH is from a calculation in elliptic coordinates. A basis must lie above them.
     level(charge_li, charge_h) = eigmin(Symmetric((products.kinetic + charge_li * U[1] + charge_h * U[2])[kept, kept]))
-    @test level(3, 1) ≈ -4.831842548278978 atol = 1e-9
-    @test level(0, 1) ≈ -0.49999931626039446 atol = 1e-9
-    @test level(3, 0) ≈ -4.499815049717748 atol = 1e-9
+    for (charges, stored, exact) in (((3, 1), -4.831842548278978, -4.832031759817), ((0, 1), -0.49999931626039446, -0.5),
+            ((3, 0), -4.499815049717748, -4.5))
+        @test level(charges...) ≈ stored atol = 1e-9
+        @test 0 < level(charges...) - exact < 2e-4
+    end
     V = V[kept, kept]
     @test sum(diag(V)) ≈ 1066.6786556728703 atol = 1e-8
     @test sum(V) ≈ 47473.564955892805 atol = 1e-6
