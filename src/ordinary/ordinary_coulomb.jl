@@ -37,6 +37,23 @@ end
 
 Base.length(expansion::CoulombGaussianExpansion) = length(expansion.coefficients)
 
+# The axis tables have one entry per exponent, in order. When building the
+# parent and its residual interaction we also check the number of coefficients.
+function _check_coulomb_exponents(stored, expansion, message; check_count = false)
+    (!check_count || length(stored) == length(expansion)) && stored == expansion.exponents ||
+        throw(ArgumentError(message))
+    return nothing
+end
+
+function _check_pgdg_expansion(pgdg, expansion)
+    length(pgdg) == 3 || throw(DimensionMismatch("PQS IDA requires three PGDG axes"))
+    for axis in pgdg
+        _check_coulomb_exponents(axis.exponents, expansion,
+            "expansion is not the sum for 1/r that the basis was made with. Use the same one in both calls")
+    end
+    return nothing
+end
+
 function Base.show(io::IO, expansion::CoulombGaussianExpansion)
     print(
         io,

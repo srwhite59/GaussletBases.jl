@@ -312,9 +312,8 @@ function _cartesian_axis_bundle_from_parent_basis_object(parent_basis_object, pa
             backend,
         )
         pgdg = bundle.pgdg_intermediate
-        length(pgdg.exponents) == length(expansion) &&
-            pgdg.exponents == expansion.exponents ||
-            throw(ArgumentError("parent PGDG Coulomb exponent sequence mismatch"))
+        _check_coulomb_exponents(pgdg.exponents, expansion,
+            "parent PGDG Coulomb exponent sequence mismatch"; check_count = true)
         return bundle
     end
     return _CartesianNestedAxisBundles3D(

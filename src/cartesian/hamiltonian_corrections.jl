@@ -469,8 +469,9 @@ function ordinary_cartesian_projected_gaussian_target(
     expansion::CoulombGaussianExpansion = operators.expansion,
     max_orbitals = 64,
 )
-    expansion.coefficients == operators.expansion.coefficients && expansion.exponents == operators.expansion.exponents ||
-        throw(ArgumentError("expansion is not the sum for 1/r of the operators. Leave it out to take theirs"))
+    message = "expansion is not the sum for 1/r of the operators. Leave it out to take theirs"
+    expansion.coefficients == operators.expansion.coefficients || throw(ArgumentError(message))
+    _check_coulomb_exponents(expansion.exponents, operators.expansion, message)
     coefficient_matrix = Matrix{Float64}(coefficients)
     selected_indices =
         indices === nothing ? collect(axes(coefficient_matrix, 2)) : Int[Int(index) for index in indices]

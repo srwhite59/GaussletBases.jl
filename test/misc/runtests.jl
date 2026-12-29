@@ -263,6 +263,13 @@ end
     @test only(ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; 1.0;;]).exact_target) ≈ 2 / sqrt(pi) rtol = 1.0e-3
     compact = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = coulomb_gaussian_expansion(doacc = false), Z = 2.0)
     @test_throws "sum for 1/r" ordinary_cartesian_projected_gaussian_target(compact, probes, orbital; expansion)
+    # Equal lengths are insufficient. The operator uses both arrays of the sum.
+    for field in (:coefficients, :exponents)
+        changed = deepcopy(expansion)
+        terms = getproperty(changed, field)
+        terms[1] = nextfloat(terms[1])
+        @test_throws ArgumentError ordinary_cartesian_projected_gaussian_target(he, probes, orbital; expansion = changed)
+    end
     @test 1.0e-10 < abs(only(ordinary_cartesian_projected_gaussian_target(compact, probes, orbital).exact_target) - only(target.exact_target)) < 1.0e-6
     corrected = ordinary_cartesian_egoi_stationary_correction(he; target)
     q = target.projected_orbitals[:, 1]

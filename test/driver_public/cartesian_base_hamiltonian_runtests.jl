@@ -537,6 +537,9 @@ end
             end
         end
         @test_throws ArgumentError cartesian_collinear_operators(w, z, Z; expansion = coulomb_gaussian_expansion())
+        changed_sum = deepcopy(expansion)
+        changed_sum.exponents[end] = nextfloat(changed_sum.exponents[end])
+        @test_throws ArgumentError cartesian_collinear_operators(w, z, Z; expansion = changed_sum)
         @test all(pgdg[i].gaussian_factor_terms == borrowed_factors[i] for i in 1:3)
     end
     # Three surviving groups: test exact direct gaps and realize the exterior slabs.
