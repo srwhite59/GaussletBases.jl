@@ -43,6 +43,7 @@ end
 Base.length(set::PrimitiveSet1D) = length(set.primitive_data)
 Base.getindex(set::PrimitiveSet1D, index::Integer) = set.primitive_data[index]
 primitives(set::PrimitiveSet1D) = set.primitive_data
+primitives(layer) = primitives(primitive_set(layer))       # layers of a lattice, and representations
 primitive_set(set::PrimitiveSet1D) = set
 
 function Base.show(io::IO, set::PrimitiveSet1D)

@@ -12,8 +12,8 @@ In gausslets the repulsion of the electrons needs only two indices. Between the 
     V_ij = ∫∫ φ_i(r) φ_j(r′) / |r − r′| d³r d³r′ / (w_i w_j),    w_i = ∫ φ_i(r) d³r.
 
 In an atom with angular gausslets the functions are `χ_a(r)/r · φ_α(Ω)`. The formula is the same, with `χ_a(r) φ_α(Ω)` in place
-of `φ_i(r)` and dr dΩ in place of d³r. With spherical harmonics V keeps four angular indices, and only its radial part is divided,
-by the integrals `∫ χ_a(r) dr`.
+of `φ_i(r)` and dr dΩ in place of d³r. With spherical harmonics only the radial part of V is divided, by the integrals `∫ χ_a(r) dr`,
+and the angular part has four indices. `atomic_ida_density_interaction_matrix` and the files keep only its diagonal terms.
 
 `V_ij` is the energy of the repulsion between one electron in `φ_i` and another in `φ_j`. The double integral without the division
 is a different matrix. A program runs with either, so it is easy to mix up the two. To see which one you have, look at two
@@ -46,7 +46,8 @@ a one-electron matrix:
   orbitals. For the 1s orbital of hydrogen it gives half the right repulsion, and for a p orbital, whose integral is zero, nonsense.
   Two electrons in the orbital `Σ_i c_i φ_i` repel each other with `Σ_ij c_i² V_ij c_j²`.
 - **It is for gausslets only.** A residual Gaussian enters V as another Gaussian, the one with the same center and widths, divided by
-  the integral of that one. `gausslet_range` says which functions of a Cartesian basis are gausslets.
+  the integral of that one. (The older functions for two and more atoms copy its V from the nearest gausslet.) `gausslet_range` says
+  which functions of a Cartesian basis are gausslets.
 - **`integral_weights` gives w** for Cartesian bases and for radial functions. For the function (a, α) of an atom in angular gausslets
   w is `integral_weights(radial)[a] * sqrt(4pi) * angular_moments(angular, 0)[α]`.
 
