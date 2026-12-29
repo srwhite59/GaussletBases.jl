@@ -300,9 +300,9 @@ end
         h_system(); basis = merge(H_BASIS, (; s_factor = 0.0)))
     @test_throws ArgumentError cartesian_base_hamiltonian(
         h_system(); basis = merge(H_BASIS, (; coulomb_accuracy = :medium)))
-    @test GaussletBases._cartesian_base_inputs(h_system(), merge(H_BASIS, (; source_span = :ordinary))) ==
-        GaussletBases._cartesian_base_inputs(h_system(), H_BASIS)
-    @test_throws "Version 0.2.1" cartesian_base_hamiltonian(
+    @test one_body_hamiltonian(cartesian_base_hamiltonian(h_system(); basis = merge(H_BASIS, (; source_span = :ordinary)))) ==
+        one_body_hamiltonian(cartesian_base_hamiltonian(h_system(); basis = H_BASIS))
+    @test_throws ArgumentError cartesian_base_hamiltonian(
         h_system(); basis = merge(H_BASIS, (; source_span = :mapped_comx)))
     @test_throws ArgumentError cartesian_base_hamiltonian(
         h2_system(); basis = merge(H2_BASIS, (; radius = 4.0)))
@@ -721,4 +721,11 @@ end
     @test size(moved.one_body) == size(centered.one_body)
     @test distance(moved.one_body, centered.one_body) < 1.0e-9
     @test distance(moved.electron_electron_ida, centered.electron_electron_ida) < 1.0e-9
+
+    # The older rows and squares of equal atoms
+    older_row(shift) = bond_aligned_homonuclear_chain_qw_basis(chain_coordinates = [-1.8, 0.0, 1.8] .+ shift)
+    square(shift) = axis_aligned_homonuclear_square_lattice_qw_basis(x_coordinates = [-0.9, 0.9] .+ shift, y_coordinates = [-0.9, 0.9] .- shift)
+    @test centers(older_row(5.3).basis_z) .- 5.3 ≈ centers(older_row(0.0).basis_z) atol = 1.0e-12
+    @test centers(square(5.3).basis_x) .- 5.3 ≈ centers(square(0.0).basis_x) atol = 1.0e-12
+    @test centers(square(5.3).basis_y) .+ 5.3 ≈ centers(square(0.0).basis_y) atol = 1.0e-12
 end

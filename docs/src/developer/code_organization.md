@@ -22,16 +22,16 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 
 ## The folders of `src`
 
-| Folder | Files | Lines | What it holds | Open first |
-| --- | --- | --- | --- | --- |
-| `foundation` | 17 | 6,119 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
-| `radial` | 3 | 2,850 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
-| `atomic` | 11 | 2,658 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
-| `angular` | 7 | 5,373 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
-| `ordinary` | 15 | 14,462 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, older product and Qiu–White bases | `ordinary_mapped_backends.jl` |
-| `cartesian` | 76 | 40,920 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
+| Folder | Lines, in thousands | What it holds | Open first |
+| --- | --- | --- | --- |
+| `foundation` | 6 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
+| `radial` | 3 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
+| `atomic` | 3 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
+| `angular` | 5 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
+| `ordinary` | 13 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, older product and Qiu–White bases | `ordinary_mapped_backends.jl` |
+| `cartesian` | 40 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
 
-With `GaussletBases.jl` these are 130 files and 73,387 lines. Each of the 12 folders inside `cartesian` is one module.
+Each folder inside `cartesian` is one module.
 
 ## The Cartesian code, from the nuclei to the Hamiltonian
 
@@ -137,7 +137,8 @@ The page [For developers](index.md) says how to run a group of tests.
 - `atomic_ida_operators` lists all radial functions of the first (l, m), then those of the next. The angular code and
   `fullida_dense_payload` list all angular functions of the first radial function, then those of the next.
 - On the parent lattice z runs fastest, then y. The final basis lists the blocks in order, then the residual Gaussians.
-- For harmonics, V holds only the interaction of the densities |Y_lm|², also in the files. `uhf_scf` uses all angular terms.
+- For harmonics, `atomic_ida_density_interaction_matrix` and the files hold only the interaction of the densities |Y_lm|².
+  `uhf_scf` and `atomic_ida_two_electron_problem` use all angular terms.
 - Every Hamiltonian file holds V already divided by w_i w_j. No public writer saves the functions of a basis. There is no
   writer for nuclei on a line, or for angular functions from `coiflet_angular_profile`.
 
@@ -177,13 +178,14 @@ Rules 26 to 33 of `AGENTS.md` come first. These habits make the code easy to rea
 ## Parts that nothing uses at present
 
 1. `cartesian_nested_experimental_geometries.jl`, and about 1,500 lines of `cartesian_nested_faces.jl`: the methods that take one
-   set of matrices for all three axes. Four functions beside them stay, because every shell needs them: `_nested_doside_1d`,
-   `_nested_interval_data`, `_cartesian_source_box_axis_transform` and `_nested_fixed_block(sequence, bundle)`.
+   set of matrices for all three axes. Four functions beside them stay. Every shell needs `_nested_doside_1d`,
+   `_nested_interval_data` and `_cartesian_source_box_axis_transform`. The older blocks for one atom need
+   `_nested_fixed_block(sequence, bundle)`.
 2. `foundation/partitions.jl`, `hierarchical_partitions.jl`, `leaf_pgdg.jl` and `global_leaf_contraction.jl`. Only tests and
    examples 9 to 13 use them. Their 28 names are public, so they go only at a release that the changelog names (rule 26).
-3. Records that are made in every run and that no result reads: `pqs_source_box_route_driver_skeletons.jl`, `cartesian_pair_terms`,
-   `cartesian_assembly`, `cartesian_report`, and the mask from `ordinary/ordinary_pgdg_refinement_masks.jl`. Remove a record
-   together with the lines that make it.
+3. Records that no result reads. `pqs_source_box_route_driver_skeletons.jl` and the mask from
+   `ordinary/ordinary_pgdg_refinement_masks.jl` are made in every run, so remove them together with the lines that make
+   them. The functions `cartesian_pair_terms`, `cartesian_assembly` and `cartesian_report` have no caller in the library.
 
 Search the programs outside the library before you remove any of these (rule 9). `represented_molecular_hartree.jl` also has no
 caller in the library, but it stays: its test is the only independent check of the fitted field of an atom.

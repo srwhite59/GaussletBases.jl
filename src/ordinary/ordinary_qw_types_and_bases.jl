@@ -689,6 +689,7 @@ function bond_aligned_homonuclear_chain_qw_basis(;
         core_ranges = fill(core_range, length(chain_coordinate_values)),
         target_spacings = fill(core_spacing_value, length(chain_coordinate_values)),
         tail_spacing = tail_spacing,
+        origin = (first(chain_coordinate_values) + last(chain_coordinate_values)) / 2,
     )
     transverse_mapping = fit_combined_invsqrt_mapping(
         centers = [0.0],
@@ -799,12 +800,14 @@ function axis_aligned_homonuclear_square_lattice_qw_basis(;
         core_ranges = fill(core_range, lattice_size),
         target_spacings = fill(core_spacing_value, lattice_size),
         tail_spacing = tail_spacing,
+        origin = (first(x_coordinate_values) + last(x_coordinate_values)) / 2,
     )
     y_mapping = fit_combined_invsqrt_mapping(
         centers = y_coordinate_values,
         core_ranges = fill(core_range, lattice_size),
         target_spacings = fill(core_spacing_value, lattice_size),
         tail_spacing = tail_spacing,
+        origin = (first(y_coordinate_values) + last(y_coordinate_values)) / 2,
     )
     z_mapping = fit_combined_invsqrt_mapping(
         centers = [0.0],
