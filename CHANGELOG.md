@@ -62,6 +62,9 @@
   of nuclei away from the origin had other lattice points and up to 75 percent more functions. In coarse bases its energy
   differed by up to 20 mHa. The older rows and squares move along in the same way. Bases that you saved with Julia's
   `serialize` must be built again or read with the older version, because the coordinate map has a new entry.
+- `one_center_atomic_full_parent_fixed_block` and the other older functions for one atom stop at an even `nside`. Before,
+  they built the basis of `nside - 1` without a message. To repeat such a run, ask for `nside - 1`.
+  `cartesian_base_hamiltonian` takes even sizes, and so do the older functions for two atoms, as always.
 
 ### Removed
 - `ordinary_cartesian_ida_operators`, its result `OrdinaryCartesianIDAOperators` and the examples 26 to 28 and 33 to 37. This

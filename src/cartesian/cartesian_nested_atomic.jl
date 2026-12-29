@@ -17,6 +17,8 @@ function _one_center_atomic_shell_increment(nside::Int)
 end
 
 function _one_center_atomic_complete_shell_retention(nside::Int)
+    isodd(nside) || throw(ArgumentError("nside must be odd for these older atomic bases. Until version 0.2.1 an even nside " *
+        "gave the basis of nside - 1 without a message. cartesian_base_hamiltonian takes even sizes too."))
     return _nested_complete_shell_retention_from_nside(nside)
 end
 

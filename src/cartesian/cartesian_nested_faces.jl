@@ -1240,23 +1240,19 @@ function _nested_is_symmetric_about_zero(
     return error <= tol, error
 end
 
-function _nested_doside_retained_count(
+# An even number of functions on an interval centered at a nucleus has none at the nucleus.
+function _nested_check_doside_count(
     local_centers::AbstractVector{<:Real},
-    provisional_retained_count::Int,
-    ;
+    retained_count::Int;
     enforce_symmetric_odd::Bool = true,
 )
-    provisional_retained_count >= 1 || throw(
+    retained_count >= 1 || throw(
         ArgumentError("nested doside retained local count must be at least 1"),
     )
-    symmetric_about_zero, _ = _nested_is_symmetric_about_zero(local_centers)
-    if enforce_symmetric_odd &&
-       symmetric_about_zero &&
-       iseven(provisional_retained_count) &&
-       provisional_retained_count > 1
-        return provisional_retained_count - 1
-    end
-    return provisional_retained_count
+    enforce_symmetric_odd && iseven(retained_count) && first(_nested_is_symmetric_about_zero(local_centers)) &&
+        throw(ArgumentError("this older nested basis needs an odd number of functions on an interval centered at 0, " *
+            "but $(retained_count) were asked for"))
+    return nothing
 end
 
 function _embed_local_side_coefficients(
@@ -1283,8 +1279,8 @@ function _embed_local_side_coefficients(
     )
 end
 
-# Alg Nested-Face step 3: Build a local 1D doside contraction on one interval,
-# forcing odd retained counts on intervals symmetric about zero before COMX.
+# Alg Nested-Face step 3: Build a local 1D doside contraction on one interval.
+# Intervals symmetric about zero need an odd number of functions.
 # See docs/src/algorithms/cartesian_nested_face_construction.md.
 function _nested_doside_1d(
     pgdg::_MappedOrdinaryPGDGIntermediate1D,
@@ -1294,11 +1290,7 @@ function _nested_doside_1d(
     enforce_symmetric_odd::Bool = true,
 )
     interval_data = _nested_interval_data(pgdg, interval)
-    retained_count = _nested_doside_retained_count(
-        interval_data.centers,
-        retained_count;
-        enforce_symmetric_odd = enforce_symmetric_odd,
-    )
+    _nested_check_doside_count(interval_data.centers, retained_count; enforce_symmetric_odd)
     raw_basis = _nested_ordinary_retained_span(
         interval_data.weights,
         interval_data.centers,
@@ -1355,20 +1347,17 @@ function _cartesian_source_box_axis_transform(
         source_mode_dim;
         enforce_symmetric_odd = enforce_symmetric_odd,
     )
-    source_mode_dim_resolved = side.retained_count
     coefficient_overlap_error = norm(
         transpose(side.coefficient_matrix) * pgdg.overlap * side.coefficient_matrix -
-        Matrix{Float64}(I, source_mode_dim_resolved, source_mode_dim_resolved),
+        Matrix{Float64}(I, source_mode_dim, source_mode_dim),
         Inf,
     )
     return (
         object_kind = :cartesian_source_box_axis_transform_1d,
         axis = axis,
         interval = side.interval,
-        source_mode_dim_requested = source_mode_dim,
-        source_mode_dim = source_mode_dim_resolved,
-        source_dim = source_mode_dim_resolved,
-        source_mode_dim_adjusted = source_mode_dim_resolved != source_mode_dim,
+        source_mode_dim = source_mode_dim,
+        source_dim = source_mode_dim,
         side = side,
         local_coefficients = side.local_coefficients,
         coefficient_matrix = side.coefficient_matrix,
@@ -5251,9 +5240,9 @@ function _nested_rectangular_shell(
     x_interval::UnitRange{Int},
     y_interval::UnitRange{Int},
     z_interval::UnitRange{Int};
-    retain_xy::Tuple{Int,Int} = (4, 3),
-    retain_xz::Tuple{Int,Int} = (4, 3),
-    retain_yz::Tuple{Int,Int} = (4, 3),
+    retain_xy::Tuple{Int,Int},
+    retain_xz::Tuple{Int,Int},
+    retain_yz::Tuple{Int,Int},
     x_fixed::Tuple{Int,Int} = (1, size(pgdg.overlap, 1)),
     y_fixed::Tuple{Int,Int} = (1, size(pgdg.overlap, 1)),
     z_fixed::Tuple{Int,Int} = (1, size(pgdg.overlap, 1)),
@@ -5323,9 +5312,9 @@ function _nested_complete_rectangular_shell(
     x_interval::UnitRange{Int},
     y_interval::UnitRange{Int},
     z_interval::UnitRange{Int};
-    retain_xy::Tuple{Int,Int} = (4, 3),
-    retain_xz::Tuple{Int,Int} = (4, 3),
-    retain_yz::Tuple{Int,Int} = (4, 3),
+    retain_xy::Tuple{Int,Int},
+    retain_xz::Tuple{Int,Int},
+    retain_yz::Tuple{Int,Int},
     retain_x_edge::Int = 3,
     retain_y_edge::Int = 3,
     retain_z_edge::Int = 3,
@@ -5636,9 +5625,9 @@ function _nested_rectangular_shell(
     x_interval::UnitRange{Int},
     y_interval::UnitRange{Int},
     z_interval::UnitRange{Int};
-    retain_xy::Tuple{Int,Int} = (4, 3),
-    retain_xz::Tuple{Int,Int} = (4, 3),
-    retain_yz::Tuple{Int,Int} = (4, 3),
+    retain_xy::Tuple{Int,Int},
+    retain_xz::Tuple{Int,Int},
+    retain_yz::Tuple{Int,Int},
     x_fixed::Tuple{Int,Int} = (1, _nested_axis_lengths(bundles)[1]),
     y_fixed::Tuple{Int,Int} = (1, _nested_axis_lengths(bundles)[2]),
     z_fixed::Tuple{Int,Int} = (1, _nested_axis_lengths(bundles)[3]),
@@ -5728,9 +5717,9 @@ function _nested_complete_rectangular_shell(
     x_interval::UnitRange{Int},
     y_interval::UnitRange{Int},
     z_interval::UnitRange{Int};
-    retain_xy::Tuple{Int,Int} = (4, 3),
-    retain_xz::Tuple{Int,Int} = (4, 3),
-    retain_yz::Tuple{Int,Int} = (4, 3),
+    retain_xy::Tuple{Int,Int},
+    retain_xz::Tuple{Int,Int},
+    retain_yz::Tuple{Int,Int},
     retain_x_edge::Int = 3,
     retain_y_edge::Int = 3,
     retain_z_edge::Int = 3,
@@ -6117,136 +6106,6 @@ function _nested_axis_index(axis::Symbol)
     throw(ArgumentError("nested axis lookup requires axis = :x, :y, or :z"))
 end
 
-
-# Alg Nested-Face hierarchy step: Refine only the retained direct core block
-# inside a trusted nonrecursive shell anchor, using the original parent-space
-# functions assigned to that core region rather than re-coarsening already
-# renormalized shell functions.
-function _nested_hierarchical_core_refinement(
-    pgdg::_MappedOrdinaryPGDGIntermediate1D,
-    x_interval::UnitRange{Int},
-    y_interval::UnitRange{Int},
-    z_interval::UnitRange{Int};
-    retain_xy::Tuple{Int,Int} = (2, 2),
-    retain_xz::Tuple{Int,Int} = (2, 2),
-    retain_yz::Tuple{Int,Int} = (2, 2),
-    retain_x_edge::Int = 2,
-    retain_y_edge::Int = 2,
-    retain_z_edge::Int = 2,
-    kwargs...,
-)
-    length(x_interval) >= 5 || throw(
-        ArgumentError("hierarchical core refinement requires an x interval of length at least 5"),
-    )
-    length(y_interval) >= 5 || throw(
-        ArgumentError("hierarchical core refinement requires a y interval of length at least 5"),
-    )
-    length(z_interval) >= 5 || throw(
-        ArgumentError("hierarchical core refinement requires a z interval of length at least 5"),
-    )
-
-    inner_x = (first(x_interval) + 1):(last(x_interval) - 1)
-    inner_y = (first(y_interval) + 1):(last(y_interval) - 1)
-    inner_z = (first(z_interval) + 1):(last(z_interval) - 1)
-    inner_shell = _nested_complete_rectangular_shell(
-        pgdg,
-        inner_x,
-        inner_y,
-        inner_z;
-        retain_xy = retain_xy,
-        retain_xz = retain_xz,
-        retain_yz = retain_yz,
-        retain_x_edge = retain_x_edge,
-        retain_y_edge = retain_y_edge,
-        retain_z_edge = retain_z_edge,
-        x_fixed = (first(x_interval), last(x_interval)),
-        y_fixed = (first(y_interval), last(y_interval)),
-        z_fixed = (first(z_interval), last(z_interval)),
-        kwargs...,
-    )
-    return _nested_shell_sequence(
-        pgdg,
-        inner_x,
-        inner_y,
-        inner_z,
-        [inner_shell];
-        kwargs...,
-    )
-end
-
-function _nested_hierarchical_core_refinement(
-    bundle::_MappedOrdinaryGausslet1DBundle,
-    x_interval::UnitRange{Int},
-    y_interval::UnitRange{Int},
-    z_interval::UnitRange{Int};
-    kwargs...,
-)
-    return _nested_hierarchical_core_refinement(
-        bundle.pgdg_intermediate,
-        x_interval,
-        y_interval,
-        z_interval;
-        kwargs...,
-    )
-end
-
-function _nested_shell_sequence_with_hierarchical_core_refinement(
-    pgdg::_MappedOrdinaryPGDGIntermediate1D,
-    x_interval::UnitRange{Int},
-    y_interval::UnitRange{Int},
-    z_interval::UnitRange{Int},
-    shell_layers::AbstractVector{<:_AbstractCartesianNestedShellLayer3D};
-    retain_xy::Tuple{Int,Int} = (2, 2),
-    retain_xz::Tuple{Int,Int} = (2, 2),
-    retain_yz::Tuple{Int,Int} = (2, 2),
-    retain_x_edge::Int = 2,
-    retain_y_edge::Int = 2,
-    retain_z_edge::Int = 2,
-    kwargs...,
-)
-    refined_core = _nested_hierarchical_core_refinement(
-        pgdg,
-        x_interval,
-        y_interval,
-        z_interval;
-        retain_xy = retain_xy,
-        retain_xz = retain_xz,
-        retain_yz = retain_yz,
-        retain_x_edge = retain_x_edge,
-        retain_y_edge = retain_y_edge,
-        retain_z_edge = retain_z_edge,
-        kwargs...,
-    )
-    sequence = _nested_shell_sequence_from_core_block(
-        pgdg,
-        refined_core.support_indices,
-        refined_core.coefficient_matrix,
-        shell_layers;
-        kwargs...,
-    )
-    return (
-        refined_core = refined_core,
-        sequence = sequence,
-    )
-end
-
-function _nested_shell_sequence_with_hierarchical_core_refinement(
-    bundle::_MappedOrdinaryGausslet1DBundle,
-    x_interval::UnitRange{Int},
-    y_interval::UnitRange{Int},
-    z_interval::UnitRange{Int},
-    shell_layers::AbstractVector{<:_AbstractCartesianNestedShellLayer3D};
-    kwargs...,
-)
-    return _nested_shell_sequence_with_hierarchical_core_refinement(
-        bundle.pgdg_intermediate,
-        x_interval,
-        y_interval,
-        z_interval,
-        shell_layers;
-        kwargs...,
-    )
-end
 
 function _nested_shell_sequence(
     bundle::_MappedOrdinaryGausslet1DBundle,

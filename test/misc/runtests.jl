@@ -228,6 +228,19 @@ end
     @test Y * gto_overlap_matrix(bases[1], sets[1]) ≈ gto_overlap_matrix(second, sets[1]) atol = 1.0e-10
 end
 
+@testset "Older atomic bases refuse an even shell size" begin
+    map = white_lindsey_atomic_mapping(Z = 2.0, d = 0.2, tail_spacing = 10.0)
+    basis = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = map, reference_spacing = 1.0))
+    # a core of 5³ functions and two shells of 5³ − 3³ each
+    @test size(one_center_atomic_full_parent_fixed_block(basis; nside = 5).coefficient_matrix, 2) == 125 + 2 * 98
+    @test_throws ArgumentError one_center_atomic_full_parent_fixed_block(basis; nside = 6)
+    @test_throws ArgumentError one_center_atomic_nested_structure_diagnostics(9; nside = 6)
+    axis = GaussletBases._mapped_ordinary_gausslet_1d_bundle(basis;
+        exponents = coulomb_gaussian_expansion().exponents, center = 0.0, backend = :auto, refinement_levels = 0)
+    @test GaussletBases._nested_doside_1d(axis, 1:9, 3).retained_count == 3
+    @test_throws ArgumentError GaussletBases._nested_doside_1d(axis, 1:9, 4)
+end
+
 @testset "REPL displays" begin
     (
         family,
