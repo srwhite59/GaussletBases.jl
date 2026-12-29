@@ -814,6 +814,8 @@ end
     @test E0 ≈ -2.899144627012 atol = 1.0e-10
     s_functions = findall(orbital -> orbital.channel.l == 0, orbitals(ida))
     @test ground_state_energy(atomic_ida_two_electron_problem(ida; orbital_indices = s_functions)) > E0 + 0.02
+    # With d functions, in the smallest radial basis of the tests. The value is from a separate program as well.
+    @test ground_state_energy(atomic_ida_two_electron_problem(_quick_radial_atomic_fixture()[6])) ≈ 12.977607554469 atol = 1.0e-9
 end
 
 @testset "Atomic IDA Lanczos" begin
@@ -839,6 +841,14 @@ end
     @test keys(supplied) == (:value, :vector, :residual, :iterations, :converged)
     @test !maximum_step.converged && maximum_step.iterations == 1
     @test breakdown.converged && breakdown.iterations == 1 && breakdown.residual < eps(Float64)
+
+    # He with p functions needs several hundred steps.
+    rb = build_basis(RadialBasisSpec(:G10; rmax = 5.0, mapping = AsinhMapping(c = 0.5, s = 2.0)))
+    radial_ops = atomic_operators(rb, radial_quadrature(rb; accuracy = :medium); Z = 2.0, lmax = 1)
+    with_p = atomic_ida_two_electron_problem(atomic_ida_operators(radial_ops; lmax = 1))
+    long = lanczos_ground_state(with_p; krylovdim = 600, maxiter = 600, tol = 1.0e-7)
+    @test long.converged && long.iterations > 300
+    @test long.value ≈ ground_state_energy(with_p) atol = 1.0e-10
 
     weak = [-1.0 5e-9; 5e-9 -2.0]
     start = [1.0, 0.0]

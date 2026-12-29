@@ -204,6 +204,12 @@ end
     # Residual Gaussians are refused on these blocks, because their coupling was combined without the integrals of the gausslets.
     supplement = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", basis.nuclei; lmax = 0)
     @test_throws ArgumentError nested_cartesian_operators(result.fixed_block, supplement)
+    atom = one_center_atomic_full_parent_fixed_block(
+        build_basis(MappedUniformBasisSpec(:G10; count = 7, mapping = AsinhMapping(c = 0.3, s = 1.0))); nside = 5)
+    supplement = legacy_atomic_gaussian_supplement("He", "cc-pVDZ")
+    for add_gaussians in (nested_cartesian_operators, ordinary_cartesian_qiu_white_operators)
+        @test_throws "cartesian_residual_gto_mwg_system" add_gaussians(atom, supplement)
+    end
     # The block holds V, so it must get the same sum for 1/r as the attraction to the nuclei.
     operators(expansion) = ordinary_cartesian_qiu_white_operators(result.fixed_block; expansion, nuclear_charges = [1.0, 1.0])
     @test operators(coulomb_gaussian_expansion()).interaction_matrix ≈ result.fixed_block.pair_sum atol = 1.0e-12

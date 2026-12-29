@@ -42,6 +42,29 @@ function closed_shell_hartree_fock(h, V, pairs; start = _lowest_orbitals(h, pair
 end
 
 """
+    closed_shell_atom_hartree_fock(radial, filled) -> energy
+
+Restricted Hartree-Fock energy of an atom with `filled[l + 1]` closed shells for each l = 0, 1, from its radial matrices alone. The sums
+over the angles leave the squares of the 3j symbols (l l' k; 0 0 0).
+"""
+function closed_shell_atom_hartree_fock(radial, filled; tolerance = 1.0e-8, steps = 200)
+    squares = Dict((0, 0) => (0 => 1.0,), (0, 1) => (1 => 1/3,), (1, 0) => (1 => 1/3,), (1, 1) => (0 => 1/3, 2 => 2/15))
+    momenta, V, n = 0:length(filled)-1, radial.multipole_data, size(radial.kinetic, 1)
+    h = [radial.kinetic + radial.nuclear + radial.centrifugal_data[l+1] for l in momenta]
+    orbitals, focks, errors = _lowest_orbitals.(h, filled), Matrix{Float64}[], Matrix{Float64}[]
+    for _ in 1:steps
+        P = [C * C' for C in orbitals]
+        potential = Diagonal(V[1] * sum(2 * (2l + 1) * diag(P[l+1]) for l in momenta))
+        F = [h[l+1] + potential - sum((2m + 1) * c * P[m+1] .* V[k+1] for m in momenta for (k, c) in squares[(l, m)]) for l in momenta]
+        commutator = reduce(hcat, [A * D - D * A for (A, D) in zip(F, P)])
+        norm(commutator) < tolerance && return sum((2l + 1) * dot(P[l+1], h[l+1] + F[l+1]) for l in momenta)
+        mixed = _mixed_fock!(focks, errors, reduce(hcat, F), commutator)
+        orbitals = [_lowest_orbitals(mixed[:, (1:n) .+ n * l], filled[l+1]) for l in momenta]
+    end
+    error("Hartree-Fock did not converge in $steps steps")
+end
+
+"""
     lowest_closed_shell_energy(h, V, C) -> energy
 
 Go downhill in the energy from the doubly occupied orbitals `C`, by conjugate gradients. The iteration of

@@ -22,8 +22,8 @@ end
 """
     LegacyAtomicGaussianSupplement
 
-Shared atomic named-basis-plus-`lmax` supplement object for the current
-ordinary-QW and nested-QW atomic comparison line.
+Shared atomic named-basis-plus-`lmax` supplement object for the ordinary-QW
+atomic comparison line on the full product grid.
 
 The object keeps two views at once:
 
@@ -36,9 +36,8 @@ about the current consumer split:
 
 - the one-dimensional hybrid builder still only has a true active centered `s`
   channel and rejects non-`s` shells
-- the ordinary-QW and nested-QW atomic paths can now consume the full shell
-  metadata through an explicit atomic-centered 3D Cartesian shell route for
-  `lmax <= 6`
+- the ordinary-QW atomic path can consume the full shell metadata through an
+  explicit atomic-centered 3D Cartesian shell route for `lmax <= 6`
 - the bond-aligned two-center molecular QW routes use the same explicit
   Cartesian shell machinery through `lmax <= 6`
 
@@ -496,16 +495,18 @@ function _legacy_shell_columns(l::Int, rows::Vector{Vector{Float64}}, name::Abst
     isempty(rows) && throw(ArgumentError("$name has a shell without primitives"))
     allequal(length.(rows)) || throw(ArgumentError("$name has a shell whose lines differ in their number of coefficients"))
     exponents = first.(rows)
+    all(>(0), exponents) && all(row -> all(isfinite, row), rows) ||
+        throw(ArgumentError("$name has an exponent that is not positive, or a number that is not finite"))
     return [(l, copy(exponents), [row[column] for row in rows]) for column in 2:length(first(rows))]
 end
 
 """
     _legacy_basis_shells(atom, basis_name; basisfile = nothing) -> (shells, path)
 
-Read one Gaussian basis set. The block starts with `#BASIS SET: <atom> <name>` and ends at the next such line, at `END` or at
-the end of the file. In it a line `C    S` starts a shell, and each further line holds an exponent and one coefficient for
-each contracted function. A shell with several columns gives one entry `(l, exponents, coefficients)` for each column.
-Empty lines and comments (`#` or `!`) are skipped. Any other line stops the reader.
+Read one Gaussian basis set. The block starts with `#BASIS SET: <atom> <name>` and ends at the next line `#BASIS SET: …`, at
+`END` or at the end of the file. In it a line `C    S` starts a shell, and each further line holds an exponent and one
+coefficient for each contracted function. A shell with several columns gives one entry `(l, exponents, coefficients)` for each
+column. Empty lines and comments (`#` or `!`) are skipped. Any other line stops the reader.
 """
 function _legacy_basis_shells(
     atom::AbstractString,
@@ -515,7 +516,9 @@ function _legacy_basis_shells(
     path = _legacy_basisfile_path(; basisfile = basisfile)
     isfile(path) || throw(ArgumentError("legacy basis file not found at \"$path\""))
     name = "basis set \"$basis_name\" of $atom in \"$path\""
-    header(line) = match(r"^\#BASIS\s+SET\:\s*([A-Za-z]+)\s+([0-9A-Za-z\-\+]+)\s*$", line)
+    header(line) = match(r"^\s*#\s*BASIS\s+SET\s*:\s*([A-Za-z]{1,2})\s+(\S.*?)\s*$"i, line)
+    # The Basis Set Exchange writes the numbers of functions in such a line, not the name. Below a header it is only a comment.
+    nameless_header(line) = occursin(r"^\s*#\s*BASIS\s+SET\b"i, line)
     lines = readlines(path)
     start = findfirst(lines) do line
         found = header(line)
@@ -526,7 +529,8 @@ function _legacy_basis_shells(
     shells = Tuple{Int, Vector{Float64}, Vector{Float64}}[]
     l, rows = nothing, Vector{Float64}[]
     for line in Iterators.drop(lines, start)
-        (header(line) !== nothing || occursin(r"^\s*END\s*$"i, line)) && break
+        next_set = header(line) !== nothing || (l !== nothing && nameless_header(line))
+        (next_set || occursin(r"^\s*END\s*$"i, line)) && break
         words = split(line)
         (isempty(words) || startswith(words[1], r"[#!]")) && continue
         numbers = tryparse.(Float64, words)
@@ -709,8 +713,8 @@ end
     )
 
 Load one atom's legacy named basis in the old `getbasis(...; maxl = lmax)`
-style and form the shared atomic supplement object used by the current
-ordinary-QW and nested-QW atomic comparison path.
+style and form the shared atomic supplement object used by the ordinary-QW
+atomic comparison path on the full product grid.
 
 This pass is intentionally atomic-only. It does not place functions on multiple
 atoms. It records all shell metadata up to `lmax` and also exposes the centered
@@ -723,6 +727,9 @@ The basis-file lookup order is:
 2. `GAUSSLETBASES_BASISSETS_PATH`
 3. vendored repo copy at `data/legacy/BasisSets`
 4. legacy fallback `~/BasisSets`
+
+With `uncontracted = true` each primitive becomes a function of its own. A primitive that several contracted functions share
+counts once. `max_width` leaves out all primitives that are wider.
 
 For atomic ordinary-QW and nested-QW, all shell content up to `lmax = 6`,
 including pure `s` shells, is now consumed through an explicit atomic-centered
