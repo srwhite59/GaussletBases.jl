@@ -4,7 +4,6 @@
 # other unused names.
 const _NAMES_NOT_IN_REFERENCE = (
     :OneCenterAtomicNestedStructureDiagnostics,
-    :QiuWhiteHybridOrbital3D,
     :ShellLocalAngularProfileKey,
     :diagnose_qwrg_residual_space,
     :one_center_atomic_nested_structure_diagnostics,

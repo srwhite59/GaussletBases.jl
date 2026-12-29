@@ -58,9 +58,7 @@ Every gausslet is a sum of Gaussians, and all integrals are done with these. Thi
 
 ## Older experiments
 
-`09_basis_partition.jl` to `13_global_leaf_contraction.jl` divide a row into boxes and combine the functions in each. In
-`29_hybrid_mapped_cartesian_hydrogen.jl` and `30_ordinary_sho_spectra.jl` Gaussians are added to a row. Nothing else in the library builds on these
-ideas.
+`29_hybrid_mapped_cartesian_hydrogen.jl` adds Gaussians to a row.
 
 ## Pictures of a basis
 

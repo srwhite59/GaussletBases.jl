@@ -752,10 +752,14 @@ end
     @test distance(moved.one_body, centered.one_body) < 1.0e-9
     @test distance(moved.electron_electron_ida, centered.electron_electron_ida) < 1.0e-9
 
-    # The older rows and squares of equal atoms
-    older_row(shift) = bond_aligned_homonuclear_chain_qw_basis(chain_coordinates = [-1.8, 0.0, 1.8] .+ shift)
-    square(shift) = axis_aligned_homonuclear_square_lattice_qw_basis(x_coordinates = [-0.9, 0.9] .+ shift, y_coordinates = [-0.9, 0.9] .- shift)
-    @test centers(older_row(5.3).basis_z) .- 5.3 ≈ centers(older_row(0.0).basis_z) atol = 1.0e-12
-    @test centers(square(5.3).basis_x) .- 5.3 ≈ centers(square(0.0).basis_x) atol = 1.0e-12
-    @test centers(square(5.3).basis_y) .+ 5.3 ≈ centers(square(0.0).basis_y) atol = 1.0e-12
+    # Translating all centers of a fitted map translates its row of gausslets.
+    function mapped_row(sites, shift)
+        m = fit_combined_invsqrt_mapping(centers = sites .+ shift, core_ranges = fill(sqrt(0.5), length(sites)),
+            target_spacings = fill(0.5, length(sites)), tail_spacing = 10.0)
+        n = GaussletBases._qwrg_mapped_odd_count_for_interval(m, first(sites) + shift - 4, last(sites) + shift + 4)
+        return centers(build_basis(MappedUniformBasisSpec(:G10; count = n, mapping = m)))
+    end
+    for (sites, shift) in (([-1.8, 0.0, 1.8], 5.3), ([-0.9, 0.9], 5.3), ([-0.9, 0.9], -5.3))
+        @test mapped_row(sites, shift) .- shift ≈ mapped_row(sites, 0.0) atol = 1.0e-12
+    end
 end

@@ -2,8 +2,6 @@ module CartesianParentGaussletBases
 
 import ..GaussletBases: MappedUniformBasis,
                          BondAlignedDiatomicQWBasis3D,
-                         BondAlignedHomonuclearChainQWBasis3D,
-                         AxisAlignedHomonuclearSquareLatticeQWBasis3D,
                          _NestedFixedBlock3D,
                          centers
 
@@ -170,39 +168,6 @@ function CartesianParentGaussletBasis3D(basis::BondAlignedDiatomicQWBasis3D)
     )
 end
 
-function CartesianParentGaussletBasis3D(basis::BondAlignedHomonuclearChainQWBasis3D)
-    return CartesianParentGaussletBasis3D(
-        basis.basis_x,
-        basis.basis_y,
-        basis.basis_z;
-        metadata = (
-            basis_family = :bond_aligned_homonuclear_chain,
-            chain_axis = basis.chain_axis,
-            chain_coordinates = Float64[Float64(value) for value in basis.chain_coordinates],
-            nuclei = copy(basis.nuclei),
-            nuclear_charges = copy(basis.nuclear_charges),
-            target_core_spacing = basis.target_core_spacing,
-        ),
-    )
-end
-
-function CartesianParentGaussletBasis3D(basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D)
-    return CartesianParentGaussletBasis3D(
-        basis.basis_x,
-        basis.basis_y,
-        basis.basis_z;
-        metadata = (
-            basis_family = :axis_aligned_homonuclear_square_lattice,
-            lattice_size = basis.lattice_size,
-            x_coordinates = Float64[Float64(value) for value in basis.x_coordinates],
-            y_coordinates = Float64[Float64(value) for value in basis.y_coordinates],
-            nuclei = copy(basis.nuclei),
-            nuclear_charges = copy(basis.nuclear_charges),
-            target_core_spacing = basis.target_core_spacing,
-        ),
-    )
-end
-
 cartesian_parent_gausslet_basis(parent::CartesianParentGaussletBasis3D) = parent
 
 cartesian_parent_gausslet_basis(object) = throw(
@@ -218,12 +183,6 @@ cartesian_parent_gausslet_basis(basis::MappedUniformBasis) =
     CartesianParentGaussletBasis3D(basis)
 
 cartesian_parent_gausslet_basis(basis::BondAlignedDiatomicQWBasis3D) =
-    CartesianParentGaussletBasis3D(basis)
-
-cartesian_parent_gausslet_basis(basis::BondAlignedHomonuclearChainQWBasis3D) =
-    CartesianParentGaussletBasis3D(basis)
-
-cartesian_parent_gausslet_basis(basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D) =
     CartesianParentGaussletBasis3D(basis)
 
 cartesian_parent_gausslet_basis(fixed_block::_NestedFixedBlock3D) =

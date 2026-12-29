@@ -21,9 +21,7 @@
 end
 
 @testset "v0.2 compatibility bindings" begin
-    @test all(name -> name in names(GaussletBases), (:QiuWhiteResidualGaussianOperators,
-        :OneCenterAtomicNestedLayerStructure, :TimedNestedFixedBlockBuild))
-    @test QiuWhiteResidualGaussianOperators === OrdinaryCartesianOperators3D
+    @test all(name -> name in names(GaussletBases), (:OneCenterAtomicNestedLayerStructure, :TimedNestedFixedBlockBuild))
     @test fieldnames(OneCenterAtomicNestedLayerStructure) == (:layer_index,
         :face_retained_count, :edge_retained_count, :corner_retained_count,
         :retained_dimension, :provenance)
@@ -203,13 +201,11 @@ end
     @test result.fixed_block.coefficient_matrix === source.sequence.coefficient_matrix
     # Residual Gaussians are refused on these blocks: with `:mwg` their coupling was combined without the integrals of the gausslets.
     supplement = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", basis.nuclei; lmax = 0)
-    @test_throws ArgumentError nested_cartesian_operators(result.fixed_block, supplement)
+    @test_throws ArgumentError ordinary_cartesian_qiu_white_operators(result.fixed_block, supplement)
     atom = one_center_atomic_full_parent_fixed_block(
         build_basis(MappedUniformBasisSpec(:G10; count = 7, mapping = AsinhMapping(c = 0.3, s = 1.0))); nside = 5)
     supplement = legacy_atomic_gaussian_supplement("He", "cc-pVDZ")
-    for add_gaussians in (nested_cartesian_operators, ordinary_cartesian_qiu_white_operators)
-        @test_throws "cartesian_residual_gto_mwg_system" add_gaussians(atom, supplement)
-    end
+    @test_throws "cartesian_residual_gto_mwg_system" ordinary_cartesian_qiu_white_operators(atom, supplement)
     # The block holds V, so it must get the same sum for 1/r as the attraction to the nuclei. In a box of 25 bohr the gausslets at the
     # corners are so wide that both sums give them the same repulsion.
     large_box = bond_aligned_diatomic_nested_fixed_block(bond_aligned_diatomic_nested_fixed_source(bond_aligned_homonuclear_qw_basis(
@@ -258,127 +254,34 @@ end
     @test provenance.L == 5
 end
 
-@testset "CombinedInvsqrtMapping supports first bond-aligned heteronuclear rule" begin
-    bond_length = 1.45
-    basis = bond_aligned_heteronuclear_qw_basis(;
-        atoms = ("He", "H"),
-        bond_length,
-        core_spacings = (0.25, 0.5),
-        nuclear_charges = (2.0, 1.0),
-        xmax_parallel = 6.0,
-        xmax_transverse = 4.0,
-        bond_axis = :z,
-    )
-    zmap = mapping(basis.basis_z)
-    xmap = mapping(basis.basis_x)
-
-    @test basis isa BondAlignedDiatomicQWBasis3D
-    @test mapping(basis.basis_x) === mapping(basis.basis_y)
+@testset "Combined inverse-square-root maps with equal and unequal spacings" begin
+    zmap = fit_combined_invsqrt_mapping(centers = [-0.725, 0.725], core_ranges = sqrt.([0.125, 0.5]),
+        target_spacings = [0.25, 0.5], tail_spacing = 10.0)
+    xmap = fit_combined_invsqrt_mapping(centers = [0.0], core_ranges = [sqrt(0.125)],
+        target_spacings = [0.25], tail_spacing = 10.0)
     @test zmap isa CombinedInvsqrtMapping
     @test xmap isa CombinedInvsqrtMapping
-    @test 1.0 / dudx(zmap, -0.5 * bond_length) ≈ 0.25 atol = 1.0e-10 rtol = 0.0
-    @test 1.0 / dudx(zmap, 0.5 * bond_length) ≈ 0.5 atol = 1.0e-10 rtol = 0.0
+    @test 1.0 / dudx(zmap, -0.725) ≈ 0.25 atol = 1.0e-10 rtol = 0.0
+    @test 1.0 / dudx(zmap, 0.725) ≈ 0.5 atol = 1.0e-10 rtol = 0.0
     @test xmap.centers == [0.0]
     @test 1.0 / dudx(xmap, 0.0) ≈ 0.25 atol = 1.0e-10 rtol = 0.0
-end
 
-@testset "CombinedInvsqrtMapping supports experimental homonuclear chain geometry" begin
-    basis4 = bond_aligned_homonuclear_chain_qw_basis(
-        natoms = 4,
-        spacing = 1.4,
-        core_spacing = 0.5,
-        xmax_parallel = 4.0,
-        xmax_transverse = 3.5,
-        chain_axis = :z,
-    )
-    explicit_basis = bond_aligned_homonuclear_chain_qw_basis(
-        chain_coordinates = [-1.4, 0.0, 1.4],
-        core_spacing = 0.5,
-        xmax_parallel = 4.0,
-        xmax_transverse = 3.5,
-        chain_axis = :x,
-    )
-    diagnostics4 = bond_aligned_homonuclear_chain_geometry_diagnostics(basis4)
-    explicit_diagnostics = bond_aligned_homonuclear_chain_geometry_diagnostics(explicit_basis)
-
-    @test basis4 isa BondAlignedHomonuclearChainQWBasis3D
-    @test explicit_basis isa BondAlignedHomonuclearChainQWBasis3D
-    @test mapping(basis4.basis_x) === mapping(basis4.basis_y)
-    @test mapping(basis4.basis_z) isa CombinedInvsqrtMapping
-    @test mapping(explicit_basis.basis_x) isa CombinedInvsqrtMapping
-    @test diagnostics4.axis_monotone
-    @test diagnostics4.chain_coordinates ≈ [-2.1, -0.7, 0.7, 2.1] atol = 1.0e-12 rtol = 0.0
-    @test centers(basis4.basis_z) ≈ -reverse(centers(basis4.basis_z)) atol = 1.0e-12 rtol = 1.0e-12
-    @test diagnostics4.axis_center_symmetry_error < 1.0e-12
-    @test diagnostics4.local_spacings_at_nuclei ≈ fill(0.5, 4) atol = 1.0e-10 rtol = 0.0
-    @test all(diagnostics4.local_spacings_at_midpoints .> 0.45)
-    @test explicit_diagnostics.chain_coordinates ≈ [-1.4, 0.0, 1.4] atol = 1.0e-12 rtol = 0.0
-    @test explicit_diagnostics.local_spacings_at_nuclei ≈ fill(0.5, 3) atol = 1.0e-10 rtol = 0.0
-    @test xofu(mapping(explicit_basis.basis_x), uofx(mapping(explicit_basis.basis_x), 0.0)) ≈ 0.0 atol = 1.0e-10 rtol = 0.0
-end
-
-@testset "CombinedInvsqrtMapping supports experimental homonuclear square-lattice geometry" begin
-    basis2 = axis_aligned_homonuclear_square_lattice_qw_basis(
-        n = 2,
-        spacing = 1.4,
-        core_spacing = 0.5,
-        xmax_in_plane = 3.5,
-        xmax_transverse = 3.0,
-    )
-    basis3 = axis_aligned_homonuclear_square_lattice_qw_basis(
-        n = 3,
-        spacing = 1.2,
-        core_spacing = 0.5,
-        xmax_in_plane = 3.5,
-        xmax_transverse = 3.0,
-    )
-    explicit_basis = axis_aligned_homonuclear_square_lattice_qw_basis(
-        x_coordinates = [-1.2, 0.0, 1.2],
-        y_coordinates = [-1.2, 0.0, 1.2],
-        core_spacing = 0.5,
-        xmax_in_plane = 3.5,
-        xmax_transverse = 3.0,
-    )
-
-    diagnostics2 = axis_aligned_homonuclear_square_lattice_geometry_diagnostics(basis2)
-    diagnostics3 = axis_aligned_homonuclear_square_lattice_geometry_diagnostics(basis3)
-    explicit_diagnostics = axis_aligned_homonuclear_square_lattice_geometry_diagnostics(explicit_basis)
-
-    @test basis2 isa AxisAlignedHomonuclearSquareLatticeQWBasis3D
-    @test basis3 isa AxisAlignedHomonuclearSquareLatticeQWBasis3D
-    @test explicit_basis isa AxisAlignedHomonuclearSquareLatticeQWBasis3D
-    @test length(basis2.nuclei) == 4
-    @test length(basis3.nuclei) == 9
-    @test mapping(basis2.basis_x) isa CombinedInvsqrtMapping
-    @test mapping(basis2.basis_y) isa CombinedInvsqrtMapping
-    @test mapping(basis2.basis_z) isa CombinedInvsqrtMapping
-    @test diagnostics2.x_axis_monotone
-    @test diagnostics2.y_axis_monotone
-    @test diagnostics2.z_axis_monotone
-    @test diagnostics2.x_coordinates ≈ [-0.7, 0.7] atol = 1.0e-12 rtol = 0.0
-    @test diagnostics2.y_coordinates ≈ [-0.7, 0.7] atol = 1.0e-12 rtol = 0.0
-    @test diagnostics3.x_coordinates ≈ [-1.2, 0.0, 1.2] atol = 1.0e-12 rtol = 0.0
-    @test diagnostics3.y_coordinates ≈ [-1.2, 0.0, 1.2] atol = 1.0e-12 rtol = 0.0
-    @test diagnostics2.x_axis_center_symmetry_error < 1.0e-12
-    @test diagnostics2.y_axis_center_symmetry_error < 1.0e-12
-    @test diagnostics3.x_axis_center_symmetry_error < 1.0e-12
-    @test diagnostics3.y_axis_center_symmetry_error < 1.0e-12
-    @test diagnostics2.xy_axis_center_match_error < 1.0e-12
-    @test diagnostics3.xy_axis_center_match_error < 1.0e-12
-    @test diagnostics2.local_spacings_at_x_coordinates ≈ fill(0.5, 2) atol = 1.0e-10 rtol = 0.0
-    @test diagnostics2.local_spacings_at_y_coordinates ≈ fill(0.5, 2) atol = 1.0e-10 rtol = 0.0
-    @test diagnostics3.local_spacings_at_x_coordinates ≈ fill(0.5, 3) atol = 1.0e-10 rtol = 0.0
-    @test diagnostics3.local_spacings_at_y_coordinates ≈ fill(0.5, 3) atol = 1.0e-10 rtol = 0.0
-    @test diagnostics2.local_spacing_at_plane_center_x > 0.45
-    @test diagnostics2.local_spacing_at_plane_center_y > 0.45
-    @test diagnostics3.local_spacing_at_plane_center_x ≥ 0.5 - 1.0e-10
-    @test diagnostics3.local_spacing_at_plane_center_y ≥ 0.5 - 1.0e-10
-    @test all(diagnostics3.representative_midpoint_spacings_x .> 0.45)
-    @test all(diagnostics3.representative_midpoint_spacings_y .> 0.45)
-    @test diagnostics2.local_spacing_at_plane_center_z ≈ 0.5 atol = 1.0e-10 rtol = 0.0
-    @test explicit_diagnostics.x_coordinates ≈ [-1.2, 0.0, 1.2] atol = 1.0e-12 rtol = 0.0
-    @test explicit_diagnostics.y_coordinates ≈ [-1.2, 0.0, 1.2] atol = 1.0e-12 rtol = 0.0
-    @test explicit_diagnostics.xy_axis_center_match_error < 1.0e-12
+    for (sites, padding) in (([0.0], 3.0), ([-0.7, 0.7], 3.5), ([-1.2, 0.0, 1.2], 3.5),
+                             ([-1.4, 0.0, 1.4], 4.0), ([-2.1, -0.7, 0.7, 2.1], 4.0))
+        spacing = fill(0.5, length(sites))
+        m = fit_combined_invsqrt_mapping(centers = sites, core_ranges = sqrt.(spacing),
+            target_spacings = spacing, tail_spacing = 10.0)
+        @test m isa CombinedInvsqrtMapping
+        @test m.centers ≈ sites atol = 1.0e-12 rtol = 0.0
+        @test [1 / dudx(m, x) for x in sites] ≈ spacing atol = 1.0e-10 rtol = 0.0
+        @test all(1 / dudx(m, (x + y) / 2) > 0.45 for (x, y) in zip(sites, sites[2:end]))
+        @test xofu(m, uofx(m, 0.0)) ≈ 0.0 atol = 1.0e-10 rtol = 0.0
+        count = GaussletBases._qwrg_mapped_odd_count_for_interval(m, first(sites) - padding, last(sites) + padding)
+        xs = centers(build_basis(MappedUniformBasisSpec(:G10; count, mapping = m)))
+        @test all(diff(xs) .> 0)
+        @test xs ≈ -reverse(xs) atol = 1.0e-12 rtol = 1.0e-12
+        @test maximum(abs.(xs + reverse(xs))) < 1.0e-12
+    end
 end
 
 @testset "XGaussian center" begin
@@ -1141,171 +1044,4 @@ end
     @test rep.basis_matrices.kinetic ≈ contract_primitive_matrix(ub, kinetic_public) atol = 1.0e-12 rtol = 1.0e-12
     @test rep.basis_matrices.position ≈ _midpoint_reference_position_matrix(ub) atol = 1.0e-12 rtol = 1.0e-12
     @test GaussletBases._basis_sample_matrix(rep, [0.3, 1.2]) == GaussletBases._basis_sample_matrix(ub, [0.3, 1.2])   # used by programs
-end
-
-@testset "Basis partitions" begin
-    ub = build_basis(UniformBasisSpec(:G10; xmin = -2.0, xmax = 2.0, spacing = 1.0))
-    rep = basis_representation(ub)
-    partition = basis_partition(rep, [-2.5, -0.5, 0.5, 2.5])
-    overlap = rep.basis_matrices.overlap
-    kinetic = rep.basis_matrices.kinetic
-
-    assigned = sort!(vcat([box_indices(partition, i) for i in 1:length(boxes(partition))]...))
-    @test assigned == collect(1:length(ub))
-    @test length(unique(assigned)) == length(ub)
-
-    assembled = zeros(Float64, length(ub), length(ub))
-    for i in 1:length(boxes(partition)), j in 1:length(boxes(partition))
-        assembled[box_indices(partition, i), box_indices(partition, j)] .=
-            box_coupling(overlap, partition, i, j)
-    end
-
-    @test assembled ≈ overlap atol = 1.0e-12 rtol = 1.0e-12
-    @test box_block(rep, partition, :overlap, 1) ≈ overlap[1:2, 1:2] atol = 1.0e-12 rtol = 1.0e-12
-    @test box_coupling(rep, partition, :kinetic, 1, 2) ≈ kinetic[1:2, 3:3] atol = 1.0e-12 rtol = 1.0e-12
-end
-
-@testset "Hierarchical basis partitions" begin
-    ub = build_basis(UniformBasisSpec(:G10; xmin = -2.0, xmax = 2.0, spacing = 1.0))
-    rep = basis_representation(ub)
-    base_partition = basis_partition(rep, [-2.5, -0.5, 0.5, 2.5])
-    hierarchy = hierarchical_partition(base_partition)
-    refined = refine_partition(hierarchy, 1)
-    overlap = rep.basis_matrices.overlap
-
-    leaves = leaf_boxes(refined)
-    leaf_indices = sort!(vcat([box.basis_indices for box in leaves]...))
-    @test leaf_indices == collect(1:length(ub))
-    @test length(unique(leaf_indices)) == length(ub)
-
-    assembled = zeros(Float64, length(ub), length(ub))
-    for box_i in leaves, box_j in leaves
-        assembled[box_i.basis_indices, box_j.basis_indices] .=
-            box_coupling(overlap, refined, box_i.index, box_j.index)
-    end
-
-    @test assembled ≈ overlap atol = 1.0e-12 rtol = 1.0e-12
-    @test box_parent(refined, 4) == 1
-    @test box_parent(refined, 5) == 1
-    @test box_children(refined, 1) == [4, 5]
-    @test box_level(refined, 1) == 0
-    @test box_level(refined, 4) == 1
-    @test isempty(box_children(refined, 2))
-    @test box_indices(refined, 2) == box_indices(base_partition, 2)
-    @test box_indices(refined, 3) == box_indices(base_partition, 3)
-    @test box_block(rep, refined, :overlap, 4) ≈ overlap[1:1, 1:1] atol = 1.0e-12 rtol = 1.0e-12
-    @test box_coupling(rep, refined, :kinetic, 4, 2) ≈ rep.basis_matrices.kinetic[1:1, 3:3] atol = 1.0e-12 rtol = 1.0e-12
-end
-
-@testset "Leaf-local PGDG generation" begin
-    ub = build_basis(UniformBasisSpec(:G10; xmin = -2.0, xmax = 2.0, spacing = 1.0))
-    rep = basis_representation(ub)
-    coarse_hierarchy = hierarchical_partition(rep, [-2.5, -0.5, 0.5, 2.5])
-    refined_hierarchy = refine_partition(coarse_hierarchy, 1)
-
-    coarse_pgdg = build_leaf_pgdg(coarse_hierarchy; primitives_per_leaf = 2, width_scale = 0.75)
-    refined_pgdg = build_leaf_pgdg(refined_hierarchy; primitives_per_leaf = 2, width_scale = 0.75)
-    refined_rep = basis_representation(refined_pgdg)
-
-    @test coarse_pgdg isa LeafLocalPGDG1D
-    @test refined_pgdg isa LeafLocalPGDG1D
-    @test size(stencil_matrix(refined_pgdg), 1) == length(primitive_set(refined_pgdg))
-    @test size(stencil_matrix(refined_pgdg), 2) == length(primitive_set(refined_pgdg))
-    @test primitive_set(refined_pgdg).name_value == :leaf_pgdg_1d
-
-    @test length(leaf_primitive_indices(coarse_pgdg, 1)) == 2
-    @test length(leaf_primitive_indices(refined_pgdg, 4)) == 2
-    @test length(leaf_primitive_indices(refined_pgdg, 5)) == 2
-    @test length(leaf_primitive_indices(refined_pgdg, 4)) + length(leaf_primitive_indices(refined_pgdg, 5)) >
-          length(leaf_primitive_indices(coarse_pgdg, 1))
-
-    centers_coarse = coarse_pgdg.metadata.center_data
-    centers_refined = refined_pgdg.metadata.center_data
-    @test centers_refined[leaf_primitive_indices(refined_pgdg, 2)] ≈ centers_coarse[leaf_primitive_indices(coarse_pgdg, 2)] atol = 1.0e-12 rtol = 1.0e-12
-    @test centers_refined[leaf_primitive_indices(refined_pgdg, 3)] ≈ centers_coarse[leaf_primitive_indices(coarse_pgdg, 3)] atol = 1.0e-12 rtol = 1.0e-12
-
-    @test all(isfinite, refined_rep.basis_matrices.overlap)
-    @test all(isfinite, refined_rep.basis_matrices.kinetic)
-    @test refined_rep.basis_matrices.overlap ≈ transpose(refined_rep.basis_matrices.overlap) atol = 1.0e-12 rtol = 1.0e-12
-    @test refined_rep.basis_matrices.kinetic ≈ transpose(refined_rep.basis_matrices.kinetic) atol = 1.0e-12 rtol = 1.0e-12
-    @test length(refined_pgdg.leaf_box_ids) == length(leaf_boxes(refined_hierarchy))
-end
-
-@testset "Leaf-local PGDG augmentation" begin
-    ub = build_basis(UniformBasisSpec(:G10; xmin = -2.0, xmax = 2.0, spacing = 1.0))
-    rep = basis_representation(ub)
-    hierarchy = refine_partition(hierarchical_partition(rep, [-2.5, -0.5, 0.5, 2.5]), 1)
-    base_pgdg = build_leaf_pgdg(hierarchy; primitives_per_leaf = 2, width_scale = 0.75)
-    augmented_pgdg = augment_leaf_pgdg(
-        base_pgdg;
-        by_leaf = Dict(
-            4 => [LeafGaussianSpec1D(relative_position = 0.5, width_scale = 0.2)],
-        ),
-    )
-    augmented_rep = basis_representation(augmented_pgdg)
-
-    @test length(leaf_primitive_indices(augmented_pgdg, 4)) == length(leaf_primitive_indices(base_pgdg, 4)) + 1
-    @test length(leaf_primitive_indices(augmented_pgdg, 5)) == length(leaf_primitive_indices(base_pgdg, 5))
-    @test length(leaf_primitive_indices(augmented_pgdg, 2)) == length(leaf_primitive_indices(base_pgdg, 2))
-    @test length(primitive_set(augmented_pgdg)) == length(primitive_set(base_pgdg)) + 1
-
-    base_centers = base_pgdg.metadata.center_data
-    augmented_centers = augmented_pgdg.metadata.center_data
-    @test augmented_centers[leaf_primitive_indices(augmented_pgdg, 5)] ≈ base_centers[leaf_primitive_indices(base_pgdg, 5)] atol = 1.0e-12 rtol = 1.0e-12
-    @test augmented_centers[leaf_primitive_indices(augmented_pgdg, 2)] ≈ base_centers[leaf_primitive_indices(base_pgdg, 2)] atol = 1.0e-12 rtol = 1.0e-12
-    @test augmented_centers[leaf_primitive_indices(augmented_pgdg, 3)] ≈ base_centers[leaf_primitive_indices(base_pgdg, 3)] atol = 1.0e-12 rtol = 1.0e-12
-
-    @test count(==(:augmented), primitive_origins(augmented_pgdg)) == 1
-    @test count(==(:generated), primitive_origins(augmented_pgdg)) == length(primitive_set(base_pgdg))
-    @test primitive_leaf_boxes(augmented_pgdg)[last(leaf_primitive_indices(augmented_pgdg, 4))] == 4
-
-    @test all(isfinite, augmented_rep.basis_matrices.overlap)
-    @test all(isfinite, augmented_rep.basis_matrices.position)
-    @test all(isfinite, augmented_rep.basis_matrices.kinetic)
-    @test augmented_rep.basis_matrices.overlap ≈ transpose(augmented_rep.basis_matrices.overlap) atol = 1.0e-12 rtol = 1.0e-12
-    @test augmented_rep.basis_matrices.position ≈ transpose(augmented_rep.basis_matrices.position) atol = 1.0e-12 rtol = 1.0e-12
-    @test augmented_rep.basis_matrices.kinetic ≈ transpose(augmented_rep.basis_matrices.kinetic) atol = 1.0e-12 rtol = 1.0e-12
-end
-
-@testset "Global mapped layer and leaf contraction" begin
-    mapping = AsinhMapping(c = 0.15, s = 0.15)
-    global_layer = build_global_mapped_primitive_layer(;
-        xmin = -2.0,
-        xmax = 2.0,
-        mapping,
-        reference_spacing = 0.5,
-        width_scale = 1.0,
-    )
-    global_rep = basis_representation(global_layer)
-    coarse_hierarchy = hierarchical_partition(global_layer, [-2.5, -0.5, 0.5, 2.5])
-    refined_hierarchy = refine_partition(coarse_hierarchy, 1)
-    coarse_contracted = contract_leaf_boxes(global_layer, coarse_hierarchy; retained_per_leaf = 1)
-    refined_contracted = contract_leaf_boxes(global_layer, refined_hierarchy; retained_per_leaf = 1)
-    refined_rep = basis_representation(refined_contracted)
-
-    @test global_layer isa GlobalMappedPrimitiveLayer1D
-    @test size(stencil_matrix(global_layer), 1) == length(primitive_set(global_layer))
-    @test size(stencil_matrix(global_layer), 2) == length(primitive_set(global_layer))
-    @test all(isfinite, global_rep.basis_matrices.overlap)
-    @test all(isfinite, global_rep.basis_matrices.kinetic)
-    @test global_rep.basis_matrices.overlap ≈ transpose(global_rep.basis_matrices.overlap) atol = 1.0e-12 rtol = 1.0e-12
-    @test global_rep.basis_matrices.kinetic ≈ transpose(global_rep.basis_matrices.kinetic) atol = 1.0e-12 rtol = 1.0e-12
-
-    @test refined_contracted isa LeafBoxContractionLayer1D
-    @test length(leaf_contractions(refined_contracted)) == length(leaf_boxes(refined_hierarchy))
-    @test size(stencil_matrix(refined_contracted), 1) == length(primitive_set(global_layer))
-    @test size(stencil_matrix(refined_contracted), 2) == length(leaf_boxes(refined_hierarchy))
-    @test size(stencil_matrix(refined_contracted), 2) == size(stencil_matrix(coarse_contracted), 2) + 1
-    @test leaf_contractions(refined_contracted)[1].leaf_box_index == 4
-    @test leaf_contractions(refined_contracted)[1].primitive_indices == box_indices(refined_hierarchy, 4)
-
-    untouched_coarse = Dict(contraction.leaf_box_index => contraction.retained_centers for contraction in leaf_contractions(coarse_contracted))
-    untouched_refined = Dict(contraction.leaf_box_index => contraction.retained_centers for contraction in leaf_contractions(refined_contracted))
-    @test untouched_refined[2] ≈ untouched_coarse[2] atol = 1.0e-12 rtol = 1.0e-12
-    @test untouched_refined[3] ≈ untouched_coarse[3] atol = 1.0e-12 rtol = 1.0e-12
-
-    @test all(isfinite, refined_rep.basis_matrices.overlap)
-    @test all(isfinite, refined_rep.basis_matrices.kinetic)
-    @test refined_rep.basis_matrices.overlap ≈ transpose(refined_rep.basis_matrices.overlap) atol = 1.0e-12 rtol = 1.0e-12
-    @test refined_rep.basis_matrices.kinetic ≈ transpose(refined_rep.basis_matrices.kinetic) atol = 1.0e-12 rtol = 1.0e-12
 end

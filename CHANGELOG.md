@@ -16,6 +16,23 @@
   energy could jump by some millihartree along a curve. `below_cutoff = :drop` still does this. With the usual spacing this concerns
   single atoms only from q = 6 on, with cc-pV5Z or cc-pV6Z for Li, C, O and Ne.
 
+### Removed
+- The experimental partitions and leaf Gaussians of examples 09–13 have no direct successor.
+  For one row use `build_basis` and `basis_representation`. For nested regions in space use `cartesian_base_hamiltonian`.
+- For unlike atoms use `cartesian_base_hamiltonian`. For chains use `cartesian_collinear_working_basis` and
+  `cartesian_collinear_operators`. The older full lattices, including squares and their geometry reports, are gone.
+  There is no current builder for a square.
+- Use `ordinary_cartesian_qiu_white_operators` in place of `ordinary_cartesian_product_operators` and
+  `nested_cartesian_operators`. Use the objects returned by that call, `orbitals` and `legacy_s_gaussian_data`
+  in place of the aliases `QiuWhiteResidualGaussianOperators`, `QiuWhiteHybridOrbital3D` and `LegacySGaussianData`.
+- For the hydrogenic projector use `ordinary_cartesian_corrected_branch` with `HydrogenicCoreBranchCorrectionSpec`
+  and `orbital_selector = :global_lowest`. It returns matrices in place of the operator wrapper from
+  `apply_ordinary_cartesian_corrections`.
+- For the oscillator use the kinetic matrix and a quadratic `potential_matrix` in a Cartesian basis.
+  See example 42. The one-dimensional `ordinary_sho_hamiltonian` and `ordinary_sho_spectrum` of example 30 are gone.
+- Replace the old dmrgatom file and payload with `write_atomic_fixed_radial_angular_level_jld2` and
+  `atomic_fixed_radial_angular_level_dense_payload`. The file format differs. No surviving calculation changes.
+
 ## v0.3.0
 
 ### Added

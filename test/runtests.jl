@@ -722,28 +722,6 @@ function _slow_display_fixture()
         grid = radial_quadrature(rb; accuracy = :medium, quadrature_rmax = 6.0)
         ops = atomic_operators(rb, grid; Z = 2.0, lmax = 1)
         rep = basis_representation(ub)
-        partition = basis_partition(rep, [-1.5, -0.5, 0.5, 1.5])
-        hierarchy = refine_partition(hierarchical_partition(partition), 1)
-        pgdg = build_leaf_pgdg(hierarchy)
-        augmented_pgdg = augment_leaf_pgdg(
-            pgdg;
-            by_leaf = Dict(
-                4 => [LeafGaussianSpec1D(relative_position = 0.5, width_scale = 0.2)],
-            ),
-        )
-        spec = LeafGaussianSpec1D(relative_position = 0.5, width_scale = 0.2)
-        global_layer = build_global_mapped_primitive_layer(
-            xmin = -2.0,
-            xmax = 2.0,
-            mapping = map,
-            reference_spacing = 0.5,
-            width_scale = 1.0,
-        )
-        contracted_layer = contract_leaf_boxes(
-            global_layer,
-            refine_partition(hierarchical_partition(global_layer, [-2.5, -0.5, 0.5, 2.5]), 1);
-            retained_per_leaf = 1,
-        )
         channels = ylm_channels(1)
         atom = atomic_one_body_operators(ops; lmax = 1)
         ida = atomic_ida_operators(ops; lmax = 1)
@@ -759,13 +737,6 @@ function _slow_display_fixture()
             grid,
             ops,
             rep,
-            partition,
-            hierarchy,
-            pgdg,
-            augmented_pgdg,
-            spec,
-            global_layer,
-            contracted_layer,
             channels,
             atom,
             ida,
@@ -973,11 +944,6 @@ if _RUN_SLOW_TESTS
         @test _run_example_script("06_basis_contraction.jl")
         @test _run_example_script("07_position_contraction.jl")
         @test _run_example_script("08_basis_representation.jl")
-        @test _run_example_script("09_basis_partition.jl")
-        @test _run_example_script("10_hierarchical_partition.jl")
-        @test _run_example_script("11_leaf_pgdg.jl")
-        @test _run_example_script("12_leaf_pgdg_augmentation.jl")
-        @test _run_example_script("13_global_leaf_contraction.jl")
         @test _run_example_script("14_radial_primitive_operators.jl")
         @test _run_example_script("16_atomic_ida_ingredients.jl")
         @test _run_example_script("19_atomic_ida_direct.jl")
@@ -987,7 +953,6 @@ if _RUN_SLOW_TESTS
         @test _run_example_script("17_atomic_ida_two_electron.jl")
         @test _run_example_script("18_atomic_ida_two_electron_lanczos.jl")
         @test _run_example_script("29_hybrid_mapped_cartesian_hydrogen.jl")
-        @test _run_example_script("30_ordinary_sho_spectra.jl")
         @test _run_example_script("31_atomic_fullida_dense_export.jl")
         @test _run_example_script("32_atomic_sliced_export.jl")
         @test _run_example_script("38_qiu_white_reference_vee.jl")

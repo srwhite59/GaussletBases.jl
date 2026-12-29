@@ -33,7 +33,6 @@ in the group `bridge`. A star (*) marks a function that is not exported: call it
 | Atom, in blocks | `meta/format = "atomic_ida_sliced_v1"` | `write_sliced_ham_jld2` | other programs |
 | Atom, in blocks, for slicedmrgutils | `meta/format = "atomic_hamv6_v1"` | `write_atomic_hamv6_jld2` | `HamIO` there |
 | Atom, angular gausslets | `bridge/format = "angular_fixed_radial_dense_v1"` | `write_atomic_fixed_radial_angular_level_jld2` | other programs |
-| The same for `dmrgatom.jl` | `"legacy_dmrgatom_dense_v1"` | `write_atomic_fixed_radial_legacy_dmrgatom_jld2` | GaussletModules |
 | Overlap of two angular bases | `"angular_fixed_radial_profile_overlap_v1"` | `write_atomic_fixed_radial_angular_overlap_sidecar_jld2` | other programs |
 | Contact integrals of an atom | no name | `write_atomic_contact_integrals_jld2` | other programs |
 
@@ -185,9 +184,7 @@ file. Take `basis.injected_channels` and `basis.injected_overlap` from the same 
 harmonics that keep the factor (−1)^m of the complex ones: m = 1 is −x, m = −1 is −y and m = 0 is z, times √(3/4π)/r.
 
 The overlap file holds one matrix `overlap`: rows are the functions of the `source` basis, columns those of the
-`target`. It serves every shell, because the angular functions do not depend on the radius. The file for `dmrgatom.jl`
-adds `basis_centers`, the radius times the direction of the point that dominates the function. They only serve to order
-the orbitals and are not mean positions.
+`target`. It serves every shell, because the angular functions do not depend on the radius.
 
 The file of contact integrals holds `U`\_ij = ∫ φ\_i² φ\_j², `T`\_ij = ∫ φ\_i³ φ\_j, and **`w`\_i = (∫ φ\_i)², the square of
 the integral**. T is not symmetric and changes sign with φ\_i or φ\_j. `harmonics` gives the signs of the added functions

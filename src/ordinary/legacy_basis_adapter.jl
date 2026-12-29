@@ -36,8 +36,6 @@ struct LegacyAtomicGaussianSupplement
     max_width::Union{Nothing, Float64}
 end
 
-const LegacySGaussianData = LegacyAtomicGaussianSupplement
-
 const _LEGACY_ATOMIC_CARTESIAN_MAX_L = 6
 const _LEGACY_BOND_ALIGNED_DIATOMIC_CARTESIAN_MAX_L = 6
 

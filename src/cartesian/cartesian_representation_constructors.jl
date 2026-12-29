@@ -197,44 +197,7 @@ function _cartesian_basis_route_metadata(basis::BondAlignedDiatomicQWBasis3D)
     )
 end
 
-function _cartesian_basis_route_metadata(basis::BondAlignedHomonuclearChainQWBasis3D)
-    return (
-        basis_family = :bond_aligned_homonuclear_chain,
-        chain_axis = basis.chain_axis,
-        chain_coordinates = Float64[Float64(value) for value in basis.chain_coordinates],
-        nuclei = copy(basis.nuclei),
-        nuclear_charges = copy(basis.nuclear_charges),
-        target_core_spacing = basis.target_core_spacing,
-    )
-end
-
-function _cartesian_basis_route_metadata(basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D)
-    return (
-        basis_family = :axis_aligned_homonuclear_square_lattice,
-        lattice_size = basis.lattice_size,
-        x_coordinates = Float64[Float64(value) for value in basis.x_coordinates],
-        y_coordinates = Float64[Float64(value) for value in basis.y_coordinates],
-        nuclei = copy(basis.nuclei),
-        nuclear_charges = copy(basis.nuclear_charges),
-        target_core_spacing = basis.target_core_spacing,
-    )
-end
-
 function basis_representation(basis::BondAlignedDiatomicQWBasis3D)
-    return _cartesian_direct_product_representation(
-        basis;
-        route_metadata = _cartesian_basis_route_metadata(basis),
-    )
-end
-
-function basis_representation(basis::BondAlignedHomonuclearChainQWBasis3D)
-    return _cartesian_direct_product_representation(
-        basis;
-        route_metadata = _cartesian_basis_route_metadata(basis),
-    )
-end
-
-function basis_representation(basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D)
     return _cartesian_direct_product_representation(
         basis;
         route_metadata = _cartesian_basis_route_metadata(basis),
