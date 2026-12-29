@@ -686,6 +686,12 @@ end
     # The scale of an orbital does not matter: the target below has nothing of the second one.
     first_only = CartesianBasisProjector3D([1.0 0.0; 0.0 0.0], diagnostics)
     @test all(transfer_orbitals([1.0 0.0; 0.0 scale], first_only).diagnostics.kept_norm == 0 for scale in (1.0e-8, 1.0e-13))
+    @test transfer_orbitals([1.5e308, 1.5e308], first_only).diagnostics.kept_norm ≈ sqrt(0.5) atol = 1.0e-14
+    # The third orbital is nearly the sum of the others, and the small rest is lost. An orbital that stands there twice loses nothing.
+    plane = CartesianBasisProjector3D([1.0 0.0 0.0; 0.0 1.0 0.0], CartesianBasisTransferDiagnostics(3, 2, :test, nothing))
+    @test transfer_orbitals([1.0 0.0 1.0; 0.0 1.0 1.0; 0.0 0.0 1.0e-13], plane).diagnostics.kept_norm == 0
+    @test transfer_orbitals([0.6 1.8 1.0; 0.8 2.4 0.0; 0.0 0.0 0.0], plane).diagnostics.kept_norm ≈ 1 atol = 1.0e-14
+    @test transfer_orbitals([1.0 1.0; 1.0 1.0+5.0e-12; 0.0 0.0], plane).diagnostics.kept_norm ≈ 1 atol = 1.0e-14
     # Two orbitals in a target with one function: one combination is lost, whatever the overlap.
     one_function = CartesianBasisProjector3D([0.6 0.8], CartesianBasisTransferDiagnostics(2, 1, :test, nothing))
     @test transfer_orbitals([1.0 1.0; 0.0 1.0], one_function).diagnostics.kept_norm == 0

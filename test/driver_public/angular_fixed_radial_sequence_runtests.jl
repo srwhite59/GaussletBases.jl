@@ -528,9 +528,12 @@ end
     unavailable = r"ArgumentError: cannot verify radial moment source: no retained quadrature samples"
     @test_throws unavailable build_moments(legacy_benchmark)
     @test_throws unavailable build_moments(legacy_benchmark; radial_basis=rb, radial_grid=grid)
-    # Operators that do not fit: without the matrix for l = 1, and of another atom.
+    # Operators that do not fit: without the matrix for l = 1, of another atom, and with another matrix for l = 1.
     @test_throws "lmax = 1" build_atomic_injected_angular_one_body_benchmark(atomic_operators(rb, grid; Z=2, lmax=0), benchmark.angular_assembly)
     @test_throws "another nucleus" build_atomic_injected_angular_hf_style_benchmark(atomic_operators(rb, grid; Z=2 + 1e-8, lmax=1), benchmark)
+    changed = deepcopy(ops)
+    centrifugal(changed, 1)[1, 1] *= 1 + 1e-8
+    @test_throws "another grid" build_atomic_injected_angular_hf_style_benchmark(changed, benchmark)
     direct = build_atomic_fixed_radial_angular_sequence(rb, grid, [10]; Z=2)
     @test direct.levels[1].payload.hamiltonian == build_atomic_fixed_radial_angular_sequence(ops, [10]).levels[1].payload.hamiltonian
     @test (@test_logs (:warn, r"no effect") build_atomic_injected_angular_hfdmrg_hf_adapter(ops; shell_orders=fill(10, 8), l_inject=1,
