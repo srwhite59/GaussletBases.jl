@@ -571,7 +571,8 @@ end
 
 Apply the shared matrix-level EGOI/stationary correction machinery to an
 ordinary Cartesian QW operator payload. The result is a
-[`HamiltonianCorrectionResult`](@ref), not a new operator payload.
+[`HamiltonianCorrectionResult`](@ref), not a new operator payload. Its V is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions, like the one of `operators`.
 """
 function ordinary_cartesian_egoi_stationary_correction(
     operators::OrdinaryCartesianOperators3D;
