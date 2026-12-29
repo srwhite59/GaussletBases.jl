@@ -413,9 +413,8 @@ for a primitive set or any basis-like layer with a visible primitive set and a
 contraction matrix.
 
 For plain full-line Gaussian primitives, the primitive-space matrix uses the
-analytic Gaussian triple-product formula. Distorted or otherwise unsupported
-primitive content falls back to the same adaptive midpoint sampling strategy
-used elsewhere in the primitive-layer matrix code.
+analytic Gaussian triple-product formula. For all others it is integrated
+numerically, on panels that are refined until the matrix is converged.
 """
 function gaussian_factor_matrix(
     set::PrimitiveSet1D;
