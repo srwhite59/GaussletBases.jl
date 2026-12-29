@@ -150,7 +150,7 @@
   more says how much.
 - An unknown or missing entry of `system`, `basis` or `supplement` is named in the error message.
 - `screened_hartree_correction` prints a warning if V gives the reference density a self-repulsion that is more than 10
-  percent from the exact one, as a V does with its functions in reversed order. Before, nothing looked at V. Two checks
+  percent from the exact one, as a V does with its functions in reversed order. Before, no check could see this. Two checks
   that could never fail are gone, and with them the entry `derivative_anchor_error`, which was always zero.
 - The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
   read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 60 Ha instead of 36.
