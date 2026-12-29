@@ -12,8 +12,9 @@ function _thin_slab_contract(region)
     q = get(raw.metadata, :thin_slab_retained_count_1d, nothing)
     q isa Integer && q > 0 ||
         throw(ArgumentError("thin-slab lowering requires public ns retained count"))
-    thickness <= q ||
-        throw(ArgumentError("thin-slab thickness exceeds public ns retained count"))
+    thickness <= q || throw(ArgumentError(
+        "the box is too long in one direction: at its side a slab of $thickness layers of grid points is left over, and a " *
+        "slab can have at most ns = $q. Bring xmax_parallel, counted from the nucleus, and xmax_transverse closer together"))
     source_cpb = CartesianCPB.cpb(
         raw.outer_box;
         role = _terminal_source_role(region, :thin_slab_source_cpb),
@@ -144,31 +145,6 @@ function _pqs_unparameterized_complete_shell_contract(region)
     )
 end
 
-function _distorted_product_contract(region)
-    raw = region.raw_region
-    source = CartesianCPB.cpb(
-        raw.outer_box;
-        role = _terminal_source_role(region, :distorted_product_source_cpb),
-        metadata = (; terminal_region_key = region.key),
-    )
-    return _terminal_lowering_contract(
-        contract_key = Symbol(String(region.key), "_distorted_product_box_comx"),
-        terminal_region = region,
-        lowering_kind = :distorted_product_box_comx,
-        source_cpbs = (source,),
-        retained_rule = :distorted_product_comx_all_axes,
-        realization_rule = :distorted_product_realization_planned,
-        final_unit_granularity = :one_terminal_region,
-        metadata = (;
-            q = raw.metadata.q,
-            L = raw.metadata.L,
-            source_mode_shape = raw.metadata.source_mode_shape,
-            aspect_ratio = raw.metadata.aspect_ratio,
-            identity_like = false,
-        ),
-    )
-end
-
 function available_contracts(region::CartesianShellification.TerminalRegion; pqs_q = nothing)
     if region.region_kind in (
         :direct_core,
@@ -184,9 +160,6 @@ function available_contracts(region::CartesianShellification.TerminalRegion; pqs
             _white_lindsey_complete_shell_contract(region),
             _pqs_complete_shell_contract(region; q = pqs_q),
         )
-    end
-    if region.region_kind == :central_distorted_product_box
-        return (_distorted_product_contract(region),)
     end
     throw(ArgumentError("unsupported terminal region kind $(region.region_kind)"))
 end

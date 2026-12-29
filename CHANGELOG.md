@@ -129,6 +129,9 @@
   continuum quadrature accuracy or remove all Float64 range and cancellation limitations.
 - The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
   read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 63 Ha instead of 36.
+- `cartesian_base_hamiltonian` and the calls like it say what is wrong if a box does not suit the molecule: it is too
+  small, too long in one direction, or the nuclei are too far apart for it. Before, the message was that a "path" is "not
+  yet wired to a terminal basis".
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,

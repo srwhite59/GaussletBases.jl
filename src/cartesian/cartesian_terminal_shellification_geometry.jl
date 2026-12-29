@@ -46,16 +46,6 @@ function _cartesian_terminal_region_unit_role(region)
     return Symbol(String(region.role), "_unit")
 end
 
-function _cartesian_terminal_region_unit_required_metadata(region, field::Symbol)
-    hasproperty(region.metadata, field) ||
-        throw(
-            ArgumentError(
-                "terminal region $(region.role) is missing required metadata field $field",
-            ),
-        )
-    return getproperty(region.metadata, field)
-end
-
 function _cartesian_terminal_region_complete_shell_lw_metadata(region)
     isnothing(region.inner_exclusion_box) &&
         throw(ArgumentError("complete shell terminal region is missing inner exclusion box"))
@@ -180,40 +170,6 @@ function _cartesian_terminal_region_unit_mapping(region)
             pqs_complete_shell_lowering = nothing,
         )
     end
-    if region.region_kind == :central_distorted_product_box
-        source_mode_shape =
-            _cartesian_terminal_region_unit_required_metadata(
-                region,
-                :source_mode_shape,
-            )
-        q = _cartesian_terminal_region_unit_required_metadata(region, :q)
-        L = _cartesian_terminal_region_unit_required_metadata(region, :L)
-        aspect_ratio =
-            _cartesian_terminal_region_unit_required_metadata(region, :aspect_ratio)
-        return (;
-            unit_kind = :central_distorted_product_box_unit,
-            lowering_family_planned = :distorted_product_box_comx,
-            identity_lowering_planned = false,
-            owned_support_is_cpb = false,
-            owned_support_status = :owned_support_equals_region_box,
-            source_cpb_plan = merge(
-                _cartesian_terminal_region_direct_source_metadata(
-                    region,
-                    :distorted_product_box_comx,
-                ),
-                (;
-                    source_cpb_plan_kind = :central_distorted_product_box_source,
-                    retained_rule = :distorted_product_comx_all_axes,
-                    source_mode_shape,
-                    q,
-                    L,
-                    aspect_ratio,
-                ),
-            ),
-            lw_complete_shell_lowering = nothing,
-            pqs_complete_shell_lowering = nothing,
-        )
-    end
     if region.region_kind == :outer_mismatch_slab
         return (;
             unit_kind = :outer_mismatch_boundary_slab_unit,
@@ -247,23 +203,6 @@ end
 
 function _cartesian_terminal_region_unit_record(region)
     mapping = _cartesian_terminal_region_unit_mapping(region)
-    source_mode_shape =
-        region.region_kind == :central_distorted_product_box ?
-        mapping.source_cpb_plan.source_mode_shape :
-        nothing
-    q =
-        region.region_kind == :central_distorted_product_box ?
-        mapping.source_cpb_plan.q :
-        nothing
-    L =
-        region.region_kind == :central_distorted_product_box ?
-        mapping.source_cpb_plan.L :
-        nothing
-    aspect_ratio =
-        region.region_kind == :central_distorted_product_box ?
-        mapping.source_cpb_plan.aspect_ratio :
-        nothing
-
     return (;
         object_kind = :cartesian_terminal_region_unit_record,
         unit_index = region.order_index,
@@ -291,10 +230,6 @@ function _cartesian_terminal_region_unit_record(region)
             isnothing(mapping.pqs_complete_shell_lowering) ?
             nothing :
             mapping.pqs_complete_shell_lowering,
-        source_mode_shape,
-        q,
-        L,
-        aspect_ratio,
         identity_lowering_planned = mapping.identity_lowering_planned,
         retained_space_status = :not_materialized,
         coefficient_maps_materialized = false,
@@ -425,12 +360,6 @@ function _cartesian_terminal_region_lowering_contract_kind_counts(contracts)
             count(
                 contract ->
                     contract.lowering_contract_kind == :pqs_filled_source_cpb,
-                contracts,
-            ),
-        distorted_product_box_comx_count =
-            count(
-                contract ->
-                    contract.lowering_contract_kind == :distorted_product_box_comx,
                 contracts,
             ),
     )
