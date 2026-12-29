@@ -24,10 +24,11 @@
   it goes from −2.87895 to −2.90040 Ha with p functions, and to −2.90263 Ha with d functions. With s functions alone
   nothing changes.
 - The Hartree–Fock reference that `build_atomic_injected_angular_hf_style_benchmark` gives for comparison now has the
-  complete exchange. It changes for every atom with occupied p functions: for O from −73.912 to −74.690, for Ne from
-  −126.704 to −128.547, for Mg from −196.982 to −199.615 Ha. The energies of the angular gausslets themselves do not
-  change. If one of the two Hartree–Fock iterations does not converge, there is a warning now. The fields
-  `projected_exact_interaction` and `exact_interaction` of the result are gone, because they held incomplete interactions.
+  complete exchange. It changes for every atom with occupied p functions: for Ne from −126.704 to −128.547, for Mg from
+  −196.982 to −199.615 Ha. The energies of the angular gausslets themselves do not change. There is a warning now if one of
+  the two Hartree–Fock iterations does not converge, and one if a shell is partly filled, as in C or O: then the reference
+  can be in another state than the angular gausslets. The fields `projected_exact_interaction` and `exact_interaction` of
+  the result are gone, because they held incomplete interactions.
 - `lanczos_ground_state` no longer fails after a few hundred steps with a message from LAPACK.
 - `write_fullida_dense_jld2`, `write_sliced_ham_jld2` and `write_atomic_hamv6_jld2` print a warning if the atom has p,
   d, … functions, because their files can hold only a part of the interaction. The files say so too, in
@@ -42,8 +43,9 @@
 - Gaussian basis sets are read completely. Before, a shell with several columns of coefficients was skipped: cc-pVDZ of B,
   C, O, F and Ne kept one s function of three, and the set `cc-pVDZ-uncon` of N lost two. In cc-pV5Z of Cr the last shell
   (l = 6) was lost. The reader now stops at a line that it cannot read. With `uncontracted = true` each primitive counts
-  once, also when two contracted functions share it. This changes 28 sets. The functions span the same space as before, but
-  the centers and widths of residual Gaussians change, and so do energies: for Be with cc-pVTZ and q = 4 by −0.6 mHa.
+  once, also when two contracted functions share it. This changes 28 sets: the seven above, which get back what they had
+  lost, and 21 others. Those 21 span the same space as before, but the centers and widths of their residual Gaussians
+  change, and so do energies: for Be with cc-pVTZ and q = 4 by −0.6 mHa.
 - `cross_overlap`, `basis_projector` and `transfer_orbitals` are right for the older bases with contracted residual
   Gaussians (`ordinary_cartesian_qiu_white_operators`). Between two bases with the same gausslets, the overlap of these
   Gaussians with the gausslets came out wrong if the Gaussians differed, or if one basis had none. Two bases that differ in
@@ -64,8 +66,9 @@
   they built the basis of `nside - 1` without a message. To repeat such a run, ask for `nside - 1`.
   `cartesian_base_hamiltonian` takes even sizes, and so do the older functions for two atoms, as always.
 - At even `q` the default core spacing is 1.2/(Zq) bohr, before 1.2/[Z(q − 1)]. It is used by
-  `cartesian_collinear_working_basis` when you give `q` alone. To repeat an older row of hydrogen atoms at even `q`, set both
-  `core_spacing` and `transverse_spacing` to 1.2/(q − 1).
+  `cartesian_collinear_working_basis` when you give `q` alone. For a single H atom the lowest level goes from −0.494135 to
+  −0.492817 Ha at q = 4, and from −0.499755 to −0.499789 Ha at q = 6. To repeat an older row of hydrogen atoms at even `q`,
+  set both `core_spacing` and `transverse_spacing` to 1.2/(q − 1).
 
 ### Removed
 - `ordinary_cartesian_ida_operators`, its result `OrdinaryCartesianIDAOperators` and the examples 26 to 28 and 33 to 37. This
