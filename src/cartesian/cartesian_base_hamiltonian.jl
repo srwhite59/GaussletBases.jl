@@ -1053,13 +1053,6 @@ end
 _cartesian_base_pgdg(base) =
     Tuple(_nested_axis_pgdg(base.parent.parent_axis_bundle_object, axis) for axis in (:x, :y, :z))
 
-function _cartesian_base_terminal_basis(base)
-    basis = base.terminal_basis
-    !isnothing(basis) && return basis
-    nesting = hasproperty(base.input, :nesting) ? base.input.nesting : :pqs
-    throw(ArgumentError("nesting=$(repr(nesting)) base Hamiltonian path is not yet wired to a terminal basis"))
-end
-
 """
     cartesian_base_working_basis(system; basis, supplemented=false, source_mode_overrides=())
 
@@ -1078,8 +1071,7 @@ The current return carries `input`, `parent`, `terminal_basis`,
 `terminal_due_diligence`. This staged result is not a stable schema: its fields,
 nested private types, source-mode records, inventory rows, report layouts, and
 the `source_mode_overrides` layout are expert/unstable compatibility details.
-The inventory and due-diligence fields may be `nothing` when no terminal basis
-is realized. PRF-specific definitions remain unexported and private.
+PRF-specific definitions remain unexported and private.
 """
 function cartesian_base_working_basis(system::NamedTuple; basis::NamedTuple,
     supplemented::Bool = false, source_mode_overrides = ())
@@ -1090,14 +1082,11 @@ function cartesian_base_working_basis(system::NamedTuple; basis::NamedTuple,
     parent, transforms = _cartesian_base_stages(
         input, coulomb_expansion; source_mode_overrides)
     source_mode_provenance = _cartesian_source_mode_provenance(transforms)
-    basis_realization = transforms.terminal_basis_realization
-    terminal_inventory = isnothing(basis_realization) ? nothing :
-        (; final_dimension = basis_realization.final_dimension,
-            rows = _cartesian_terminal_inventory_rows(transforms, parent.parent_axis_bundle_object))
-    terminal_due_diligence = isnothing(basis_realization) ? nothing :
-        _cartesian_terminal_due_diligence_report(input, parent, transforms)
-    return (; input, parent, terminal_basis = transforms.terminal_basis_realization,
-        coulomb_expansion, source_mode_provenance, terminal_inventory,
+    terminal_basis = transforms.terminal_basis_realization
+    terminal_inventory = (; final_dimension = terminal_basis.final_dimension,
+        rows = _cartesian_terminal_inventory_rows(transforms, parent.parent_axis_bundle_object))
+    terminal_due_diligence = _cartesian_terminal_due_diligence_report(input, parent, transforms)
+    return (; input, parent, terminal_basis, coulomb_expansion, source_mode_provenance, terminal_inventory,
         terminal_due_diligence)
 end
 
@@ -1213,14 +1202,14 @@ function cartesian_parent_backed_hamiltonian(base, supplement::NamedTuple,
 end
 
 cartesian_base_products(base) =
-    _pqs_source_box_route_driver_terminal_products(_cartesian_base_terminal_basis(base), _cartesian_base_pgdg(base))
+    _pqs_source_box_route_driver_terminal_products(base.terminal_basis, _cartesian_base_pgdg(base))
 
 cartesian_base_unit_nuclear(base) =
-    _pqs_source_box_route_driver_terminal_unit_nuclear(_cartesian_base_terminal_basis(base),
+    _pqs_source_box_route_driver_terminal_unit_nuclear(base.terminal_basis,
         base.coulomb_expansion, _cartesian_base_pgdg(base), base.input.locations)
 
 cartesian_base_vee(base) =
-    _pqs_source_box_route_driver_terminal_vee(_cartesian_base_terminal_basis(base),
+    _pqs_source_box_route_driver_terminal_vee(base.terminal_basis,
         base.coulomb_expansion, _cartesian_base_pgdg(base))
 
 function cartesian_base_hamiltonian_assembly(base; hamfile::Union{Nothing,AbstractString} = nothing)::CartesianIDAHamiltonian{Float64}

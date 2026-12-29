@@ -70,6 +70,9 @@
   gausslets that used values of an older version now use independent ones.
 
 ### Fixed
+- `cartesian_base_hamiltonian` and the calls like it say what is wrong if a box does not suit the molecule: it is too
+  small, too long in one direction, or the nuclei are too far apart for it. Before, the message was that a "path" is "not
+  yet wired to a terminal basis".
 - The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
   read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 63 Ha instead of 36.
 - Gaussian Coulomb references can run from threaded callers, and concurrent

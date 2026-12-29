@@ -336,6 +336,16 @@ end
         merge(he, (; nup = -1, ndn = 1)); basis = H_ACCURACY_BASIS)
 end
 
+@testset "A basis that cannot be built stops with an error" begin
+    build(R, xmax_parallel, xmax_transverse) = GaussletBases.cartesian_base_working_basis(
+        (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0], atom_locations = [(0.0, 0.0, -R / 2), (0.0, 0.0, R / 2)],
+            nup = 1, ndn = 1); basis = (; ns = 5, core_spacing = 0.3, xmax_parallel, xmax_transverse, tail_spacing = 2.8))
+    @test_throws ArgumentError build(1.4, 0.9, 0.2)      # a box smaller than the block of 5³ points around a nucleus
+    @test_throws ArgumentError build(1.4, 5.7, 0.5)      # a box long in one direction
+    @test_throws ArgumentError build(20.0, 13.0, 3.0)    # two nuclei far apart in a narrow box
+    @test build(20.0, 20.0, 10.0).terminal_basis.final_dimension == 1811
+end
+
 @testset "Scientific collinear q" begin
     G = GaussletBases; C = G.CartesianFinalBasisRealization
     z = [-1.8, 0., 1.8]; expansion = coulomb_gaussian_expansion(doacc=false)

@@ -203,12 +203,9 @@ function raw_terminal_geometry(
     function centered_box(center::NTuple{3,Int}, side::Int)
         radius = div(side - 1, 2)
         box = ntuple(axis -> (center[axis] - radius):(center[axis] + radius), 3)
-        box_inside_parent(box) ||
-            throw(
-                ArgumentError(
-                    "core box $box around nucleus index $center is outside parent box $parent_box",
-                ),
-            )
+        box_inside_parent(box) || throw(ArgumentError(
+            "the box is too small: it has $(join(length.(parent_box), " × ")) grid points, and the innermost block around a " *
+            "nucleus, $side points on each side, does not fit. Make the box larger"))
         return box
     end
 
@@ -358,74 +355,36 @@ function raw_terminal_geometry(
     physical_edge(a, i, side) = Float64(parent_axes[a][i]) +
         (side == :low ? -1 : 1) * local_axis_spacing(parent_axes[a], i) / 2
 
-    function central_distorted_product_metadata(box, axis, gap_width)
-        physical_sizes =
-            ntuple(a -> range_physical_size(parent_axes[a], box[a]), 3)
-        transverse_axes = Tuple(a for a in 1:3 if a != axis)
-        transverse_size =
-            (physical_sizes[transverse_axes[1]] + physical_sizes[transverse_axes[2]]) / 2
-        transverse_size > 0 ||
-            throw(
-                ArgumentError(
-                    "central distorted product box has nonpositive transverse size",
-                ),
-            )
-
-        aspect_ratio = physical_sizes[axis] / transverse_size
-        L = max(shell_side, round(Int, shell_side * aspect_ratio))
-        source_mode_shape = ntuple(a -> a == axis ? L : shell_side, 3)
-        return (;
-            bond_axis = axis_symbol(axis),
-            central_gap_width = gap_width,
-            q = shell_side,
-            shell_side,
-            L,
-            source_mode_shape,
-            physical_axis_sizes = physical_sizes,
-            transverse_physical_size = transverse_size,
-            aspect_ratio,
-            lowering_hint = :distorted_comx_all_axes,
-        )
-    end
-
     function push_central_gap_regions!(left_box, right_box, axis)
         gap_width = gap_between(left_box, right_box, axis)
         gap_width == 0 && return nothing
         gap_width > 0 ||
             throw(ArgumentError("atom-local boxes overlap before central gap handling"))
 
+        gap_width < shell_side || throw(ArgumentError(
+            "the two nuclei are too far apart for this box: the shells around each nucleus reach a side of the box before " *
+            "they meet, and $gap_width layers of grid points are left between them. Make xmax_transverse and xmax_parallel " *
+            "larger, or calculate the two atoms separately"))
+
         gap_box = central_gap_box_between(left_box, right_box, axis)
-        if gap_width < shell_side
-            for (slice_index, slice) in enumerate(gap_box[axis])
-                slab_box = ntuple(a -> a == axis ? (slice:slice) : gap_box[a], 3)
-                push_region!(
-                    role = :midpoint_slab,
-                    region_kind = :direct_midpoint_slab,
-                    outer_box = slab_box,
-                    shell_index = slice_index,
-                    metadata = (;
-                        bond_axis = axis_symbol(axis),
-                        central_gap_width = gap_width,
-                        central_gap_slice_index = slice_index,
-                        slab_kind = :direct_midpoint_slab,
-                        slab_normal_axis = axis_symbol(axis),
-                        slab_side = :midpoint,
-                        slab_thickness = 1,
-                        slab_stack_index = slice_index,
-                        slab_stack_count = gap_width,
-                        thin_slab_retained_count_1d = shell_side,
-                    ),
-                )
-            end
-        else
+        for (slice_index, slice) in enumerate(gap_box[axis])
+            slab_box = ntuple(a -> a == axis ? (slice:slice) : gap_box[a], 3)
             push_region!(
-                role = :central_distorted_product_box,
-                region_kind = :central_distorted_product_box,
-                outer_box = gap_box,
-                metadata = central_distorted_product_metadata(
-                    gap_box,
-                    axis,
-                    gap_width,
+                role = :midpoint_slab,
+                region_kind = :direct_midpoint_slab,
+                outer_box = slab_box,
+                shell_index = slice_index,
+                metadata = (;
+                    bond_axis = axis_symbol(axis),
+                    central_gap_width = gap_width,
+                    central_gap_slice_index = slice_index,
+                    slab_kind = :direct_midpoint_slab,
+                    slab_normal_axis = axis_symbol(axis),
+                    slab_side = :midpoint,
+                    slab_thickness = 1,
+                    slab_stack_index = slice_index,
+                    slab_stack_count = gap_width,
+                    thin_slab_retained_count_1d = shell_side,
                 ),
             )
         end
@@ -814,8 +773,6 @@ function _cartesian_terminal_shellification_geometry_region_dependency(region)
     end
     region.region_kind == :direct_midpoint_slab &&
         return :plan_lowerable_compact_thin_slab
-    region.region_kind == :central_distorted_product_box &&
-        return :planned_distorted_product_box_lowering
     region.region_kind == :angular_z_extension_slab &&
         return :planned_angular_z_extension_slab_lowering
     region.region_kind == :outer_mismatch_slab &&
@@ -833,8 +790,6 @@ function _cartesian_terminal_shellification_geometry_dependency_counts(dependenc
             count(==(:plan_lowerable_shared_complete_shell), dependencies),
         plan_lowerable_compact_thin_slab_count =
             count(==(:plan_lowerable_compact_thin_slab), dependencies),
-        planned_distorted_product_box_lowering_count =
-            count(==(:planned_distorted_product_box_lowering), dependencies),
         plan_lowerable_compact_thin_slab_fallback_count =
             count(==(:plan_lowerable_compact_thin_slab_fallback), dependencies),
         unsupported_terminal_shellification_region_count =
@@ -903,11 +858,6 @@ function private_summary(plan)
         Tuple(region.materialization_dependency for region in region_summaries)
     central_midpoint_regions =
         Tuple(region for region in plan.regions if region.role == :midpoint_slab)
-    central_distorted_regions =
-        Tuple(
-            region for region in plan.regions
-            if region.role == :central_distorted_product_box
-        )
     coverage_summary =
         _cartesian_terminal_shellification_geometry_summary_coverage(plan)
 
@@ -942,12 +892,7 @@ function private_summary(plan)
         coverage = coverage_summary,
         coverage_status = coverage_summary.coverage_status,
         coverage_complete = coverage_summary.coverage_complete,
-        central_gap_region_count =
-            length(central_midpoint_regions) + length(central_distorted_regions),
         central_midpoint_slab_count = length(central_midpoint_regions),
-        central_distorted_product_box_count = length(central_distorted_regions),
-        central_distorted_product_box_metadata =
-            Tuple(region.metadata for region in central_distorted_regions),
         regions = region_summaries,
         shellification_regions_are_cpbs = false,
         shellification_regions_are_lowering_sources = false,
@@ -973,8 +918,6 @@ function _cartesian_terminal_shellification_geometry_region_lowering_family(
     end
     region_summary.region_kind == :direct_midpoint_slab &&
         return :compact_midpoint_thin_slab
-    region_summary.region_kind == :central_distorted_product_box &&
-        return :distorted_comx_product_box_deferred
     region_summary.region_kind == :angular_z_extension_slab &&
         return :compact_angular_z_extension_thin_slab
     region_summary.region_kind == :outer_mismatch_slab &&
@@ -998,8 +941,6 @@ end
 function _cartesian_terminal_shellification_geometry_missing_lowering_reason(
     dependency::Symbol,
 )
-    dependency == :planned_distorted_product_box_lowering &&
-        return :distorted_product_box_lowering_pending
     dependency == :unsupported_terminal_shellification_region &&
         return :unsupported_terminal_shellification_region
     return nothing
@@ -1011,8 +952,6 @@ function _cartesian_terminal_shellification_geometry_region_retirement_target(
     _cartesian_terminal_shellification_geometry_independently_lowerable(
         dependency,
     ) && return :already_plan_lowered_region
-    dependency == :planned_distorted_product_box_lowering &&
-        return :pending_distorted_product_box_lowering_support
     return :requires_manager_review
 end
 
@@ -1161,12 +1100,7 @@ function scaffold(
         deferred_regions,
         unsupported_region_count =
             dependency_counts.unsupported_terminal_shellification_region_count,
-        central_gap_region_count = summary.central_gap_region_count,
         central_midpoint_slab_count = summary.central_midpoint_slab_count,
-        central_distorted_product_box_count =
-            summary.central_distorted_product_box_count,
-        central_distorted_product_box_metadata =
-            summary.central_distorted_product_box_metadata,
         coverage,
         terminal_geometry_summary = summary,
         diagnostics = (;
