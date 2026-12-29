@@ -53,8 +53,8 @@ The last condition fixes the β_A of each axis, so here the spacing at a nucleus
 (`fit_combined_invsqrt_mapping`, same file). Nuclei with the same coordinate share one term, with the smallest a.
 
 The axis has 2⌈u(x_max)⌉ + 1 sites. x_max is `radius` for an atom. For two atoms it is `xmax_parallel` along the bond
-and `xmax_transverse` across it, both measured from the origin. So center the molecule there, and let `xmax_parallel`
-include half the bond.
+and `xmax_transverse` across it, both measured from the middle of the molecule. So let `xmax_parallel` include half the
+bond. The term x/T is measured from there too, so the lattice moves along with the molecule.
 
 The code replaces each distorted Gaussian by a plain one with the local width and makes the axis orthonormal again
 (`mapped_pgdg_localized`, `src/ordinary/ordinary_pgdg.jl`; see

@@ -45,27 +45,31 @@ struct AsinhMapping <: AbstractCoordinateMapping
 end
 
 """
-    CombinedInvsqrtMapping(; centers, core_ranges, amplitudes, tail_spacing=10.0)
+    CombinedInvsqrtMapping(; centers, core_ranges, amplitudes, tail_spacing=10.0, origin=0.0)
 
 Smooth multi-center inverse-sqrt-density mapping
 
+    u(x) = (x - origin) / tail_spacing + sum(amplitudes[i] * asinh((x - centers[i]) / core_ranges[i]))
     dudx(x) = 1 / tail_spacing + sum(amplitudes[i] / sqrt((x - centers[i])^2 + core_ranges[i]^2))
 
 This is the narrow modernized analogue of the legacy combined multi-center
 inverse-sqrt mapping used on molecular bond axes. The local densities at the
-requested centers are set by solving for `amplitudes`.
+requested centers are set by solving for `amplitudes`. If `origin` moves along with
+the centers, so does the whole lattice, and the basis stays the same relative to them.
 """
 struct CombinedInvsqrtMapping <: AbstractCoordinateMapping
     centers::Vector{Float64}
     core_ranges::Vector{Float64}
     amplitudes::Vector{Float64}
     tail_spacing::Float64
+    origin::Float64
 
     function CombinedInvsqrtMapping(
         centers::AbstractVector{<:Real},
         core_ranges::AbstractVector{<:Real},
         amplitudes::AbstractVector{<:Real},
         tail_spacing::Real,
+        origin::Real = 0.0,
     )
         length(centers) == length(core_ranges) == length(amplitudes) || throw(
             ArgumentError("CombinedInvsqrtMapping requires centers, core_ranges, and amplitudes of equal length"),
@@ -78,7 +82,8 @@ struct CombinedInvsqrtMapping <: AbstractCoordinateMapping
         all(value -> value > 0.0, core_values) || throw(ArgumentError("CombinedInvsqrtMapping requires core_ranges > 0"))
         all(value -> value > 0.0, amplitude_values) || throw(ArgumentError("CombinedInvsqrtMapping requires amplitudes > 0"))
         tail_value > 0.0 || throw(ArgumentError("CombinedInvsqrtMapping requires tail_spacing > 0"))
-        new(center_values, core_values, amplitude_values, tail_value)
+        isfinite(origin) || throw(ArgumentError("CombinedInvsqrtMapping requires a finite origin"))
+        new(center_values, core_values, amplitude_values, tail_value, Float64(origin))
     end
 end
 
@@ -93,6 +98,8 @@ function Base.show(io::IO, mapping::CombinedInvsqrtMapping)
         mapping.amplitudes,
         ", tail_spacing=",
         mapping.tail_spacing,
+        ", origin=",
+        mapping.origin,
         ")",
     )
 end
@@ -102,8 +109,9 @@ function CombinedInvsqrtMapping(;
     core_ranges::AbstractVector{<:Real},
     amplitudes::AbstractVector{<:Real},
     tail_spacing::Real = 10.0,
+    origin::Real = 0.0,
 )
-    return CombinedInvsqrtMapping(centers, core_ranges, amplitudes, tail_spacing)
+    return CombinedInvsqrtMapping(centers, core_ranges, amplitudes, tail_spacing, origin)
 end
 
 function dudx(mapping::CombinedInvsqrtMapping, x::Real)
@@ -129,7 +137,7 @@ end
 
 function uofx(mapping::CombinedInvsqrtMapping, x::Real)
     xval = Float64(x)
-    value = xval / mapping.tail_spacing
+    value = (xval - mapping.origin) / mapping.tail_spacing
     for index in eachindex(mapping.centers)
         value += mapping.amplitudes[index] * asinh((xval - mapping.centers[index]) / mapping.core_ranges[index])
     end
@@ -164,7 +172,7 @@ function xofu(mapping::CombinedInvsqrtMapping, u::Real)
 end
 
 """
-    fit_combined_invsqrt_mapping(; centers, core_ranges, target_spacings, tail_spacing=10.0)
+    fit_combined_invsqrt_mapping(; centers, core_ranges, target_spacings, tail_spacing=10.0, origin=0.0)
 
 Fit a positive-amplitude `CombinedInvsqrtMapping` whose local spacing at each
 requested center matches `target_spacings`.
@@ -181,6 +189,7 @@ function fit_combined_invsqrt_mapping(;
     core_ranges::AbstractVector{<:Real},
     target_spacings::AbstractVector{<:Real},
     tail_spacing::Real = 10.0,
+    origin::Real = 0.0,
 )
     length(centers) == length(core_ranges) == length(target_spacings) || throw(
         ArgumentError("fit_combined_invsqrt_mapping requires centers, core_ranges, and target_spacings of equal length"),
@@ -212,7 +221,7 @@ function fit_combined_invsqrt_mapping(;
     all(value -> value > 0.0, amplitudes) || throw(
         ArgumentError("fit_combined_invsqrt_mapping requires a positive-amplitude solution for the requested centers and spacings"),
     )
-    return CombinedInvsqrtMapping(center_values, core_values, amplitudes, tail_value)
+    return CombinedInvsqrtMapping(center_values, core_values, amplitudes, tail_value, origin)
 end
 
 function Base.show(io::IO, mapping::AsinhMapping)

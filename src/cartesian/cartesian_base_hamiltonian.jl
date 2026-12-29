@@ -754,7 +754,7 @@ function _cartesian_terminal_due_diligence_report(input, parent, transforms)
         warnings = (;
             axis_center_table_truncated = any(axis -> axis.center_table_truncated, axes),
             gausslet_weight_anomaly = any(axis -> axis.weight_stats.warning, axes),
-            padding_or_radius_not_reflected_in_box = input.kind === :h ? minimum((max(abs(bounds.x[1]), abs(bounds.x[2])), max(abs(bounds.y[1]), abs(bounds.y[2])), max(abs(bounds.z[1]), abs(bounds.z[2])))) + 1.0e-12 < input.radius : minimum((max(abs(bounds.x[1]), abs(bounds.x[2])), max(abs(bounds.y[1]), abs(bounds.y[2])))) + 1.0e-12 < input.xmax_transverse || max(abs(bounds.z[1]), abs(bounds.z[2])) + 1.0e-12 < input.xmax_parallel,
+            padding_or_radius_not_reflected_in_box = input.kind === :h ? minimum((max(abs(bounds.x[1]), abs(bounds.x[2])), max(abs(bounds.y[1]), abs(bounds.y[2])), max(abs(bounds.z[1]), abs(bounds.z[2])))) + 1.0e-12 < input.radius : minimum((max(abs(bounds.x[1]), abs(bounds.x[2])), max(abs(bounds.y[1]), abs(bounds.y[2])))) + 1.0e-12 < input.xmax_transverse || (bounds.z[2] - bounds.z[1]) / 2 + 1.0e-12 < input.xmax_parallel,
             large_identity_sector = dimensions.large_identity_sector))
 end
 
@@ -1008,13 +1008,16 @@ Construct an unsupplemented, uncorrected `CartesianIDAHamiltonian{Float64}`.
 Locations are finite three-tuples and charges are finite and positive. The
 supported geometries are either one center at `(0, 0, 0)`, or two distinct
 centers on the Cartesian z axis with equal atom-symbol labels and equal
-charges. Thus H and H2 are examples, not element restrictions. No translation,
-rotation, heteronuclear geometry, or ECP handling is performed.
+charges. Thus H and H2 are examples, not element restrictions. The lattice
+moves along with the two centers. No rotation, heteronuclear geometry, or ECP
+handling is performed.
 
 `basis` must contain at least one of `q` or `ns`, plus geometry-specific keys:
 
 - one-center atom: `core_spacing` and `radius`;
-- z-axis diatomic: `core_spacing`, `xmax_parallel`, and `xmax_transverse`.
+- z-axis diatomic: `core_spacing`, `xmax_parallel`, and `xmax_transverse`. Both
+  lengths start in the middle of the molecule, so `xmax_parallel` is half the
+  bond length plus the space beyond each nucleus.
 
 All sizes are positive non-`Bool` integers; all spacings and extents are finite
 and positive. For `nesting = :pqs`, `q = ns`. For `nesting = :wl`,
@@ -1627,7 +1630,8 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
         padding = a == 3 ? padding_parallel : padding_transverse
         xs, rs, hs = _cartesian_center_list_axis_records(atoms, a, spacing, 1.0)
         mapping = fit_combined_invsqrt_mapping(;
-            centers = xs, core_ranges = rs, target_spacings = hs, tail_spacing)
+            centers = xs, core_ranges = rs, target_spacings = hs, tail_spacing,
+            origin = (first(xs) + last(xs)) / 2)
         count = _qwrg_mapped_odd_count_for_interval(
             mapping, minimum(xs) - padding, maximum(xs) + padding)
         build_basis(MappedUniformBasisSpec(:G10; count, mapping))
