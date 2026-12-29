@@ -131,9 +131,9 @@
   yet wired to a terminal basis".
 - Files of Hamiltonians record the commit or the version of the library that wrote them, as `library_commit`. Files of
   localized Hamiltonians and of reference densities had the commit of the folder in which Julia ran.
-- Files of a molecule with residual Gaussians record `reference_spacing` and `tail_spacing`, the spacings of the lattice
-  in the middle and far from the nuclei. Without them a basis with other values than 1 and 10 bohr could not be rebuilt
-  from its file. Files of contact integrals record the signs of the harmonics. Files of H₂ at one geometry no longer
+- Files of a molecule with residual Gaussians record the family of the gausslets, `reference_spacing` and `tail_spacing`,
+  the spacings of the lattice in the middle and far from the nuclei. Without them a basis with other values than 1 and 10
+  bohr could not be rebuilt from its file. Files of contact integrals record the signs of the harmonics. Files of H₂ at one geometry no longer
   hold a fixed number, `h2_self_coulomb_reference`, that was not computed.
 
 ### Changed (numerics of default angular builds)
