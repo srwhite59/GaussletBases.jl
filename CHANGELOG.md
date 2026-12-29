@@ -115,7 +115,7 @@
   1,300 lines in all. Git keeps the older design notes, plans and logs: the last commit that has them
   is `ca45967b2`.
 - GitHub now tests every branch before it is merged, and a longer set of tests runs once a week.
-- `test/published/` compares the library with printed numbers of eight papers, and with some stored ones behind their
+- `test/published/` compares the library with printed numbers of seven papers, and with some stored ones behind their
   figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
