@@ -180,8 +180,6 @@ number of points on the sphere.
 point of the sphere, and the label only numbers it. The overlaps of the functions with the harmonics are not in the
 file. Take `basis.injected_channels` and `basis.injected_overlap` from the same angular basis in memory. They use real
 harmonics that keep the factor (−1)^m of the complex ones: m = 1 is −x, m = −1 is −y and m = 0 is z, times √(3/4π)/r.
-The table of angular integrals (`src/atomic/gaunt_tables.jl`) takes the other sign for m < 0. This does no harm, because
-the functions with m < 0 enter these integrals only in pairs.
 
 The overlap file holds one matrix `overlap`: rows are the functions of the `source` basis, columns those of the
 `target`. It serves every shell, because the angular functions do not depend on the radius. The file for `dmrgatom.jl`

@@ -254,14 +254,14 @@ end
 """
     real_spherical_harmonic(l, m, direction)
 
-Real spherical harmonic Y_lm in the direction (x, y, z), whose length does not matter. A matrix with one direction in each row
-gives a vector of values. The integral of Y_lm² over the sphere is one.
+Real spherical harmonic `Y_lm` in the direction (x, y, z), whose length does not matter. A matrix with one direction in each row
+gives a vector of values. The integral of `Y_lm²` over the sphere is one.
 
-With the associated Legendre function P_l^m that contains the sign (−1)^m, a norm N, and m > 0:
+With the associated Legendre function `P_l^m` that contains the sign (−1)^m, a norm N, and m > 0:
 
     Y_l0 = N P_l^0(cos θ),   Y_lm = √2 N P_l^m(cos θ) cos(mφ),   Y_l,−m = √2 N P_l^m(cos θ) sin(mφ).
 
-So Y_1,−1, Y_10 and Y_11 are −y, z and −x times √(3/4π)/r. All real harmonics in the library have these signs.
+So `Y_1,−1`, `Y_10` and `Y_11` are −y, z and −x times √(3/4π)/r. All real harmonics in the library have these signs.
 
 ```julia
 real_spherical_harmonic(1, 0, (0.0, 0.0, 2.0))      # √(3/4π) = 0.4886

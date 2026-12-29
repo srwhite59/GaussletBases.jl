@@ -537,16 +537,23 @@ function centrifugal(ops::RadialAtomicOperators, l::Int)
 end
 
 """
-    multipole(ops::RadialAtomicOperators, L::Int)
+    multipole(operators, L)
 
 The radial part of the interaction for one angular momentum `L`, between all pairs of radial functions:
 
     R[a, b] = ∫∫ χ_a(r) r_<^L / r_>^(L+1) χ_b(r′) dr dr′ / (∫ χ_a dr ∫ χ_b dr).
 
 It is already divided by the integrals of the functions. `L` can have any value. `atomic_operators(...; multipole_lmax)` says up to
-which `L` the matrices are stored. Beyond that, each call computes the matrix from the same grid.
+which `L` the matrices are stored. Beyond that, each call computes the matrix from the same grid. Use the grid of
+`radial_quadrature`: with points of your own the matrix is too large near the nucleus, and more so for larger `L`.
+
+```julia
+basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.05, s = 0.2)))
+operators = atomic_operators(basis, radial_quadrature(basis); Z = 2.0, lmax = 1)
+R = multipole(operators, 5)
+```
 """
-function multipole(ops::RadialAtomicOperators, L::Int)
+function multipole(ops::RadialAtomicOperators, L::Integer)
     L >= 0 || throw(ArgumentError("multipole requires L >= 0"))
     L <= _stored_multipole_lmax(ops) && return ops.multipole_data[L + 1]
     _radial_multipoles_extendable(ops) || throw(
@@ -556,7 +563,7 @@ function multipole(ops::RadialAtomicOperators, L::Int)
             "atomic_operators(...; multipole_lmax = $(L))",
         ),
     )
-    return _radial_multipole_from_samples(ops.multipole_samples, L, ops.approximation)
+    return _radial_multipole_from_samples(ops.multipole_samples, Int(L), ops.approximation)
 end
 
 _stored_multipole_lmax(ops::RadialAtomicOperators) = length(ops.multipole_data) - 1
