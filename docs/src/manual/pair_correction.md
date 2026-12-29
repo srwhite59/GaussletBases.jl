@@ -32,7 +32,7 @@ H₂ has a single pair, and its energy is known: −40.846 mHa at 1.4 bohr. That
 using GaussletBases, LinearAlgebra
 set_timing_live!(false)
 
-function molecule(R; q = 4)
+function hydrogen_molecule(R; q = 4)
     nuclei = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
               atom_locations = [(0.0, 0.0, -R/2), (0.0, 0.0, R/2)], nup = 1, ndn = 1)
     system = cartesian_residual_gto_mwg_system(nuclei; basis = (; q),
@@ -49,7 +49,7 @@ function hartree_fock(h, V)
     return c                                  # one column: the occupied orbital
 end
 
-m = molecule(1.4)
+m = hydrogen_molecule(1.4)
 c = hartree_fock(m.h, m.V)
 fit = fit_onsite_pair_correction(m.h, m.V, c, c, m.weights; gausslets = m.gausslets,
     groups = [(up = [1], down = [1])], references = [-0.040846])
@@ -59,7 +59,7 @@ println("strength ", round(only(fit.lambdas); digits = 3))
 It prints 3.544. With this strength the pair energy at another distance is much better too:
 
 ```julia
-m = molecule(2.0)
+m = hydrogen_molecule(2.0)
 c = hartree_fock(m.h, m.V)
 shifts = only(fit.lambdas) .* onsite_shift(m.V, m.weights; gausslets = m.gausslets)
 corrected = onsite_pair_correction(m.V, shifts).interaction

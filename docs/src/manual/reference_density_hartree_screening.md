@@ -142,7 +142,7 @@ energy was wrong by 0.011 mHa.
 ## What is missing
 
 The exchange stays as it is. Its error can be removed for one Hartree–Fock state with [`match_hartree_fock`](@ref), see
-[The pair correction](@ref).
+[The pair correction](pair_correction.md).
 
 `screened_hartree_correction` wants one set of orthonormal orbitals, and those of two neighboring atoms are not orthogonal. For the neutral atoms of a molecule
 use [`neutral_atom_screening`](@ref). For other sums use the two formulas directly. The orbitals of all atoms may simply stand side by side in C. With their occupations,
