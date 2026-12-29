@@ -717,4 +717,11 @@ end
     @test size(moved.one_body) == size(centered.one_body)
     @test distance(moved.one_body, centered.one_body) < 1.0e-9
     @test distance(moved.electron_electron_ida, centered.electron_electron_ida) < 1.0e-9
+
+    # The older rows and squares of equal atoms
+    older_row(shift) = bond_aligned_homonuclear_chain_qw_basis(chain_coordinates = [-1.8, 0.0, 1.8] .+ shift)
+    square(shift) = axis_aligned_homonuclear_square_lattice_qw_basis(x_coordinates = [-0.9, 0.9] .+ shift, y_coordinates = [-0.9, 0.9] .- shift)
+    @test centers(older_row(5.3).basis_z) .- 5.3 ≈ centers(older_row(0.0).basis_z) atol = 1.0e-12
+    @test centers(square(5.3).basis_x) .- 5.3 ≈ centers(square(0.0).basis_x) atol = 1.0e-12
+    @test centers(square(5.3).basis_y) .+ 5.3 ≈ centers(square(0.0).basis_y) atol = 1.0e-12
 end
