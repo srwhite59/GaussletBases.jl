@@ -288,10 +288,8 @@ function _primitive_gaussian_factor_matrix(
     backend::_NumericalPrimitiveMatrixBackend;
     exponent::Float64,
     center::Float64,
-    h = nothing,
 )
-    exponent == 0.0 && return overlap_matrix(set)
-    return only(_primitive_gaussian_factor_matrices(set, backend; exponents = [exponent], center, h))
+    return only(_primitive_gaussian_factor_matrices(set, backend; exponents = [exponent], center))
 end
 
 function _primitive_gaussian_factor_matrices(
@@ -320,21 +318,16 @@ function _primitive_gaussian_factor_matrices(
     ::_NumericalPrimitiveMatrixBackend;
     exponents::AbstractVector{<:Real},
     center::Float64,
-    h = nothing,
 )
-    isempty(exponents) && return Matrix{Float64}[]
     all(exponent -> exponent >= 0.0, exponents) ||
         throw(ArgumentError("gaussian factor exponents must be nonnegative"))
-    _red_alert_numerical_quadrature("primitive Gaussian factor matrices", set;
-        detail = (; exponent_count = length(exponents), center, requested_h = h))
-    lower, upper = _primitive_set_bounds(set)
-    start = isnothing(h) ? _primitive_matrix_start_h(set) : h
+    extents = _primitive_extents(set)
+    lower, upper = minimum(first, extents), maximum(extent -> extent[2], extents)
     return map(exponents) do exponent
-        # The grid must be finer than the Gaussian is wide. Outside center ± reach the Gaussian is below 1e-21.
-        reach = 7 / sqrt(exponent)
-        bounds = (max(lower, center - reach), min(upper, center + reach))
+        factor = _gaussian_extent(exponent, center)
+        bounds = (max(lower, factor[1]), min(upper, factor[2]))
         bounds[1] < bounds[2] || return zeros(length(set), length(set))
-        only(_refine_until_converged(bounds, min(start, 0.5 / sqrt(exponent)), "Gaussian factor matrix") do points, weights
+        only(_converged_integrals([extents; factor], "Gaussian factor matrix"; bounds) do points, weights
             values = _primitive_sample_matrix(set, points)
             (_symmetrize_primitive_matrix(transpose(values) * (weights .* exp.(-exponent .* (points .- center) .^ 2) .* values)),)
         end)
