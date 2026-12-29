@@ -533,11 +533,8 @@ function _protected_localized_ordering(localized_ordering)
 end
 
 function _protected_localized_read_key(file, key::AbstractString)
-    try
-        return file[key]
-    catch err
-        throw(ArgumentError("missing protected-localized artifact key $(key)"))
-    end
+    haskey(file, key) || throw(ArgumentError("missing protected-localized artifact key $(key)"))
+    return file[key]
 end
 _protected_localized_read_symbol(file, key::AbstractString) =
     Symbol(_protected_localized_read_key(file, key))
@@ -670,13 +667,9 @@ function _protected_localized_validate_row_locality(row_locality, counts)
 end
 
 function _protected_localized_read_row_locality(file, counts)
-    center_x = try
-        file["row_locality/center_x"]
-    catch
-        return nothing
-    end
+    haskey(file, "row_locality/center_x") || return nothing
     row_locality = (;
-        center_x,
+        center_x = file["row_locality/center_x"],
         center_y = file["row_locality/center_y"],
         center_z = file["row_locality/center_z"],
         native_to_z_order = file["row_locality/native_to_z_order"],
@@ -684,13 +677,7 @@ function _protected_localized_read_row_locality(file, counts)
         sector_label = file["row_locality/sector_label"],
         native_sector_index = file["row_locality/native_sector_index"])
     spread_names = (:spread_x, :spread_y, :spread_z)
-    spread_values = map(spread_names) do name
-        try
-            file["row_locality/$(name)"]
-        catch
-            nothing
-        end
-    end
+    spread_values = map(name -> haskey(file, "row_locality/$(name)") ? file["row_locality/$(name)"] : nothing, spread_names)
     if any(!isnothing, spread_values)
         all(!isnothing, spread_values) ||
             throw(ArgumentError("row_locality spreads must be all present or all absent"))

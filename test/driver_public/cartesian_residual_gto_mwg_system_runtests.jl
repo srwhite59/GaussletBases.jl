@@ -709,3 +709,17 @@ end
     @test_throws ArgumentError cartesian_residual_gto_mwg_system(
         system; basis, supplement = merge(supplement, (; extra = true)))
 end
+
+@testset "Residual Gaussians: narrow functions, and messages that name the mistake" begin
+    neon = (; atom_symbols = ["Ne"], nuclear_charges = [10.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 5, ndn = 5)
+    basis = (; q = 4, core_spacing = 0.03, radius = 10.0, coulomb_accuracy = :compact)
+    supplement = (; basis_by_center = ["cc-pV5Z"], lmax = 1, uncontracted = true)
+    # The narrowest Gaussian has the exponent 262,700.
+    @test cartesian_residual_gto_mwg_system(neon; basis, supplement).residual.residual_dimension == 38
+    @test_throws "memory_limit_gib" cartesian_residual_gto_mwg_system(neon; basis, supplement, memory_limit_gib = 0.5)
+    without(record, name) = Base.structdiff(record, NamedTuple{(name,)})
+    @test_throws "radius" cartesian_base_hamiltonian(neon; basis = without(basis, :radius))
+    @test_throws "padding" cartesian_base_hamiltonian(neon; basis = (; basis..., padding = 10.0))
+    @test_throws "nup" cartesian_base_hamiltonian(without(neon, :nup); basis)
+    @test_throws "l_max" cartesian_residual_gto_mwg_system(neon; basis, supplement = (; supplement..., l_max = 1))
+end
