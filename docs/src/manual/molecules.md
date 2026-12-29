@@ -28,6 +28,9 @@ Step 2 is the method of *Projected q-Shells for Nested Gausslet Bases* ([arXiv](
 *Hybrid gausslet/Gaussian basis sets* ([paper](https://doi.org/10.1063/5.0068887)). The page
 [How a Cartesian basis is built](../algorithms/cartesian_ida_overview.md) has the details.
 
+In the names of the functions `gto` means Gaussian orbitals, `mwg` the simple Gaussians of matched width that stand for them in V, and `ida`
+the integral diagonal approximation, which is the name of this V.
+
 ## The settings
 
 ```julia
@@ -54,7 +57,7 @@ A single atom sits at (0, 0, 0). For an atom, `radius` takes the place of the tw
 For the Gaussians, `basis_by_center` names a basis set for each nucleus, and `lmax` is the largest angular momentum that is taken from
 it. With `lmax = 1` these are the s and p functions. s and p are enough for the peak at a nucleus. d functions lower the correlation
 error a little more. `uncontracted = true` takes every Gaussian of the set as a function of its own. `basisfile` names a file with sets
-of your own, in the form that [`legacy_atomic_gaussian_supplement`](@ref) shows. The library has these sets:
+of your own, in the form that [`legacy_atomic_gaussian_supplement`](@ref) shows. The library has these sets, among others:
 
 | Atom | Sets |
 | :--- | :--- |
@@ -94,7 +97,8 @@ What you can ask about the functions themselves is in the table under [Something
 
 For unlike nuclei there is no single call yet. You choose the settings of the lattice yourself, place the Gaussians on the nuclei, and
 then call the same function as above. `spacing` is the usual one for the larger charge, and the box ends 10 bohr beyond the nuclei.
-`tail_spacing` is the limit of the distance between neighbors very far out. At the end of this box they are 3 to 4 bohr apart:
+`tail_spacing` is the limit of the distance between neighbors very far out. At the end of this box they are 3 to 4 bohr apart. The
+description of [`cartesian_collinear_working_basis`](@ref) explains the other settings:
 
 ```julia
 z, Z = [-1.5075, 1.5075], [3.0, 1.0]              # Li and H, 3.015 bohr apart
@@ -178,7 +182,8 @@ The spacing at the hydrogen nucleus is here as fine as at lithium. This takes mo
 
 ## Chains of atoms
 
-For hydrogen atoms on a line q alone is enough. It sets the spacing, and the box reaches 10 bohr beyond the outermost atoms:
+For hydrogen atoms on a line q alone is enough. It sets the spacing, the box reaches 10 bohr beyond the outermost atoms, and `tail_spacing`
+is 2.8:
 
 ```julia
 z, Z = [-2.7, -0.9, 0.9, 2.7], ones(4)
@@ -220,8 +225,9 @@ times a vector then takes 0.05 seconds instead of a minute. H and V are not stor
 
 Every method for a Hamiltonian with hopping `h_ij` and a repulsion `V_ij` between two electrons that sit in the functions i and j.
 [One electron does not repel itself](../algorithms/ida_hamiltonian_and_counterpoise.md). Many programs for the density-matrix
-renormalization group take it directly. [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) does Hartree–Fock for large bases: `solve_hfdmrg(h, V,
-start)`, where `start` holds one starting orbital in each column.
+renormalization group take it directly. [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) does Hartree–Fock for large bases:
+`solve_hfdmrg(h, V, start)`, where `start` holds one starting orbital in each column. It returns the orbitals with spin up, those with spin
+down, and the energy.
 
 ## Better energies from the same basis
 

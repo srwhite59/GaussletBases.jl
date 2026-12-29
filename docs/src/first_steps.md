@@ -86,6 +86,7 @@ Some calls also print how long their parts take, for example those for nuclei on
 - `core_spacing` is the distance between neighbors at a nucleus. The usual choice is 1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q.
 - `xmax_parallel` and `xmax_transverse` say how far the box reaches from the middle of the molecule, along its axis and across it.
 - `lmax = 1` takes the s and p functions of the basis set.
+- `nup` and `ndn` are the numbers of electrons with spin up and down. h and V do not depend on them.
 
 Now h and V are two matrices, 945 by 945, and every method that you know can start from them. Hartree–Fock for two electrons is a
 short loop. Both electrons are in one orbital c, and each one feels the density of the other, `c .^ 2`:

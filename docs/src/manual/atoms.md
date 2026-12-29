@@ -20,7 +20,7 @@ radial = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = stretch))
 An orbital is R(r) times a harmonic. The basis describes χ(r) = r·R(r), which is zero at the nucleus. Its functions are orthogonal, and
 each one is localized around its center.
 
-**`s` and `c` set the spacing.** It is `c` at the nucleus and about s·r at a distance r. Only the first few functions sit closer
+**`s` and `c` set the spacing.** It is `c` at the nucleus and about s·r at a distance r. Only the first eleven functions sit closer
 together than `c`, because they are combinations. With `c = s / (2Z)` one value of s serves all atoms. This is the error of the
 Hartree–Fock energy in millionths of a hartree (µHa), with the number of radial functions in parentheses:
 
@@ -89,8 +89,9 @@ println(neon.energy, " Ha, converged: ", neon.converged)
 ```
 
 This gives −128.5470981 Ha. `nalpha` and `nbeta` are the numbers of electrons with spin up and down. They may differ, and then
-each spin gets orbitals of its own (unrestricted Hartree–Fock). The result also holds the orbitals and their energies. Always look at
-`converged`. If it is `false`, allow more steps with `maxiter`.
+each spin gets orbitals of its own (unrestricted Hartree–Fock). The result also holds the orbitals and their energies, in
+`occupied_coefficients_alpha`, `orbital_energies_alpha` and the same with `beta`. Always look at `converged`. If it is `false`, allow more
+steps with `maxiter`.
 
 | Atom | `nalpha`, `nbeta` | `lmax` | Energy in Ha |
 | :--- | :--- | :--- | :--- |
@@ -103,7 +104,9 @@ each spin gets orbitals of its own (unrestricted Hartree–Fock). The result als
 **Take care with open shells.** The call starts from the orbitals of the bare nucleus and fills the lowest ones at each step. So it can end
 in an excited state. Lithium with `lmax = 1` ends with a 2p electron in place of the 2s one, at −7.36508 Ha. In B, C, O and F the p shell
 is partly filled, and the density is not round. With `lmax = 1` their energies are 4 to 5 mHa too high, for carbon with 4 and 2 electrons
-−37.68999 instead of −37.69374 Ha. [Angular gausslets](angular_gausslets.md) do these atoms better.
+−37.68999 instead of −37.69374 Ha. With `lmax = 3` and more steps C, O and F come out right. Boron stays 2.9 mHa too high, although the
+call says `converged`: it has filled the p orbital with m = 1, and the state with m = 0 is lower.
+[Angular gausslets](angular_gausslets.md) do these atoms better.
 
 ## Two electrons exactly
 
