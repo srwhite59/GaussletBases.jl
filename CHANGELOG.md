@@ -24,7 +24,7 @@
 - A manual for people who are new to gausslets. [First steps](docs/src/first_steps.md) leads from the installation to the energies of
   helium and H₂, and on to a calculation of your own. It also says which settings give which error, and what the library cannot do yet.
   Further pages treat atoms, angular gausslets, molecules and chains, Hartree screening, orbitals from PySCF, and the papers. All
-  public functions are described anew, in plain words. The tests run every program in these documents.
+  public functions are described anew, in plain words. The tests run the programs in these documents, except those that need PySCF.
 
 ### Faster
 - The first molecule of a program takes 8 seconds instead of 32, because the installation already compiles the usual calls. The
@@ -201,8 +201,8 @@
   integrals were off by 1e-6 of their value at 10 bohr, and by 0.3 percent at 1000 bohr.
 - `build_protected_localized_ladder_bundle` warns if the stored file that it continues has another number of Gaussians than
   the same set gives now. It cannot notice a set that changed and kept its number, such as cc-pVTZ of Be.
-- `basis_diagnostics` of gausslets on a half line uses a finer grid. Before, it gave an `overlap_error` of 0.0086 for every such
-  basis, because its own integrals were too coarse. The right number is 4e-7.
+- `basis_diagnostics` of gausslets on a half line uses a finer grid. Before, it gave an `overlap_error` of about 0.01 for every such
+  basis, because its own integrals were too coarse. The right number is below 1e-6.
 - `uhf_scf` finds the ground states of the atoms up to Ca. Before, it started from the orbitals of the bare nucleus, where 2s and 2p
   have the same energy. So lithium with `lmax = 1` ended with a 2p electron in place of the 2s one, 68 mHa too high, and helium with
   two electrons of the same spin 43 mHa too high, and the call said `converged`. In B, C, O and F rounding chose the p orbitals. Now

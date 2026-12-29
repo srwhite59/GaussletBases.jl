@@ -42,9 +42,9 @@ one λ passes the threshold, for example along a bond. For LiH at q = 3 the jump
 
 A one-electron matrix is exact. It follows from the integrals between G and A by the formulas above.
 
-V is an approximation. A residual Gaussian is not localized like a gausslet, and its integral can be near zero. So a simple Gaussian takes its place in V, with
-the same center and the same widths along x, y and z as the density of the residual Gaussian. It is called the *matched-width Gaussian*, and it is divided by its own
-integral. For a round Gaussian this gives only 0.71 of its true repulsion with itself. That matters little as long as residual Gaussians hold few
+V is an approximation. A residual Gaussian is not localized like a gausslet, and its integral can be near zero. So a simple Gaussian takes its place in V.
+Its square has the same center and the same widths along x, y and z as the density of the residual Gaussian. It is called the *matched-width Gaussian*, and it is divided
+by its own integral. For a round Gaussian this gives only 0.71 of its true repulsion with itself. That matters little as long as residual Gaussians hold few
 electrons: 0.015 in LiH at q = 3 and 0.0003 at q = 5.
 
 ## What must hold at the end

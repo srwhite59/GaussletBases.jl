@@ -20,7 +20,7 @@ radial = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = stretch))
 An orbital is R(r) times a harmonic. The basis describes χ(r) = r·R(r), which is zero at the nucleus. Its functions are orthogonal, and
 each one is localized around its center.
 
-**`s` and `c` set the spacing.** It is `c` at the nucleus and about s·r at a distance r. Only the first few functions sit closer
+**`s` and `c` set the spacing.** It is `c` at the nucleus and about s·r at a distance r. Only the first eleven functions sit closer
 together than `c`, because they are combinations. With `c = s / (2Z)` one value of s serves all atoms. This is the error of the
 Hartree–Fock energy in millionths of a hartree (µHa), with the number of radial functions in parentheses:
 
@@ -89,8 +89,9 @@ println(neon.energy, " Ha, converged: ", neon.converged)
 ```
 
 This gives −128.5470981 Ha. `nalpha` and `nbeta` are the numbers of electrons with spin up and down. They may differ, and then
-each spin gets orbitals of its own (unrestricted Hartree–Fock). The result also holds the orbitals and their energies. Always look at
-`converged`. If it is `false`, allow more steps with `maxiter`.
+each spin gets orbitals of its own (unrestricted Hartree–Fock). The result also holds the orbitals and their energies, in
+`occupied_coefficients_alpha`, `orbital_energies_alpha` and the same with `beta`. Always look at `converged`. If it is `false`, allow more
+steps with `maxiter`.
 
 | Atom | `nalpha`, `nbeta` | `lmax` | Energy in Ha |
 | :--- | :--- | :--- | :--- |

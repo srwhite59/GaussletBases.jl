@@ -253,8 +253,9 @@ centers(basis::_CartesianBasis) = reduce(hcat, [diag(matrix) for matrix in posit
     integral_weights(basis)
 
 For a Cartesian basis: the integral `∫ φ_f d³r` of each function. The interaction between gausslets is divided by two such
-integrals. A residual Gaussian enters it as a Gaussian with the same center and widths, whose own integral takes this place. That is
-the product of (8πσ²)^(1/4) over x, y and z, where σ² is the variance of the residual Gaussian in that direction.
+integrals. A residual Gaussian enters it as another Gaussian, and the integral of that one takes this place. The squares of the two have the
+same center and the same widths. So the integral is the product of (8πσ²)^(1/4) over x, y and z, where σ² is the variance of the residual
+Gaussian in that direction.
 """
 function integral_weights(basis::_CartesianBasis)
     functions = _cartesian_functions(basis)

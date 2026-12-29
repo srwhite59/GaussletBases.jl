@@ -14,7 +14,7 @@ Each paper added one piece to the method. This page says what the piece is, and 
 | S. R. White, *Reference-Density Hartree Screening for Gausslet Hamiltonians*, [arXiv:2609.01459](https://arxiv.org/abs/2609.01459) (2026) | a correction for the core electrons | [`screened_hartree_correction`](@ref) |
 | S. R. White, *Hartree-Fock Density-Matrix Renormalization Group for Very Long Chains*, [arXiv:2609.16587](https://arxiv.org/abs/2609.16587) (2026) | Hartree–Fock for 100,000 atoms | the chain: [`sliced_hydrogen_chain`](@ref); the method: [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) |
 | S. R. White, *Angular Gausslets Revisited: Exact Moments and Quadrature*, [arXiv:2611.36981](https://arxiv.org/abs/2611.36981) (2026) | quadrature alignment | [`coiflet_angular_profile`](@ref) |
-| S. R. White, *Electron correlation beyond CCSD(T) in atomic gausslet bases*, [arXiv:2612.12281](https://arxiv.org/abs/2612.12281) (2026) | exact energies of atoms | the bases without the added radial functions: [`coiflet_angular_profile`](@ref), [`build_atomic_shell_local_angular_assembly`](@ref) |
+| S. R. White, *Electron correlation beyond CCSD(T) in atomic gausslet bases*, [arXiv:2612.12281](https://arxiv.org/abs/2612.12281) (2026) | correlation in atoms beyond CCSD(T) | the bases without the added radial functions: [`coiflet_angular_profile`](@ref), [`build_atomic_shell_local_angular_assembly`](@ref) |
 
 ## What you can repeat
 

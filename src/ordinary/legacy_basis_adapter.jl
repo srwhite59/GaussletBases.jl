@@ -664,7 +664,8 @@ The sets are read from `basisfile`. If you give none, they come from the file th
 names, or else from the library's own file. The page [Orbitals from PySCF](../manual/external_cartesian_gto_transfer.md) shows how orbitals
 in such a set are taken into a gausslet basis.
 
-A file of your own has the format of NWChem, as the Basis Set Exchange writes it, with the name of each set in a line of its own:
+A file of your own has the format of NWChem, as the Basis Set Exchange writes it. Only the first line of each set is different. After
+`#BASIS SET:` it must have the atom and the name of the set:
 
     #BASIS SET: He my-set
     He    S

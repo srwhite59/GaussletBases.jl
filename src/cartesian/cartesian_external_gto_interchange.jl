@@ -344,8 +344,8 @@ is `nothing`. `result.imported` is what [`import_external_gto_orbitals`](@ref) r
 You must say how much may be lost: the call stops if a combination of the orbitals keeps less than the part `minimum_gram_eigenvalue` of its
 density. 0.999 is a careful choice.
 
-`working` is the result of [`cartesian_residual_gto_mwg_system`](@ref) for an atom or for two equal atoms. For nuclei given by their
-positions on a line the call stops. `packet` must come from a file, by [`read_external_cartesian_gto_packet`](@ref). The nuclei and the
+`working` is the result of [`cartesian_residual_gto_mwg_system`](@ref) for an atom or for two equal atoms. The result of its other form, with
+`z` and `Z`, is refused. `packet` must come from a file, by [`read_external_cartesian_gto_packet`](@ref). The nuclei and the
 numbers of electrons of the two must agree.
 """
 function closest_external_gto_determinant(working, packet::ExternalGTOOrbitalPacket;
