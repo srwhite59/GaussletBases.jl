@@ -10,7 +10,7 @@ follows the code for one atom, two atoms and a row of atoms. For the method, rea
 
 `terminal_geometry.jl` is in `src/cartesian/cartesian_shellification/`. The files `pqs_terminal_*.jl`,
 `terminal_face_product_blocks.jl` and `white_lindsey_terminal_basis_realization.jl` are in
-`src/cartesian/cartesian_final_basis_realization/`. The other files are in `src/cartesian/`, unless a path is given.
+`src/cartesian/cartesian_final_basis_realization/`. Other paths start at `src/cartesian/` unless they begin with `src/`.
 
 ## Words
 
@@ -92,7 +92,7 @@ each shell the 45-degree rule may lengthen the box. The rest of the lattice beco
 site belongs to exactly one region, and the code checks this.
 
 One case fails. In a narrow lattice with a long bond, the side of the lattice stops the atoms' shells while the gap is
-still n_s or more. The code then plans one contracted box for the middle, but it cannot build it, and the run stops.
+still n_s or more. The code then plans one contracted box for the middle but has no way to build it, and the run stops.
 With n_s = 5, d = 0.3, T = 2.8 and 10 bohr sideways, this starts at a bond of about 28 bohr.
 
 ## 5. The 45-degree rule
@@ -131,10 +131,10 @@ The same rule sets the numbers for x and y. They are normally n_s. A different r
 
 ## 8. A White–Lindsey shell
 
-The same shell is cut into 6 faces, 12 edges and 8 corners. They share no sites, and each is a block of its own. A face
-gets (n_s − 2)² products of two contractions, an edge n_s − 2 functions, and a corner one. Along the bond of a shared
-shell, L − 2 replaces n_s − 2. The pieces are orthonormal from the start. The regions, L and the numbers of functions
-are the same as for PQS (`_wl_boundary_stratum_block`, `white_lindsey_terminal_basis_realization.jl`).
+White and Lindsey cut the same shell into 6 faces, 12 edges and 8 corners that share no sites. Each is its own block. A
+face gets (n_s − 2)² products of two contractions, an edge n_s − 2 functions, and a corner one. Along the bond of a
+shared shell, L − 2 replaces n_s − 2. The pieces are orthonormal from the start. The regions, L and the numbers of
+functions are the same as for PQS (`_wl_boundary_stratum_block`, `white_lindsey_terminal_basis_realization.jl`).
 
 ## 9. The counts
 
@@ -201,7 +201,7 @@ list. The file does not hold C or `source_span`. With residual Gaussians it also
 ## 14. Checks that stop a run
 
 - "… not yet wired to a terminal basis" usually means that the geometry failed. A core box does not fit into the
-  lattice, or Section 4 needs the middle box. The code catches the true message and only stores it.
+  lattice, or a PQS basis needs the middle box of Section 4. The code stores the true message but does not show it.
 - An outer slab is thicker than n_s. This happens when the lattice is much longer along the bond than across it.
 - d is not smaller than T, or a β_A is not positive.
 - A site is covered twice or not at all, or a block is not orthonormal to 1e-8 (1e-10 for a row).

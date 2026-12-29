@@ -144,15 +144,17 @@ documents GGT and MWG variants.
 
 ## Code Map
 
-- `src/ordinary/ordinary_qw_residuals.jl` contains the Qiu-White donor/reference
-  residual-space construction.
-- `src/ordinary/ordinary_qw_operator_assembly.jl` contains donor/reference GGT and MWG
-  residual interaction logic.
-- [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md)
-  remains the paper-faithful reference description for the old QW line.
+- `src/cartesian/cartesian_residual_gaussians/` chooses the residual Gaussians,
+  makes them orthonormal and adds their operators. The public function is
+  `cartesian_residual_gto_mwg_system`. The note
+  [Residual Gaussians](../developer/notes/residual_gaussians.md) follows the
+  code step by step.
+- `src/ordinary/ordinary_qw_residuals.jl` and
+  `src/ordinary/ordinary_qw_operator_assembly.jl` contain the older Qiu-White
+  construction. See [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md).
 
-## Current Implementation Deviations
+## Where the Code Differs
 
-The former private H2 residual-GTO handoff helper has been retired. A public
-residual-Gaussian producer still needs to be rebuilt on the generic terminal
-PQS route before this algorithm is available as a promoted construction path.
+The code carries out steps 3 to 5 for the Gaussians of each atom separately. Then
+it makes the functions that were kept on all atoms orthonormal together. The
+functions of one atom can therefore depend a little on the other atoms.

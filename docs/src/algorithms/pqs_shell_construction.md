@@ -103,10 +103,12 @@ H2 q5 fixture gives `5 x 5 x 11`.
 
 When the seed-box gap is at least `q`, keep the seed boxes as separate
 atom-local direct cores, grow atom-local projected shells outside them, and
-represent the central region by midpoint slabs or a distorted product box
-according to the terminal shellification geometry. In all cases, separated
-unit nuclear attraction matrices remain center-specific even when both nuclei
-lie inside the same direct atom-contact core.
+fill the central region with midpoint slabs, each one layer thick. In a narrow
+lattice with a long bond the sides of the lattice stop these shells while the
+gap is still `q` or more. This would need a contracted box in the middle, which
+the code cannot build. The run then stops. In all cases, separated unit nuclear
+attraction matrices remain center-specific even when both nuclei lie inside the
+same direct atom-contact core.
 
 ## Linear Algebra
 
