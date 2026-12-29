@@ -105,7 +105,7 @@ experimental path:
   than the default complete-rectangular path while preserving clean overlap
   diagnostics.
 - The old-standard H2 `R = 4.0` HF/ED comparison was reproduced through the
-  guarded mainline route.
+  guarded mainline route. It had residual Gaussians with `:ggt_nearest`, so only version 0.2.1 can repeat it.
 - Product-staged by-center nuclear sidecars agree with dense fallback to
   roundoff on the bounded staged-sidecar probe and are faster than the dense
   fallback there.
