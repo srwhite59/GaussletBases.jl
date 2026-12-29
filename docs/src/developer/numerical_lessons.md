@@ -106,7 +106,7 @@ nobody has confirmed since. All times were measured once.
 - **Keep the overlaps in the kinetic energy.** In a product basis ``T_x`` comes with ``S_y`` and
   ``S_z``. A function that is gone since December 2026 replaced S by the identity, although its
   functions were not orthonormal. For He⁺ with 9 functions on each axis, three ways that should
-  agree gave −1.818, −1.832 and −1.866 Ha.
+  agree gave −1.818, −1.832 and −1.866 Ha. The first is right.
 
 ## The interaction
 
