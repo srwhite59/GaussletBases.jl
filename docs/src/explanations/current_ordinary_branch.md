@@ -79,8 +79,8 @@ The wording discipline for the ordinary line remains:
   proxies before matrix assembly and numerical primitive quadrature is outside
   the intended production contract
 - the public mapped ordinary backbone is the PGDG-capable surface today:
-  `mapped_ordinary_one_body_operators` and the mapped Cartesian IDA path may
-  use `:pgdg_experimental` or `:pgdg_localized_experimental`
+  `mapped_ordinary_one_body_operators` may use `:pgdg_experimental` or
+  `:pgdg_localized_experimental`
 - the pure bond-aligned ordinary direct-product Qiu-White route is also
   PGDG-capable on `gausslet_backend = :pgdg_localized_experimental`
 - the pure prebuilt nested fixed-block ordinary/Qiu-White operator route is
