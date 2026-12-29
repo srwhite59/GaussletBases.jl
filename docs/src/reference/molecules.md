@@ -2,7 +2,7 @@
 
 The manual page [Molecules and chains](../manual/molecules.md) shows how these functions work together and what the settings mean.
 
-## One atom, or two equal atoms
+## One atom, or two atoms
 
 ```@docs
 cartesian_residual_gto_mwg_system

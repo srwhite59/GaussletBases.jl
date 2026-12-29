@@ -26,7 +26,7 @@ its matrix. A *stratum* is a face, an edge or a corner. A *CPB* (coordinate prod
 
 ## Order of the steps
 
-`cartesian_base_working_basis` (`cartesian_base_hamiltonian.jl`) runs these steps for one atom or two equal atoms:
+`cartesian_base_working_basis` (`cartesian_base_hamiltonian.jl`) runs these steps for one atom or two atoms:
 
 1. `cartesian_parent` (`pqs_source_box_route_driver_helpers.jl`) makes the three axes.
 2. `raw_terminal_geometry` (`terminal_geometry.jl`) divides the sites into regions (Sections 3 to 5).
@@ -49,10 +49,11 @@ each a\_A. The spacing at the nucleus is (1/d + 1/T)⁻¹, slightly below d (`wh
 
     u(x) = x/T + Σ_A β_A sinh⁻¹((x − x_A)/a_A),    a_A = √(d/Z_A),    u′(x_A) = 1/d.
 
-The last condition fixes the β\_A of each axis, so here the spacing at a nucleus is exactly d
+Unlike nuclei can have different d. The last condition fixes the β\_A of each axis, so here the spacing at a nucleus is exactly d
 (`fit_combined_invsqrt_mapping`, same file). Nuclei with the same coordinate share one term, with the smallest a.
 
-The axis has 2⌈u(x\_max)⌉ + 1 sites. x\_max is `radius` for an atom. For two atoms it is `xmax_parallel` along the bond
+The axis has 2⌈u/h⌉ + 1 sites. Here u is the larger of |u(x\_max)| and |u(−x\_max)|, which differ along the bond of unlike nuclei, and h is
+`reference_spacing`, usually 1. An atom has at least n\_s sites, or n\_s + 1 if n\_s is even. x\_max is `radius` for an atom. For two atoms it is `xmax_parallel` along the bond
 and `xmax_transverse` across it, both measured from the middle of the molecule. So let `xmax_parallel` include half the
 bond. The term x/T is measured from there too, so the lattice moves along with the molecule.
 
@@ -86,8 +87,16 @@ Both atoms get the same core box. The *gap* is the number of sites on the bond b
   *midpoint slabs*, each one layer thick (`push_central_gap_regions!`).
 
 Then *shared shells* grow around both atoms until one would leave the lattice (`grow_shared_molecular_shells!`). After
-each shell the 45-degree rule may lengthen the box. The rest of the lattice becomes at most six *outer slabs*. Every
-site belongs to exactly one region, and the code checks this.
+each shell the 45-degree rule may lengthen the box. The rest of the lattice becomes *outer slabs*
+(`push_diatomic_outer_remainder!`). Every site belongs to exactly one region, and the code checks this.
+
+Beyond a light atom the spacing of the lattice is wider than beyond a heavy one. So for two unlike atoms the shells reach the
+side of the light atom first, and several layers are left over at the other sides. The box then goes on by one layer at a time on
+the sides that have room, and each new layer on a side is an outer slab (`outer_by_layer`). With the older settings
+`xmax_parallel` and `xmax_transverse` everything that is left over at a side is one slab, as in version 0.2.1. All its layers then
+cover the whole width of the lattice with n\_s × n\_s functions, also the ones close to the nuclei. In NeH with n\_s = 5, 2s and 2p
+levels of a charge of 1 at one of the nuclei are then 1 to 12 mHa too high, and 0.6 to 5 mHa with single layers. For two equal
+atoms there is at most one layer, so both ways give the same.
 
 One case fails. In a narrow lattice with a long bond, the side of the lattice stops the atoms' shells while the gap is
 still n\_s or more. Then the run stops with the message that the nuclei are too far apart for this box.
@@ -115,14 +124,19 @@ products with at least one edge function, the first or last function on some axi
 sites of the shell. The inverse square root makes the block orthonormal. Each function then gets a positive integral
 (`_shell_seed`, `_realize_shell`, `pqs_terminal_basis_realization.jl`).
 
-A shell around one atom has n\_s × n\_s × n\_s products in its box. A shared shell has n\_s × n\_s × L. The code chooses L by
-equal angles (`_nested_diatomic_source_box_dimension_plan`, `cartesian_nested_diatomic.jl`):
+A shell around one atom has n\_s × n\_s × n\_s products in its box. A shared shell has n\_s × n\_s × L. So has a shell around one of
+two atoms if its box is more than three times as long as wide (`long_and_thin`). That happens around a light atom next to a much
+heavier one, because the lattice across the bond is as fine as the heavy atom needs it. In BH with n\_s = 5 the 1s level of
+hydrogen, alone in the gausslets of the molecule, is 0.8 mHa too high with this rule and 10.8 mHa without it. In LiH the boxes stay
+below three times, so its shells have n\_s functions along each edge. The code chooses L by equal angles
+(`_nested_diatomic_source_box_dimension_plan`, `cartesian_nested_diatomic.jl`):
 
 - The *angle step* of two neighboring centers is their distance divided by the distance from their midpoint to the
   nearest nucleus. The code takes it along the four edges of the outer box that are parallel to the bond.
 - The reference is a centered cube. Its side is the smallest width of the box, with n\_s equally spaced points.
 - L − 2 is the smallest number, from n\_s − 2 up, whose steps all lie between 1.4 times the smallest and 1.4 times the
-  largest step of the reference. The centers are those of a contraction of the interval without its two end layers.
+  largest step of the reference. The setting `angular_resolution_scale` takes the place of 1.4. The centers are those
+  of a contraction of the interval without its two end layers.
 - If no number fits, only the upper limit counts. If that fails too, the code takes every site.
 
 The same rule sets the numbers for x and y. They are normally n\_s, but the outermost shells can get n\_s + 1. The field
@@ -184,10 +198,11 @@ positive charges. It makes only PQS shells (`_collinear_terminal_geometry`, `ter
 - There is no 45-degree rule, and outer slabs may have any thickness.
 - The angle rule sets L for every shell, also around a single atom.
 
-One spacing holds along the row (`core_spacing`) and one across it (`transverse_spacing`). With the option `q`, only for
-hydrogen, the code sets d = 1.2/(q − 1) for odd q and 1.2/q for even q, core boxes of q or q + 1 sites per side, q × q × L products for a shell,
-T = 2.8, and a lattice that reaches 10 bohr beyond the outer nuclei. For the nuclei and settings of the example above, a
-row has 1,157 functions, not 1,285. `cartesian_collinear_operators` returns the matrices. Rows have no file format.
+Each nucleus can have its own spacing along the row (`core_spacing`) and across it (`transverse_spacing`), where the smallest
+one counts for all. With the option `q` the code sets the usual spacing for each charge, core boxes of q or q + 1 sites per side,
+q × q × L products for a shell, T = 2.8, and a lattice that reaches 10 bohr beyond the outer nuclei. For the nuclei and settings of
+the example above, a row has 1,157 functions, not 1,285. `cartesian_collinear_operators` returns the matrices. Rows have no file
+format.
 
 ## 13. What the saved file says
 
@@ -201,8 +216,8 @@ Gaussians lack two of these numbers, see [Files](file_formats.md).
 ## 14. Checks that stop a run
 
 - The box does not suit the shells. A core box does not fit into the lattice ("the box is too small"), the nuclei are too
-  far apart for this box (Section 4), or an outer slab would be thicker than n\_s, because the lattice is much longer in one
-  direction than in the others. The message says which, and what to change.
+  far apart for this box (Section 4), or, with `xmax_parallel` and `xmax_transverse`, an outer slab would be thicker than n\_s,
+  because the lattice is much longer in one direction than in the others. The message says which, and what to change.
 - d is not smaller than T, or a β\_A is not positive.
 - A site is covered twice or not at all, or a block is not orthonormal to 1e-8 (1e-10 for a row).
 - An interval has fewer sites than functions, or an integral w\_f is 1e-12 or smaller.

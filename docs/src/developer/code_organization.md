@@ -15,7 +15,7 @@ makes their grid. `atomic_operators` gives the radial matrices, and `atomic_ida_
 the start is the same, up to `atomic_operators`. `coiflet_angular_profile` makes one set of angular functions, and
 `build_atomic_shell_local_angular_assembly` takes one set for each radial function.
 `build_atomic_injected_angular_one_body_benchmark` gives H, and `build_atomic_injected_angular_hfdmrg_payload` adds V and
-orbitals to start from. **Molecule in nested Cartesian gausslets:** for one atom at the origin or two equal atoms on the z
+orbitals to start from. **Molecule in nested Cartesian gausslets:** for one atom at the origin or two atoms on the z
 axis, `cartesian_base_hamiltonian` does everything, and `write_cartesian_ida_hamiltonian` saves the result. For any nuclei
 on this axis, call `cartesian_collinear_working_basis`, then `cartesian_collinear_operators`. To add residual Gaussians,
 call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian` or `cartesian_collinear_operators`.
@@ -35,7 +35,7 @@ Each folder inside `cartesian` is one module.
 
 ## The Cartesian code, from the nuclei to the Hamiltonian
 
-| Step, for one atom or two equal atoms | File in `src/cartesian` | Main function |
+| Step, for one atom or two atoms | File in `src/cartesian` | Main function |
 | :--- | :--- | :--- |
 | 1. Check the input | `cartesian_base_hamiltonian.jl` | `_cartesian_base_inputs` |
 | 2. Map the axes and lay out the parent lattice | `pqs_source_box_route_driver_helpers.jl` | `cartesian_parent` |

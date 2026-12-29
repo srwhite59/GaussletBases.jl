@@ -58,7 +58,7 @@ using GaussletBases, LinearAlgebra, SpecialFunctions      # the last one has erf
 
 beryllium = (; atom_symbols = ["Be"], nuclear_charges = [4.0],
              atom_locations = [(0.0, 0.0, 0.0)], nup = 2, ndn = 2)
-basis = (; q = 4, core_spacing = 0.075, radius = 10.0)
+basis = (; q = 4)
 gaussians = (; basis_by_center = ["cc-pVQZ"], lmax = 1, uncontracted = true)
 system = cartesian_residual_gto_mwg_system(beryllium; basis, supplement = gaussians)
 h, V = one_body_hamiltonian(system.hamiltonian), system.hamiltonian.electron_electron_ida
@@ -118,8 +118,8 @@ constant = screened_hartree_energy_constant(correction)
 With `hartree_fock` from the page [Molecules and chains](molecules.md):
 
 ```julia
-println("without: ", hartree_fock(h, V, 2, 2), " Ha")
-println("with screening: ", hartree_fock(h_screened, V, 2, 2) + constant, " Ha")
+println("without: ", hartree_fock(h, V, 2, 2).energy, " Ha")
+println("with screening: ", hartree_fock(h_screened, V, 2, 2).energy + constant, " Ha")
 ```
 
 This gives −14.58618 and −14.56530 Ha. The exact value is −14.57302 Ha. J takes about half a minute, because the potential is evaluated

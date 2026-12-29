@@ -139,6 +139,42 @@ function check_residual_gaussian_metric(values, tau_abs, tau_rel, label)
         throw(ArgumentError("$(label) has a negative eigenvalue beyond tolerance"))
     return tau
 end
+# The shell of a Gaussian, from its label: "s5" is the fifth s function of a set, and "a_px2", "a_py2" and "a_pz2" are "p2".
+function gaussian_shell(label)
+    parts = match(r"(?:^|[ _])([spdfghi])[xyz0-9_]*?(\d+)$", label)
+    return isnothing(parts) ? String(label) : parts[1] * parts[2]
+end
+
+# The shells to leave out at a nucleus so that the overlap matrix of what the others add has all eigenvalues above the cutoff.
+# Each time it is the shell without which the smallest eigenvalue is largest.
+function shells_below_cutoff(overlap, shells, cutoff)
+    smallest(kept) = any(kept) ? eigmin(Symmetric(overlap[kept, kept])) : Inf
+    kept, left_out = trues(length(shells)), String[]
+    while smallest(kept) <= cutoff
+        push!(left_out, argmax(shell -> smallest(kept .& (shells .!= shell)), unique(shells[kept])))
+        kept .&= shells .!= last(left_out)
+    end
+    return left_out
+end
+
+# The Gaussians of a nucleus become orthonormal with the inverse square root of an overlap matrix. If they are nearly dependent, the
+# call stops and says which to leave out. Leaving out a combination in place of a function would change all others, so that the
+# energy would jump where its eigenvalue passes the cutoff.
+# `already_out` lists what `leave_out` names for each nucleus. It is nothing for a call that takes the Gaussians themselves.
+function check_independence(X, S_AA, labels, owners, nuclei, already_out, cutoff)
+    overlap = _rg_sym(S_AA - transpose(X) * X)
+    left_out = map(1:nuclei) do nucleus
+        rows = findall(==(nucleus), owners)
+        shells_below_cutoff(overlap[rows, rows], gaussian_shell.(labels[rows]), cutoff)
+    end
+    all(isempty, left_out) && return
+    names = ["$(join(shells, ", ")) at nucleus $nucleus" for (nucleus, shells) in enumerate(left_out) if !isempty(shells)]
+    how = isnothing(already_out) ? "of the Gaussians in `supplement`" : "so leave_out = $(map(vcat, already_out, left_out))"
+    throw(ArgumentError("the gausslets already describe a combination of the added Gaussians: what it adds is below the cutoff $cutoff. " *
+        "Leave out $(join(names, " and ")), $how. On a curve leave out the same functions at every distance. " *
+        "With below_cutoff = :drop only the combination is left out, but then the energy can jump by some mHa"))
+end
+
 function owner_residual_gaussian_block(X, S_AA, owner_indices, owner, nA, cutoff,
     tau_neg_abs, tau_neg_rel; candidate_keep = trues(nA))
     indices = [index for index in findall(==(owner), owner_indices) if candidate_keep[index]]

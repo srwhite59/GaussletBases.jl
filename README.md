@@ -27,7 +27,7 @@ using GaussletBases, LinearAlgebra
 
 nuclei = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
             atom_locations = [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)], nup = 1, ndn = 1)
-basis = (; q = 5, core_spacing = 0.3, xmax_parallel = 10.7, xmax_transverse = 10.0)
+basis = (; q = 5)                               # functions along each edge of a shell
 gaussians = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1)
 
 molecule = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = gaussians)
@@ -64,8 +64,7 @@ exactly, a molecule in an electric field, and which settings give which error.
 There are also a [correction for the core electrons](https://srwhite59.github.io/GaussletBases.jl/stable/manual/reference_density_hartree_screening/) and a way to
 [read orbitals from PySCF](https://srwhite59.github.io/GaussletBases.jl/stable/manual/external_cartesian_gto_transfer/) into a gausslet basis.
 
-**Not yet possible:** nuclei that are not on a line, such as those of water. For two unlike nuclei there is no single call yet, but the manual has
-LiH as a worked case. The library's own solvers stay small. For many electrons hand h and V to a program such as
+**Not yet possible:** nuclei that are not on a line, such as those of water. The library's own solvers stay small. For many electrons hand h and V to a program such as
 [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl).
 
 ## Documentation

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` take two unlike nuclei, such as those of LiH. Each nucleus
+  has its own spacing and its own Gaussian set. Only `q` is needed now, also for a row of atoms with `cartesian_collinear_working_basis`:
+  the spacings and the size of the box have usual values.
+  New settings are `padding` (how far the box reaches beyond the nuclei), `keep_within` (gausslets farther than this from all nuclei
+  are left out) and `angular_resolution_scale` (1.0 instead of 1.4 puts more functions along the bond, for molecules with p electrons),
+  and for the Gaussians `leave_out`, `cutoff` and `below_cutoff`.
+
+### Changed
+- If the gausslets already describe a combination of the added Gaussians (an eigenvalue of 10⁻⁸ or less), the call stops
+  and says which function to leave out. Before, it left out the combination, which changed all other added functions of that atom, and the
+  energy could jump by some millihartree along a curve. `below_cutoff = :drop` still does this. With the usual spacing this concerns
+  single atoms only from q = 6 on, with cc-pV5Z or cc-pV6Z for Li, C, O and Ne.
+
 ## v0.3.0
 
 ### Added

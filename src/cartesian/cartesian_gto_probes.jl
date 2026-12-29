@@ -128,8 +128,11 @@ function gto_overlap_matrix(working, probes; block_indices = nothing)
     return Matrix{Float64}(overlap[indices, :])
 end
 
-gto_overlap_matrix(base::NamedTuple, probes; block_indices = nothing) =
-    gto_overlap_matrix(_working_basis(base), probes; block_indices)
+function gto_overlap_matrix(base::NamedTuple, probes; block_indices = nothing)
+    overlap = gto_overlap_matrix(_working_basis(base), probes)[_kept_gausslets(base), :]
+    indices = _gto_block_indices(size(overlap, 1), block_indices)
+    return isnothing(indices) ? overlap : overlap[indices, :]
+end
 
 function gto_overlap_matrix(
     working::_CartesianResidualGTOMWGSystem,
@@ -141,8 +144,8 @@ function gto_overlap_matrix(
         all(isfinite, orbital.exponents) && all(isfinite, orbital.coefficients),
         probe_representation.orbitals) ||
         throw(ArgumentError("GTO probe orbitals must be finite"))
-    nG, _, nR = _validate_cartesian_residual_gto_mwg_system(
-        working.hamiltonian, working.terminal_basis, working.supplement, working.residual)
+    nG, = _validate_cartesian_residual_gto_mwg_system(
+        working.hamiltonian, working.terminal_basis, working.supplement, working.residual, working.kept)
     S_GX = CartesianFinalBasisRealization._terminal_residual_mixed_overlap(
         working.terminal_basis, working.parent_axis_bundles, probe_representation)
     S_AX = _cartesian_supplement_cross_overlap(working.supplement, probe_representation)
@@ -152,12 +155,10 @@ function gto_overlap_matrix(
         throw(DimensionMismatch("supplemented-system GTO overlap column mismatch"))
     S_RX = transpose(working.residual.T_G) * S_GX +
            transpose(working.residual.T_A) * S_AX
-    overlap = [S_GX; S_RX]
-    size(overlap, 1) == nG + nR ||
-        throw(DimensionMismatch("supplemented-system final GTO overlap dimension mismatch"))
+    overlap = [S_GX[working.kept, :]; S_RX]
     all(isfinite, overlap) ||
         throw(ArgumentError("supplemented-system final GTO overlap is not finite"))
-    indices = _gto_block_indices(nG + nR, block_indices)
+    indices = _gto_block_indices(size(overlap, 1), block_indices)
     indices === nothing && return overlap
     return Matrix{Float64}(overlap[indices, :])
 end

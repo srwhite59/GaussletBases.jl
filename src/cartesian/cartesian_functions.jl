@@ -8,6 +8,7 @@ struct _CartesianFunctions
     blocks::Vector{NamedTuple}      # (; states, coefficients, count), with `I` for the products themselves
     orbitals::Vector{CartesianGaussianShellOrbitalRepresentation3D}
     residual::Matrix{Float64}       # a column for each residual Gaussian: first the blocks, then the Gaussians
+    kept::AbstractVector{Int}       # which functions of the blocks belong to the basis
 end
 
 # What the functions of this file take. A Hamiltonian is refused with a hint.
@@ -21,7 +22,8 @@ _function_block(states, ::Nothing) = (; states, coefficients = LinearAlgebra.I, 
 _function_block(states, coefficients) = (; states, coefficients, count = size(coefficients, 2))
 
 function _cartesian_functions(basis::_CartesianCollinearWorkingBasis;
-        orbitals = CartesianGaussianShellOrbitalRepresentation3D[], residual = zeros(basis.terminal_basis.final_dimension, 0))
+        orbitals = CartesianGaussianShellOrbitalRepresentation3D[], residual = zeros(basis.terminal_basis.final_dimension, 0),
+        kept = 1:basis.terminal_basis.final_dimension)
     axes = map([:x, :y, :z]) do axis
         lattice = _nested_axis_pgdg(basis.parent_axis_bundles, axis)
         layer = lattice.auxiliary_layer
@@ -29,14 +31,14 @@ function _cartesian_functions(basis::_CartesianCollinearWorkingBasis;
             mapping = mapping(lattice.basis), lattice.centers, step = _lattice_step(mapping(lattice.basis), lattice.centers))
     end
     blocks = [_function_block(block.support_states, block.coefficients) for block in basis.terminal_basis.blocks]
-    return _CartesianFunctions(axes, blocks, orbitals, residual)
+    return _CartesianFunctions(axes, blocks, orbitals, residual, kept)
 end
 
 _cartesian_functions(system::_CartesianResidualGTOMWGSystem) = _cartesian_functions(
     _CartesianCollinearWorkingBasis(system.terminal_basis, system.parent_axis_bundles);
-    system.supplement.orbitals, residual = [system.residual.T_G; system.residual.T_A])
+    system.supplement.orbitals, residual = [system.residual.T_G; system.residual.T_A], system.kept)
 
-_cartesian_functions(base::NamedTuple) = _cartesian_functions(_working_basis(base))
+_cartesian_functions(base::NamedTuple) = _cartesian_functions(_working_basis(base); kept = _kept_gausslets(base))
 
 function _working_basis(base::NamedTuple)
     haskey(base, :terminal_basis) && haskey(base, :parent) ||
@@ -58,10 +60,8 @@ function _cartesian_functions(basis)
     parent = _cartesian_parent_state_basis(raw.gausslets)
     n = raw.gausslets.metadata.final_dimension
     residual = raw.raw_to_final === LinearAlgebra.I ? zeros(n, 0) : raw.raw_to_final[:, (n + 1):end]
-    return _CartesianFunctions(axes, [_function_block(parent.states, parent.coefficients)], raw.gaussians.orbitals, residual)
+    return _CartesianFunctions(axes, [_function_block(parent.states, parent.coefficients)], raw.gaussians.orbitals, residual, 1:n)
 end
-
-_gausslet_count(functions) = sum(block.count for block in functions.blocks)
 
 # The factors of all functions along axis a at some points: of the lattice functions, and of the primitives of each Gaussian.
 function _factors(functions, a, points)
@@ -100,7 +100,6 @@ evaluate_basis(basis::_CartesianBasis, point::AbstractVector{<:Real}) =
 function evaluate_basis(basis, points::AbstractMatrix{<:Real})
     size(points, 2) == 3 || throw(ArgumentError("points needs three columns, x, y and z"))
     functions = _cartesian_functions(basis)
-    n = _gausslet_count(functions)
     parts = map(Iterators.partition(axes(points, 1), 500)) do rows
         x, y, z = [_factors(functions, a, Float64.(points[rows, a])) for a in 1:3]
         blocks = [[x.lattice[p, i] * y.lattice[p, j] * z.lattice[p, k] for p in eachindex(rows), (i, j, k) in block.states] *
@@ -108,9 +107,9 @@ function evaluate_basis(basis, points::AbstractMatrix{<:Real})
         gaussians = [(gx .* gy .* gz) * g.coefficients
             for (gx, gy, gz, g) in zip(x.gaussians, y.gaussians, z.gaussians, functions.orbitals)]
         raw = reduce(hcat, [blocks; gaussians])
-        [raw[:, 1:n] raw * functions.residual]
+        [raw[:, functions.kept] raw * functions.residual]
     end
-    return reduce(vcat, parts; init = zeros(0, n + size(functions.residual, 2)))
+    return reduce(vcat, parts; init = zeros(0, length(functions.kept) + size(functions.residual, 2)))
 end
 
 """
@@ -119,7 +118,7 @@ end
 The numbers of those functions of a Cartesian basis that are gausslets or combinations of gausslets. The functions after them
 are residual Gaussians.
 """
-gausslet_range(basis) = 1:_gausslet_count(_cartesian_functions(basis))
+gausslet_range(basis) = 1:length(_cartesian_functions(basis).kept)
 
 # A set of functions as arrays: the coefficients of the products at [k, j, i, function], cut to the lattice functions that
 # occur (`ranges`), and those of the Gaussians at [Gaussian, function]. `parts` holds pairs of states and coefficients.
@@ -139,11 +138,29 @@ function _combined_set(functions, raw)
     return _function_set(parts, raw[(last(stops) + 1):end, :])
 end
 
-# All final functions: a set for each block, and a last one for the residual Gaussians.
+# All final functions: a set for each block that keeps any, and a last one for the residual Gaussians.
 function _final_sets(functions)
-    unit(block) = Matrix(1.0LinearAlgebra.I, block.count, block.count)
-    sets = [_function_set([(b.states, b.coefficients * unit(b))], zeros(length(functions.orbitals), b.count)) for b in functions.blocks]
+    stops = cumsum(block.count for block in functions.blocks)
+    sets = map(functions.blocks, stops) do block, stop
+        columns = [i - stop + block.count for i in functions.kept if stop - block.count < i <= stop]
+        unit = Matrix(1.0LinearAlgebra.I, block.count, block.count)[:, columns]
+        _function_set([(block.states, block.coefficients * unit)], zeros(length(functions.orbitals), length(columns)))
+    end
+    filter!(set -> size(set.products, 4) > 0, sets)
     return isempty(functions.residual) ? sets : [sets; _combined_set(functions, functions.residual)]
+end
+
+# The mean position of each function of a terminal basis, with x, y and z in each row.
+function _mean_positions(terminal_basis, bundles)
+    columns = map(terminal_basis.blocks) do block
+        (; states, coefficients, count) = _function_block(block.support_states, block.coefficients)
+        set = _function_set([(states, coefficients * Matrix(1.0LinearAlgebra.I, count, count))], zeros(0, count))
+        map(((3, :x), (2, :y), (1, :z))) do (axis, name)
+            position = _nested_axis_pgdg(bundles, name).position[set.ranges[axis], set.ranges[axis]]
+            vec(sum(set.products .* _along_axis(set.products, axis, position); dims = (1, 2, 3)))
+        end
+    end
+    return reduce(vcat, [reduce(hcat, column) for column in columns])
 end
 
 # Multiplies an array by a matrix along one of its axes.
@@ -441,10 +458,10 @@ function potential_matrix(basis, potential; tolerance::Real = 1.0e-7)
         throw(ArgumentError("the lattice of the basis needs at least two functions along each axis"))
     # Eight combinations of all functions with random signs. The errors of the integrals between them are as large as that of the
     # whole matrix, at a small part of the work.
-    n = _gausslet_count(functions)
+    n = length(functions.kept)
     signs = [mod(i^2 * sqrt(p), 1) < 0.5 ? 1.0 : -1.0 for i in 1:(n + size(functions.residual, 2)), p in (2, 3, 5, 7, 11, 13, 17, 19)]
     combinations = functions.residual * signs[(n + 1):end, :]
-    combinations[1:n, :] .+= signs[1:n, :]
+    combinations[functions.kept, :] .+= signs[1:n, :]
     trial = _combined_set(functions, combinations)
     function trial_integrals(box, extra)
         factors, values = _box_grid(functions, potential, box, extra)

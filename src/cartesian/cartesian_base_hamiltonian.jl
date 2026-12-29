@@ -1,11 +1,6 @@
 const _CARTESIAN_BASE_SYSTEM_KEYS = Set((:atom_symbols, :nuclear_charges, :atom_locations, :nup, :ndn))
-const _CARTESIAN_BASE_SIZE_KEYS = Set((:ns, :q))
-const _CARTESIAN_BASE_H_BASIS_REQUIRED_KEYS = Set((:core_spacing, :radius))
-const _CARTESIAN_BASE_H2_BASIS_REQUIRED_KEYS = Set((:core_spacing, :xmax_parallel, :xmax_transverse))
-const _CARTESIAN_BASE_OPTIONAL_BASIS_KEYS = Set((:parent_axis_family,
-    :reference_spacing, :tail_spacing, :nesting, :source_span, :s_factor,
-    :coulomb_accuracy))
-const _CARTESIAN_BASE_H_OPTIONAL_BASIS_KEYS = union(_CARTESIAN_BASE_OPTIONAL_BASIS_KEYS, Set((:d,)))
+const _CARTESIAN_BASE_BASIS_KEYS = Set((:q, :ns, :core_spacing, :padding, :keep_within, :tail_spacing, :nesting, :s_factor,
+    :coulomb_accuracy, :parent_axis_family, :reference_spacing, :source_span))
 
 struct CartesianParentResidualRegion
     region_key::Symbol
@@ -37,9 +32,6 @@ function _cartesian_base_check_keys(input, label, required, optional = ())
     push!(message, "it must have $(names(required))" * (isempty(optional) ? "" : ", and can have $(names(optional))"))
     throw(ArgumentError(join(message, "; ")))
 end
-
-_cartesian_base_check_basis_keys(basis, required, optional = _CARTESIAN_BASE_OPTIONAL_BASIS_KEYS) =
-    _cartesian_base_check_keys(basis, "basis", required, union(optional, _CARTESIAN_BASE_SIZE_KEYS))
 
 _cartesian_base_get_positive(basis, key, default) =
     haskey(basis, key) ? _cartesian_base_positive(getproperty(basis, key), "basis.$(key)") : default
@@ -137,30 +129,37 @@ function _cartesian_base_size_parts(basis, nesting)
     return (; ns, q, q_rule, ns_source = :legacy_q_compatibility)
 end
 
-function _cartesian_base_diatomic_basis_parts(basis)
-    _cartesian_base_check_basis_keys(basis, _CARTESIAN_BASE_H2_BASIS_REQUIRED_KEYS)
-    nesting = _cartesian_base_nesting(basis)
-    size_parts = _cartesian_base_size_parts(basis, nesting)
-    nesting === :wl && size_parts.ns < 4 &&
-        throw(ArgumentError("basis.ns must be at least 4 for z-axis diatomic nesting=:wl"))
-    source_span = _cartesian_base_source_span(basis)
-    return (; size_parts...,
-        core_spacing = _cartesian_base_positive(basis.core_spacing, "basis.core_spacing"),
-        s_factor = _cartesian_base_s_factor(basis),
-        radius = nothing, d = nothing,
-        xmax_parallel = _cartesian_base_positive(basis.xmax_parallel, "basis.xmax_parallel"),
-        xmax_transverse = _cartesian_base_positive(basis.xmax_transverse, "basis.xmax_transverse"),
-        nesting, source_span,
-        coulomb_accuracy = _cartesian_base_coulomb_accuracy(basis),
-        parent_axis_family = _cartesian_base_parent_axis_family(basis),
-        reference_spacing = _cartesian_base_get_positive(basis, :reference_spacing, 1.0),
-        tail_spacing = _cartesian_base_get_positive(basis, :tail_spacing, 10.0))
+# The spacing at each nucleus: the standard one for its charge, one number for all, or one for each.
+function _cartesian_base_core_spacings(basis, charges, ns)
+    given = haskey(basis, :core_spacing) ? basis.core_spacing : _default_core_spacing.(charges, ns)
+    spacings = given isa Real ? fill(given, length(charges)) : collect(given)
+    length(spacings) == length(charges) ||
+        throw(ArgumentError("basis.core_spacing must be a number, or hold one number for each nucleus"))
+    return [_cartesian_base_positive(spacing, "basis.core_spacing") for spacing in spacings]
+end
+
+# How far the lattice reaches from the middle of the system. `padding` is the distance from the nuclei. The older names count
+# from the middle, and `xmax_parallel` includes half the bond.
+function _cartesian_base_box(basis, locations)
+    names = length(locations) == 1 ? (:radius,) : (:xmax_parallel, :xmax_transverse)
+    given = filter(name -> haskey(basis, name), names)
+    isempty(given) || !haskey(basis, :padding) ||
+        throw(ArgumentError("basis has padding and $(join(given, " and ")). Both say how large the box is, so give one of them"))
+    length(given) in (0, length(names)) ||
+        throw(ArgumentError("basis has only one of $(join(names, " and ")). Give both, or padding in their place"))
+    empty = (; radius = nothing, xmax_parallel = nothing, xmax_transverse = nothing, outer_by_layer = false)
+    isempty(given) || return merge(empty,
+        NamedTuple{names}(map(name -> _cartesian_base_positive(getproperty(basis, name), "basis.$name"), names)))
+    padding = _cartesian_base_get_positive(basis, :padding, 10.0)
+    length(locations) == 1 && return merge(empty, (; radius = padding))
+    return merge(empty, (; xmax_parallel = padding + abs(locations[2][3] - locations[1][3]) / 2, xmax_transverse = padding,
+        outer_by_layer = true))
 end
 
 function _cartesian_base_location(value)
     value isa Tuple || throw(ArgumentError("nuclear center must be a fixed 3-tuple"))
     length(value) == 3 || throw(ArgumentError("nuclear center must have three coordinates"))
-    location = ntuple(axis -> Float64(value[axis]), 3)
+    location = ntuple(axis -> Float64(value[axis]) + 0.0, 3)       # -0.0 becomes 0.0
     all(isfinite, location) || throw(ArgumentError("nuclear coordinates must be finite"))
     return location
 end
@@ -193,36 +192,38 @@ const _CALL_FOR_OTHER_NUCLEI = "For other nuclei on the z axis use cartesian_col
     "Nuclei that are not on a line are not possible yet."
 
 function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
-    base = _cartesian_base_system_parts(system)
-    symbols, charges, locations = base.symbols, base.charges, base.locations
-    if length(symbols) == 1
-        _cartesian_base_check_basis_keys(
-            basis, _CARTESIAN_BASE_H_BASIS_REQUIRED_KEYS, _CARTESIAN_BASE_H_OPTIONAL_BASIS_KEYS)
-        locations[1] == (0.0, 0.0, 0.0) ||
-            throw(ArgumentError("a single atom must be at (0, 0, 0)"))
-        nesting = _cartesian_base_nesting(basis)
-        size_parts = _cartesian_base_size_parts(basis, nesting)
-        source_span = _cartesian_base_source_span(basis)
-        core_spacing = _cartesian_base_positive(basis.core_spacing, "basis.core_spacing")
-        return merge(base, (; kind = :h, size_parts...,
-            core_spacing,
-            s_factor = _cartesian_base_s_factor(basis),
-            radius = _cartesian_base_positive(basis.radius, "basis.radius"),
-            d = _cartesian_base_atom_mapping_d(basis, core_spacing), xmax_parallel = nothing,
-            xmax_transverse = nothing, nesting, source_span,
-            coulomb_accuracy = _cartesian_base_coulomb_accuracy(basis),
-            parent_axis_family = _cartesian_base_parent_axis_family(basis),
-            reference_spacing = _cartesian_base_get_positive(basis, :reference_spacing, 1.0),
-            tail_spacing = _cartesian_base_get_positive(basis, :tail_spacing, 10.0)))
-    elseif length(symbols) == 2
-        symbols[1] == symbols[2] && charges[1] == charges[2] ||
-            throw(ArgumentError("two atoms must be equal here. $_CALL_FOR_OTHER_NUCLEI"))
+    parts = _cartesian_base_system_parts(system)
+    (; symbols, charges, locations) = parts
+    length(symbols) in (1, 2) ||
+        throw(ArgumentError("this call takes one atom at (0, 0, 0), or two atoms on the z axis. $_CALL_FOR_OTHER_NUCLEI"))
+    single = length(symbols) == 1
+    _cartesian_base_check_keys(basis, "basis", (),
+        union(_CARTESIAN_BASE_BASIS_KEYS, single ? (:radius, :d) : (:xmax_parallel, :xmax_transverse, :angular_resolution_scale)))
+    if single
+        only(locations) == (0.0, 0.0, 0.0) || throw(ArgumentError("a single atom must be at (0, 0, 0)"))
+    else
         all(location -> location[1] == 0.0 && location[2] == 0.0, locations) ||
             throw(ArgumentError("two atoms must lie on the z axis, with x = y = 0"))
         locations[1][3] != locations[2][3] || throw(ArgumentError("both atoms are at the same place"))
-        return merge(base, (; kind = :h2), _cartesian_base_diatomic_basis_parts(basis))
     end
-    throw(ArgumentError("this call takes one atom at (0, 0, 0), or two equal atoms on the z axis. $_CALL_FOR_OTHER_NUCLEI"))
+    nesting = _cartesian_base_nesting(basis)
+    size_parts = _cartesian_base_size_parts(basis, nesting)
+    single || nesting === :pqs || size_parts.ns >= 4 ||
+        throw(ArgumentError("basis.ns must be at least 4 for z-axis diatomic nesting=:wl"))
+    core_spacings = _cartesian_base_core_spacings(basis, charges, size_parts.ns)
+    # One number if it is the same for all nuclei, otherwise the list.
+    core_spacing = allequal(core_spacings) ? first(core_spacings) : core_spacings
+    return merge(parts, (; kind = single ? :h : :h2, size_parts..., core_spacing, core_spacings,
+        s_factor = _cartesian_base_s_factor(basis),
+        d = single ? _cartesian_base_atom_mapping_d(basis, core_spacing) : nothing,
+        _cartesian_base_box(basis, locations)..., nesting,
+        source_span = _cartesian_base_source_span(basis),
+        coulomb_accuracy = _cartesian_base_coulomb_accuracy(basis),
+        parent_axis_family = _cartesian_base_parent_axis_family(basis),
+        reference_spacing = _cartesian_base_get_positive(basis, :reference_spacing, 1.0),
+        tail_spacing = _cartesian_base_get_positive(basis, :tail_spacing, 10.0),
+        angular_resolution_scale = _cartesian_base_get_positive(basis, :angular_resolution_scale, single ? nothing : 1.4),
+        keep_within = _cartesian_base_get_positive(basis, :keep_within, nothing)))
 end
 
 function _cartesian_base_route(kind, nesting)
@@ -276,8 +277,8 @@ function _cartesian_base_stages(input, coulomb_expansion::CoulombGaussianExpansi
     spacing_inputs = (;
         q = input.q, n_s = input.ns, reference_spacing = input.reference_spacing, tail_spacing = input.tail_spacing,
         q_to_core_spacing_rule = input.q_rule, core_spacing = input.core_spacing,
-        s_factor = input.s_factor,
-        xmax_parallel = input.xmax_parallel, xmax_transverse = input.xmax_transverse)
+        s_factor = input.s_factor, angular_resolution_scale = input.angular_resolution_scale,
+        xmax_parallel = input.xmax_parallel, xmax_transverse = input.xmax_transverse, outer_by_layer = input.outer_by_layer)
     parent_inputs = (;
         parent_axis_bundle_backend = :pgdg_localized_experimental, parent_axis_family = input.parent_axis_family,
         coulomb_expansion,
@@ -764,7 +765,7 @@ _cartesian_base_axis_counts_tuple(axis_counts) =
     (Int(axis_counts.x), Int(axis_counts.y), Int(axis_counts.z))
 
 function _cartesian_base_mapping_s_standard(input)
-    values = Float64[sqrt(charge * input.core_spacing) for charge in input.charges]
+    values = sqrt.(input.charges .* input.core_spacings)
     return input.kind === :h ? only(values) : values
 end
 
@@ -901,18 +902,21 @@ function _cartesian_recipe_provenance(input, parent, base_dimension;
         mapping_s_standard = _cartesian_base_mapping_s_standard(input),
         mapping_s_effective = _cartesian_base_mapping_s_effective(input),
         reference_spacing = input.reference_spacing, tail_spacing = input.tail_spacing,
+        angular_resolution_scale = input.angular_resolution_scale,
         parent_axis_family = input.parent_axis_family,
         radius = input.radius, xmax_parallel = input.xmax_parallel,
-        xmax_transverse = input.xmax_transverse,
+        xmax_transverse = input.xmax_transverse, outer_by_layer = input.outer_by_layer,
         extent_source = input.kind === :h ? :one_center_radius : :z_axis_diatomic_padding_extents,
         parent_axis_counts = _cartesian_base_axis_counts_tuple(parent.axis_counts),
         atom_symbols = copy(input.symbols), nuclear_charges = copy(input.charges),
         atom_locations = _cartesian_base_atom_location_matrix(input), nup = input.nup, ndn = input.ndn,
-        basisname = isnothing(supplement_input) ? nothing : first(supplement_input.basis_by_center),
+        basisname = isnothing(supplement_input) ? nothing : join(unique(supplement_input.basis_by_center), ", "),
+        basis_by_center = isnothing(supplement_input) ? nothing : supplement_input.basis_by_center,
         basisfile = isnothing(supplement_input) ? nothing : supplement_input.basisfile,
         lmax = isnothing(supplement_input) ? nothing : supplement_input.lmax,
         uncontracted = isnothing(supplement_input) ? nothing : supplement_input.uncontracted,
         width_filtering = isnothing(supplement_input) ? nothing : supplement_input.width_filtering,
+        leave_out = isnothing(supplement_input) ? nothing : supplement_input.leave_out,
         base_dimension, residual_dimension, augmented_dimension = base_dimension + residual_dimension,
     )
 end
@@ -976,13 +980,14 @@ function _cartesian_base_write_hamiltonian(path, ham, base)
         core_spacing = input.core_spacing,
         s_factor = input.s_factor,
         reference_spacing = input.reference_spacing, tail_spacing = input.tail_spacing,
+        angular_resolution_scale = input.angular_resolution_scale,
         parent_axis_family = input.parent_axis_family,
         parent_axis_counts = _cartesian_base_axis_counts_tuple(parent.axis_counts),
         mapping_kind, mapping_d = input.d, radius = input.radius,
         mapping_s_factor = input.s_factor,
         mapping_s_standard = _cartesian_base_mapping_s_standard(input),
         mapping_s_effective = _cartesian_base_mapping_s_effective(input),
-        xmax_parallel = input.xmax_parallel, xmax_transverse = input.xmax_transverse,
+        xmax_parallel = input.xmax_parallel, xmax_transverse = input.xmax_transverse, outer_by_layer = input.outer_by_layer,
         atom_symbols = copy(input.symbols), nuclear_charges = copy(input.charges),
         atom_locations = _cartesian_base_atom_location_matrix(input),
         nup = input.nup, ndn = input.ndn, final_dimension = size(ham.kinetic, 1))
@@ -997,22 +1002,23 @@ end
 """
     cartesian_base_hamiltonian(system; basis, hamfile=nothing)
 
-The Hamiltonian of an atom, or of two equal atoms, in gausslets alone. The result is a [`CartesianIDAHamiltonian`](@ref). With added
+The Hamiltonian of an atom, or of two atoms, in gausslets alone. The result is a [`CartesianIDAHamiltonian`](@ref). With added
 Gaussians, [`cartesian_residual_gto_mwg_system`](@ref) gives much smaller errors.
 
 `system` has the fields `atom_symbols`, `nuclear_charges` and `atom_locations`, with one entry for each nucleus, and the numbers of
-electrons `nup` and `ndn`. An atom sits at (0, 0, 0). Two atoms lie on the z axis and have the same charge.
+electrons `nup` and `ndn`. An atom sits at (0, 0, 0). Two atoms lie on the z axis, and they can be unlike.
 
-`basis` needs
+`basis` needs only `q`, the number of functions along each edge of a shell. The other settings have a value that works. All lengths are in
+bohr, and the page [Molecules and chains](@ref) says more about them:
 
-- `q`, the number of functions along each edge of a shell;
-- `core_spacing`, the distance between neighbors at a nucleus;
-- for an atom `radius`, for two atoms `xmax_parallel` and `xmax_transverse`: how far the lattice reaches from the middle of the system.
-  `xmax_parallel` includes half the bond length.
-
-All lengths are in bohr. The page [Molecules and chains](@ref) says how to choose them. These settings are optional:
-
+- `core_spacing`, the distance between neighbors at a nucleus: a number, or a list with one for each nucleus. If it is not given, it is
+  1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q. For `nesting = :wl` take `ns` in place of q;
+- `padding = 10.0`, how far the lattice reaches beyond the nuclei. The older names are `radius` for an atom, and for two atoms `xmax_transverse`
+  and `xmax_parallel`, which counts from the middle of the molecule and includes half the bond length;
+- `keep_within`, not given: the gausslets whose mean position is farther from all nuclei than this are left out at the end;
 - `tail_spacing = 10.0`, the limit of the distance between neighbors very far from the nuclei;
+- `angular_resolution_scale = 1.4`, for two atoms: how far apart the functions may stand along a long shell around both, compared with
+  those around a single atom. 1.0 takes more functions along the bond, which helps when p orbitals are occupied;
 - `nesting = :pqs`, or `:wl` for the older White–Lindsey shells. For these q is smaller by 2 at the same size. `ns` names the size for both:
   it is q for `:pqs` and q + 2 for `:wl`;
 - `s_factor = 1.0`: smaller values make the distances grow more slowly away from the nucleus;
@@ -1025,8 +1031,7 @@ A name that the call does not know stops it. `hamfile` is a path under which the
 ```julia
 hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0],
             atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
-basis = (; q = 3, core_spacing = 0.6, radius = 8.0)
-ham = cartesian_base_hamiltonian(hydrogen; basis)
+ham = cartesian_base_hamiltonian(hydrogen; basis = (; q = 3))
 ```
 """
 function cartesian_base_hamiltonian(
@@ -1046,7 +1051,7 @@ _cartesian_base_pgdg(base) =
 """
     cartesian_base_working_basis(system; basis)
 
-The basis of [`cartesian_base_hamiltonian`](@ref) without its matrices, for one atom or two equal atoms. You can ask it for the functions
+The basis of [`cartesian_base_hamiltonian`](@ref) without its matrices, for one atom or two atoms. You can ask it for the functions
 themselves and for your own matrices: [`evaluate_basis`](@ref), [`centers`](@ref), [`integral_weights`](@ref), [`potential_matrix`](@ref),
 [`position_matrices`](@ref) and [`gto_overlap_matrix`](@ref).
 
@@ -1065,8 +1070,30 @@ function cartesian_base_working_basis(system::NamedTuple; basis::NamedTuple,
     terminal_inventory = (; final_dimension = terminal_basis.final_dimension,
         rows = _cartesian_terminal_inventory_rows(transforms, parent.parent_axis_bundle_object))
     terminal_due_diligence = _cartesian_terminal_due_diligence_report(input, parent, transforms)
-    return (; input, parent, terminal_basis, coulomb_expansion, source_mode_provenance, terminal_inventory,
+    kept = _gausslets_within(terminal_basis, parent.parent_axis_bundle_object, input.locations, input.keep_within)
+    return (; input, parent, terminal_basis, kept, coulomb_expansion, source_mode_provenance, terminal_inventory,
         terminal_due_diligence)
+end
+
+# The numbers of the gausslets whose mean position is not farther than `distance` from the nearest nucleus. The matrices are
+# made with all gausslets, and the others are taken out at the end. So the residual Gaussians do not depend on the cut.
+_gausslets_within(terminal_basis, bundles, nuclei, ::Nothing) = collect(1:terminal_basis.final_dimension)
+function _gausslets_within(terminal_basis, bundles, nuclei, distance)
+    positions = _mean_positions(terminal_basis, bundles)
+    kept = findall(row -> minimum(norm(row .- nucleus) for nucleus in nuclei) <= distance, eachrow(positions))
+    isempty(kept) && throw(ArgumentError("no gausslet lies within basis.keep_within = $distance bohr of a nucleus"))
+    return kept
+end
+
+_kept_gausslets(base) = get(base, :kept, 1:base.terminal_basis.final_dimension)
+_cuts(base) = length(_kept_gausslets(base)) < base.terminal_basis.final_dimension
+
+# A Hamiltonian in some of its functions.
+function _in_functions(ham::CartesianIDAHamiltonian, functions)
+    functions == 1:size(ham.kinetic, 1) && return ham
+    part(matrix) = matrix[functions, functions]
+    return CartesianIDAHamiltonian(part(ham.kinetic), part.(ham.nuclear_attraction_unit_by_center),
+        part(ham.electron_electron_ida), ham.nup, ham.ndn; ham.nuclear_charges, ham.nuclear_positions)
 end
 
 function _cartesian_parent_residual_owner(due, row)
@@ -1162,6 +1189,9 @@ function cartesian_parent_backed_hamiltonian(base, supplement::NamedTuple,
     composition::CartesianFinalBasisRealization.CartesianParentBackedInjectedComposition)
     C, input = CartesianFinalBasisRealization, base.input
     input.nesting === :pqs || throw(ArgumentError("parent-backed Hamiltonians require a PQS working basis"))
+    _cuts(base) && throw(ArgumentError("parent-backed Hamiltonians cannot leave gausslets out, so take basis.keep_within away"))
+    any(key -> haskey(supplement, key), (:cutoff, :below_cutoff)) &&
+        throw(ArgumentError("parent-backed Hamiltonians have a fixed cutoff, so take supplement.cutoff and supplement.below_cutoff away"))
     bundles = base.parent.parent_axis_bundle_object
     supplement_basis = cartesian_residual_gto_supplement_basis(base, supplement).basis
     augmentation = C.parent_backed_injected_residual_gto_augmentation(
@@ -1192,12 +1222,16 @@ cartesian_base_vee(base) =
         base.coulomb_expansion, _cartesian_base_pgdg(base))
 
 function cartesian_base_hamiltonian_assembly(base; hamfile::Union{Nothing,AbstractString} = nothing)::CartesianIDAHamiltonian{Float64}
+    _refuse_file_with_cut(base, hamfile)
     products = cartesian_base_products(base)
     unit_nuclear = cartesian_base_unit_nuclear(base)
     vee = cartesian_base_vee(base)
-    return cartesian_base_hamiltonian_assembly(
-        base, products, unit_nuclear, vee; hamfile)
+    ham = cartesian_base_hamiltonian_assembly(base, products, unit_nuclear, vee; hamfile)
+    return _in_functions(ham, _kept_gausslets(base))
 end
+
+_refuse_file_with_cut(base, hamfile) = isnothing(hamfile) || !_cuts(base) || throw(ArgumentError(
+    "hamfile does not work together with basis.keep_within. Save the result with write_cartesian_ida_hamiltonian"))
 
 function cartesian_base_hamiltonian_assembly(base, products, unit_nuclear, vee; hamfile::Union{Nothing,AbstractString} = nothing)::CartesianIDAHamiltonian{Float64}
     !(!isnothing(hamfile) && isempty(String(hamfile))) ||
@@ -1212,7 +1246,8 @@ function cartesian_base_hamiltonian_assembly(base, products, unit_nuclear, vee; 
 end
 
 function _cartesian_r3_supplement_inputs(input, supplement::NamedTuple)
-    _cartesian_base_check_keys(supplement, "supplement", (:basis_by_center, :lmax), (:uncontracted, :width_filtering, :basisfile))
+    _cartesian_base_check_keys(supplement, "supplement", (:basis_by_center, :lmax),
+        (:uncontracted, :width_filtering, :basisfile, :leave_out, :cutoff, :below_cutoff))
     supplement.basis_by_center isa AbstractVector ||
         throw(ArgumentError("supplement.basis_by_center must be an AbstractVector"))
     all(label -> label isa AbstractString, supplement.basis_by_center) ||
@@ -1220,15 +1255,13 @@ function _cartesian_r3_supplement_inputs(input, supplement::NamedTuple)
     basis_by_center = String.(supplement.basis_by_center)
     length(basis_by_center) == length(input.symbols) ||
         throw(ArgumentError("supplement.basis_by_center needs one name for each nucleus"))
-    all(==(first(basis_by_center)), basis_by_center) ||
-        throw(ArgumentError("both atoms must have the same Gaussian set here"))
     supplement.lmax isa Integer && !(supplement.lmax isa Bool) ||
         throw(ArgumentError("supplement.lmax must be an integer"))
     lmax = Int(supplement.lmax)
     0 <= lmax <= 6 || throw(ArgumentError("supplement.lmax must be between 0 and 6"))
-    uncontracted = haskey(supplement, :uncontracted) ? supplement.uncontracted : false
+    uncontracted = get(supplement, :uncontracted, false)
     uncontracted isa Bool || throw(ArgumentError("supplement.uncontracted must be Bool"))
-    width_filtering = haskey(supplement, :width_filtering) ? supplement.width_filtering : nothing
+    width_filtering = get(supplement, :width_filtering, nothing)
     max_width = nothing
     if !isnothing(width_filtering)
         width_filtering isa NamedTuple &&
@@ -1237,11 +1270,20 @@ function _cartesian_r3_supplement_inputs(input, supplement::NamedTuple)
         max_width = _cartesian_base_positive(
             width_filtering.max_width, "supplement.width_filtering.max_width")
     end
-    basisfile = haskey(supplement, :basisfile) ? supplement.basisfile : nothing
+    basisfile = get(supplement, :basisfile, nothing)
     isnothing(basisfile) || basisfile isa AbstractString ||
         throw(ArgumentError("supplement.basisfile must be nothing or an AbstractString"))
+    leave_out = get(supplement, :leave_out, fill(String[], length(input.symbols)))
+    leave_out isa AbstractVector && length(leave_out) == length(input.symbols) &&
+        all(names -> names isa AbstractVector && all(name -> name isa AbstractString, names), leave_out) ||
+        throw(ArgumentError("supplement.leave_out needs a list of names for each nucleus, such as [[\"s5\"], String[]]"))
+    cutoff = Float64(get(supplement, :cutoff, 1.0e-8))
+    isfinite(cutoff) && cutoff >= 0 || throw(ArgumentError("supplement.cutoff must be finite and not negative"))
+    below_cutoff = get(supplement, :below_cutoff, :stop)
+    below_cutoff in (:stop, :drop) || throw(ArgumentError("supplement.below_cutoff must be :stop or :drop"))
     return (; basis_by_center, lmax, uncontracted, width_filtering, max_width,
-        basisfile = isnothing(basisfile) ? nothing : String(basisfile))
+        basisfile = isnothing(basisfile) ? nothing : String(basisfile),
+        leave_out = [String.(names) for names in leave_out], cutoff, below_cutoff)
 end
 
 struct _CartesianResidualGTOMWGSystem{H,D,S}
@@ -1250,10 +1292,11 @@ struct _CartesianResidualGTOMWGSystem{H,D,S}
     parent_axis_bundles::D
     supplement::S
     residual::CartesianResidualGaussians.CartesianResidualGaussianBasis
+    kept::Vector{Int}               # the numbers of the gausslets that belong to the final basis
 end
 
 function _validate_cartesian_residual_gto_mwg_system(
-    hamiltonian, terminal_basis, supplement, residual)
+    hamiltonian, terminal_basis, supplement, residual, kept = 1:terminal_basis.final_dimension)
     nG = terminal_basis.final_dimension
     nA = length(supplement.orbitals)
     nR = residual.residual_dimension
@@ -1269,7 +1312,7 @@ function _validate_cartesian_residual_gto_mwg_system(
         hamiltonian.kinetic
     elseif hamiltonian isa NamedTuple{(:one_body, :electron_electron_ida, :nuclear_repulsion),
             Tuple{Matrix{Float64},Matrix{Float64},Float64}}
-        size(hamiltonian.electron_electron_ida) == (nG + nR, nG + nR) ||
+        size(hamiltonian.electron_electron_ida) == (length(kept) + nR, length(kept) + nR) ||
             throw(DimensionMismatch("supplemented-system interaction dimension mismatch"))
         all(isfinite, hamiltonian.one_body) && all(isfinite, hamiltonian.electron_electron_ida) &&
             isfinite(hamiltonian.nuclear_repulsion) ||
@@ -1278,7 +1321,7 @@ function _validate_cartesian_residual_gto_mwg_system(
     else
         throw(ArgumentError("unsupported supplemented-system Hamiltonian representation"))
     end
-    size(matrix) == (nG + nR, nG + nR) ||
+    size(matrix) == (length(kept) + nR, length(kept) + nR) ||
         throw(DimensionMismatch("supplemented-system Hamiltonian dimension mismatch"))
     all(isfinite, residual.T_G) && all(isfinite, residual.T_A) ||
         throw(ArgumentError("supplemented-system residual transforms must be finite"))
@@ -1286,13 +1329,14 @@ function _validate_cartesian_residual_gto_mwg_system(
 end
 
 function _cartesian_residual_gto_mwg_system_result(
-    hamiltonian, terminal_basis, parent_axis_bundles, supplement, residual, atom_locations)
+    hamiltonian, terminal_basis, parent_axis_bundles, supplement, residual, atom_locations;
+    kept = 1:terminal_basis.final_dimension)
     CartesianFinalBasisRealization._r3_validate_residual_contract(
         terminal_basis, supplement, residual, atom_locations)
     _validate_cartesian_residual_gto_mwg_system(
-        hamiltonian, terminal_basis, supplement, residual)
+        hamiltonian, terminal_basis, supplement, residual, kept)
     return _CartesianResidualGTOMWGSystem(
-        hamiltonian, terminal_basis, parent_axis_bundles, supplement, residual)
+        hamiltonian, terminal_basis, parent_axis_bundles, supplement, residual, collect(kept))
 end
 
 function _cartesian_residual_gto_mwg_system(
@@ -1305,6 +1349,7 @@ function _cartesian_residual_gto_mwg_system(
     !(!isnothing(hamfile) && isempty(String(hamfile))) ||
         throw(ArgumentError("hamfile must not be empty"))
     base = cartesian_base_working_basis(system; basis)
+    _refuse_file_with_cut(base, hamfile)
     # The residual Gaussians need the most memory, so they come first.
     supplement_basis = cartesian_residual_gto_supplement_basis(base, supplement)
     residual = cartesian_residual_gto_augmentation(base, supplement_basis; memory_limit_gib)
@@ -1320,33 +1365,43 @@ function _cartesian_residual_gto_mwg_system(
     augmented_vee = cartesian_residual_gto_augmented_vee(base, base_ham, residual, augmented_products, augmented_unit_nuclear)
     hamiltonian = cartesian_residual_gto_mwg_hamiltonian_assembly(base, base_ham, supplement_basis,
         residual, augmented_products, augmented_unit_nuclear, augmented_vee; hamfile)
+    kept = _kept_gausslets(base)
+    hamiltonian = _in_functions(hamiltonian, [kept; residual.base_dimension .+ (1:residual.residual_dimension)])
     return _cartesian_residual_gto_mwg_system_result(
         hamiltonian, base.terminal_basis, base.parent.parent_axis_bundle_object,
-        supplement_basis.basis, residual, base.input.locations)
+        supplement_basis.basis, residual, base.input.locations; kept)
 end
 
 
 """
     cartesian_residual_gto_mwg_system(system; basis, supplement, memory_limit_gib = 16)
 
-The Hamiltonian of an atom, or of two equal atoms, in gausslets and added Gaussians. This is the usual call. `result.hamiltonian` is a
+The Hamiltonian of an atom, or of two atoms, in gausslets and added Gaussians. This is the usual call. `result.hamiltonian` is a
 [`CartesianIDAHamiltonian`](@ref). The gausslets come first in its matrices, then what the Gaussians add, nucleus by nucleus.
 
 `system` and `basis` are those of [`cartesian_base_hamiltonian`](@ref). `supplement` says which Gaussians to add:
 
-- `basis_by_center`: the name of a Gaussian basis set for each nucleus, the same one for both nuclei of a molecule;
+- `basis_by_center`: the name of a Gaussian basis set for each nucleus;
 - `lmax`: the largest angular momentum to take from the set, from 0 to 6;
 - `uncontracted = false`: with `true` each Gaussian of the set becomes a function of its own;
 - `width_filtering`: `(; max_width)` leaves out the Gaussians whose width 1/√(2ζ) is above `max_width` bohr;
-- `basisfile`: a file with basis sets to read in place of the library's own, see [`legacy_atomic_gaussian_supplement`](@ref).
+- `basisfile`: a file with basis sets to read in place of the library's own, see [`legacy_atomic_gaussian_supplement`](@ref);
+- `leave_out`: for each nucleus a list of functions of its set to leave out, such as `[["s5"], String[]]`. `s5` is the fifth s function in the
+  order of the set, and `p2` are the three functions of its second p shell. With `width_filtering` count only the functions that it keeps;
+- `cutoff = 1.0e-8` and `below_cutoff = :stop`: see below.
 
 ```julia
-beryllium = (; atom_symbols = ["Be"], nuclear_charges = [4.0],
-             atom_locations = [(0.0, 0.0, 0.0)], nup = 2, ndn = 2)
-result = cartesian_residual_gto_mwg_system(beryllium;
-    basis = (; q = 4, core_spacing = 0.1, radius = 10.0),
-    supplement = (; basis_by_center = ["cc-pVTZ"], lmax = 1))
+hydride = (; atom_symbols = ["Li", "H"], nuclear_charges = [3.0, 1.0],
+           atom_locations = [(0.0, 0.0, 0.0), (0.0, 0.0, 3.015)], nup = 2, ndn = 2)
+result = cartesian_residual_gto_mwg_system(hydride; basis = (; q = 3),
+    supplement = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1))
 ```
+
+**When the gausslets already describe a Gaussian.** What the Gaussians of a nucleus add to the gausslets is made orthonormal with the inverse
+square root of its overlap matrix. With large q and a large set, one combination of them may add almost nothing. If an eigenvalue of
+the overlap matrix is not above `cutoff`, the call stops and says which function to leave out. On a curve leave it out at every distance.
+`below_cutoff = :drop` leaves out only that combination, as all versions until 0.2.1 did. This changes the other functions, and the energy
+can jump by some millihartree between two distances.
 
 You can ask the result for the functions themselves and for your own matrices, as [`cartesian_base_working_basis`](@ref) says, and read
 orbitals into it with [`import_external_gto_orbitals`](@ref).
@@ -1376,32 +1431,45 @@ function cartesian_residual_gto_mwg_hamiltonian(
 end
 
 function cartesian_residual_gto_supplement_basis(base, supplement::NamedTuple)
-    input = base.input
-    supplement_input = _cartesian_r3_supplement_inputs(input, supplement)
-    raw_supplement = if length(input.symbols) == 1
-        legacy_atomic_gaussian_supplement(
-            first(input.symbols), first(supplement_input.basis_by_center);
-            lmax = supplement_input.lmax,
-            basisfile = supplement_input.basisfile,
-            uncontracted = supplement_input.uncontracted,
-            max_width = supplement_input.max_width)
-    else
+    (; symbols, locations) = base.input
+    supplement_input = _cartesian_r3_supplement_inputs(base.input, supplement)
+    (; lmax, basisfile, uncontracted, max_width) = supplement_input
+    sets = supplement_input.basis_by_center
+    raw_supplement = if length(symbols) == 1
+        legacy_atomic_gaussian_supplement(only(symbols), only(sets); lmax, basisfile, uncontracted, max_width)
+    elseif allequal(symbols) && allequal(sets)
         legacy_bond_aligned_diatomic_gaussian_supplement(
-            first(input.symbols), first(supplement_input.basis_by_center), input.locations;
-            lmax = supplement_input.lmax,
-            basisfile = supplement_input.basisfile,
-            uncontracted = supplement_input.uncontracted,
-            max_width = supplement_input.max_width)
+            first(symbols), first(sets), locations; lmax, basisfile, uncontracted, max_width)
+    else
+        legacy_bond_aligned_heteronuclear_gaussian_supplement(
+            symbols[1], sets[1], symbols[2], sets[2], locations; lmax, basisfile, uncontracted, max_width)
     end
-    return (; input = supplement_input, basis = basis_representation(raw_supplement))
+    return (; input = supplement_input,
+        basis = _without_shells(basis_representation(raw_supplement), locations, supplement_input.leave_out))
+end
+
+# The Gaussians without the shells that `leave_out` names for each nucleus.
+function _without_shells(gaussians, locations, leave_out)
+    all(isempty, leave_out) && return gaussians
+    shell(orbital) = CartesianResidualGaussians.gaussian_shell(orbital.label)
+    for (nucleus, names) in enumerate(leave_out)
+        known = unique(shell(orbital) for orbital in gaussians.orbitals if orbital.center == locations[nucleus])
+        isempty(setdiff(names, known)) || throw(ArgumentError("supplement.leave_out names " *
+            "$(join(setdiff(names, known), ", ")) at nucleus $nucleus, but the set there has $(join(known, ", "))"))
+    end
+    kept = filter(gaussians.orbitals) do orbital
+        !any(orbital.center == location && shell(orbital) in names for (location, names) in zip(locations, leave_out))
+    end
+    isempty(kept) && throw(ArgumentError("supplement.leave_out leaves nothing. Without Gaussians use cartesian_base_hamiltonian"))
+    return CartesianGaussianShellSupplementRepresentation3D(gaussians.supplement_kind, kept, gaussians.metadata)
 end
 
 function cartesian_residual_gto_augmentation(base, supplement_basis; memory_limit_gib::Real = 16.0)
     C = CartesianFinalBasisRealization
-    input = base.input
+    (; cutoff, below_cutoff, leave_out) = supplement_basis.input
     return C.pqs_terminal_residual_gto_augmentation(
         base.terminal_basis, base.parent.parent_axis_bundle_object,
-        supplement_basis.basis, input.locations; memory_limit_gib)
+        supplement_basis.basis, base.input.locations; residual_occupation_cutoff = cutoff, below_cutoff, already_out = leave_out, memory_limit_gib)
 end
 
 function cartesian_residual_gto_augmented_products(base, supplement_basis, residual; base_kinetic = nothing)
@@ -1493,21 +1561,23 @@ A basis for any number of nuclei on the z axis, at the positions `z` (in bohr, i
 [`cartesian_collinear_operators`](@ref) makes the Hamiltonian in it, and [`cartesian_residual_gto_mwg_system`](@ref) the one with added
 Gaussians. `expansion` is [`coulomb_gaussian_expansion()`](@ref coulomb_gaussian_expansion).
 
-**For hydrogen atoms `q` alone is enough.** It is the number of functions along each edge of a shell. The spacing at the nuclei is then
-1.2/(q − 1) for odd q and 1.2/q for even q, and the lattice reaches 10 bohr beyond the outermost nuclei. You can still choose the two
-spacings (both or none), the two paddings, `tail_spacing` and `outer_face_count`. The other settings follow from q.
+**`q` alone is enough.** It is the number of functions along each edge of a shell. The spacing at a nucleus of charge Z is then
+1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q, and the lattice reaches 10 bohr beyond the outermost nuclei. You can still choose the
+two spacings (both or none), the two paddings, `tail_spacing` and `outer_face_count`. The other settings follow from q.
 
-Without `q` all other settings are needed. This holds for nuclei of any charge:
+Without `q` all other settings are needed:
 
-- `core_spacing`, `transverse_spacing`: the distance between neighbors at every nucleus, along the axis and across it;
+- `core_spacing`, `transverse_spacing`: the distance between neighbors at the nuclei, along the axis and across it. Each is one number for
+  all nuclei, or a list with one number for each. All nuclei lie on the axis, so the smallest `transverse_spacing` counts for all;
 - `padding_parallel`, `padding_transverse`: how far the lattice reaches beyond the outermost nuclei, and across the axis;
 - `core_side`: the cube around each nucleus that is kept as it is has this many functions along each edge, an odd number;
 - `angular_reference_count` and `outer_face_count`: q for the shells around the nuclei, and for the flat layers at the ends;
 - `tail_spacing`: the limit of the distance between neighbors very far from the nuclei. With `q` alone it is 2.8 bohr;
-- `angular_resolution_scale`: how coarse the functions along a long shell around several nuclei may be, compared with those around a single
-  nucleus. 1.4 is the value that goes with q. A smaller number gives more functions.
+- `angular_resolution_scale`: how far apart the functions may stand in a long shell around several nuclei, compared with those around a
+  single nucleus. With `q` it is 1.4. A smaller number gives more functions along the axis and across it. Rows with occupied p orbitals
+  need them.
 
-The section [Unlike nuclei: lithium hydride](@ref) has values that work. The fields of the result belong to the inside of the library and
+The section [Three and more nuclei on a line](@ref) has an example. The fields of the result belong to the inside of the library and
 can change. What you can ask it is said at [`cartesian_base_working_basis`](@ref).
 """
 function cartesian_collinear_working_basis(z, Z; q=nothing,
@@ -1520,17 +1590,14 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
         q isa Integer && !(q isa Bool) && 3 <= q <= typemax(Int) ||
             throw(ArgumentError("q must be an integer >= 3, not Bool"))
         q = Int(q)
-        all(==(1.0), Z) || throw(ArgumentError("with q this call takes hydrogen nuclei only, " *
-            "with the charge 1. For others leave q out and give all settings. The manual shows this for lithium hydride."))
         isnothing(core_spacing) == isnothing(transverse_spacing) ||
             throw(ArgumentError("with q, give both core_spacing and transverse_spacing, or none of them"))
-        for (value, expected) in ((core_side, isodd(q) ? q : q+1),
-            (angular_reference_count, q), (angular_resolution_scale, 1.4))
+        for (value, expected) in ((core_side, isodd(q) ? q : q+1), (angular_reference_count, q), (angular_resolution_scale, 1.4))
             isnothing(value) || (value isa Real && value == expected) ||
-                throw(ArgumentError("core_side, angular_reference_count and angular_resolution_scale follow from q. To choose them, " *
-                    "leave q out and give all the other settings"))
+                throw(ArgumentError("core_side, angular_reference_count and angular_resolution_scale follow from q. To choose them, leave q out " *
+                    "and give all the other settings"))
         end
-        isnothing(core_spacing) && (core_spacing = transverse_spacing = _default_core_spacing(1.0, q))
+        isnothing(core_spacing) && (core_spacing = transverse_spacing = _default_core_spacing.(Z, q))
         isnothing(core_side) && (core_side = isodd(q) ? q : q+1)
         isnothing(angular_reference_count) && (angular_reference_count = q)
         isnothing(angular_resolution_scale) && (angular_resolution_scale = 1.4)
@@ -1543,7 +1610,7 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
         outer_face_count, tail_spacing, angular_resolution_scale)
     any(isnothing, settings) &&
         throw(ArgumentError("without q this call also needs $(join([k for (k, v) in pairs(settings) if isnothing(v)], ", "))"))
-    for value in (core_spacing, transverse_spacing, padding_parallel,
+    for value in (core_spacing..., transverse_spacing..., padding_parallel,
         padding_transverse, tail_spacing, angular_resolution_scale)
         value isa Real && isfinite(Float64(value)) && Float64(value) > 0 ||
             throw(ArgumentError("spacing, padding, tail and angular scale must be finite and positive"))
@@ -1555,10 +1622,8 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
     isodd(core_side) || throw(ArgumentError("core_side must be odd"))
     core_side, angular_reference_count, outer_face_count =
         Int.((core_side, angular_reference_count, outer_face_count))
-    core_spacing, transverse_spacing, padding_parallel, padding_transverse,
-        tail_spacing, angular_resolution_scale = Float64.((core_spacing,
-        transverse_spacing, padding_parallel, padding_transverse,
-        tail_spacing, angular_resolution_scale))
+    padding_parallel, padding_transverse, tail_spacing, angular_resolution_scale =
+        Float64.((padding_parallel, padding_transverse, tail_spacing, angular_resolution_scale))
     atoms = [(location = (0.0, 0.0, p), nuclear_charge = charge) for (p, charge) in zip(z, Z)]
     axes = ntuple(3) do a
         spacing = a == 3 ? core_spacing : transverse_spacing
@@ -1589,7 +1654,7 @@ The Hamiltonian for nuclei on the z axis in the gausslets of [`cartesian_colline
 - `electron_electron_ida`: V, [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions;
 - `nuclear_repulsion`: a number.
 
-`one_body_hamiltonian(result)` and `nuclear_repulsion(result)` give the first and the last one, as for a single atom or two equal atoms.
+`one_body_hamiltonian(result)` and `nuclear_repulsion(result)` give the first and the last one, as for one atom or two atoms.
 
 `z` and `Z` need not be the nuclei for which the basis was made. So one basis can serve several geometries, or one atom of a molecule.
 `expansion` must be the same as for the basis.
@@ -1603,23 +1668,25 @@ end
 
 """
     cartesian_residual_gto_mwg_system(working, z, Z; supplement, expansion, residual_occupation_cutoff=1e-8,
-        memory_limit_gib=16)
+        below_cutoff=:stop, memory_limit_gib=16)
 
 The same for nuclei on the z axis, in the basis `working` of [`cartesian_collinear_working_basis`](@ref) with added Gaussians.
 `result.hamiltonian` has the fields `one_body`, `electron_electron_ida` and `nuclear_repulsion`, as [`cartesian_collinear_operators`](@ref)
 describes them. [`position_matrices`](@ref), [`potential_matrix`](@ref) and [`centers`](@ref) take this result too.
 
 - `supplement` holds the Gaussians, each centered at one of the nuclei `z`. [`legacy_bond_aligned_heteronuclear_gaussian_supplement`](@ref)
-  makes them for two nuclei, and the section [Unlike nuclei: lithium hydride](@ref) shows how to make them for any number.
+  makes them for two nuclei, and the section [Three and more nuclei on a line](@ref) shows how to make them for any number.
 - `z` and `Z` need not be the nuclei for which the basis was made. A charge of 1e-12 removes a nucleus and keeps its Gaussians.
-- What the gausslets cannot describe of the Gaussians is added to the basis. A combination of Gaussians is left out if the square of the
-  norm of this rest is below `residual_occupation_cutoff`. If nothing is left of any Gaussian, the call stops.
+- What the gausslets cannot describe of the Gaussians is added to the basis. If the square of the norm of this rest is below
+  `residual_occupation_cutoff` for a combination of the Gaussians of one nucleus, the call stops and names the functions that should be
+  left out. `below_cutoff = :drop` leaves out only that combination, as all versions until 0.2.1 did. Then the energy can jump by some
+  mHa along a curve.
 - `expansion` must be the one with which `working` was made.
 - `memory_limit_gib` is explained above.
 """
 function cartesian_residual_gto_mwg_system(working::_CartesianCollinearWorkingBasis,
     z, Z; supplement, expansion::CoulombGaussianExpansion,
-    residual_occupation_cutoff::Real = 1.0e-8, memory_limit_gib::Real = 16.0)
+    residual_occupation_cutoff::Real = 1.0e-8, below_cutoff::Symbol = :stop, memory_limit_gib::Real = 16.0)
     supplement isa LegacyBondAlignedHeteronuclearGaussianSupplement && (supplement = basis_representation(supplement))
     supplement::CartesianGaussianShellSupplementRepresentation3D
     cutoff = Float64(residual_occupation_cutoff)
@@ -1629,7 +1696,7 @@ function cartesian_residual_gto_mwg_system(working::_CartesianCollinearWorkingBa
     _validate_terminal_supplement_candidates(supplement)
     locations = [(0.0, 0.0, value) for value in z]
     return _terminal_unscreened_residual_gto_mwg_system(
-        working.terminal_basis, working.parent_axis_bundles, locations, Z, supplement, expansion, cutoff; memory_limit_gib,
+        working.terminal_basis, working.parent_axis_bundles, locations, Z, supplement, expansion, cutoff; below_cutoff, memory_limit_gib,
     ) do
         cartesian_collinear_operators(working, z, Z; expansion)
     end
@@ -1667,7 +1734,7 @@ function _terminal_supplement_one_body_blocks(terminal, bundles, supplement, loc
 end
 
 function _terminal_unscreened_residual_gto_mwg_system(
-    build_bare, terminal, bundles, locations, Z, supplement, expansion, cutoff; memory_limit_gib::Real = 16.0,
+    build_bare, terminal, bundles, locations, Z, supplement, expansion, cutoff; below_cutoff::Symbol = :stop, memory_limit_gib::Real = 16.0,
 )
     C, R = CartesianFinalBasisRealization, CartesianResidualGaussians
     C._r3_validate_pgdg_expansion(bundles, expansion)
@@ -1675,7 +1742,7 @@ function _terminal_unscreened_residual_gto_mwg_system(
         supplement.supplement_kind, deepcopy(supplement.orbitals), basis_metadata(supplement),
     )
     residual = @timeg "terminal.residual_selection" C.pqs_terminal_residual_gto_augmentation(
-        terminal, bundles, supplement, locations; residual_occupation_cutoff = cutoff, memory_limit_gib)
+        terminal, bundles, supplement, locations; residual_occupation_cutoff = cutoff, below_cutoff, memory_limit_gib)
     base = build_bare()
     raw = @timeg "terminal.Gaussian_raw_blocks" C._r3a_qw_blocks(
         terminal, bundles, supplement, NTuple{3,Float64}[], expansion)
@@ -1707,7 +1774,7 @@ function _h4_residual_gto_mwg_system(pair, family; supplement, expansion::Coulom
     all(o -> o.center in locations, supplement.orbitals) ||
         throw(ArgumentError("rectangle Gaussian candidates must be at physical nuclei"))
     return _terminal_unscreened_residual_gto_mwg_system(
-        terminal, bundles, locations, ones(4), supplement, expansion, 1.0e-6,
+        terminal, bundles, locations, ones(4), supplement, expansion, 1.0e-6; below_cutoff = :drop,
     ) do
         _h4_terminal_operators(terminal, bundles, (xs, ys, zs), locations, expansion)
     end
@@ -1718,7 +1785,8 @@ function _collinear_atomic_fit_screening(system::_CartesianResidualGTOMWGSystem,
     D, F, R = CartesianReferenceDensity, CartesianFinalBasisRealization, CartesianGaussianRawBlocks
     propertynames(system.hamiltonian) == (:one_body, :electron_electron_ida, :nuclear_repulsion) ||
         throw(ArgumentError("atomic-fit consumption requires a collinear supplemented system"))
-    _validate_cartesian_residual_gto_mwg_system(system.hamiltonian, system.terminal_basis, system.supplement, system.residual)
+    _validate_cartesian_residual_gto_mwg_system(
+        system.hamiltonian, system.terminal_basis, system.supplement, system.residual, system.kept)
     z, _ = _collinear_nuclei(z, ones(length(z)))
     # The energies between the reference densities and the fitted potential use 45 Gaussians for 1/r. Beyond 100 bohr these die out, but
     # V does not. A row of 50 atoms 3.6 bohr apart would get about 4 mHa too little.

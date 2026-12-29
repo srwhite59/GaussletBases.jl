@@ -57,14 +57,15 @@ charges and positions, returns a `CartesianIDAHamiltonian`, and ignores every ot
 *Order of the functions.* First the gausslets, region by region, then the residual Gaussians. For a residual Gaussian,
 V uses its matched-width Gaussian, divided by the integral of that Gaussian.
 
-`cartesian_base_hamiltonian(...; hamfile)` and `cartesian_residual_gto_mwg_hamiltonian(...; hamfile)`*, which adds
+`cartesian_base_hamiltonian(...; hamfile)` and `cartesian_residual_gto_mwg_hamiltonian(...; hamfile)`, which adds
 residual Gaussians, write the same file and then add these groups. Read them with JLD2:
 
-- `recipe_provenance/`: nuclei, electrons, `nesting` (`:pqs` or `:wl`), `ns`, `q` (= ns for PQS, ns − 2 for
-  White–Lindsey), `core_spacing`, `s_factor`, `reference_spacing`, `tail_spacing`, the family of the gausslets
-  (`parent_axis_family`), the box (`radius` for an atom, `xmax_parallel` and `xmax_transverse` for two atoms), the number
-  of parent gausslets on each axis, the Gaussian basis set, and the numbers of gausslets and residual Gaussians.
-  `mapping_s_effective` = `s_factor` · √(Z · `core_spacing`) is the s of the map.
+- `recipe_provenance/`: nuclei, electrons, `nesting` (`:pqs` or `:wl`), `ns`, `q` (= ns for PQS, ns − 2 for White–Lindsey), `core_spacing`,
+  `s_factor`, `reference_spacing`, `tail_spacing`, `angular_resolution_scale` (two atoms), the family of the gausslets (`parent_axis_family`),
+  the box (`radius` for an atom, `xmax_parallel` and `xmax_transverse` for two atoms), the way the outer slabs are made (`outer_by_layer`, see
+  [Shells and the final basis](shells_and_final_basis.md), Section 4), the number of parent gausslets on each axis, the Gaussian basis set (`basis_by_center` for each nucleus), the
+  functions of it that were left out (`leave_out`), and the numbers of gausslets and residual Gaussians. For two nuclei with different spacings
+  `core_spacing` is a list. `mapping_s_effective` = `s_factor` · √(Z · `core_spacing`) is the s of the map.
 - `producer_provenance/`: the same. Only files without Gaussians have it.
 - `supplement_provenance/`: how the residual Gaussians were chosen. `candidate_count` Gaussians went in,
   `residual_dimension` came out, and `occupation_cutoff` is the threshold.
@@ -79,7 +80,8 @@ residual Gaussians, write the same file and then add these groups. Read them wit
 
 Files of version 0.2.1 lack `library_commit`, and those with residual Gaussians also `reference_spacing` and `tail_spacing`.
 Their basis can only be rebuilt if both were the defaults, 1 and 10 bohr. Chains and rectangles of atoms have no file
-format: their calls only return matrices.
+format: their calls only return matrices. The calls refuse `hamfile` together with `keep_within`, because the groups after the
+matrices describe all gausslets. `write_cartesian_ida_hamiltonian` writes the matrices of such a basis.
 
 ## Hamiltonian with protected Gaussians
 

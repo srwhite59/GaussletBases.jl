@@ -5,7 +5,7 @@ longer have most of the names on this page.
 
 ## Bases for two atoms on a full lattice
 
-Today: [`cartesian_base_hamiltonian`](@ref) for equal atoms and [`cartesian_collinear_working_basis`](@ref) for unlike ones.
+Today: [`cartesian_base_hamiltonian`](@ref) for two atoms and [`cartesian_collinear_working_basis`](@ref) for more.
 
 ```@docs
 bond_aligned_homonuclear_qw_basis
