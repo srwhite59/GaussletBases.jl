@@ -136,13 +136,13 @@ end
 
 # The Gaussians on a grid, with a column for each. The number of the point runs fastest along z, then along y.
 function _gaussians_on_grid(functions, factors)
-    count = prod(size(factor.lattice, 1) for factor in factors)
+    isempty(functions.orbitals) && return zeros(prod(size(factor.lattice, 1) for factor in factors), 0)
     columns = map(enumerate(functions.orbitals)) do (g, orbital)
         x, y, z = [factor.gaussians[g] for factor in factors]
         zy = reshape(reshape(z, :, 1, size(z, 2)) .* reshape(y, 1, :, size(y, 2)), :, size(z, 2))
         vec(zy * (orbital.coefficients .* transpose(x)))
     end
-    return reduce(hcat, columns; init = zeros(count, 0))
+    return reduce(hcat, columns)
 end
 
 # A set of functions on a grid, as an array [z, y, x, function].
@@ -175,7 +175,7 @@ function _axis_integrals(functions, a)
     append!(extents, [_gaussian_extent(exponent, g.center[a]) for g in functions.orbitals for exponent in g.exponents])
     integrals, overlap, position = _converged_integrals(extents, "integral along one axis") do points, weights
         factors = _factors(functions, a, points)
-        values = reduce(hcat, factors.gaussians; init = factors.lattice)
+        values = reduce(hcat, [[factors.lattice]; factors.gaussians])
         (transpose(values) * weights, transpose(values) * (weights .* values), transpose(values) * (weights .* points .* values))
     end
     return (; integrals, overlap, position)
@@ -225,15 +225,16 @@ const _CartesianBasis = Union{_CartesianResidualGTOMWGSystem,_CartesianCollinear
 """
     centers(basis)
 
-For a Cartesian basis: the mean position ⟨φ_f|r|φ_f⟩ of each function, with x, y and z in each row.
+For a Cartesian basis: the mean position `⟨φ_f|r|φ_f⟩` of each function, with x, y and z in each row.
 """
 centers(basis::_CartesianBasis) = reduce(hcat, [diag(matrix) for matrix in position_matrices(basis)])
 
 """
     integral_weights(basis)
 
-For a Cartesian basis: the integral ∫ φ_f d³r of each function. The interaction between gausslets is divided by two such
-integrals. The interaction of residual Gaussians does not use theirs.
+For a Cartesian basis: the integral `∫ φ_f d³r` of each function. The interaction between gausslets is divided by two such
+integrals. A residual Gaussian enters it as a Gaussian with the same center and widths, whose own integral takes this place. That is
+the product of (8πσ²)^(1/4) over x, y and z, where σ² is the variance of the residual Gaussian in that direction.
 """
 function integral_weights(basis::_CartesianBasis)
     functions = _cartesian_functions(basis)
@@ -303,8 +304,8 @@ function _averaged_potential(potential, grids, ends)
         parts = [(half, integrals(half)) for half in _halves(ends)]
         fine = sum(last, parts)
         # −1/r needs about 150 halvings, and 1/r² about 300.
-        (halvings += 1) <= 2_000 || throw(ArgumentError("the potential changes too fast near " *
-            "$(sum.(ends) ./ 2). If it jumps or has a kink there, use a larger tolerance or a smoother potential"))
+        (halvings += 1) <= 2_000 || throw(ArgumentError("the potential changes too fast near $(sum.(ends) ./ 2). Use a " *
+            "smoother one. For a kink a larger tolerance helps too"))
         norm(fine - coarse, 1) <= limit ? (total += fine) : append!(waiting, parts)
     end
     x, y, z = last.(grids)
@@ -387,13 +388,15 @@ end
 """
     potential_matrix(basis, potential; tolerance = 1.0e-7)
 
-The matrix ∫ φ_f(r) U(r) φ_g(r) d³r of a potential U between the functions of a Cartesian basis, where `potential(x, y, z)`
+The matrix `∫ φ_f(r) U(r) φ_g(r) d³r` of a potential U between the functions of a Cartesian basis, where `potential(x, y, z)`
 returns U.
 
 The integrals are done numerically in boxes. A box is halved until the estimated error of the whole matrix (the root of the sum
 of its squares) is below `tolerance`, or below 1e-11 of the matrix if that is more. So U can be singular at a point, like −1/r at
-a nucleus. If U changes too fast, for example because it jumps, the call stops and says where. It can miss a feature that is
-about a hundred times narrower than the distance between the lattice functions around it.
+a nucleus. If U changes too fast, the call stops and says where.
+
+Two things can go wrong without a message. Where U jumps, the error can be ten times `tolerance` or more, so make the jump smooth.
+And a feature that is a hundred times narrower than the distance between the lattice functions around it can be missed.
 
 The functions reach beyond the box in which their centers lie. So U must have a value there too, up to 16 lattice steps beyond
 the last centers, which can be 150 bohr or more from the nuclei.
@@ -409,23 +412,23 @@ function potential_matrix(basis, potential; tolerance::Real = 1.0e-7)
     functions = _cartesian_functions(basis)
     all(axis -> length(axis.centers) > 1, functions.axes) ||
         throw(ArgumentError("the lattice of the basis needs at least two functions along each axis"))
-    # Four combinations of all functions with random signs. The errors of the integrals between them are as large as that of the
+    # Eight combinations of all functions with random signs. The errors of the integrals between them are as large as that of the
     # whole matrix, at a small part of the work.
     n = _gausslet_count(functions)
-    signs = [mod(i^2 * sqrt(p), 1) < 0.5 ? 1.0 : -1.0 for i in 1:(n + size(functions.residual, 2)), p in (2, 3, 5, 7)]
+    signs = [mod(i^2 * sqrt(p), 1) < 0.5 ? 1.0 : -1.0 for i in 1:(n + size(functions.residual, 2)), p in (2, 3, 5, 7, 11, 13, 17, 19)]
     combinations = functions.residual * signs[(n + 1):end, :]
     combinations[1:n, :] .+= signs[1:n, :]
     trial = _combined_set(functions, combinations)
     function trial_integrals(box, extra)
         factors, values = _box_grid(functions, potential, box, extra)
         trials = _on_grid(trial, factors, _gaussians_on_grid(functions, factors))
-        products = transpose(reshape(trials, :, 4)) * reshape(values .* trials, :, 4)
-        return [products[a, b] for a in 1:4 for b in 1:(a - 1)]
+        products = transpose(reshape(trials, :, 8)) * reshape(values .* trials, :, 8)
+        return [products[a, b] for a in 1:8 for b in 1:(a - 1)]
     end
     # The error and the size of what a box gives.
     function estimate(box)
         coarse, fine = trial_integrals(box, 0), trial_integrals(box, 6)
-        return (norm(fine - coarse), norm(fine)) ./ sqrt(6)
+        return (norm(fine - coarse), norm(fine)) ./ sqrt(28)
     end
 
     boxes = _first_boxes(functions, _steps_beyond(functions, potential, tolerance))
@@ -439,7 +442,7 @@ function potential_matrix(basis, potential; tolerance::Real = 1.0e-7)
         if length(boxes) > 5_000 && length(boxes) * (total / limit)^(1 / power) > 20_000 + 20n
             x, y, z = [_coordinate(functions.axes[a], sum(boxes[argmax(errors)].places[a]) / 2) for a in 1:3]
             throw(ArgumentError("the potential changes too fast near ($x, $y, $z): with $(length(boxes)) boxes the estimated " *
-                "error of the matrix is still $total. Use a larger tolerance or a smoother potential."))
+                "error of the matrix is still $total. Use a smoother potential. For a kink a larger tolerance helps too"))
         end
         boxes_before, total_before = length(boxes), total
         order = sortperm(errors)
