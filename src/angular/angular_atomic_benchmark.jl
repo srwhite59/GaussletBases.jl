@@ -320,47 +320,9 @@ function _matrix_ranges(offsets::Vector{Int}, dims::Vector{Int})
     return [offsets[i]:(offsets[i] + dims[i] - 1) for i in eachindex(dims)]
 end
 
-function _generalized_spectrum(
-    hamiltonian::AbstractMatrix{<:Real},
-    overlap::AbstractMatrix{<:Real};
-    tau::Real = 1.0e-12,
-)
-    overlap_eigen = eigen(Symmetric(Matrix{Float64}(overlap)))
-    max_eval = max(1.0, maximum(abs.(overlap_eigen.values)))
-    cutoff = Float64(tau) * max_eval
-    any(value -> value < -cutoff, overlap_eigen.values) &&
-        throw(ArgumentError("overlap has a negative eigenvalue below the stability cutoff"))
-
-    repaired = max.(overlap_eigen.values, cutoff)
-    overlap_inv_sqrt =
-        overlap_eigen.vectors * Diagonal(1.0 ./ sqrt.(repaired)) * transpose(overlap_eigen.vectors)
-    orthogonal_hamiltonian =
-        overlap_inv_sqrt * Matrix{Float64}(hamiltonian) * overlap_inv_sqrt
-    return sort(eigvals(Symmetric(orthogonal_hamiltonian)))
-end
-
-function _generalized_eigensystem(
-    hamiltonian::AbstractMatrix{<:Real},
-    overlap::AbstractMatrix{<:Real};
-    tau::Real = 1.0e-12,
-)
-    overlap_eigen = eigen(Symmetric(Matrix{Float64}(overlap)))
-    max_eval = max(1.0, maximum(abs.(overlap_eigen.values)))
-    cutoff = Float64(tau) * max_eval
-    any(value -> value < -cutoff, overlap_eigen.values) &&
-        throw(ArgumentError("overlap has a negative eigenvalue below the stability cutoff"))
-
-    repaired = max.(overlap_eigen.values, cutoff)
-    overlap_inv_sqrt =
-        overlap_eigen.vectors * Diagonal(1.0 ./ sqrt.(repaired)) * transpose(overlap_eigen.vectors)
-    orthogonal_hamiltonian =
-        overlap_inv_sqrt * Matrix{Float64}(hamiltonian) * overlap_inv_sqrt
-    eig = eigen(Symmetric(orthogonal_hamiltonian))
-    coefficients = overlap_inv_sqrt * eig.vectors
-    return (
-        values = Vector{Float64}(eig.values),
-        coefficients = Matrix{Float64}(coefficients),
-    )
+function _generalized_spectrum(hamiltonian::AbstractMatrix{<:Real}, overlap::AbstractMatrix{<:Real})
+    transform = _symmetric_inverse_square_root(overlap)
+    return eigvals(Symmetric(transform * hamiltonian * transform))
 end
 
 function _exact_channel_ranges(nshells::Int, channels::YlmChannelSet)

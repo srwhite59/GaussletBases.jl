@@ -194,8 +194,8 @@ row has 1,157 functions, not 1,285. `cartesian_collinear_operators` returns the 
 [Files](file_formats.md) lists all groups of a saved Hamiltonian. About the basis it holds for each function its region
 and its center. It names the atom only for one-atom bases and residual Gaussians. For PQS cores and shells it also holds
 the outer box and the products of Section 7 that the functions come from. Slabs and White–Lindsey bases have no such
-list. The file does not hold C. With residual Gaussians it also lacks `tail_spacing` and
-`reference_spacing`. So the file does not always suffice to build the basis again.
+list. The file does not hold C, but it names everything that the basis is made from. Files of version 0.2.1 with residual
+Gaussians lack two of these numbers, see [Files](file_formats.md).
 (`_cartesian_write_hamiltonian_manifest`, `cartesian_base_hamiltonian.jl`.)
 
 ## 14. Checks that stop a run
@@ -207,7 +207,7 @@ list. The file does not hold C. With residual Gaussians it also lacks `tail_spac
 - A site is covered twice or not at all, or a block is not orthonormal to 1e-8 (1e-10 for a row).
 - An interval has fewer sites than functions, or an integral w_f is 1e-12 or smaller.
 
-The code does not test for small eigenvalues of YᵀY.
+The code does not look at the eigenvalues of YᵀY themselves. A tiny one shows up as a block that is not orthonormal.
 
 ## 15. Rarely used parts
 

@@ -1,6 +1,3 @@
-const _PRIMITIVE_MATRIX_TOL = 1.0e-10
-const _PRIMITIVE_MATRIX_MAXITER = 5
-
 abstract type _PrimitiveMatrixBackend end
 
 struct _AnalyticPrimitiveMatrixBackend <: _PrimitiveMatrixBackend
@@ -47,31 +44,6 @@ Base.length(set::PrimitiveSet1D) = length(set.primitive_data)
 Base.getindex(set::PrimitiveSet1D, index::Integer) = set.primitive_data[index]
 primitives(set::PrimitiveSet1D) = set.primitive_data
 primitive_set(set::PrimitiveSet1D) = set
-
-function _numerical_quadrature_set_summary(set::PrimitiveSet1D)
-    primitive_kind =
-        isempty(primitives(set)) ? "empty" : string(nameof(typeof(first(primitives(set)))))
-    return (
-        name = something(set.name_value, :unnamed),
-        primitive_count = length(set),
-        first_primitive_kind = primitive_kind,
-        analytic_supported = _supports_analytic_gaussian_backend(set),
-    )
-end
-
-function _red_alert_numerical_quadrature(
-    context_label::AbstractString,
-    sets::PrimitiveSet1D...;
-    detail = nothing,
-)
-    set_summaries = [_numerical_quadrature_set_summary(set) for set in sets]
-    if isnothing(detail)
-        @warn "RED ALERT: using numerical quadrature" context = context_label primitive_sets = set_summaries
-    else
-        @warn "RED ALERT: using numerical quadrature" context = context_label detail = detail primitive_sets = set_summaries
-    end
-    return nothing
-end
 
 function Base.show(io::IO, set::PrimitiveSet1D)
     print(io, "PrimitiveSet1D(length=", length(set))
@@ -361,47 +333,10 @@ function _primitive_length_scale(primitive::Distorted)
     return local_scale / dudx(primitive.mapping, center(primitive))
 end
 
-function _primitive_set_bounds(set::PrimitiveSet1D)
-    lowers = Float64[]
-    uppers = Float64[]
-    for primitive in primitives(set)
-        xlo, xhi = _primitive_support_bounds(primitive)
-        push!(lowers, xlo)
-        push!(uppers, xhi)
-    end
-    return minimum(lowers), maximum(uppers)
-end
-
-function _primitive_matrix_start_h(set::PrimitiveSet1D)
-    scales = Float64[_primitive_length_scale(primitive) for primitive in primitives(set)]
-    xlo, xhi = _primitive_set_bounds(set)
-    span = xhi - xlo
-    span > 0.0 || throw(ArgumentError("primitive set support must have positive width"))
-    return min(minimum(scales) / 10.0, span / 600.0)
-end
-
-function _primitive_cross_bounds(
-    left::PrimitiveSet1D,
-    right::PrimitiveSet1D,
-)
-    left_lo, left_hi = _primitive_set_bounds(left)
-    right_lo, right_hi = _primitive_set_bounds(right)
-    return min(left_lo, right_lo), max(left_hi, right_hi)
-end
-
-function _primitive_cross_matrix_start_h(
-    left::PrimitiveSet1D,
-    right::PrimitiveSet1D,
-)
-    scales = vcat(
-        Float64[_primitive_length_scale(primitive) for primitive in primitives(left)],
-        Float64[_primitive_length_scale(primitive) for primitive in primitives(right)],
-    )
-    xlo, xhi = _primitive_cross_bounds(left, right)
-    span = xhi - xlo
-    span > 0.0 || throw(ArgumentError("primitive cross overlap requires positive support width"))
-    return min(minimum(scales) / 10.0, span / 600.0)
-end
+# Where a function differs from zero, and the length over which it changes.
+_primitive_extent(primitive) = (_primitive_support_bounds(primitive)..., _primitive_length_scale(primitive))
+_primitive_extents(sets::PrimitiveSet1D...) = [_primitive_extent(primitive) for set in sets for primitive in primitives(set)]
+_gaussian_extent(exponent, center) = (center - 7 / sqrt(exponent), center + 7 / sqrt(exponent), 1 / sqrt(2exponent))
 
 function _primitive_sample_matrix(
     set::PrimitiveSet1D,
@@ -422,129 +357,82 @@ function _primitive_sample_matrix(
     return samples
 end
 
+# Points and weights on panels between lower and upper with ten Gauss-Legendre points each. A panel is at most twice as long as
+# the narrowest function in it. Each function starts at the end of a panel, because functions on the half line start abruptly at 0.
+function _panel_grid(extents, (lower, upper), divisions::Int)
+    ends = [Float64(lower)]
+    while last(ends) < upper
+        x = last(ends)
+        next = minimum(start > x ? start : x + 2scale for (start, stop, scale) in extents if stop > x; init = Float64(upper))
+        push!(ends, max(next, nextfloat(x)))
+    end
+    nodes, node_weights = _radial_gauss_legendre(10)
+    points, weights = Float64[], Float64[]
+    for (a, b) in zip(ends, Iterators.drop(ends, 1)), part in 1:divisions
+        half = (b - a) / (2divisions)
+        append!(points, a .+ half .* (2part - 1 .+ nodes))
+        append!(weights, half .* node_weights)
+    end
+    return points, weights
+end
+
+# Integrals on these panels, which are halved until no matrix changes by more than 1e-10. `integrals(points, weights)` returns the
+# matrices, `extents` describes the functions in them.
+function _converged_integrals(integrals, extents, label::AbstractString; bounds = (minimum(first, extents), maximum(e -> e[2], extents)))
+    previous = integrals(_panel_grid(extents, bounds, 1)...)
+    changes = [Inf]
+    for divisions in (2, 4, 8, 16)
+        current = integrals(_panel_grid(extents, bounds, divisions)...)
+        changes = [norm(new - old, Inf) for (new, old) in zip(current, previous)]
+        # The kinetic energy near a heavy nucleus has elements of 1e6, which change by more than 1e-10 from rounding alone.
+        all(changes .<= [max(1.0e-10, 1.0e-13 * norm(new, Inf)) for new in current]) && return current
+        previous = current
+    end
+    throw(ArgumentError("the numerical $label is not converged: it still changes by $(maximum(changes)) on the finest grid"))
+end
+
 function _symmetrize_primitive_matrix(matrix::AbstractMatrix{<:Real})
     return 0.5 .* (Matrix{Float64}(matrix) .+ Matrix{Float64}(transpose(matrix)))
 end
 
 function _primitive_overlap_matrix(
     set::PrimitiveSet1D,
-    ::_NumericalPrimitiveMatrixBackend;
-    h = nothing,
+    ::_NumericalPrimitiveMatrixBackend,
 )
-    _red_alert_numerical_quadrature(
-        "primitive overlap matrix",
-        set;
-        detail = (requested_h = h,),
-    )
-    xlo, xhi = _primitive_set_bounds(set)
-    h_try = h === nothing ? _primitive_matrix_start_h(set) : Float64(h)
-    h_try > 0.0 || throw(ArgumentError("numerical primitive overlap requires h > 0"))
-
-    previous = nothing
-    current = nothing
-    for _ in 1:_PRIMITIVE_MATRIX_MAXITER
-        points, weights = _make_midpoint_grid(xlo, xhi, h_try)
+    return only(_converged_integrals(_primitive_extents(set), "overlap matrix") do points, weights
         values = _primitive_sample_matrix(set, points)
-        current = _symmetrize_primitive_matrix(transpose(values) * (weights .* values))
-        if previous !== nothing && norm(current - previous, Inf) <= _PRIMITIVE_MATRIX_TOL
-            return current
-        end
-        previous = current
-        h_try /= 2.0
-    end
-    return current
+        (_symmetrize_primitive_matrix(transpose(values) * (weights .* values)),)
+    end)
 end
 
 function _primitive_cross_overlap_matrix(
     left::PrimitiveSet1D,
     right::PrimitiveSet1D,
-    ::_NumericalPrimitiveMatrixBackend;
-    h = nothing,
+    ::_NumericalPrimitiveMatrixBackend,
 )
-    _red_alert_numerical_quadrature(
-        "primitive cross-overlap matrix",
-        left,
-        right;
-        detail = (requested_h = h,),
-    )
-    xlo, xhi = _primitive_cross_bounds(left, right)
-    h_try = h === nothing ? _primitive_cross_matrix_start_h(left, right) : Float64(h)
-    h_try > 0.0 || throw(ArgumentError("numerical primitive cross overlap requires h > 0"))
-
-    previous = nothing
-    current = nothing
-    for _ in 1:_PRIMITIVE_MATRIX_MAXITER
-        points, weights = _make_midpoint_grid(xlo, xhi, h_try)
-        left_values = _primitive_sample_matrix(left, points)
-        right_values = _primitive_sample_matrix(right, points)
-        current = Matrix{Float64}(transpose(left_values) * (weights .* right_values))
-        if previous !== nothing && norm(current - previous, Inf) <= _PRIMITIVE_MATRIX_TOL
-            return current
-        end
-        previous = current
-        h_try /= 2.0
-    end
-    return current
+    return only(_converged_integrals(_primitive_extents(left, right), "cross-overlap matrix") do points, weights
+        (transpose(_primitive_sample_matrix(left, points)) * (weights .* _primitive_sample_matrix(right, points)),)
+    end)
 end
 
 function _primitive_kinetic_matrix(
     set::PrimitiveSet1D,
-    ::_NumericalPrimitiveMatrixBackend;
-    h = nothing,
+    ::_NumericalPrimitiveMatrixBackend,
 )
-    _red_alert_numerical_quadrature(
-        "primitive kinetic matrix",
-        set;
-        detail = (requested_h = h,),
-    )
-    xlo, xhi = _primitive_set_bounds(set)
-    h_try = h === nothing ? _primitive_matrix_start_h(set) : Float64(h)
-    h_try > 0.0 || throw(ArgumentError("numerical primitive kinetic matrix requires h > 0"))
-
-    previous = nothing
-    current = nothing
-    for _ in 1:_PRIMITIVE_MATRIX_MAXITER
-        points, weights = _make_midpoint_grid(xlo, xhi, h_try)
+    return only(_converged_integrals(_primitive_extents(set), "kinetic matrix") do points, weights
         derivatives = _primitive_sample_matrix(set, points; derivative_order = 1)
-        current = _symmetrize_primitive_matrix(0.5 .* (transpose(derivatives) * (weights .* derivatives)))
-        if previous !== nothing && norm(current - previous, Inf) <= _PRIMITIVE_MATRIX_TOL
-            return current
-        end
-        previous = current
-        h_try /= 2.0
-    end
-    return current
+        (_symmetrize_primitive_matrix(0.5 .* (transpose(derivatives) * (weights .* derivatives))),)
+    end)
 end
 
 function _primitive_position_matrix(
     set::PrimitiveSet1D,
-    ::_NumericalPrimitiveMatrixBackend;
-    h = nothing,
+    ::_NumericalPrimitiveMatrixBackend,
 )
-    _red_alert_numerical_quadrature(
-        "primitive position matrix",
-        set;
-        detail = (requested_h = h,),
-    )
-    xlo, xhi = _primitive_set_bounds(set)
-    h_try = h === nothing ? _primitive_matrix_start_h(set) : Float64(h)
-    h_try > 0.0 || throw(ArgumentError("numerical primitive position matrix requires h > 0"))
-
-    previous = nothing
-    current = nothing
-    for _ in 1:_PRIMITIVE_MATRIX_MAXITER
-        points, weights = _make_midpoint_grid(xlo, xhi, h_try)
+    return only(_converged_integrals(_primitive_extents(set), "position matrix") do points, weights
         values = _primitive_sample_matrix(set, points)
-        current = _symmetrize_primitive_matrix(
-            transpose(values) * (((weights .* points)) .* values),
-        )
-        if previous !== nothing && norm(current - previous, Inf) <= _PRIMITIVE_MATRIX_TOL
-            return current
-        end
-        previous = current
-        h_try /= 2.0
-    end
-    return current
+        (_symmetrize_primitive_matrix(transpose(values) * (weights .* points .* values)),)
+    end)
 end
 
 _gaussian_overlap(a::Gaussian, b::Gaussian) =

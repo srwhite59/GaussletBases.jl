@@ -179,20 +179,14 @@ function _cartesian_cartesian_probe_overlap(
         return zeros(Float64, raw.cartesian_representation.metadata.final_dimension, 0)
     exact_cross = _cartesian_exact_cartesian_probe_cross(raw, probes)
     exact_cross !== nothing && return exact_cross
-    try
+    axes = raw.cartesian_representation.axis_representations
+    if all(axis -> all(primitive -> primitive isa Gaussian, primitives(primitive_set(axis))), (axes.x, axes.y, axes.z))
         return _cartesian_basis_supplement_cross(raw.cartesian_representation, probes)
-    catch error
-        if error isa ArgumentError
-            dense_parent_cross = _cartesian_atomic_qw_dense_parent_probe_overlap(raw, probes)
-            dense_parent_cross !== nothing && return dense_parent_cross
-            throw(
-                ArgumentError(
-                    "gto_overlap_matrix cannot build analytic Cartesian-GTO overlap for this working/probe pair: dense parent overlap failed with $(sprint(showerror, error)), and no dense QW parent sidecar is available",
-                ),
-            )
-        end
-        rethrow()
     end
+    dense_parent_cross = _cartesian_atomic_qw_dense_parent_probe_overlap(raw, probes)
+    isnothing(dense_parent_cross) && throw(ArgumentError(
+        "gto_overlap_matrix needs a basis whose one-dimensional functions are sums of Gaussians"))
+    return dense_parent_cross
 end
 
 function _gto_raw_components(

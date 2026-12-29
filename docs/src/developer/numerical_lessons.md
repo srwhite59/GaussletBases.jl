@@ -22,6 +22,9 @@ nobody has confirmed since. All times were measured once.
   `radial_quadrature` makes Gauss–Legendre panels, and `_radial_panel_kernel_matrix` integrates up
   to the kink. Version 0.2.1 summed over points. Its Hartree–Fock energies are too high by up to
   8 µHa in a fine basis, and by more in a small one.
+- **A uniform grid does not suit functions on the half line.** For functions that vanish smoothly at both
+  ends its error falls exponentially. Functions that start at ``r = 0`` make it fall only by four for
+  each halving of the spacing. `_panel_grid` ends a panel at 0 and follows the local width.
 - **Let the library make the radial grid.** As of December 2026 your own grid has no panels and gets
   the old sum. One interaction element was 2 percent too large at L = 0 and 120 percent at L = 6,
   but Hartree–Fock energies moved by only 0.1 to 7 µHa. A good energy does not prove a good grid.
@@ -150,10 +153,8 @@ nobody has confirmed since. All times were measured once.
   Gaussians at R = 2.35 bohr and 48 at 3.00, so a curve jumps. Neither way is always better.
   Eigenvectors are also not unique. Rounding turned x and y partners in C₂ by 17 degrees.
 - **Leave out functions until no tiny overlap eigenvalue remains, or stop (rule 23).** A raised
-  eigenvalue hides a function that is not normalized. `check_residual_gaussian_metric` stops at
-  negative values. As of December 2026 four older functions still raise small eigenvalues:
-  `_symmetric_inverse_square_root` (harmless, the stored point sets have none below 0.003),
-  `_generalized_spectrum`, `_generalized_eigensystem` and `_qwrg_stabilize_residual_coefficients`.
+  eigenvalue hides a function that is not normalized. Until December 2026 four older functions
+  raised them without a word. The prototypes on the stored point sets have none below 0.003.
   Report the threshold. The default `residual_occupation_cutoff` went from 10⁻⁶ to 10⁻⁸ in September
   2026. For C₂ at ``n_s = 5`` this moved the Hartree–Fock error from −4.47 to −1.87 mHa, because all
   functions passed and the code changed to ``S^{-1/2}``.

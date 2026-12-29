@@ -154,6 +154,18 @@
   that could never fail are gone, and with them the entry `derivative_anchor_error`, which was always zero.
 - The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
   read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 60 Ha instead of 36.
+- The numerical integrals behind `backend = :numerical_reference` missed Gaussian factors with exponents above about 10⁵:
+  they gave 0 when no point of the grid met the Gaussian. Now each such Gaussian gets a fine enough grid. The reference
+  energy of H in example 29 goes from −0.4911784 to −0.4911747 Ha, and the example takes a tenth of the time.
+- `basis_representation` of a normal radial basis needs seconds and 1 GB. Before, it asked for up to 52 GB for Ne and more
+  for heavier atoms, and its integrals on the half line were correct only to about 10⁻⁶.
+- Several functions stop where they used to go on without a word: numerical integrals that are not converged on the
+  finest grid; the inverse square root of an overlap, in angular bases and for residual Gaussians in the older route, when
+  an eigenvalue is close to zero (before, it was raised); and recipes for series of bases, when they contain an entry that
+  nothing reads. For one atom these recipes used to leave out `nesting`. So `QWRGResidualSpaceDiagnostics` no longer has
+  the two fields that counted raised and dropped eigenvalues.
+- `ordinary_cartesian_projected_gaussian_target` takes two electrons for each orbital by default instead of one, because
+  the Fock matrix that uses them is that of closed shells.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,

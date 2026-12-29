@@ -242,6 +242,84 @@ end
     @test_throws ArgumentError GaussletBases._nested_doside_1d(axis, 1:9, 4)
 end
 
+@testset "Older residual Gaussians: He and a corrected 1s orbital" begin
+    basis = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = fit_asinh_mapping_for_strength(s = 0.8, npoints = 9, xmax = 6.0)))
+    supplement = legacy_atomic_gaussian_supplement("He", "cc-pVTZ"; lmax = 0)
+    expansion = coulomb_gaussian_expansion()
+    he = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion, Z = 2.0)
+    check = GaussletBases.ordinary_cartesian_1s2_check(he)
+    @test -2 <= check.orbital_energy <= -2 + 6.0e-4 # exact: -Z²/2
+    @test check.vee_expectation ≈ 1.25 rtol = 0.03 # exact: 5Z/8
+    @test ordinary_cartesian_vee_expectation(he, 3 .* check.orbital) ≈ check.vee_expectation rtol = 1.0e-12
+
+    # The 1s orbital of the Gaussians: V gets its exact self-repulsion, and with two electrons in it the Fock matrix of the corrected
+    # Hamiltonian couples it to nothing else.
+    probes = basis_representation(supplement)
+    h_AA = GaussletBases.CartesianReferenceDensity._supplement_overlap_kinetic(probes)
+    nuclear = GaussletBases.CartesianReferenceDensity._nuclear_matrix(probes, 2.0, (0.0, 0.0, 0.0), expansion)
+    orbital = eigen(Symmetric(h_AA[2] + nuclear), Symmetric(h_AA[1])).vectors[:, 1:1]
+    target = ordinary_cartesian_projected_gaussian_target(he, probes, orbital; expansion)
+    @test target.occupations == [2.0]
+    corrected = ordinary_cartesian_egoi_stationary_correction(he; target)
+    q = target.projected_orbitals[:, 1]
+    exact = only(target.exact_target)
+    @test exact ≈ 1.25 rtol = 5.0e-3
+    @test dot(q .^ 2, corrected.interaction_matrix, q .^ 2) ≈ exact atol = 1.0e-10
+    fock = density_density_restricted_fock(corrected.one_body_hamiltonian, corrected.interaction_matrix, 2 .* q .* q')
+    @test norm(fock * q - dot(q, fock, q) .* q) < 1.0e-10
+    @test corrected.one_body_hamiltonian != he.one_body_hamiltonian
+end
+
+@testset "Stop instead of raising or passing over" begin
+    @test_throws ArgumentError GaussletBases._symmetric_inverse_square_root([1.0 1.0; 1.0 1.0 + 1.0e-14])
+    @test GaussletBases._symmetric_inverse_square_root([4.0 0.0; 0.0 0.25]) ≈ [0.5 0.0; 0.0 2.0]
+    overlap = [1.0 0.0 0.0; 0.0 1.0 1.0; 0.0 1.0 1.0]
+    @test_throws ArgumentError GaussletBases._qwrg_stabilize_residual_coefficients(overlap, [0.0 0.0; 1.0 0.0; 0.0 1.0])
+    recipe = (; ns = 5, core_spacing = 0.3, radius = 4.0, nesting = :wl)
+    @test GaussletBases._plb_basis_spec(recipe) == recipe
+    @test_throws ArgumentError GaussletBases._plb_basis_spec(merge(recipe, (; tail_spcing = 2.8)))
+    # A recipe may give `q` next to `ns`, as the recorded one of Cr2 does.
+    @test GaussletBases._plb_basis_spec(merge(recipe, (; q = 3))).q == 3
+    @test GaussletBases._plb_with_ns(merge(recipe, (; q = 3)), 7) == merge(recipe, (; ns = 7))
+    # A sum that never settles.
+    @test_throws ArgumentError GaussletBases._converged_integrals((x, w) -> ([Float64(length(x))],), [(0.0, 1.0, 0.1)], "count of points")
+end
+
+@testset "Numerical integrals with narrow Gaussians" begin
+    set = primitive_set(build_basis(UniformBasisSpec(:G10; xmin = -1.0, xmax = 1.0, spacing = 1.0)))
+    numerical, analytic = GaussletBases._NumericalPrimitiveMatrixBackend(), GaussletBases._AnalyticPrimitiveMatrixBackend()
+    exact, summed = [GaussletBases._primitive_gaussian_factor_matrices(set, backend; exponents = [1.0, 1.0e4, 1.0e10], center = 0.123)
+        for backend in (analytic, numerical)]
+    @test all(maximum(abs, a - b) <= 1.0e-12 * maximum(abs, a) for (a, b) in zip(exact, summed))
+end
+
+@testset "Numerical integrals on the half line" begin
+    # Two Gaussians cut off at 0 and one x-Gaussian, against the formulas. Integral of x^n exp(-p (x - c)^2) for x > 0.
+    shapes = [(1.0, 0.0), (0.3, 0.4)]
+    moment(p, c) = sqrt(pi / p) / 2 * GaussletBases._erfc(-sqrt(p) * c)
+    set = PrimitiveSet1D([[HalfLineGaussian(center = c, width = w) for (w, c) in shapes]; XGaussian(alpha = 0.05)])
+    exact = zeros(3, 3)
+    for (i, (v, a)) in pairs(shapes), (j, (w, b)) in pairs(shapes)
+        p = (1 / v^2 + 1 / w^2) / 2
+        c = (a / v^2 + b / w^2) / 2p
+        exact[i, j] = exp(-(a - b)^2 / (2 * (v^2 + w^2))) * moment(p, c)
+    end
+    for (i, (w, c)) in pairs(shapes)
+        p = (1 / w^2 + 1 / 0.05^2) / 2
+        q = c / w^2 / 2p
+        exact[i, 3] = exact[3, i] = exp(-c^2 / (2 * w^2) + p * q^2) * (exp(-p * q^2) / 2p + q * moment(p, q))
+    end
+    exact[3, 3] = sqrt(pi) * 0.05^3 / 4
+    @test overlap_matrix(set) ≈ exact atol = 1.0e-14
+    # The kinetic matrix of a radial basis for a light and a heavy atom, against the one from the radial quadrature.
+    for Z in (10, 92)
+        radial = build_basis(RadialBasisSpec(:G10; rmax = 30.0, mapping = AsinhMapping(c = 0.1 / Z, s = 0.2),
+            reference_spacing = 1.0, tails = 6, odd_even_kmax = 6, xgaussians = recommended_xgaussians(2)))
+        kinetic = basis_representation(radial; operators = (:kinetic,)).basis_matrices.kinetic
+        @test kinetic ≈ atomic_operators(radial, radial_quadrature(radial); Z, lmax = 0).kinetic rtol = 1.0e-12
+    end
+end
+
 @testset "REPL displays" begin
     (
         family,

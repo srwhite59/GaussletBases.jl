@@ -1,32 +1,11 @@
 function _primitive_x2_matrix(
     set::PrimitiveSet1D,
-    ::_NumericalPrimitiveMatrixBackend;
-    h = nothing,
+    ::_NumericalPrimitiveMatrixBackend,
 )
-    _red_alert_numerical_quadrature(
-        "primitive x2 matrix",
-        set;
-        detail = (requested_h = h,),
-    )
-    xlo, xhi = _primitive_set_bounds(set)
-    h_try = h === nothing ? _primitive_matrix_start_h(set) : Float64(h)
-    h_try > 0.0 || throw(ArgumentError("numerical primitive x2 matrix requires h > 0"))
-
-    previous = nothing
-    current = nothing
-    for _ in 1:_PRIMITIVE_MATRIX_MAXITER
-        points, weights = _make_midpoint_grid(xlo, xhi, h_try)
+    return only(_converged_integrals(_primitive_extents(set), "x2 matrix") do points, weights
         values = _primitive_sample_matrix(set, points)
-        current = _symmetrize_primitive_matrix(
-            transpose(values) * (((weights .* (points .^ 2))) .* values),
-        )
-        if previous !== nothing && norm(current - previous, Inf) <= _PRIMITIVE_MATRIX_TOL
-            return current
-        end
-        previous = current
-        h_try /= 2.0
-    end
-    return current
+        (_symmetrize_primitive_matrix(transpose(values) * (weights .* points .^ 2 .* values)),)
+    end)
 end
 
 function _primitive_x2_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend)

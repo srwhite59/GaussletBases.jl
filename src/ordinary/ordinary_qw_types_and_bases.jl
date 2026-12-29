@@ -236,8 +236,6 @@ struct QWRGResidualSpaceDiagnostics
     discarded_count::Int
     kept_block_stabilization_null_tol::Float64
     kept_block_stabilization_correction_passes::Int
-    kept_block_stabilization_clipped_count::Int
-    kept_block_stabilization_dropped_count::Int
     kept_block_pre_stabilization_overlap_error::Float64
     kept_block_post_stabilization_overlap_error::Float64
     kept_block_pre_stabilization_symmetry_defect::Float64

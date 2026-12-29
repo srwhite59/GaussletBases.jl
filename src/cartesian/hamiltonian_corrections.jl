@@ -475,13 +475,15 @@ end
 
 """
     ordinary_cartesian_projected_gaussian_target(operators, supplement, coefficients;
-        indices=nothing, occupations=nothing, expansion=coulomb_gaussian_expansion(),
+        indices=nothing, occupations=2 for each orbital, expansion=coulomb_gaussian_expansion(),
         max_orbitals=64)
 
 Project selected Gaussian target orbitals into an ordinary Cartesian working
 basis, normalize each projected column, and build their dense Gaussian exact
 Coulomb target matrix. Diagnostics retain the raw projected Gram/column norms
-and the normalized Gram so projection quality remains visible. This is a
+and the normalized Gram so projection quality remains visible. `occupations` are
+the numbers of electrons in the orbitals, both spins together, because
+[`density_density_restricted_fock`](@ref) needs them so. This is a
 convenience adapter for the shared matrix correction layer, not a separate
 ordinary-specific correction model.
 """
@@ -521,7 +523,7 @@ function ordinary_cartesian_projected_gaussian_target(
     end
     occupation_values =
         occupations === nothing ?
-        ones(Float64, length(selected_indices)) :
+        fill(2.0, length(selected_indices)) :
         Float64[Float64(value) for value in occupations]
     length(occupation_values) == length(selected_indices) || throw(
         DimensionMismatch("occupation count must match selected target count"),

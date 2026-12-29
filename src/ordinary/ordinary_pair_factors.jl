@@ -72,46 +72,8 @@ function _primitive_pair_gaussian_factor_matrices(
     ]
 end
 
-function _primitive_pair_gaussian_factor_matrices(
-    set::PrimitiveSet1D,
-    ::_NumericalPrimitiveMatrixBackend;
-    exponents::AbstractVector{<:Real},
-    h = nothing,
-)
-    exponent_values = Float64[Float64(exponent) for exponent in exponents]
-    isempty(exponent_values) && return Matrix{Float64}[]
-    all(exponent -> exponent >= 0.0, exponent_values) ||
-        throw(ArgumentError("pair-factor exponents must be >= 0"))
-    _red_alert_numerical_quadrature(
-        "primitive pair-factor matrices",
-        set;
-        detail = (exponent_count = length(exponent_values), requested_h = h),
-    )
-    xlo, xhi = _primitive_set_bounds(set)
-    h_try = h === nothing ? _primitive_matrix_start_h(set) : Float64(h)
-    h_try > 0.0 || throw(ArgumentError("numerical pair-factor matrices require h > 0"))
-
-    previous = nothing
-    current = nothing
-    for _ in 1:_PRIMITIVE_MATRIX_MAXITER
-        points, weights = _make_midpoint_grid(xlo, xhi, h_try)
-        values = _primitive_sample_matrix(set, points)
-        weighted_values = weights .* values
-        current = Matrix{Float64}[]
-        for exponent in exponent_values
-            kernel = exp.(-exponent .* ((points .- transpose(points)) .^ 2))
-            matrix = _symmetrize_primitive_matrix(transpose(weighted_values) * (kernel * weighted_values))
-            push!(current, matrix)
-        end
-        if previous !== nothing
-            maxdiff = maximum(norm(current[index] - previous[index], Inf) for index in eachindex(current))
-            maxdiff <= _PRIMITIVE_MATRIX_TOL && return current
-        end
-        previous = current
-        h_try /= 2.0
-    end
-    return current
-end
+_primitive_pair_gaussian_factor_matrices(::PrimitiveSet1D, ::_NumericalPrimitiveMatrixBackend; exponents) = throw(ArgumentError(
+    "pair factors are only calculated for sums of plain Gaussians, not for functions cut at 0 or distorted by a map"))
 
 function _pair_gaussian_factor_matrices(
     layer;
