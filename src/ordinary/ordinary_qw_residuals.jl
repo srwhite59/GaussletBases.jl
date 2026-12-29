@@ -603,34 +603,3 @@ function _qwrg_residual_moment_data(
         overlap_error = width_data.overlap_error,
     )
 end
-
-function _qwrg_residual_moment_data(
-    raw_overlap::AbstractMatrix{<:Real},
-    x_raw::AbstractMatrix{<:Real},
-    x2_raw::AbstractMatrix{<:Real},
-    y_raw::AbstractMatrix{<:Real},
-    y2_raw::AbstractMatrix{<:Real},
-    z_raw::AbstractMatrix{<:Real},
-    z2_raw::AbstractMatrix{<:Real},
-    raw_to_final::AbstractMatrix{<:Real},
-    ngausslet::Int,
-)
-    center_data = _qwrg_residual_center_data(
-        raw_overlap,
-        x_raw,
-        y_raw,
-        z_raw,
-        raw_to_final,
-        ngausslet,
-    )
-    return _qwrg_residual_moment_data(
-        raw_overlap,
-        x_raw,
-        x2_raw,
-        y_raw,
-        y2_raw,
-        z_raw,
-        z2_raw,
-        center_data,
-    )
-end
