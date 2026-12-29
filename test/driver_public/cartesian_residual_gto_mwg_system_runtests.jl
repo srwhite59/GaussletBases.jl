@@ -535,11 +535,13 @@ end
     @test norm(badS - I, Inf) < 1e-8 < opnorm(badS - I, Inf)
     records = [Dict("spin" => "restricted", "mo_indices_1based" => [1, 2], "metric_error_inf" => opnorm(badS - I, Inf))]
     arrays = Dict("source_overlap" => badS, "alpha_coefficients" => coefficients, "alpha_occupations" => occ)
-    @test_throws r"restricted source metric error" reader(records, arrays, badS, "rhf")
+    @test_throws r"restricted source metric error" reader(records, arrays, badS, "rhf", false)
     records[1]["metric_error_inf"] = opnorm(goodS - I, Inf)
     arrays["source_overlap"] = goodS
-    blocks, inds = reader(records, arrays, goodS, "rhf")
-    @test only(blocks).coefficients === coefficients && only(inds) == [1, 2]
+    blocks, inds = reader(records, arrays, goodS, "rhf", false)
+    @test only(blocks).coefficients === coefficients && only(inds) == [1, 2] && isnothing(only(blocks).energies)
+    @test_throws "missing energies of the restricted block" reader(records, arrays, goodS, "rhf", true)
+    @test only(reader(records, merge(arrays, Dict("alpha_energies" => [-2.0, -1.0])), goodS, "rhf", true)[1]).energies == [-2.0, -1.0]
 
     source_block = ExternalGTOOrbitalSpinBlock(:restricted, coefficients, [1.0, 1.0])
     packet = ExternalGTOOrbitalPacket(probes, S_GG, source_block)

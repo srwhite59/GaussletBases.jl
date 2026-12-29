@@ -186,7 +186,8 @@ function atomic_hybrids(positions, orbitals::AbstractMatrix{<:Real})
     n <= 4 || throw(ArgumentError("a 2s orbital and one to three 2p orbitals make hybrids, but there are $n orbitals"))
     s, p = orbitals[:, 1], orbitals[:, 2:end]
     U, sizes, W = svd([dot(s, matrix, p[:, k]) for matrix in positions, k in 1:n-1])
-    sizes[end] > 0.8 * sizes[1] > 0 || throw(ArgumentError("the first orbital must be the 2s orbital of the atom, and the others its 2p orbitals"))
+    # From B to Ne the sizes are 0.5 bohr or more. Between 1s and 2s they are 0.
+    sizes[end] > max(0.8 * sizes[1], 0.1) || throw(ArgumentError("the first orbital must be the 2s orbital of the atom, and the others its 2p orbitals"))
     if n == 2
         frame, directions = U .* sign(U[argmax(abs.(U))]), [1.0; -1.0;;]
     elseif n == 3               # in the plane of the two p orbitals, the first hybrid along x, or along y if x is not in the plane
@@ -365,7 +366,7 @@ The strengths λ for which chosen pairs have given energies.
   of Be₂. An electron without a partner of the other spin takes the λ of another group: `(up = [1], down = [1], others = (up = [2], down = Int[]))` for the
   lithium atom, whose 2s electron takes the λ of the core. The pairs of the `others` are not counted.
 - `references` holds for each group the sum of the energies, in hartree, that its pairs with opposite spins should have. For equal groups it is the sum over all of them.
-  They are negative, and they belong to certain orbitals. For those of [`atomic_pair_energies`](@ref) from B to F the valence orbitals must be the hybrids of
+  They are negative, and they belong to certain orbitals. For those of [`atomic_pair_energies`](@ref) from B to Ne the valence orbitals must be the hybrids of
   [`atomic_hybrids`](@ref). With other orbitals the strengths come out wrong, and nothing warns.
 - `sites` is explained at [`group_fractions`](@ref).
 - `tol` is the largest error of a sum in hartree at which the fit stops.

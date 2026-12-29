@@ -141,6 +141,7 @@ end
     @test places(atomic_hybrids(positions, [1.0 0; 0 0; 0 0; 0 -1])) ≈ [0 0 1; 0 0 -1]          # p_z
     @test atomic_hybrids(positions, [1.0; 0; 0; 0;;]) == [1.0; 0; 0; 0;;]
     @test_throws "first orbital must be the 2s" atomic_hybrids(positions, Matrix(1.0I, 4, 4)[:, [2, 1, 3]])
+    @test_throws "first orbital must be the 2s" atomic_hybrids(1.0e-5 .* positions, Matrix(1.0I, 4, 4)[:, 1:2])       # such as 1s and 2s
 
     # The space stays, and no small rotation makes the orbitals more compact.
     positions = [Symmetric(_numbers(k, 8, 8) .- 0.5) for k in 1:3]

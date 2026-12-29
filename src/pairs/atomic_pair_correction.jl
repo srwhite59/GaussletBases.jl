@@ -46,7 +46,7 @@ The result has the fields `correction` (an [`OnsitePairCorrection`](@ref)), `lam
 pair energies belongs to it, because that needs the pair energies of the molecule. `sites` is explained at [`group_fractions`](@ref).
 """
 function atomic_pair_correction(system::_CartesianResidualGTOMWGSystem, atoms; sites = nothing)
-    places, charges = _system_nuclei(system), system.hamiltonian.nuclear_charges
+    places = _system_nuclei(system)
     length(atoms) == length(places) || throw(DimensionMismatch("there are $(length(places)) nuclei, but $(length(atoms)) atoms"))
     V, weights, gausslets = Matrix(system.hamiltonian.electron_electron_ida), integral_weights(system), gausslet_range(system)
     occupations = reduce(hcat, [_shell_occupations(system, atom.neutral, place, _shells(atom)) for (atom, place) in zip(atoms, places)])
