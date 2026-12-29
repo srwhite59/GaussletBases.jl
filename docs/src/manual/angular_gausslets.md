@@ -26,7 +26,7 @@ println(size(h, 1), " functions")
 ```
 
 These are 24 radial functions with 32 functions on the sphere for each, 768 in all. All functions of the first radial function come
-first, then those of the next. With `hartree_fock` and `two_electrons` from [First steps](../first_steps.md):
+first, then those of the next. With `lowest`, `hartree_fock` and `two_electrons` from [First steps](../first_steps.md):
 
 ```julia
 hf = hartree_fock(h, V)
@@ -66,13 +66,16 @@ It has 828 functions instead of 1,728, and the error is 0.07 mHa.
 
 **Aligned sets,** from the second paper. `coiflet_angular_profile(name)` makes them for the names that `cubature_sphere_point_set_names()`
 lists. The functions are rotated among each other so that each one acts exactly like a point of an integration rule, for all harmonics
-up to a degree `L_m`. **Use these.** For Hartree–Fock of the atoms from H to Ne `L_m = 2` is all that is needed, so already 12 points give
-the energy of the spherical harmonics:
+up to a degree `L_m`. **Use these.** For Hartree–Fock of an atom with full or half-filled shells up to Ne, `L_m = 2` is all that is
+needed. So already 12 points give the energy of the spherical harmonics:
 
 | Neon, 32 radial functions | 12 points | 18 | 24 | 32 | 50 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | not aligned, error in mHa | 10.5 | 0.10 | 0.14 | −0.005 | 0.008 |
 | aligned | 0.000 | | 0.000 | 0.000 | 0.000 |
+
+B, C, O and F have a partly filled p shell. They need 24 points (`McLaren_24`). Then the unrestricted Hartree–Fock energies agree with the
+limits in *Radial Gausslets* to 0.002 mHa.
 
 **Sets for any number of points,** from the first paper. `shell_local_angular_profile(N)` makes N functions for N = 10 to 100 and some larger
 N (`sphere_point_set_orders()`). Their points are spread as evenly as possible.
@@ -106,11 +109,12 @@ This gives 1.384 bohr³, and the exact value is 1.383.
 - The function with the radial part a and the angular part α is `χ_a(r)/r · φ_α(Ω)`. Its number in h and V is `atom.shell_ranges[a][α]`.
 - `evaluate_angular_basis(sphere, directions)` gives the values of the angular functions in any directions, `angular_moments(sphere, l)`
   their integrals with the harmonics, and `real_spherical_harmonic(l, m, directions)` the harmonics themselves.
-- `atomic_contact_integrals` gives the integrals over products of densities, `∫ φ_i² φ_j²`. They say how likely two electrons are at the same
-  place.
+- `atomic_contact_integrals(radial, shells; radial_grid, angular_quadrature)` gives the integrals over products of densities, `∫ φ_i² φ_j²`.
+  They say how likely two electrons are at the same place.
 
 ## For other programs
 
 `build_atomic_injected_angular_hfdmrg_payload(atom; nup = 1, ndn = 1)` returns h, V and starting orbitals in the form that
 [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) takes. V is complete for all angular momenta that the functions contain. To go from
-N points to more with the state you have, `build_atomic_fixed_radial_angular_sequence` gives the overlaps between the two bases.
+N points to more with the state you have, `adjacent_shell_local_angular_profile_overlap(first, second)` gives the overlaps between the
+functions on the two spheres.

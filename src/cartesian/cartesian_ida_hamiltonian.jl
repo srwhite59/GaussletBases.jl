@@ -7,7 +7,8 @@ The Hamiltonian of an atom or a molecule in one orthonormal basis. Its fields:
 - `kinetic`: the matrix of the kinetic energy;
 - `nuclear_attraction_unit_by_center`: for each nucleus the matrix of −1/r, without its charge;
 - `electron_electron_ida`: V, [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions;
-- `nup`, `ndn`: the numbers of electrons; `nuclear_charges`; `nuclear_positions`, one nucleus in each row.
+- `nup`, `ndn`: the numbers of electrons; `nuclear_charges`; `nuclear_positions`, one nucleus in each row; `nuclear_repulsion`, the energy
+  of the nuclei among themselves.
 
 [`one_body_hamiltonian`](@ref) and [`nuclear_repulsion`](@ref) put the pieces together. The matrices are not copied, so do not change them.
 If you make such an object from a V of your own, divide it first.
@@ -420,7 +421,7 @@ end
 """
     write_cartesian_ida_hamiltonian(path, ham::CartesianIDAHamiltonian)
 
-Saves a Hamiltonian in a JLD2 file. The entry `interaction_divided_by_integrals` says that V is
+Saves a Hamiltonian in a JLD2 file. A file that exists is overwritten. The entry `interaction_divided_by_integrals` says that V is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function write_cartesian_ida_hamiltonian(path, ham::CartesianIDAHamiltonian)

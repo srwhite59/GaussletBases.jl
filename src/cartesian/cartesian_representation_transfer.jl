@@ -163,8 +163,8 @@ end
     basis_projector(source, target)
 
 The matrix that takes orbitals from one Cartesian basis to another: the overlaps between the functions of `target` (rows) and `source`
-(columns). Both are [`CartesianBasisRepresentation3D`](@ref). It serves [`transfer_orbitals`](@ref) in place of the two bases when there are
-many orbitals to transfer.
+(columns). Both are [`CartesianBasisRepresentation3D`](@ref), which says for which bases this works. If there are many orbitals to
+transfer, give the matrix to [`transfer_orbitals`](@ref) in place of the two bases.
 """
 function basis_projector(
     source::CartesianBasisRepresentation3D,
@@ -216,7 +216,8 @@ end
     transfer_orbitals(coefficients, projector)
 
 Takes orbitals from one Cartesian basis to another: C′ = S C, with the overlaps S between the two bases. The orbitals are the columns of
-`coefficients`. `source` and `target` are [`CartesianBasisRepresentation3D`](@ref), and `projector` comes from [`basis_projector`](@ref).
+`coefficients`. `source` and `target` are [`CartesianBasisRepresentation3D`](@ref), which exist for the older bases only, and `projector`
+comes from [`basis_projector`](@ref).
 The result is a [`CartesianOrbitalTransferResult`](@ref).
 
 If there are two or more source orbitals and they are orthonormal, the returned ones are made orthonormal again, and the call stops if one

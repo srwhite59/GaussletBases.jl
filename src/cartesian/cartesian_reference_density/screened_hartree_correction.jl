@@ -400,10 +400,12 @@ Gives a reference density ρ₀ its exact Coulomb energy and potential, and leav
 [Hartree screening](@ref) explains the method and has an example.
 
 - `V` is the interaction, [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
-- `orbitals` are the orbitals of ρ₀, in columns, in the same orthonormal basis. `occupations` are their numbers of electrons, both spins
-  together. They can be fractions.
+- `orbitals` are the orbitals of ρ₀, in columns, in the same orthonormal basis. They must be orthonormal, or the call stops. `occupations`
+  are their numbers of electrons, both spins together. They can be fractions.
 - `field` is the potential of ρ₀: an [`ExactRepresentedHartreeField`](@ref) or a [`FittedReferenceHartreeField`](@ref). The call does not
   compute it.
+
+The functions must have the same order in `V`, `field` and `orbitals`. The call can only warn if V does not fit the other two.
 
 Add [`screened_hartree_delta_one_body`](@ref) to h and [`screened_hartree_energy_constant`](@ref) to the energy, and keep V as it is. The
 keywords are the limits of the checks.

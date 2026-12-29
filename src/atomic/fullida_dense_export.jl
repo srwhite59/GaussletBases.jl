@@ -244,13 +244,16 @@ end
 """
     write_fullida_dense_jld2(path, ops; Vps = nothing, nelec = nothing, meta = nothing)
 
-Saves an atom from [`atomic_ida_operators`](@ref) in a JLD2 file, with full matrices:
+Saves an atom from [`atomic_ida_operators`](@ref) in a JLD2 file, with full matrices. A file that exists is overwritten. It holds
 
 - `H1`: h for one electron;
 - `Vee`: a V with two indices, [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions, and `Vps`
   if you give one;
-- `dims_per_shell` and `orders`: which functions belong to which radial function;
+- `dims_per_shell`, the number of harmonics for each radial function, and `orders`, the numbers of the radial functions;
 - `bridge/…` and `meta/…`: how the file was made. `nelec` is the number of electrons, and `meta` can hold notes of your own.
+
+The order is not that of [`orbitals`](@ref): all harmonics with the first radial function come first, in the order of
+[`ylm_channels`](@ref), then those with the second.
 
 **For s functions alone the file is complete.** `Vee` holds only the terms in which each electron keeps its complex harmonic `Y_lm`. With p,
 d, … functions it lacks part of the exchange and all angular correlation. The call then prints a warning, and

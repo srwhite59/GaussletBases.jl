@@ -532,9 +532,9 @@ end
 """
     optimize_sphere_point_set(set; beta = 2.0, iters = 200, gtol = 1e-8, trace = false)
 
-Moves the points of a set until the functions exp(κ (cos θ − 1)) around them, with the widths that [`shell_local_angular_profile`](@ref)
-gives them, are as independent as possible: the determinant of their overlap matrix grows. At most `iters` steps are made. The result is a
-new set.
+Moves the points of a set until the functions exp(κ (cos θ − 1)) around them are as independent as possible: the determinant of their
+overlap matrix grows. All functions have the same κ, which follows from `beta` and the number of points alone. At most `iters` steps are
+made. The result is a new set.
 """
 function optimize_sphere_point_set(
     set::SpherePointSet;

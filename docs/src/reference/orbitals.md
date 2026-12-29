@@ -1,6 +1,6 @@
 # Orbitals from elsewhere
 
-How to bring orbitals into a gausslet basis, and from one basis to another.
+How to bring orbitals into a gausslet basis. From one Cartesian basis to another this works only for the [older bases](older.md).
 
 ## Overlaps
 
@@ -31,6 +31,9 @@ external_gto_overlap_fingerprint
 ```
 
 ## From one Cartesian basis to another
+
+These functions work only for the [older bases](older.md). For the results of `cartesian_base_working_basis`,
+`cartesian_residual_gto_mwg_system` and `cartesian_collinear_working_basis` the library has no such function yet.
 
 ```@docs
 basis_projector

@@ -17,16 +17,23 @@ hartree_fock.chkfile = "h2.chk"
 print(hartree_fock.kernel())            # -1.1334590336 Ha
 ```
 
-**2. Write the orbitals to a file for Julia.** The script is in the folder `bin` of GaussletBases. It reads the checkpoint and runs no
-calculation:
+**2. Write the orbitals to a file for Julia.** The script belongs to GaussletBases. Julia says where it is:
+
+```
+using GaussletBases
+joinpath(pkgdir(GaussletBases), "bin", "export_pyscf_cartesian_gto.py")
+```
+
+It reads the checkpoint and runs no calculation. Put its place in front:
 
 ```bash
-python bin/export_pyscf_cartesian_gto.py --checkpoint h2.chk --output h2.toml
+python .../bin/export_pyscf_cartesian_gto.py --checkpoint h2.chk --output h2.toml
 ```
 
 This makes two files that belong together, `h2.toml` with the description and `h2.f64` with the numbers.
 
-**3. Read them into a gausslet basis.** The nuclei and the numbers of electrons must be the same as in PySCF:
+**3. Read them into a gausslet basis.** The nuclei and the numbers of electrons must be the same as in PySCF. Take care, because
+`import_external_gto_orbitals` does not check it. Only `closest_external_gto_determinant` below does:
 
 ```julia-repl
 julia> using GaussletBases, LinearAlgebra

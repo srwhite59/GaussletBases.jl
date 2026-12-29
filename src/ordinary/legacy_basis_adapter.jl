@@ -663,6 +663,18 @@ point (`center`, `center`, `center`).
 The sets are read from `basisfile`. If you give none, they come from the file that the environment variable `GAUSSLETBASES_BASISSETS_PATH`
 names, or else from the library's own file. The page [Orbitals from PySCF](../manual/external_cartesian_gto_transfer.md) shows how orbitals
 in such a set are taken into a gausslet basis.
+
+A file of your own has the format of NWChem, as the Basis Set Exchange writes it, with the name of each set in a line of its own:
+
+    #BASIS SET: He my-set
+    He    S
+          4.0        0.5
+          0.9        0.6
+    He    P
+          1.2        1.0
+    END
+
+A line `He    S` begins a shell. Each line below it has an exponent and a coefficient for each contracted function.
 """
 function legacy_atomic_gaussian_supplement(
     atom::AbstractString,

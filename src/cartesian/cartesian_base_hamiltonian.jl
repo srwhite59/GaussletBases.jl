@@ -1331,7 +1331,7 @@ end
     cartesian_residual_gto_mwg_system(system; basis, supplement, memory_limit_gib = 16)
 
 The Hamiltonian of an atom, or of two equal atoms, in gausslets and added Gaussians. This is the usual call. `result.hamiltonian` is a
-[`CartesianIDAHamiltonian`](@ref).
+[`CartesianIDAHamiltonian`](@ref). The gausslets come first in its matrices, then what the Gaussians add, nucleus by nucleus.
 
 `system` and `basis` are those of [`cartesian_base_hamiltonian`](@ref). `supplement` says which Gaussians to add:
 
@@ -1339,7 +1339,7 @@ The Hamiltonian of an atom, or of two equal atoms, in gausslets and added Gaussi
 - `lmax`: the largest angular momentum to take from the set, from 0 to 6;
 - `uncontracted = false`: with `true` each Gaussian of the set becomes a function of its own;
 - `width_filtering`: `(; max_width)` leaves out the Gaussians whose width 1/√(2ζ) is above `max_width` bohr;
-- `basisfile`: a file with basis sets to read in place of the library's own.
+- `basisfile`: a file with basis sets to read in place of the library's own, see [`legacy_atomic_gaussian_supplement`](@ref).
 
 ```julia
 beryllium = (; atom_symbols = ["Be"], nuclear_charges = [4.0],
@@ -1495,7 +1495,8 @@ A basis for any number of nuclei on the z axis, at the positions `z` (in bohr, i
 Gaussians. `expansion` is [`coulomb_gaussian_expansion()`](@ref coulomb_gaussian_expansion).
 
 **For hydrogen atoms `q` alone is enough.** It is the number of functions along each edge of a shell. The spacing at the nuclei is then
-1.2/(q − 1) for odd q and 1.2/q for even q, and the lattice reaches 10 bohr beyond the outermost nuclei.
+1.2/(q − 1) for odd q and 1.2/q for even q, and the lattice reaches 10 bohr beyond the outermost nuclei. You can still choose the two
+spacings (both or none), the two paddings, `tail_spacing` and `outer_face_count`. The other settings follow from q.
 
 Without `q` all other settings are needed. This holds for nuclei of any charge:
 
@@ -1605,7 +1606,9 @@ describes them.
 - `supplement` holds the Gaussians, each centered at one of the nuclei `z`. [`legacy_bond_aligned_heteronuclear_gaussian_supplement`](@ref)
   makes them for two nuclei, and the section [Unlike nuclei: lithium hydride](@ref) shows how to make them for any number.
 - `z` and `Z` need not be the nuclei for which the basis was made. A charge of 1e-12 removes a nucleus and keeps its Gaussians.
-- A Gaussian that the gausslets already describe adds nothing. Below `residual_occupation_cutoff` of its norm the rest is left out.
+- What the gausslets cannot describe of the Gaussians is added to the basis. A combination of Gaussians is left out if the square of the
+  norm of this rest is below `residual_occupation_cutoff`. If nothing is left of any Gaussian, the call stops.
+- `expansion` must be the one with which `working` was made.
 - `memory_limit_gib` is explained above.
 """
 function cartesian_residual_gto_mwg_system(working::_CartesianCollinearWorkingBasis,

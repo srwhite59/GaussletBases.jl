@@ -216,8 +216,11 @@ points each. It ends where the last function has died out, beyond `rmax`. The in
 change.
 
 - `accuracy = :high` also checks the integrals of 1/r between the functions and their mean positions. `:veryhigh` asks for more, and
-  `:medium` checks only the overlaps. If a check fails to the end, the call warns, says what is missing, and returns its best grid.
-- `refine` is the number to start with, for example 128 for a finer grid. It is still doubled if the checks ask for it.
+  `:medium` checks only the overlaps. If a check fails to the end, the call warns, says what is missing, and returns its last and finest
+  grid.
+- `refine` says how short the intervals are: at most 24/`refine` of the distance between neighbors. The call begins with this number and
+  doubles it as long as a check fails, up to four times the number for `:high` and `:veryhigh`. Without it the numbers go from 24 to 64
+  for `:high` and from 48 to 128 for `:veryhigh`. Take 128 for a finer grid.
 - `quadrature_rmax` sets the end of the grid. If it cuts off a function, the call warns.
 
 The checks compare numbers in the matrices, not energies.

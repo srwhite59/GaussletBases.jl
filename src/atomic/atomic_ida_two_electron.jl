@@ -220,9 +220,10 @@ end
 The Hamiltonian of two electrons with opposite spins in an atom, in all products of two orbitals. [`ground_state_energy`](@ref) gives its
 lowest energy.
 
-The matrix `problem.hamiltonian` is stored in full, with n² rows for n orbitals. 40 orbitals make 20 MB, 100 make 800 MB. `orbital_indices`
-picks some of the orbitals. `problem.one_body` and `problem.two_body` are its parts. In the products the orbital of the first electron
-varies slowest. The repulsion is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
+The matrix `problem.hamiltonian` is stored in full, with n² rows for n orbitals. So are its parts `problem.one_body` and
+`problem.two_body`, and the overlaps `problem.overlap`. Together they take 80 MB for 40 orbitals and 3.2 GB for 100. `orbital_indices`
+picks some of the orbitals. In the products the orbital of the first electron varies slowest. The repulsion is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 """
 function atomic_ida_two_electron_problem(ops::AtomicIDAOperators; orbital_indices = nothing)
     all_orbitals = orbitals(ops)

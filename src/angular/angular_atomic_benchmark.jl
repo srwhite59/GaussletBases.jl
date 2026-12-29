@@ -3,7 +3,7 @@
 
 One electron in an atom, in radial functions times angular gausslets, made by [`build_atomic_injected_angular_one_body_benchmark`](@ref).
 
-- `hamiltonian` is h, and `overlap` the overlap matrix, which is the identity up to rounding.
+- `hamiltonian` is h, and `overlap` the overlap matrix, which is the identity to about 1e-8.
 - `shell_ranges[a]` are the functions of radial function a.
 - `radial_operators` and `angular_assembly` are the two inputs.
 - `exact_hamiltonian` is h between the spherical harmonics up to l = `exact_common_lmax`, which all angular bases describe exactly.
@@ -54,8 +54,8 @@ Hartree–Fock for an atom with closed shells, made by [`build_atomic_injected_a
 - `interaction` is V between all pairs of functions, [already divided by the integrals](@ref "Is V divided by the integrals?").
 - `scf_result` has the energy, the orbitals and `converged`, which tells whether the iteration reached `tol`. If it did not, the call prints
   a warning.
-- `exact_scf_result` is the same in the same radial functions times the spherical harmonics up to `one_body.exact_common_lmax`, with the
-  complete interaction.
+- `exact_scf_result` has the energy, the orbital energies and `converged` of the same calculation in the same radial functions times the
+  spherical harmonics up to `one_body.exact_common_lmax`, with the complete interaction.
 
 Compare the two results only for closed shells. The harmonics are complex and the angular gausslets real, so with a partly filled shell, as
 in C or O, the two can end in different states. Then the call prints a warning too.
@@ -1079,7 +1079,8 @@ end
 """
     build_atomic_injected_angular_cartesian_moments(radial_operators; shell_orders, kwargs...)
 
-The same with the library's point sets. The further keywords are those of [`build_atomic_shell_local_angular_assembly`](@ref).
+The same with the library's point sets. The further keywords are `radial_basis`, `radial_grid` and `overlap_tol` as above, and those of
+[`build_atomic_shell_local_angular_assembly`](@ref).
 """
 function build_atomic_injected_angular_cartesian_moments(
     radial_ops::RadialAtomicOperators;
@@ -1123,8 +1124,13 @@ end
 """
     atomic_injected_angular_one_body_diagnostics(one_body)
 
-How exact h is: the lowest energies, their differences from those of the same atom in spherical harmonics, and the largest deviation of the
-overlap matrix from the identity.
+How exact h is, compared with the same radial functions times spherical harmonics. The result has many fields. The most useful are
+
+- `benchmark_ground_state_energy` and `exact_ground_state_energy`, the lowest energies in the angular gausslets and in the harmonics, and
+  `benchmark_ground_state_error`, their difference;
+- `projected_exact_low_eigenvalue_error`, the largest difference among the four lowest energies, when h of the angular gausslets is taken
+  between the harmonics that they describe exactly;
+- `min_overlap_eigenvalue`, which is 1 for orthonormal functions.
 """
 function atomic_injected_angular_one_body_diagnostics(
     benchmark::AtomicInjectedAngularOneBodyBenchmark,
@@ -1186,8 +1192,9 @@ Hartree–Fock for an atom with closed shells and `nelec` electrons, in radial f
 functions times spherical harmonics. The result is an [`AtomicInjectedAngularHFStyleBenchmark`](@ref), which says when the two can be
 compared.
 
-Each step takes the part `damping` of the old density and the rest of the new one, until the change is below `tol`. The further keywords are
-those of [`build_atomic_shell_local_angular_assembly`](@ref).
+`nelec` must be even. Each step takes the part `damping` of the old density and the rest of the new one, until the change is below `tol`.
+`interaction_lmax` limits L in the repulsion, see [`atomic_interaction`](@ref). The further keywords are those of
+[`build_atomic_shell_local_angular_assembly`](@ref). It also says where the numbers of points come from if you give no `shell_orders`.
 """
 function build_atomic_injected_angular_hf_style_benchmark(
     radial_ops::RadialAtomicOperators;

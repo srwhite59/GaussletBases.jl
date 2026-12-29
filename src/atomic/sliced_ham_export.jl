@@ -478,7 +478,8 @@ end
 
 Saves an atom from [`atomic_ida_operators`](@ref) in a JLD2 file for programs that go through the radial functions one after the other, such
 as `slicedmrgutils` (`HamIO.jl`). The matrices are cut into blocks, one for each pair of radial functions, and each block lists its elements
-above `threshold` in size. The groups in the file are `layout`, `basis`, `ordering`, `onebody`, `twobody` and `meta`.
+above `threshold` in size. The groups in the file are `layout`, `basis`, `ordering`, `onebody`, `twobody` and `meta`. A file that exists is
+overwritten.
 
 The interaction has two indices and is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 With p, d, … functions the file lacks part of it, as [`write_fullida_dense_jld2`](@ref) explains.
