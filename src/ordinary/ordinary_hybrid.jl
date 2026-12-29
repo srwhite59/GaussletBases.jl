@@ -4,16 +4,14 @@
 Legacy/internal experimental one-dimensional hybrid basis built from a mapped
 ordinary backbone plus a small explicit set of added core Gaussians.
 
-This COMX-cleaned 1D route is kept only for surrogate comparisons and
-historical regression checks. It is not part of the current supported public
-ordinary workflow, which should use the full 3D Qiu-White-style
-gausslet-plus-Gaussian construction instead.
+Only the hydrogen and harmonic-oscillator examples on a product grid use it.
+For atoms and molecules, `cartesian_residual_gto_mwg_system` adds Gaussians in
+three dimensions.
 """
 struct HybridMappedOrdinaryBasis1D
     source_basis::MappedUniformBasis
     backend::Symbol
     core_gaussians::Vector{Gaussian}
-    core_coefficient_matrix::Matrix{Float64}
     primitive_layer::PrimitiveSet1D
     coefficient_matrix::Matrix{Float64}
     center_data::Vector{Float64}
@@ -95,9 +93,9 @@ end
 Build a hybrid one-dimensional ordinary basis from a mapped ordinary backbone
 plus a small explicit Gaussian supplement.
 
-This constructor is intentionally legacy/internal experimental. It remains in
-the source tree for surrogate comparisons and regression checks, but it is no
-longer part of the supported public ordinary workflow.
+Only the hydrogen and harmonic-oscillator examples on a product grid use it.
+For atoms and molecules, `cartesian_residual_gto_mwg_system` adds Gaussians in
+three dimensions.
 
 The backbone comes from the chosen mapped ordinary backend. The added
 `core_gaussians` can be either:
@@ -180,7 +178,6 @@ function hybrid_mapped_ordinary_basis(
         basis,
         backend,
         core_representatives,
-        core_coefficients,
         primitive_layer,
         final_coefficients,
         center_values,

@@ -38,7 +38,6 @@ For the newer ordinary Cartesian line, continue with:
 - `23_cartesian_hydrogen_coulomb_expansion.jl`
 - `24_mapped_cartesian_hydrogen.jl`
 - `25_mapped_cartesian_hydrogen_backends.jl`
-- `33_ordinary_cartesian_1s2_vee.jl` - supported advanced, bounded 1s2 numerical reference
 - `38_qiu_white_reference_vee.jl` - expert/manual QW reference
 
 Example 38 runs MWG by default. Its nearest/GGT fallback/debug branch is
@@ -63,10 +62,9 @@ second is the slower fixed full-parent/PQS/White-Lindsey H2+ comparison used
 for release validation. See [Reference-density Hartree screening](../manual/reference_density_hartree_screening.md)
 and [Projected q-shells (PQS)](../manual/projected_q_shells.md).
 
-Examples 26-27 are experimental/manual backend diagnostics; 28 is an
-internal/manual fidelity diagnostic. Examples 29-30 and 34-37 remain
-historical/internal experimental COMX-hybrid regressions outside this public
-sequence. Examples 31-32 are supported advanced atomic export demonstrations.
+Examples 29 and 30 are older experiments with Gaussians on each axis and stay
+outside this sequence. Examples 31 and 32 are supported advanced exports of
+atoms.
 
 ## Full curated guide
 

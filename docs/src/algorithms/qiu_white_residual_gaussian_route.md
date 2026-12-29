@@ -8,7 +8,7 @@
 
 2. Form the full three-dimensional gausslet product basis
    `G = {g_i^x(x) g_j^y(y) g_k^z(z)}`.
-   Code: `src/ordinary/ordinary_cartesian_ida.jl`
+   Code: `src/ordinary/ordinary_qw_raw_blocks.jl`
 
 3. Form the added three-dimensional Gaussian orbitals `A = {a_I}`, typically
    from a standard basis set.
@@ -124,11 +124,8 @@ Current split:
 - on the atomic line, the added 3D Gaussian orbitals used in this route may now
   come from the explicit atomic-centered Cartesian `s/p` supplement object
   built from `LegacyAtomicGaussianSupplement`
-- the public hybrid path in `src/ordinary/ordinary_hybrid.jl` is still the later
-  COMX/localized hybrid route
-- the current `:residual_gaussian_nearest` and `:residual_gaussian_mwg`
-  treatments on `HybridMappedOrdinaryBasis1D` remain useful surrogate or
-  comparison paths, but they are not the paper-faithful Qiu-White route
+- `src/ordinary/ordinary_hybrid.jl` adds Gaussians to the gausslets of each axis instead. It is
+  another, older construction and not the Qiu-White route
 
 This page is still the source-of-truth algorithm for the Qiu-White reference
 implementation.

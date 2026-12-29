@@ -78,11 +78,9 @@ For the ordinary Cartesian line, use this sequence:
 15. `23_cartesian_hydrogen_coulomb_expansion.jl`
 16. `24_mapped_cartesian_hydrogen.jl`
 17. `25_mapped_cartesian_hydrogen_backends.jl`
-18. `33_ordinary_cartesian_1s2_vee.jl` - supported bounded 1s2 numerical reference
-19. `38_qiu_white_reference_vee.jl` - expert/manual QW reference
+18. `38_qiu_white_reference_vee.jl` - expert/manual QW reference
 
-Example 33 is an advanced numerical-reference demonstration, not arbitrary
-molecular validation. Example 38 runs MWG by default; its nearest/GGT
+Example 38 runs MWG by default; its nearest/GGT
 fallback/debug branch is opt-in with `GAUSSLETBASES_RUN_GGT_NEAREST=1`.
 This does not promote experimental backends or fallback behavior to general support.
 
@@ -92,20 +90,10 @@ the supported ordinary sequence:
 
 - `29_hybrid_mapped_cartesian_hydrogen.jl`
 - `30_ordinary_sho_spectra.jl`
-- `34_hybrid_cartesian_1s2_vee.jl`
-- `35_hybrid_cartesian_residual_vee.jl`
-- `36_hybrid_cartesian_legacy_he_s_vee.jl`
-- `37_hybrid_cartesian_mwg_vee.jl`
-
-The manual ordinary diagnostics are:
-
-20. `26_ordinary_cartesian_ida.jl` - experimental/manual PGDG backend diagnostic
-21. `27_ordinary_cartesian_ida_localized_backends.jl` - experimental/manual localized-backend diagnostic
-22. `28_ordinary_one_body_fidelity.jl` - internal, non-contractual diagnostic; manual fidelity inspection
 
 The bounded public PQS/White-Lindsey molecular example is:
 
-23. `39_pqs_h2plus.jl`
+19. `39_pqs_h2plus.jl`
 
 It constructs two unsupplemented H2+ base Hamiltonians with identical physical
 inputs. Read [Projected q-shells (PQS)](../manual/projected_q_shells.md) for
@@ -113,8 +101,8 @@ the supported geometry and interpretation.
 
 The v0.2 validation examples are:
 
-24. `40_screened_hartree_fixed_density.jl`
-25. `41_pqs_h2plus_table1.jl`
+20. `40_screened_hartree_fixed_density.jl`
+21. `41_pqs_h2plus_table1.jl`
 
 The screening example is a quick supplied-field algebra gate. The matched H2+
 comparison reconstructs the larger fixed parent and is intended for explicit
@@ -124,19 +112,19 @@ release validation rather than every local edit.
 
 If your focus is the primitive/contraction architecture, continue with:
 
-29. `05_primitive_sets.jl`
-30. `06_basis_contraction.jl`
-31. `07_position_contraction.jl`
-32. `08_basis_representation.jl`
-33. `14_radial_primitive_operators.jl`
-34. `09_basis_partition.jl`
-35. `10_hierarchical_partition.jl`
-36. `13_global_leaf_contraction.jl`
+22. `05_primitive_sets.jl`
+23. `06_basis_contraction.jl`
+24. `07_position_contraction.jl`
+25. `08_basis_representation.jl`
+26. `14_radial_primitive_operators.jl`
+27. `09_basis_partition.jl`
+28. `10_hierarchical_partition.jl`
+29. `13_global_leaf_contraction.jl`
 
 The prototype side branch remains:
 
-37. `11_leaf_pgdg.jl`
-38. `12_leaf_pgdg_augmentation.jl`
+30. `11_leaf_pgdg.jl`
+31. `12_leaf_pgdg_augmentation.jl`
 
 ## Read these pages alongside the examples
 
