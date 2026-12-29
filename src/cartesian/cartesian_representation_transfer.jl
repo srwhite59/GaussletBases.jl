@@ -150,6 +150,8 @@ function _cartesian_kept_norm(source_coefficients::AbstractVecOrMat{<:Real}, tra
     factors = svd(_cartesian_coefficients_matrix(source_coefficients))
     nonzero = findall(>(1.0e-12 * maximum(factors.S; init = 0.0)), factors.S)
     isempty(nonzero) && return nothing
+    # More orbitals than functions of the target: some combination of them is lost completely.
+    length(nonzero) > size(transferred, 1) && return 0.0
     return minimum(svdvals(transferred * factors.V[:, nonzero] / Diagonal(factors.S[nonzero])))
 end
 
@@ -263,9 +265,9 @@ the same exact formula directly to the supplied coefficient block and may return
 `CartesianOrbitalTransferResult.projector === nothing`. Unsupported source/target
 pairs throw rather than silently falling back to projector materialization.
 
-If the source orbitals are orthonormal, the returned ones are made orthonormal again, and the call stops if one of them
-is lost completely. So look at `result.diagnostics.kept_norm` to see how much of them the target basis holds: 1 is
-everything.
+If there are two or more source orbitals and they are orthonormal, the returned ones are made orthonormal again, and the
+call stops if one of them is lost completely. A single orbital, or orbitals that are not orthonormal, are returned as they
+come out. In both cases `result.diagnostics.kept_norm` says how much of them the target basis holds: 1 is everything.
 """
 function transfer_orbitals(
     source_coefficients::AbstractVecOrMat{<:Real},
