@@ -5,13 +5,15 @@ The manual page [Atoms](../manual/atoms.md) shows how these functions work toget
 ```jldoctest atoms
 julia> using GaussletBases
 
-julia> radial = build_basis(RadialBasisSpec(:G10; rmax = 8.0, mapping = AsinhMapping(c = 0.1, s = 0.2)));
+julia> stretch = AsinhMapping(c = 0.1, s = 0.2);
+
+julia> radial = build_basis(RadialBasisSpec(:G10; rmax = 8.0, mapping = stretch));
 
 julia> matrices = atomic_operators(radial, radial_quadrature(radial); Z = 1.0, lmax = 1);
 
 julia> hydrogen = atomic_one_body_operators(matrices; lmax = 1);
 
-julia> size(hydrogen.hamiltonian, 1) == 4 * length(radial)     # one s and three p functions for each radial function
+julia> size(hydrogen.hamiltonian, 1) == 4 * length(radial)     # one s and three p for each
 true
 ```
 

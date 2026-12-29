@@ -766,7 +766,8 @@ function gaunt_tensor end
 """
     gaunt_coefficient(operators::AtomicIDAOperators, L, M, left, right)
 
-One integral of three complex harmonics, ``∫ Y_{left}^* Y_{LM} Y_{right} dΩ``.
+One integral of three complex harmonics, ``∫ Y_{left}^* Y_{LM} Y_{right} dΩ``. `left` and `right` are harmonics like
+`YlmChannel(1, 0)`, from [`YlmChannel`](@ref).
 """
 function gaunt_coefficient end
 

@@ -80,7 +80,7 @@ E_nuclei = nuclear_repulsion(molecule.hamiltonian)
 println(size(h, 1), " functions")
 ```
 
-The library also prints how long its longer parts take. `set_timing_live!(false)` turns this off.
+Some calls also print how long their parts take, for example those for nuclei on a line. `set_timing_live!(false)` turns this off.
 
 - `q` is the number of functions along an edge of a shell. It is the main setting: a larger q means more functions and a smaller error.
 - `core_spacing` is the distance between neighbors at a nucleus. The usual choice is 1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q.
@@ -95,13 +95,12 @@ lowest(A) = eigen(Symmetric(A), 1:1).vectors[:, 1]
 
 function hartree_fock(h, V)
     c = lowest(h)
-    for step in 1:100
+    for step in 1:200
         F = h + Diagonal(V * c .^ 2)
-        new = lowest(F)
-        new *= sign(dot(new, c))
-        change = norm(new - c)
-        c = normalize(c + 0.6 * (new - c))
-        change < 1e-8 && return (; energy = 2 * dot(c, h, c) + dot(c .^ 2, V, c .^ 2), c, F)
+        if norm(F * c - dot(c, F, c) * c) < 1e-8          # c is an eigenvector of F
+            return (; energy = 2 * dot(c, h, c) + dot(c .^ 2, V, c .^ 2), c, F)
+        end
+        c = lowest(F - c * c' / 2)
     end
     error("Hartree-Fock did not converge")
 end
@@ -110,7 +109,8 @@ hf = hartree_fock(h, V)
 println("Hartree-Fock: ", hf.energy + E_nuclei, " Ha")
 ```
 
-This gives −1.13325 Ha. The exact Hartree–Fock energy at this distance is −1.13363 Ha.
+This gives −1.13325 Ha. The exact Hartree–Fock energy at this distance is −1.13363 Ha. The term `- c * c' / 2` lowers the energy of the
+orbital c by half a hartree. It does not change the result, but without it the steps are too large for a long bond.
 
 ## Both electrons exactly
 
@@ -207,8 +207,10 @@ With Gaussians, the s and p functions of cc-pVTZ or the s, p and d functions of 
 
 At q = 5 the matrices take about 5 seconds, at q = 7 about 25 seconds and 4 GB of memory.
 
-- **The Gaussians matter most at small q.** Without them the sharp peak at a nucleus is missed. With cc-pVTZ the two-electron error at
-  distances from 1 to 6 bohr lies between −3.8 and 1.1 mHa for q = 3, and between 0.2 and 0.7 mHa for q = 4 and 5.
+- **The Gaussians matter most at small q.** Without them the sharp peak at a nucleus is missed.
+- **For a curve take q = 5.** With cc-pVTZ the two-electron error at distances from 1 to 6 bohr then lies between 0.2 and 0.7 mHa. At
+  q = 4 it lies between 0 and 1 mHa, and at q = 3 between −4.9 and 1.4 mHa. It can jump from one distance to the next, because the
+  shells change: at q = 3 it is −0.3 mHa at 1.8 bohr and −4.9 mHa at 1.9 bohr.
 - **An energy can lie below the exact one,** because V is an approximation. So do not choose settings by the lowest energy. Look at how
   the energy settles as q grows.
 - **The spacing.** Twice the spacing at q = 5 needs 569 functions instead of 945 with cc-pVTZ, and the two-electron error is 0.8

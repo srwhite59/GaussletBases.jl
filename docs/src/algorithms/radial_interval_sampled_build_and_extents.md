@@ -7,9 +7,10 @@ An orbital is χ(r)/r times a harmonic. χ is zero at the nucleus, and all funct
 
 ## The functions
 
-Everything is done first in the even variable u, with a step of 1. The map u(r) comes last.
+Everything is done first in a variable u in which the functions stand one step apart. The map u(r) comes last.
 
-1. **Start with a row of gausslets** ``G_j(u)`` for j from −L to L, and use only u > 0. L is larger than the number of functions in the end.
+1. **Start with a row of gausslets** ``G_j(u)`` for j from −L to L, and use only u > 0. The row reaches six steps
+   (`tails`) beyond the last function that is kept.
 2. **Odd combinations** ``G_k(u) - G_{-k}(u)`` for k = 1 to L. They are zero at u = 0. Make them orthonormal and localized.
 3. **Even combinations** ``G_k(u) + G_{-k}(u)`` for k = 0 to K, with K = 6 (`odd_even_kmax`). Take away what the odd ones describe already. One combination of
    what is left is not zero at u = 0. It is left out, so K functions remain.
@@ -19,7 +20,7 @@ Everything is done first in the even variable u, with a step of 1. The map u(r) 
    belong to the cut end of the row and are left out.
 6. **Stretch them:** ``\chi_a(r) = \sqrt{u'(r)}\; g_a(u(r))``.
 
-Steps 1 to 5 use a grid in u that is refined up to five times, until the functions are orthonormal to 1e-6. If that fails, the call warns.
+Steps 1 to 5 use a grid in u. Its spacing is halved up to four times, until the functions are orthonormal to 1e-6. If that fails, the call warns.
 
 ## Three ends
 

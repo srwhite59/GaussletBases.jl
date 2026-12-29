@@ -45,7 +45,7 @@ function _as_on_the_page(printed, expected, page...)
     length(printed) == length(expected) || return false
     return all(zip(printed, expected)) do (number, digits)
         decimals = occursin('.', digits) ? length(split(digits, '.')[2]) : 0
-        abs(number - parse(Float64, digits)) <= 0.6 * 10.0^-decimals && occursin(digits, text)
+        abs(number - parse(Float64, digits)) <= 0.6 * 10.0^-decimals && occursin(Regex("(?<![\\d.])\\Q$digits\\E(?!\\d)"), text)
     end
 end
 
@@ -74,13 +74,21 @@ end
 
     @testset "The programs of the manual give the numbers in the text" begin
         reader = Module()                      # some pages use functions of the pages before
-        for (page, expected) in (
+        numbers = [
             "first_steps.md" => ["36", "-2.8616799956", "945", "-1.13325", "-1.17382", "6.41"],
             "manual/atoms.md" => ["0", "1.5000004", "1", "2.5000026", "-128.5470981", "-2.8790287"],
             "manual/angular_gausslets.md" => ["768", "-2.86168", "-2.90351", "1.384"],
             "manual/molecules.md" => ["-8.01678", "0.05760", "1205", "-2.18305", "1803"],
             "manual/reference_density_hartree_screening.md" => ["-14.58618", "-14.56530"],
-        )
+            "reference/molecules.md" => ["1.5010"],
+        ]
+        source = joinpath(_PROJECT_ROOT, "docs", "src")
+        for folder in (".", "manual", "reference"), file in filter(endswith(".md"), readdir(joinpath(source, folder)))
+            occursin(r"^```julia$"m, read(joinpath(source, folder, file), String)) || continue
+            @test any(((page, _),) -> last(split(page, '/')) == file, numbers)     # a page with programs is in this list
+        end
+
+        for (page, expected) in numbers
             @testset "$page" begin
                 place = ("docs", "src", split(page, '/')...)
                 @test _as_on_the_page(_printed_numbers(reader, place...), expected, place...)

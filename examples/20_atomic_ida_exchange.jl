@@ -15,7 +15,7 @@ function dense_exchange_reference(ops::AtomicIDAOperators, density::AbstractMatr
         total = 0.0
         for (level_index, multipole) in enumerate(radial_multipoles), left_source in 1:nchannels, right_source in 1:nchannels
             total += multipole[left_radial, right_radial] *
-                     angular_kernels[level_index][left_channel, left_source, right_channel, right_source] *
+                     angular_kernels[level_index][left_channel, left_source, right_source, right_channel] *
                      density[orbital_index(left_source, left_radial), orbital_index(right_source, right_radial)]
         end
         reference[orbital_index(left_channel, left_radial), orbital_index(right_channel, right_radial)] = total
@@ -72,5 +72,6 @@ println("trial density minimum eigenvalue: ", density_eigmin)
 println("exchange matrix size: ", size(exchange))
 println("exchange Hermiticity error: ", hermiticity_error)
 println("sectorized vs dense difference: ", comparison_error)
+comparison_error < 1e-9 || error("the exchange matrix differs from the plain sum over all terms")
 println("first radial-pair exchange block (p=1, q=1):")
 println(exchange[[orbital_index(channel, 1) for channel in 1:nchannels], [orbital_index(channel, 1) for channel in 1:nchannels]])
