@@ -107,19 +107,95 @@ using Test
     @test_throws ArgumentError position_matrices((; a = 1))
 end
 
+@testset "Two unlike nuclei, and the settings of a molecule" begin
+    molecule(symbols, charges, places) = (; atom_symbols = symbols, nuclear_charges = charges, nup = 1, ndn = 1,
+        atom_locations = [(0.0, 0.0, z) for z in places])
+    hydride = molecule(["He", "H"], [2.0, 1.0], [-0.7, 0.8])
+    basis, supplement = (; q = 3, padding = 5.0), (; basis_by_center = ["cc-pVTZ", "cc-pVDZ"], lmax = 1)
+    build(system, basis, supplement) = cartesian_residual_gto_mwg_system(system; basis, supplement)
+    matrices(H) = (H.kinetic, H.nuclear_attraction_unit_by_center..., H.electron_electron_ida)
+    whole = build(hydride, basis, supplement)
+    n = length(gausslet_range(whole))
+
+    # What is left out has a value that can also be given: the spacing 1.2/(Z(q - 1)), one number for equal spacings, 10 bohr for the box.
+    # The older names of the box count from the middle.
+    explicit = build(hydride, (; q = 3, core_spacing = [0.3, 0.6], xmax_parallel = 5.75, xmax_transverse = 5.0), supplement)
+    @test matrices(explicit.hamiltonian) == matrices(whole.hamiltonian)
+    hydrogen = molecule(["H", "H"], [1.0, 1.0], [-0.7, 0.7])
+    gausslets(system; settings...) = matrices(cartesian_base_hamiltonian(system; basis = (; q = 3, settings...)))
+    @test gausslets(hydrogen) == gausslets(hydrogen; core_spacing = 0.6, padding = 10.0) == gausslets(hydrogen; core_spacing = [0.6, 0.6])
+    atom = (; atom_symbols = ["He"], nuclear_charges = [2.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 1)
+    @test gausslets(atom) == gausslets(atom; core_spacing = 0.3, radius = 10.0)
+
+    # The molecule the other way around has the same energies, and one electron does not get below its exact level.
+    turned = build(molecule(["H", "He"], [1.0, 2.0], [-0.8, 0.7]), basis, merge(supplement, (; basis_by_center = ["cc-pVDZ", "cc-pVTZ"])))
+    level(H; keep...) = eigmin(Symmetric(one_body_hamiltonian(H; keep...)))
+    @test level(turned.hamiltonian) ≈ level(whole.hamiltonian) atol = 1.0e-10
+    @test sum(turned.hamiltonian.electron_electron_ida) ≈ sum(whole.hamiltonian.electron_electron_ida) rtol = 1.0e-10
+    @test 0 < level(whole.hamiltonian) - (-2.695457797100) < 2.0e-3
+    @test 0 < level(whole.hamiltonian; center_weights = [1, 0]) + 2 < 2.0e-3
+    @test 0 < level(whole.hamiltonian; center_weights = [0, 1]) + 0.5 < 2.0e-3
+
+    # The cut takes functions out at the end. So the others, and all that the basis says about them, stay the same.
+    distance(r) = minimum(norm(r .- nucleus) for nucleus in hydride.atom_locations)
+    cut = build(hydride, merge(basis, (; keep_within = 4.0)), supplement)
+    kept = [findall(r -> distance(r) <= 4, eachrow(centers(whole)[1:n, :])); (n + 1):size(centers(whole), 1)]
+    @test length(gausslet_range(cut)) < n && size(centers(cut), 1) == length(kept)
+    @test all(A[kept, kept] == B for (A, B) in zip(matrices(whole.hamiltonian), matrices(cut.hamiltonian)))
+    points = [0.1 0.2 -0.6; 0.0 0.0 1.6]
+    hill(x, y, z) = exp(-(x^2 + y^2 + z^2))
+    probes = basis_representation(legacy_atomic_gaussian_supplement("H", "cc-pVDZ"; lmax = 1))
+    @test evaluate_basis(cut, points) == evaluate_basis(whole, points)[:, kept]
+    @test centers(cut) ≈ centers(whole)[kept, :] atol = 1.0e-12
+    @test integral_weights(cut) ≈ integral_weights(whole)[kept] atol = 1.0e-12
+    @test potential_matrix(cut, hill) ≈ potential_matrix(whole, hill)[kept, kept] atol = 1.0e-10
+    @test gto_overlap_matrix(cut, probes) == gto_overlap_matrix(whole, probes)[kept, :]
+    bare = cartesian_base_working_basis(hydride; basis = merge(basis, (; keep_within = 4.0)))
+    @test evaluate_basis(bare, points) == evaluate_basis(cut, points)[:, gausslet_range(cut)]
+    @test gto_overlap_matrix(bare, probes) == gto_overlap_matrix(cut, probes)[gausslet_range(cut), :]
+    @test cartesian_base_hamiltonian(hydride; basis = merge(basis, (; keep_within = 4.0))).kinetic ≈
+        cut.hamiltonian.kinetic[gausslet_range(cut), gausslet_range(cut)] atol = 1.0e-12
+
+    # Without a shell of a set the basis is the same as with a set that never had it.
+    path = joinpath(mktempdir(), "sets")
+    shell(kind, exponent) = "He    $kind\n    $exponent    1.0\n"
+    write(path, "#BASIS SET: He full\n", shell("S", 9.0), shell("S", 2.2), shell("P", 3.0), shell("P", 0.8),
+        "\n#BASIS SET: He less\n", shell("S", 9.0), shell("P", 0.8),
+        "\n#BASIS SET: He twins\n", shell("S", 9.0), shell("S", 2.2), shell("S", 2.21), "\n")
+    helium(set; settings...) = build(atom, basis, (; basis_by_center = [set], lmax = 1, basisfile = path, settings...))
+    @test matrices(helium("full"; leave_out = [["s2", "p1"]]).hamiltonian) == matrices(helium("less").hamiltonian)
+    @test_throws "names s3 at nucleus 1, but the set there has s1, s2, p1, p2" helium("full"; leave_out = [["s3", "p1"]])
+    @test_throws "leaves nothing" helium("less"; leave_out = [["s1", "p1"]])
+
+    # Two almost equal functions. With a higher cutoff the call stops, and its advice can be used as it is. Or it leaves out one combination.
+    @test helium("twins").residual.residual_dimension == 3
+    message = try helium("twins"; cutoff = 1.0e-4) catch err; sprint(showerror, err) end
+    advice = eval(Meta.parse(match(r"leave_out = (.*?)\. On a curve", message)[1]))
+    @test advice in ([["s2"]], [["s3"]])
+    for settings in ((; leave_out = advice), (; below_cutoff = :drop))
+        @test helium("twins"; cutoff = 1.0e-4, settings...).residual.residual_dimension == 2
+    end
+
+    # What does not fit together stops.
+    @test_throws "padding and radius" cartesian_base_hamiltonian(atom; basis = (; q = 3, padding = 5.0, radius = 5.0))
+    @test_throws "only one of" cartesian_base_hamiltonian(hydride; basis = (; q = 3, xmax_parallel = 6.0))
+    @test_throws "one number for each nucleus" cartesian_base_hamiltonian(hydride; basis = (; q = 3, core_spacing = [0.3]))
+    @test_throws "one name for each nucleus" build(hydride, basis, (; basis_by_center = ["cc-pVTZ"], lmax = 1))
+    @test_throws "list of names for each nucleus" build(hydride, basis, merge(supplement, (; leave_out = ["s3"])))
+    @test_throws "keep_within" cartesian_base_hamiltonian(hydride; basis = merge(basis, (; keep_within = 4.0)), hamfile = path)
+end
+
 @testset "A call that cannot serve a molecule names the one that can" begin
     molecule(symbols, charges, places) = (; atom_symbols = symbols, nuclear_charges = charges, atom_locations = places, nup = 2, ndn = 2)
-    lithium_hydride = molecule(["Li", "H"], [3.0, 1.0], [(0.0, 0.0, -1.5), (0.0, 0.0, 1.5)])
+    row = molecule(["Be", "H", "H"], [4.0, 1.0, 1.0], [(0.0, 0.0, 0.0), (0.0, 0.0, -2.5), (0.0, 0.0, 2.5)])
     water = molecule(["O", "H", "H"], [8.0, 1.0, 1.0], [(0.0, 0.0, 0.0), (0.0, 1.4, 1.1), (0.0, -1.4, 1.1)])
     basis = (; q = 3, core_spacing = 0.6, xmax_parallel = 5.0, xmax_transverse = 4.0)
     supplement(names...) = (; basis_by_center = collect(names), lmax = 0)
-    for system in (lithium_hydride, water)
+    for system in (row, water)
         @test_throws "cartesian_collinear_working_basis" cartesian_base_hamiltonian(system; basis)
         @test_throws "cartesian_collinear_working_basis" cartesian_residual_gto_mwg_system(system; basis,
             supplement = supplement(fill("cc-pVDZ", length(system.atom_symbols))...))
     end
-    hydrogen = molecule(["H", "H"], [1.0, 1.0], [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)])
-    @test_throws "same Gaussian set" cartesian_residual_gto_mwg_system(hydrogen; basis, supplement = supplement("cc-pVDZ", "cc-pVTZ"))
     @test_throws "leave q out" cartesian_collinear_working_basis([-1.5, 1.5], [3.0, 1.0]; q = 3, expansion = coulomb_gaussian_expansion())
 
     hamiltonian = CartesianIDAHamiltonian(ones(1, 1), [-ones(1, 1)], ones(1, 1), 1, 1; nuclear_charges = [2.0],

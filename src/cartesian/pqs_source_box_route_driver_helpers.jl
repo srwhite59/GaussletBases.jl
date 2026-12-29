@@ -126,6 +126,11 @@ function _pqs_source_box_route_driver_public_ns_core_side(n_s)
     return core_cube_side
 end
 
+# `core_spacing` is one number for all nuclei, or one for each.
+_spacing_at_each(nuclei, core_spacing::Real) = fill(Float64(core_spacing), length(nuclei))
+_spacing_at_each(nuclei, core_spacing) = length(core_spacing) == length(nuclei) ? Float64.(collect(core_spacing)) :
+    throw(DimensionMismatch("core_spacing must hold one number for each nucleus"))
+
 function _pqs_source_box_route_driver_standard_setup(system_inputs, spacing_inputs)
     q = _pqs_source_box_route_driver_positive_integer(spacing_inputs.q, :q)
     n_s = _pqs_source_box_route_driver_positive_integer(spacing_inputs.n_s, :n_s)
@@ -136,8 +141,8 @@ function _pqs_source_box_route_driver_standard_setup(system_inputs, spacing_inpu
     mapping_s_standard_by_atom =
         isnothing(core_spacing) ?
         ntuple(_ -> nothing, length(system_inputs.nuclear_charges)) :
-        Tuple(sqrt(Float64(charge) * Float64(core_spacing)) for
-            charge in system_inputs.nuclear_charges)
+        Tuple(sqrt(Float64(charge) * spacing) for (charge, spacing) in
+            zip(system_inputs.nuclear_charges, _spacing_at_each(system_inputs.nuclear_charges, core_spacing)))
     mapping_s_effective_by_atom =
         isnothing(core_spacing) ?
         ntuple(_ -> nothing, length(system_inputs.nuclear_charges)) :
@@ -178,16 +183,15 @@ end
 function _cartesian_center_list_axis_records(
     center_table,
     axis_index::Int,
-    core_spacing::Real,
+    core_spacing,
     s_factor::Real,
 )
     records = Dict{Float64,Tuple{Float64,Float64}}()
-    for center in center_table
+    for (center, target_spacing) in zip(center_table, _spacing_at_each(center_table, core_spacing))
         coordinate = Float64(center.location[axis_index])
         charge = Float64(center.nuclear_charge)
         charge > 0.0 || throw(ArgumentError("Cartesian parent centers require positive nuclear charges"))
-        core_range = sqrt(Float64(core_spacing) / charge) / Float64(s_factor)
-        target_spacing = Float64(core_spacing)
+        core_range = sqrt(target_spacing / charge) / Float64(s_factor)
         records[coordinate] =
             haskey(records, coordinate) ?
             (min(records[coordinate][1], core_range), min(records[coordinate][2], target_spacing)) :

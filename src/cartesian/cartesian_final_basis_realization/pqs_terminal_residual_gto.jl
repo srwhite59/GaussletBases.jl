@@ -539,6 +539,7 @@ function pqs_terminal_residual_gto_augmentation(
     tau_merge_rel::Real = 1.0e-12,
     orthogonality_atol::Real = 1.0e-10, identity_atol::Real = 5.0e-8,
     residual_injection_cutoff::Real = 0.0,
+    below_cutoff::Symbol = :stop,
     memory_limit_gib::Real = 16.0,
 )
     nuclei_value = CRG.residual_gaussian_float_centers(nuclei)
@@ -548,6 +549,9 @@ function pqs_terminal_residual_gto_augmentation(
     X = _terminal_residual_mixed_overlap(basis, bundles, supplement)
     S_AA = Matrix{Float64}(
         getfield(_GB_PARENT, :_cartesian_supplement_cross_overlap)(supplement, supplement))
+    below_cutoff in (:stop, :drop) || throw(ArgumentError("below_cutoff must be :stop or :drop"))
+    below_cutoff === :stop && residual_injection_cutoff <= 0 &&
+        CRG.check_independence(X, S_AA, labels, owners, length(nuclei_value), Float64(residual_occupation_cutoff))
     return CRG._build_residual_gaussian_basis(
         _terminal_residual_finalizer(basis, bundles, supplement, memory_limit_gib), basis.final_dimension, X, S_AA,
         labels, centers, owners; residual_occupation_cutoff, tau_neg_abs,

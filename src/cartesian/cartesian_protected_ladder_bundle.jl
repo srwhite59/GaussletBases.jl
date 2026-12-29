@@ -22,12 +22,13 @@ function _plb_stage!(rows, label::AbstractString, f)
     return timed.value
 end
 
-_plb_check_two_atoms(count) = count == 2 ||
-    throw(ArgumentError("a series of bases with protected orbitals can be built for two atoms, not for $(count)"))
+_plb_check_two_atoms(symbols, core_spacing) = length(symbols) == 2 && allequal(symbols) && core_spacing isa Real ||
+    throw(ArgumentError("a series of bases with protected orbitals can be built for two equal atoms with the same core_spacing, " *
+        "not for $(join(symbols, ", ")) with core_spacing = $core_spacing"))
 
 function _plb_recipe_from_artifact(path::AbstractString)
     jldopen(path, "r") do file
-        _plb_check_two_atoms(length(file["recipe_provenance/atom_symbols"]))
+        _plb_check_two_atoms(file["recipe_provenance/atom_symbols"], file["recipe_provenance/core_spacing"])
         expansion = _cartesian_read_coulomb_expansion_summary(file)
         locations = file["recipe_provenance/atom_locations"]
         basisfile = file["recipe_provenance/basisfile"]
@@ -57,6 +58,7 @@ function _plb_recipe_from_artifact(path::AbstractString)
             lmax = Int(file["recipe_provenance/lmax"]),
             uncontracted = Bool(file["recipe_provenance/uncontracted"]),
             width_filtering = file["recipe_provenance/width_filtering"],
+            leave_out = haskey(file, "recipe_provenance/leave_out") ? file["recipe_provenance/leave_out"] : [String[], String[]],
             gaussian_count = Int(file["supplement_provenance/candidate_count"]),
             residual_occupation_cutoff =
                 Float64(file["supplement_provenance/occupation_cutoff"]),
@@ -84,7 +86,7 @@ end
 const _PLB_RECIPE_KEYS = (:source_artifact, :source_commit, :atom_symbols, :nuclear_charges, :atom_locations, :nup, :ndn,
     :ns, :q, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :nesting, :source_span, :s_factor, :coulomb_accuracy,
     :reference_spacing, :tail_spacing, :parent_axis_family, :basisname, :basis_by_center, :basisfile, :lmax, :uncontracted,
-    :width_filtering, :gaussian_count, :residual_occupation_cutoff, :tau_neg_abs, :tau_neg_rel, :tau_merge_abs, :tau_merge_rel,
+    :width_filtering, :leave_out, :gaussian_count, :residual_occupation_cutoff, :tau_neg_abs, :tau_neg_rel, :tau_merge_abs, :tau_merge_rel,
     :protected_s_cut, :protected_occ_cut, :source_mode_overrides)
 
 function _plb_basis_spec(recipe)
@@ -103,6 +105,7 @@ function _plb_supplement_spec(recipe)
         lmax = recipe.lmax,
         uncontracted = recipe.uncontracted,
         width_filtering = _plb_get(recipe, :width_filtering, nothing),
+        leave_out = _plb_get(recipe, :leave_out, fill(String[], length(recipe.atom_symbols))),
         basisfile = _plb_get(recipe, :basisfile, nothing))
 end
 
@@ -806,7 +809,7 @@ function build_protected_localized_ladder_bundle(
     recipe0 = recipe_or_artifact isa AbstractString ?
         _plb_recipe_from_artifact(String(recipe_or_artifact)) :
         recipe_or_artifact
-    _plb_check_two_atoms(length(recipe0.atom_symbols))
+    _plb_check_two_atoms(recipe0.atom_symbols, _plb_get(recipe0, :core_spacing, 0.0))
     source_artifact = _plb_get(recipe0, :source_artifact, "")
     source_commit = _plb_get(recipe0, :source_commit, "unknown")
     current_commit = _library_commit()
