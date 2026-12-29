@@ -90,7 +90,7 @@ each shell the 45-degree rule may lengthen the box. The rest of the lattice beco
 site belongs to exactly one region, and the code checks this.
 
 One case fails. In a narrow lattice with a long bond, the side of the lattice stops the atoms' shells while the gap is
-still n_s or more. The code then plans one contracted box for the middle but has no way to build it, and the run stops.
+still n_s or more. Then the run stops with the message that the nuclei are too far apart for this box.
 With n_s = 5, d = 0.3, T = 2.8 and 10 bohr sideways, this starts at a bond of about 28 bohr.
 
 ## 5. The 45-degree rule
@@ -200,9 +200,9 @@ list. The file does not hold C. With residual Gaussians it also lacks `tail_spac
 
 ## 14. Checks that stop a run
 
-- "… not yet wired to a terminal basis" usually means that the geometry failed. A core box does not fit into the
-  lattice, or a PQS basis needs the middle box of Section 4. The code stores the true message but does not show it.
-- An outer slab is thicker than n_s. This happens when the lattice is much longer along the bond than across it.
+- The box does not suit the shells. A core box does not fit into the lattice ("the box is too small"), the nuclei are too
+  far apart for this box (Section 4), or an outer slab would be thicker than n_s, because the lattice is much longer in one
+  direction than in the others. The message says which, and what to change.
 - d is not smaller than T, or a β_A is not positive.
 - A site is covered twice or not at all, or a block is not orthonormal to 1e-8 (1e-10 for a row).
 - An interval has fewer sites than functions, or an integral w_f is 1e-12 or smaller.
