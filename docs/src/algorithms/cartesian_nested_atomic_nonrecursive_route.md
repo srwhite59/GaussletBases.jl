@@ -76,34 +76,28 @@
    - the combined coefficient matrix `C`
    - transformed fixed-block weights
    - the transformed fixed-fixed packet
-   - fixed-Gaussian cross blocks contracted from parent raw blocks through `C`
-   Gaussian-Gaussian blocks stay on the existing analytic route.
-   Code: `src/cartesian/cartesian_nested_faces.jl`, `src/ordinary/ordinary_qw_raw_blocks.jl`,
-   `src/ordinary/ordinary_qw_operator_assembly.jl`
+   Code: `src/cartesian/cartesian_nested_faces.jl`
 
-9. Hand the adapted fixed block to the existing QW residual-Gaussian route.
-   This page stops at the nested fixed-block / transferred-packet stage. The
-   residual-Gaussian complement, orthogonalization, and final hybrid completion
-   remain the responsibility of:
+9. Stop here. Residual Gaussians are no longer added to this fixed block. With `:mwg` their interaction was
+   combined without the weights of step 7, and with `:ggt_nearest` it was copied from the nearest gausslet.
+   So for atoms no function of the library makes a Hamiltonian from it.
+   The newer nested basis of projected q-shells has both: `cartesian_base_hamiltonian` without Gaussians and
+   `cartesian_residual_gto_mwg_system` with them. For Gaussians on the full product grid see
    [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md)
 
-10. Judge the nonrecursive atomic route by fixed-block fidelity and reduced
-    hybrid quality, not by shell geometry alone.
+10. Judge the nonrecursive atomic route by fixed-block fidelity, not by shell
+    geometry alone.
     The trusted diagnostics are:
     - overlap quality
     - finite positive transformed weights
     - projected fixed-only interaction transfer
     - parent low-energy one-body capture
-    - final nearest/GGT `E1`
-    - final nearest/GGT `⟨Vee⟩`
     - dimension/runtime against the unnested and shell-plus-core anchors
 
 ## References
 
 - Primitive algorithm page:
   [Cartesian nested face construction](cartesian_nested_face_construction.md)
-- Fixed-block consumer handoff:
-  [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md)
 
 ## What This Builds
 
@@ -113,8 +107,7 @@ Cartesian QW line:
 - one parent working cube in the original parent-space basis
 - one complete shell-language decomposition of that cube
 - one reduced fixed block formed from shell pieces plus retained core
-- one transferred fixed-block operator packet in the same consumer language the
-  QW residual-Gaussian route already reads
+- one transferred fixed-block operator packet
 
 It does not describe:
 
@@ -133,18 +126,11 @@ this page:
 - complete shell layers including faces, edges, and corners
 - coverage enforcement on the working cube
 - shell-plus-core and corrected complete-shell fixed sources
-- nested fixed-block adapters consumed by the current nearest/GGT QW path
+- nested fixed-block adapters
 - weight-aware fixed-block IDA transfer
 
-The current trusted atomic nonrecursive states are:
-
-- unnested hybrid QW reference
-- shell-plus-core hybrid as the conservative nested anchor
-- corrected complete-shell hybrid as the trusted reduced atomic anchor
-
-The next atomic step, if atomic hierarchy work is ever reopened, should be
-judged against that corrected complete-shell anchor rather than against earlier
-primitive shell milestones.
+Of the two, the corrected complete shell is the one to trust. New work uses
+projected q-shells instead of this route.
 
 ## Relation To Other Pages
 
@@ -154,8 +140,7 @@ primitive shell milestones.
 - This page records the landed nonrecursive atomic fixed-block route built from
   those primitives.
 - [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md)
-  then takes over once the nested fixed block and its transferred packet are in
-  hand.
+  records how residual Gaussians are added on the full product grid.
 
 ## Code Map
 
@@ -176,11 +161,7 @@ The current landed implementation is concentrated in
 - `_nested_fixed_block(...)`
   fixed-block adapter construction for step `8`
 
-The downstream handoff point lives in `src/ordinary/ordinary_qw_operator_assembly.jl`:
-
-- `ordinary_cartesian_qiu_white_operators(fixed_block::_NestedFixedBlock3D, ...)`
-  consumes the adapted fixed block and then follows the QW residual-Gaussian
-  route from step `9` onward
+For two atoms, `src/ordinary/ordinary_qw_operator_assembly.jl` assembles the Hamiltonian of a fixed block without Gaussians.
 
 The code comments on this line are present but still a bit uneven; this page is
 the place to tighten that mapping over time.

@@ -22,8 +22,8 @@ end
 """
     LegacyAtomicGaussianSupplement
 
-Shared atomic named-basis-plus-`lmax` supplement object for the current
-ordinary-QW and nested-QW atomic comparison line.
+Shared atomic named-basis-plus-`lmax` supplement object for the ordinary-QW
+atomic comparison line on the full product grid.
 
 The object keeps two views at once:
 
@@ -36,9 +36,8 @@ about the current consumer split:
 
 - the one-dimensional hybrid builder still only has a true active centered `s`
   channel and rejects non-`s` shells
-- the ordinary-QW and nested-QW atomic paths can now consume the full shell
-  metadata through an explicit atomic-centered 3D Cartesian shell route for
-  `lmax <= 6`
+- the ordinary-QW atomic path can consume the full shell metadata through an
+  explicit atomic-centered 3D Cartesian shell route for `lmax <= 6`
 - the bond-aligned two-center molecular QW routes use the same explicit
   Cartesian shell machinery through `lmax <= 6`
 
@@ -727,8 +726,8 @@ end
     )
 
 Load one atom's legacy named basis in the old `getbasis(...; maxl = lmax)`
-style and form the shared atomic supplement object used by the current
-ordinary-QW and nested-QW atomic comparison path.
+style and form the shared atomic supplement object used by the ordinary-QW
+atomic comparison path on the full product grid.
 
 This pass is intentionally atomic-only. It does not place functions on multiple
 atoms. It records all shell metadata up to `lmax` and also exposes the centered
@@ -742,7 +741,7 @@ The basis-file lookup order is:
 3. vendored repo copy at `data/legacy/BasisSets`
 4. legacy fallback `~/BasisSets`
 
-For atomic ordinary-QW and nested-QW, all shell content up to `lmax = 6`,
+For atomic ordinary-QW, all shell content up to `lmax = 6`,
 including pure `s` shells, is now consumed through an explicit atomic-centered
 3D Cartesian shell supplement route. The one-dimensional hybrid builder remains
 honestly `s`-only; the bond-aligned two-center molecular shell route uses the

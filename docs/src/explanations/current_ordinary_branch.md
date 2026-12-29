@@ -35,7 +35,7 @@ The lower-level ordinary/Qiu-White routes also provide:
 - an explicit backend split between validation and experimental PGDG-style
   analytic construction
 - a separate paper-faithful Qiu-White residual-Gaussian route
-- real one-center nested Cartesian fixed-block / consumer support
+- real one-center nested Cartesian fixed blocks, without a Hamiltonian
 - real bond-aligned diatomic nested source / fixed-block / diagnostics /
   geometry payload support
 - the old COMX-cleaned 1D hybrid route quarantined as legacy/internal code,
@@ -86,9 +86,9 @@ The wording discipline for the ordinary line remains:
 - the pure prebuilt nested fixed-block ordinary/Qiu-White operator route is
   also PGDG-capable on `gausslet_backend = :pgdg_localized_experimental` when
   the nested fixed block still represents a pure Cartesian parent space
-- the bond-aligned diatomic molecular supplement direct-product and prebuilt
-  nested fixed-block Qiu-White routes are now also PGDG-capable on
-  `gausslet_backend = :pgdg_localized_experimental`
+- the bond-aligned diatomic molecular supplement direct-product Qiu-White
+  route is also PGDG-capable on `gausslet_backend = :pgdg_localized_experimental`;
+  residual Gaussians are no longer added to nested fixed blocks
 - on those widened pure PGDG-capable routes, molecular nuclear one-body terms
   are intended to contract directly into the exposed parent/final space rather
   than first materializing avoidable dense parent 3D nuclear matrices
@@ -103,12 +103,9 @@ The wording discipline for the ordinary line remains:
 - on that same diatomic molecular supplement route, the final one-body mix is
   now intended to use the carried-plus-residual `raw_to_final` structure
   directly rather than a generic dense final-space congruence
-- the Cr-facing one-center atomic full-parent fixed-block and atomic
-  supplement-bearing Qiu-White routes now resolve omitted
-  `gausslet_backend` through `:auto` to `:pgdg_localized_experimental`; the
-  nested operator overload reuses recorded fixed-block backend provenance, and
-  refuses `:auto` for older/hand-built fixed blocks whose backend provenance is
-  `:unknown`
+- the one-center atomic full-parent fixed block and the atomic
+  supplement-bearing Qiu-White route on the full product grid resolve omitted
+  `gausslet_backend` through `:auto` to `:pgdg_localized_experimental`
 - remaining nested source-building front doors and other supplement-bearing
   Qiu-White routes remain `gausslet_backend = :numerical_reference` unless a
   route is explicitly documented otherwise; that includes the default

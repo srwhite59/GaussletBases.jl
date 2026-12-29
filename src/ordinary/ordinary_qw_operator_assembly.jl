@@ -376,46 +376,6 @@ function _normalized_bond_aligned_build_context(
     )
 end
 
-function _normalized_bond_aligned_build_context(
-    fixed_block::_NestedFixedBlock3D{<:BondAlignedDiatomicQWBasis3D},
-    gaussian_data::Union{
-        LegacyBondAlignedDiatomicGaussianSupplement,
-        LegacyBondAlignedHeteronuclearGaussianSupplement,
-    },
-)
-    metadata = _cartesian_bond_aligned_build_metadata(fixed_block)
-    parent_basis = fixed_block.parent_basis
-    return _QWRGBondAlignedBuildContext(
-        metadata.basis_family,
-        metadata.carried_metadata.basis_kind,
-        parent_basis,
-        fixed_block,
-        metadata.carried_representation,
-        metadata.parent_representation,
-        NTuple{3,Float64}[Tuple(Float64.(nucleus)) for nucleus in parent_basis.nuclei],
-        _qwrg_stored_basis_nuclear_charges(parent_basis),
-        fixed_block.coefficient_matrix,
-        gaussian_data,
-        metadata.carried_route_metadata,
-        metadata.parent_route_metadata,
-        (
-            route_label = "bond-aligned diatomic nested molecular QW path",
-            allowed_gausslet_backends = (:numerical_reference, :pgdg_localized_experimental),
-            backend_support_scope = " on the direct-contracted molecular one-body backbone",
-            allowed_interaction_treatments = (:ggt_nearest, :mwg),
-            localized_parent_kind = :cartesian_product_basis,
-            localized_parent_kind_backend = :pgdg_localized_experimental,
-            localized_parent_kind_requirement =
-                "only when the carried nested fixed block still has parent_kind = {parent_kind}; transformed parent spaces remain numerical-reference-only",
-            interaction_treatment_error_message = nothing,
-            timing_label = "qwrg.nested_diatomic_shell.total",
-            timing_prefix = "qwrg.nested_diatomic_shell",
-            bundles_label = "qwrg.nested_diatomic_shell.parent_bundles",
-            residual_center_label = "bond-aligned diatomic nested residual-center extraction",
-        ),
-    )
-end
-
 _qwrg_capability_value(capabilities, name::Symbol, default = nothing) =
     hasproperty(capabilities, name) ? getproperty(capabilities, name) : default
 
@@ -534,12 +494,9 @@ _resolved_nuclear_term_storage(
     fixed_block::_NestedFixedBlock3D{<:AbstractBondAlignedOrdinaryQWBasis3D},
 ) = _resolved_nuclear_term_storage(storage, fixed_block.parent_basis)
 
-struct _QWRGAtomicBuildContext{PB,C,GD,CM}
-    carried_space_kind::Symbol
-    parent_basis::PB
-    carried::C
+struct _QWRGAtomicBuildContext{B,GD,CM}
+    basis::B
     gaussian_data::GD
-    contraction::Union{Nothing,_CartesianCoefficientMap}
     capabilities::CM
 end
 
@@ -548,11 +505,8 @@ function _normalized_atomic_build_context(
     gaussian_data::LegacyAtomicGaussianSupplement,
 )
     return _QWRGAtomicBuildContext(
-        :direct_product,
-        basis,
         basis,
         gaussian_data,
-        nothing,
         (
             route_label = "ordinary_cartesian_qiu_white_operators",
             allowed_gausslet_backends = (:numerical_reference, :pgdg_localized_experimental),
@@ -568,66 +522,6 @@ function _normalized_atomic_build_context(
             interaction_label = "qwrg.atomic_shell.interaction",
             carried_count_label = "gausslet_count",
             residual_center_label = "Qiu-White residual-center extraction",
-        ),
-    )
-end
-
-function _normalized_atomic_build_context(
-    fixed_block::_NestedFixedBlock3D,
-    gaussian_data::LegacyAtomicGaussianSupplement,
-)
-    return _QWRGAtomicBuildContext(
-        :nested_fixed_block,
-        fixed_block.parent_basis,
-        fixed_block,
-        gaussian_data,
-        fixed_block.coefficient_matrix,
-        (
-            route_label = "nested ordinary_cartesian_qiu_white_operators",
-            allowed_gausslet_backends = (:numerical_reference, :pgdg_localized_experimental),
-            allowed_interaction_treatments = (:ggt_nearest, :mwg),
-            interaction_treatment_error_message =
-                "nested ordinary_cartesian_qiu_white_operators interaction_treatment must be " *
-                ":ggt_nearest or :mwg",
-            timing_label = "qwrg.nested_atomic_shell.total",
-            bundle_label = "qwrg.nested_atomic_shell.parent_bundle",
-            raw_blocks_label = "qwrg.nested_atomic_shell.raw_blocks",
-            residual_space_label = "qwrg.nested_atomic_shell.residual_space",
-            one_body_label = "qwrg.nested_atomic_shell.one_body",
-            centers_label = "qwrg.nested_atomic_shell.centers",
-            interaction_label = "qwrg.nested_atomic_shell.interaction",
-            carried_count_label = "fixed_count",
-            residual_center_label = "nested QW-PGDG residual-center extraction",
-        ),
-    )
-end
-
-function _resolve_atomic_qw_gausslet_backend(
-    context::_QWRGAtomicBuildContext,
-    gausslet_backend::Symbol,
-)
-    if gausslet_backend == :auto && context.carried_space_kind == :nested_fixed_block
-        fixed_backend = context.carried.gausslet_backend
-        fixed_backend == :unknown && throw(
-            ArgumentError(
-                "nested ordinary_cartesian_qiu_white_operators cannot resolve gausslet_backend = :auto because the fixed-block backend provenance is :unknown; pass gausslet_backend explicitly or rebuild the fixed block with recorded backend provenance",
-            ),
-        )
-        return fixed_backend
-    end
-    return _resolve_mapped_ordinary_gausslet_backend(gausslet_backend)
-end
-
-function _validate_atomic_qw_nested_backend_consistency(
-    context::_QWRGAtomicBuildContext,
-    gausslet_backend::Symbol,
-)
-    context.carried_space_kind == :nested_fixed_block || return nothing
-    fixed_backend = context.carried.gausslet_backend
-    (fixed_backend == :unknown || fixed_backend == gausslet_backend) && return nothing
-    throw(
-        ArgumentError(
-            "nested ordinary_cartesian_qiu_white_operators requires gausslet_backend = :$fixed_backend to match the fixed-block backend; rebuild the fixed block or pass matching explicit backends (got gausslet_backend = :$gausslet_backend)",
         ),
     )
 end
@@ -1013,24 +907,6 @@ function _qwrg_nearest_indices(
     ]
 end
 
-function _qwrg_nearest_indices(
-    fixed_centers::AbstractMatrix{<:Real},
-    residual_centers::AbstractMatrix{<:Real},
-)
-    size(fixed_centers, 2) == 3 || throw(
-        ArgumentError("nearest-center selection for a nested fixed block requires centers as an n×3 matrix"),
-    )
-    return Int[
-        argmin(
-            [
-                (fixed_centers[fixed, 1] - residual_centers[index, 1])^2 +
-                (fixed_centers[fixed, 2] - residual_centers[index, 2])^2 +
-                (fixed_centers[fixed, 3] - residual_centers[index, 3])^2 for fixed in axes(fixed_centers, 1)
-            ],
-        ) for index in axes(residual_centers, 1)
-    ]
-end
-
 function _qwrg_effective_gaussians(
     residual_centers::AbstractMatrix{<:Real},
     residual_widths::AbstractMatrix{<:Real},
@@ -1075,29 +951,6 @@ function _qwrg_interaction_matrix_nearest(
         value = gausslet_interaction[nearest[i], nearest[j]]
         interaction[ngausslet + i, ngausslet + j] = value
         interaction[ngausslet + j, ngausslet + i] = value
-    end
-    return interaction
-end
-
-function _qwrg_interaction_matrix_nearest(
-    fixed_interaction::AbstractMatrix{<:Real},
-    fixed_centers::AbstractMatrix{<:Real},
-    residual_centers::AbstractMatrix{<:Real},
-)
-    nfixed = size(fixed_interaction, 1)
-    nresidual = size(residual_centers, 1)
-    interaction = zeros(Float64, nfixed + nresidual, nfixed + nresidual)
-    interaction[1:nfixed, 1:nfixed] .= Matrix{Float64}(fixed_interaction)
-    nearest = _qwrg_nearest_indices(fixed_centers, residual_centers)
-    for residual in 1:nresidual
-        index = nearest[residual]
-        interaction[1:nfixed, nfixed + residual] .= fixed_interaction[:, index]
-        interaction[nfixed + residual, 1:nfixed] .= fixed_interaction[:, index]
-    end
-    for i in 1:nresidual, j in i:nresidual
-        value = fixed_interaction[nearest[i], nearest[j]]
-        interaction[nfixed + i, nfixed + j] = value
-        interaction[nfixed + j, nfixed + i] = value
     end
     return interaction
 end
@@ -1258,115 +1111,6 @@ function _qwrg_diatomic_interaction_matrix_mwg(
     interaction[residual_range, 1:ngausslet] .= transpose(components.gausslet_residual)
     interaction[residual_range, residual_range] .= components.residual_residual
     return interaction
-end
-
-function _qwrg_final_residual_mwg_component_blocks(
-    fixed_interaction::AbstractMatrix{<:Real},
-    contraction::AbstractMatrix{<:Real},
-    bundle_x::_MappedOrdinaryGausslet1DBundle,
-    bundle_y::_MappedOrdinaryGausslet1DBundle,
-    bundle_z::_MappedOrdinaryGausslet1DBundle,
-    expansion::CoulombGaussianExpansion,
-    residual_centers::AbstractMatrix{<:Real},
-    residual_widths::AbstractMatrix{<:Real},
-)
-    fixed_fixed = Matrix{Float64}(fixed_interaction)
-    nfixed = size(fixed_fixed, 1)
-    size(fixed_fixed) == (nfixed, nfixed) || throw(
-        DimensionMismatch("final-residual MWG component extraction requires a square fixed/fixed block"),
-    )
-    size(residual_centers, 2) == 3 || throw(
-        DimensionMismatch("final-residual MWG component extraction requires residual centers with three columns"),
-    )
-    size(residual_widths) == size(residual_centers) || throw(
-        DimensionMismatch("final-residual MWG component extraction requires residual widths to match residual centers"),
-    )
-    residual_centers_finite = all(isfinite, residual_centers)
-    residual_widths_finite = all(isfinite, residual_widths)
-    residual_widths_positive = all(>(0.0), residual_widths)
-    residual_centers_finite || throw(
-        ArgumentError("final-residual MWG component extraction requires finite residual centers"),
-    )
-    residual_widths_finite || throw(
-        ArgumentError("final-residual MWG component extraction requires finite residual widths"),
-    )
-    residual_widths_positive || throw(
-        ArgumentError("final-residual MWG component extraction requires positive residual widths"),
-    )
-
-    components = _qwrg_mwg_interaction_components(
-        bundle_x,
-        bundle_y,
-        bundle_z,
-        expansion,
-        residual_centers,
-        residual_widths,
-    )
-    fixed_residual = Matrix{Float64}(transpose(contraction) * components.gausslet_residual)
-    nresidual = size(residual_centers, 1)
-    size(fixed_residual) == (nfixed, nresidual) || throw(
-        DimensionMismatch("nested MWG residual coupling requires contracted parent columns to match fixed block size"),
-    )
-    residual_residual = Matrix{Float64}(components.residual_residual)
-    size(residual_residual) == (nresidual, nresidual) || throw(
-        DimensionMismatch("final-residual MWG component extraction requires a square residual/residual block"),
-    )
-    interaction = zeros(Float64, nfixed + nresidual, nfixed + nresidual)
-    interaction[1:nfixed, 1:nfixed] .= fixed_fixed
-    residual_range = (nfixed + 1):(nfixed + nresidual)
-    interaction[1:nfixed, residual_range] .= fixed_residual
-    interaction[residual_range, 1:nfixed] .= transpose(fixed_residual)
-    interaction[residual_range, residual_range] .= residual_residual
-
-    diagnostics = (
-        fixed_fixed_block_source = :existing_fixed_gausslet_ida_path,
-        fixed_residual_component_source = :_qwrg_mwg_interaction_components,
-        residual_residual_component_source = :_qwrg_mwg_interaction_components,
-        residual_centers_finite = residual_centers_finite,
-        residual_widths_finite = residual_widths_finite,
-        residual_widths_positive = residual_widths_positive,
-        raw_gto_rows_role = :residual_construction_inputs_only,
-        raw_gto_gto_mwg_interaction_blocks_used = false,
-        fixed_raw_gto_mwg_interaction_blocks_used = false,
-        raw_gto_interaction_blocks_used = false,
-        owner_semantics_source = :caller_residual_metadata,
-        owner_semantics_generalized_by_helper = false,
-        production_route_adoption = false,
-        packet_fixed_block_qw_hamiltonian_adoption = false,
-        public_default_route = false,
-        ecp = false,
-        be2_cr2_science_claim = false,
-        mwg_ida_semantic_change = false,
-    )
-    return (
-        fixed_fixed = fixed_fixed,
-        fixed_residual = fixed_residual,
-        residual_residual = residual_residual,
-        final_interaction = interaction,
-        diagnostics = diagnostics,
-    )
-end
-
-function _qwrg_fixed_block_interaction_matrix_mwg(
-    fixed_interaction::AbstractMatrix{<:Real},
-    contraction::AbstractMatrix{<:Real},
-    bundle_x::_MappedOrdinaryGausslet1DBundle,
-    bundle_y::_MappedOrdinaryGausslet1DBundle,
-    bundle_z::_MappedOrdinaryGausslet1DBundle,
-    expansion::CoulombGaussianExpansion,
-    residual_centers::AbstractMatrix{<:Real},
-    residual_widths::AbstractMatrix{<:Real},
-)
-    return _qwrg_final_residual_mwg_component_blocks(
-        fixed_interaction,
-        contraction,
-        bundle_x,
-        bundle_y,
-        bundle_z,
-        expansion,
-        residual_centers,
-        residual_widths,
-    ).final_interaction
 end
 
 function _qwrg_validate_residual_mwg_metadata(
@@ -1806,53 +1550,32 @@ function _qwrg_bond_aligned_molecular_carried_data(
     context::_QWRGBondAlignedBuildContext,
     bundles,
 )
-    if context.carried_space_kind == :direct_product
-        basis = context.parent_basis
-        orbitals = _mapped_cartesian_orbitals(
-            centers(basis.basis_x),
-            centers(basis.basis_y),
-            centers(basis.basis_z),
-        )
-        return (
-            count = length(orbitals),
-            orbitals = orbitals,
-            overlap = _qwrg_diatomic_overlap_matrix(
-                bundles.bundle_x,
-                bundles.bundle_y,
-                bundles.bundle_z,
-            ),
-        )
-    end
-
-    fixed_block = context.carried
+    basis = context.parent_basis
+    orbitals = _mapped_cartesian_orbitals(
+        centers(basis.basis_x),
+        centers(basis.basis_y),
+        centers(basis.basis_z),
+    )
     return (
-        count = size(fixed_block.overlap, 1),
-        fixed_centers = fixed_block.fixed_centers,
-        overlap = fixed_block.overlap,
+        count = length(orbitals),
+        orbitals = orbitals,
+        overlap = _qwrg_diatomic_overlap_matrix(
+            bundles.bundle_x,
+            bundles.bundle_y,
+            bundles.bundle_z,
+        ),
     )
 end
 
 function _qwrg_bond_aligned_molecular_residual_space(
-    context::_QWRGBondAlignedBuildContext,
     carried_data,
     blocks,
     supplement::_BondAlignedDiatomicCartesianShellSupplement3D,
 )
     supplement_owner_indices = Int[orbital.owner_nucleus_index for orbital in supplement.orbitals]
-    if context.carried_space_kind == :direct_product
-        return _qwrg_residual_space_by_owner(
-            carried_data.overlap,
-            blocks.overlap_ga,
-            blocks.overlap_aa,
-            supplement_owner_indices,
-        )
-    end
-
-    contraction = something(context.contraction)
-    overlap_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.overlap_ga)
     return _qwrg_residual_space_by_owner(
         carried_data.overlap,
-        overlap_fg,
+        blocks.overlap_ga,
         blocks.overlap_aa,
         supplement_owner_indices,
     )
@@ -1868,124 +1591,60 @@ function _qwrg_bond_aligned_molecular_carried_one_body_blocks(
     use_by_center_final_mix::Bool,
 )
     basis = context.parent_basis
-    if context.carried_space_kind == :direct_product
-        gausslet_kinetic = _qwrg_diatomic_kinetic_matrix(
-            bundles.bundle_x,
-            bundles.bundle_y,
-            bundles.bundle_z,
-        )
-        carried_nuclear_one_body_by_center =
-            use_by_center_final_mix ?
-            _qwrg_bond_aligned_direct_contracted_nuclear_one_body_by_center(
-                basis,
-                _qwrg_full_cartesian_product_factorized_basis(
-                    (
-                        size(bundles.bundle_x.pgdg_intermediate.overlap, 1),
-                        size(bundles.bundle_y.pgdg_intermediate.overlap, 1),
-                        size(bundles.bundle_z.pgdg_intermediate.overlap, 1),
-                    ),
-                ),
-                bundles.bundle_x,
-                bundles.bundle_y,
-                bundles.bundle_z,
-                expansion,
-            ) :
-            nothing
-        carried_one_body =
-            use_by_center_final_mix ?
-            nothing :
-            _qwrg_diatomic_one_body_matrix(
-                basis,
-                bundles.bundle_x,
-                bundles.bundle_y,
-                bundles.bundle_z,
-                expansion,
-                nuclear_charges,
-            )
-        return (
-            kinetic = gausslet_kinetic,
-            nuclear_by_center = carried_nuclear_one_body_by_center,
-            one_body = carried_one_body,
-        )
-    end
-
-    fixed_block = context.carried
-    contraction = something(context.contraction)
-    timing_prefix = context.capabilities.timing_prefix
-    fixed_kinetic = @timeg "$(timing_prefix).one_body.carried.kinetic" begin
-        Matrix{Float64}(fixed_block.kinetic)
-    end
-    fixed_nuclear_one_body_by_center =
+    gausslet_kinetic = _qwrg_diatomic_kinetic_matrix(
+        bundles.bundle_x,
+        bundles.bundle_y,
+        bundles.bundle_z,
+    )
+    carried_nuclear_one_body_by_center =
         use_by_center_final_mix ?
-        _qwrg_bond_aligned_nested_fixed_block_nuclear_one_body_by_center(
+        _qwrg_bond_aligned_direct_contracted_nuclear_one_body_by_center(
             basis,
-            fixed_block,
+            _qwrg_full_cartesian_product_factorized_basis(
+                (
+                    size(bundles.bundle_x.pgdg_intermediate.overlap, 1),
+                    size(bundles.bundle_y.pgdg_intermediate.overlap, 1),
+                    size(bundles.bundle_z.pgdg_intermediate.overlap, 1),
+                ),
+            ),
             bundles.bundle_x,
             bundles.bundle_y,
             bundles.bundle_z,
-            expansion;
-            timing_factorized_basis_label = "$(timing_prefix).one_body.carried.factorized_basis",
-            timing_setup_label = "$(timing_prefix).one_body.carried.nuclear_setup",
-            timing_contract_label = "$(timing_prefix).one_body.carried.nuclear_contract",
-            timing_general_setup_label = "$(timing_prefix).one_body.carried.general_nuclear_setup",
-            timing_general_contract_label = "$(timing_prefix).one_body.carried.general_nuclear_contract",
+            expansion,
         ) :
         nothing
-    fixed_one_body =
+    carried_one_body =
         use_by_center_final_mix ?
         nothing :
-        @timeg "$(timing_prefix).one_body.carried.reassembly" begin
-            parent_one_body = _qwrg_diatomic_one_body_matrix(
-                basis,
-                bundles.bundle_x,
-                bundles.bundle_y,
-                bundles.bundle_z,
-                expansion,
-                nuclear_charges,
-            )
-            matrix = Matrix{Float64}(transpose(contraction) * parent_one_body * contraction)
-            0.5 .* (matrix .+ transpose(matrix))
-        end
+        _qwrg_diatomic_one_body_matrix(
+            basis,
+            bundles.bundle_x,
+            bundles.bundle_y,
+            bundles.bundle_z,
+            expansion,
+            nuclear_charges,
+        )
     return (
-        kinetic = fixed_kinetic,
-        nuclear_by_center = fixed_nuclear_one_body_by_center,
-        one_body = fixed_one_body,
+        kinetic = gausslet_kinetic,
+        nuclear_by_center = carried_nuclear_one_body_by_center,
+        one_body = carried_one_body,
     )
 end
 
 function _qwrg_bond_aligned_molecular_coupling_one_body_blocks(
-    context::_QWRGBondAlignedBuildContext,
     blocks,
     use_by_center_final_mix::Bool,
 )
-    if context.carried_space_kind == :direct_product
-        return (
-            kinetic = Matrix{Float64}(blocks.kinetic_ga),
-            nuclear_by_center =
-                use_by_center_final_mix ?
-                [Matrix{Float64}(matrix) for matrix in blocks.nuclear_ga_by_center] :
-                nothing,
-            one_body =
-                use_by_center_final_mix ?
-                nothing :
-                Matrix{Float64}(blocks.one_body_ga),
-        )
-    end
-
-    contraction = something(context.contraction)
     return (
-        kinetic = _qwrg_contract_parent_ga_matrix(contraction, blocks.kinetic_ga),
+        kinetic = Matrix{Float64}(blocks.kinetic_ga),
         nuclear_by_center =
             use_by_center_final_mix ?
-            [
-                _qwrg_contract_parent_ga_matrix(contraction, matrix) for
-                matrix in blocks.nuclear_ga_by_center
-            ] :
+            [Matrix{Float64}(matrix) for matrix in blocks.nuclear_ga_by_center] :
             nothing,
         one_body =
             use_by_center_final_mix ?
             nothing :
-            _qwrg_contract_parent_ga_matrix(contraction, blocks.one_body_ga),
+            Matrix{Float64}(blocks.one_body_ga),
     )
 end
 
@@ -2065,55 +1724,24 @@ function _qwrg_bond_aligned_molecular_residual_centers(
     residual_data,
     interaction_treatment::Symbol,
 )
-    if context.carried_space_kind == :direct_product
-        x_carried = _qwrg_diatomic_gausslet_axis_matrix(
-            bundles.bundle_x,
-            bundles.bundle_y,
-            bundles.bundle_z,
-            :x,
-        )
-        y_carried = _qwrg_diatomic_gausslet_axis_matrix(
-            bundles.bundle_x,
-            bundles.bundle_y,
-            bundles.bundle_z,
-            :y,
-        )
-        z_carried = _qwrg_diatomic_gausslet_axis_matrix(
-            bundles.bundle_x,
-            bundles.bundle_y,
-            bundles.bundle_z,
-            :z,
-        )
-    else
-        fixed_block = context.carried
-        contraction = something(context.contraction)
-        x_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.position_x_ga)
-        y_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.position_y_ga)
-        z_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.position_z_ga)
-        position_moments = (
-            x = _qwrg_raw_residual_moment_block(fixed_block.position_x, x_fg, blocks.position_x_aa),
-            y = _qwrg_raw_residual_moment_block(fixed_block.position_y, y_fg, blocks.position_y_aa),
-            z = _qwrg_raw_residual_moment_block(fixed_block.position_z, z_fg, blocks.position_z_aa),
-        )
-        return _qwrg_residual_centers_and_widths_from_raw_moments(
-            residual_data,
-            carried_data.count,
-            position_moments;
-            interaction_treatment,
-            residual_accept_tol = 1.0e-8,
-            residual_center_label = context.capabilities.residual_center_label,
-            x2_moment_builder = () -> begin
-                x2_x_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.x2_x_ga)
-                x2_y_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.x2_y_ga)
-                x2_z_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.x2_z_ga)
-                return (
-                    x = _qwrg_raw_residual_moment_block(fixed_block.x2_x, x2_x_fg, blocks.x2_x_aa),
-                    y = _qwrg_raw_residual_moment_block(fixed_block.x2_y, x2_y_fg, blocks.x2_y_aa),
-                    z = _qwrg_raw_residual_moment_block(fixed_block.x2_z, x2_z_fg, blocks.x2_z_aa),
-                )
-            end,
-        )
-    end
+    x_carried = _qwrg_diatomic_gausslet_axis_matrix(
+        bundles.bundle_x,
+        bundles.bundle_y,
+        bundles.bundle_z,
+        :x,
+    )
+    y_carried = _qwrg_diatomic_gausslet_axis_matrix(
+        bundles.bundle_x,
+        bundles.bundle_y,
+        bundles.bundle_z,
+        :y,
+    )
+    z_carried = _qwrg_diatomic_gausslet_axis_matrix(
+        bundles.bundle_x,
+        bundles.bundle_y,
+        bundles.bundle_z,
+        :z,
+    )
 
     position_moments = (
         x = _qwrg_raw_residual_moment_block(x_carried, blocks.position_x_ga, blocks.position_x_aa),
@@ -2159,7 +1787,6 @@ function _qwrg_bond_aligned_molecular_residual_centers(
 end
 
 function _qwrg_bond_aligned_molecular_interaction_matrix(
-    context::_QWRGBondAlignedBuildContext,
     carried_data,
     bundles,
     residual_centers::AbstractMatrix{<:Real},
@@ -2167,33 +1794,7 @@ function _qwrg_bond_aligned_molecular_interaction_matrix(
     expansion::CoulombGaussianExpansion,
     interaction_treatment::Symbol,
 )
-    if context.carried_space_kind == :direct_product
-        interaction_treatment == :mwg && return _qwrg_diatomic_interaction_matrix_mwg(
-            bundles.bundle_x,
-            bundles.bundle_y,
-            bundles.bundle_z,
-            expansion,
-            residual_centers,
-            residual_widths,
-        )
-        gausslet_interaction = _qwrg_diatomic_interaction_matrix(
-            bundles.bundle_x,
-            bundles.bundle_y,
-            bundles.bundle_z,
-            expansion,
-        )
-        return _qwrg_interaction_matrix_nearest(
-            gausslet_interaction,
-            carried_data.orbitals,
-            residual_centers,
-        )
-    end
-
-    fixed_block = context.carried
-    fixed_interaction = _qwrg_fixed_block_interaction_matrix(fixed_block, expansion)
-    interaction_treatment == :mwg && return _qwrg_fixed_block_interaction_matrix_mwg(
-        fixed_interaction,
-        something(context.contraction),
+    interaction_treatment == :mwg && return _qwrg_diatomic_interaction_matrix_mwg(
         bundles.bundle_x,
         bundles.bundle_y,
         bundles.bundle_z,
@@ -2201,36 +1802,16 @@ function _qwrg_bond_aligned_molecular_interaction_matrix(
         residual_centers,
         residual_widths,
     )
-    return _qwrg_interaction_matrix_nearest(
-        fixed_interaction,
-        carried_data.fixed_centers,
-        residual_centers,
+    gausslet_interaction = _qwrg_diatomic_interaction_matrix(
+        bundles.bundle_x,
+        bundles.bundle_y,
+        bundles.bundle_z,
+        expansion,
     )
-end
-
-function _qwrg_bond_aligned_molecular_operator_orbitals(
-    context::_QWRGBondAlignedBuildContext,
-    carried_data,
-    residual_centers::AbstractMatrix{<:Real},
-    residual_widths::AbstractMatrix{<:Real},
-    residual_nucleus_indices::AbstractVector{<:Integer},
-)
-    if context.carried_space_kind == :direct_product
-        return _qwrg_orbital_data(
-            carried_data.orbitals,
-            residual_centers,
-            residual_widths,
-            residual_nucleus_indices,
-        )
-    end
-
-    return _qwrg_orbital_data(
-        carried_data.fixed_centers,
+    return _qwrg_interaction_matrix_nearest(
+        gausslet_interaction,
+        carried_data.orbitals,
         residual_centers,
-        residual_widths;
-        fixed_kind = :nested_fixed,
-        fixed_label_prefix = "nf",
-        residual_nucleus_indices = residual_nucleus_indices,
     )
 end
 
@@ -2278,7 +1859,6 @@ function _ordinary_cartesian_qiu_white_operators_bond_aligned_molecular(
         carried_data = _qwrg_bond_aligned_molecular_carried_data(context, bundles)
         residual_data = @timeg "$(timing_prefix).residual_space" begin
             _qwrg_bond_aligned_molecular_residual_space(
-                context,
                 carried_data,
                 blocks,
                 supplement3d,
@@ -2304,7 +1884,6 @@ function _ordinary_cartesian_qiu_white_operators_bond_aligned_molecular(
 
             coupling_blocks = @timeg "$(timing_prefix).one_body.coupling" begin
                 _qwrg_bond_aligned_molecular_coupling_one_body_blocks(
-                    context,
                     blocks,
                     use_by_center_final_mix,
                 )
@@ -2398,7 +1977,6 @@ function _ordinary_cartesian_qiu_white_operators_bond_aligned_molecular(
 
         interaction_matrix = @timeg "$(timing_prefix).interaction" begin
             _qwrg_bond_aligned_molecular_interaction_matrix(
-                context,
                 carried_data,
                 bundles,
                 residual_centers,
@@ -2417,9 +1995,8 @@ function _ordinary_cartesian_qiu_white_operators_bond_aligned_molecular(
             overlap = residual_data.final_overlap,
             one_body_hamiltonian = final_one_body,
             interaction_matrix = 0.5 .* (interaction_matrix .+ transpose(interaction_matrix)),
-            orbital_data = _qwrg_bond_aligned_molecular_operator_orbitals(
-                context,
-                carried_data,
+            orbital_data = _qwrg_orbital_data(
+                carried_data.orbitals,
                 residual_centers,
                 residual_widths,
                 residual_data.residual_nucleus_indices,
@@ -2583,60 +2160,36 @@ function _ordinary_cartesian_qiu_white_operators_pure_bond_aligned(
 end
 
 function _qwrg_atomic_carried_data(
-    context::_QWRGAtomicBuildContext,
     gausslet_bundle,
 )
-    if context.carried_space_kind == :direct_product
-        gg_blocks = _qwrg_gausslet_1d_blocks(gausslet_bundle)
-        orbitals = _mapped_cartesian_orbitals(gausslet_bundle.pgdg_intermediate.centers)
-        count = length(orbitals)
-        overlap = zeros(Float64, count, count)
-        _qwrg_fill_product_matrix!(
-            overlap,
-            gg_blocks.overlap_gg,
-            gg_blocks.overlap_gg,
-            gg_blocks.overlap_gg,
-        )
-        return (
-            count = count,
-            orbitals = orbitals,
-            overlap = overlap,
-            gg_blocks = gg_blocks,
-        )
-    end
-
-    fixed_block = context.carried
+    gg_blocks = _qwrg_gausslet_1d_blocks(gausslet_bundle)
+    orbitals = _mapped_cartesian_orbitals(gausslet_bundle.pgdg_intermediate.centers)
+    count = length(orbitals)
+    overlap = zeros(Float64, count, count)
+    _qwrg_fill_product_matrix!(
+        overlap,
+        gg_blocks.overlap_gg,
+        gg_blocks.overlap_gg,
+        gg_blocks.overlap_gg,
+    )
     return (
-        count = size(fixed_block.overlap, 1),
-        fixed_centers = fixed_block.fixed_centers,
-        overlap = fixed_block.overlap,
+        count = count,
+        orbitals = orbitals,
+        overlap = overlap,
+        gg_blocks = gg_blocks,
     )
 end
 
 function _qwrg_atomic_residual_space(
-    context::_QWRGAtomicBuildContext,
     carried_data,
     blocks,
     residual_keep_policy::Symbol,
     residual_keep_tol::Float64,
     residual_accept_tol::Float64,
 )
-    if context.carried_space_kind == :direct_product
-        return _qwrg_residual_space(
-            carried_data.overlap,
-            blocks.overlap_ga,
-            blocks.overlap_aa;
-            keep_policy = residual_keep_policy,
-            keep_abs_tol = residual_keep_tol,
-            accept_tol = residual_accept_tol,
-        )
-    end
-
-    contraction = something(context.contraction)
-    overlap_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.overlap_ga)
     return _qwrg_residual_space(
         carried_data.overlap,
-        overlap_fg,
+        blocks.overlap_ga,
         blocks.overlap_aa;
         keep_policy = residual_keep_policy,
         keep_abs_tol = residual_keep_tol,
@@ -2645,7 +2198,6 @@ function _qwrg_atomic_residual_space(
 end
 
 function _qwrg_atomic_final_one_body(
-    context::_QWRGAtomicBuildContext,
     carried_data,
     gausslet_bundle,
     blocks,
@@ -2654,33 +2206,15 @@ function _qwrg_atomic_final_one_body(
     raw_to_final::AbstractMatrix{<:Real},
 )
     one_body_aa = _qwrg_atomic_cartesian_one_body_aa(blocks, expansion; Z = Z)
-    if context.carried_space_kind == :direct_product
-        gg_blocks = carried_data.gg_blocks
-        gausslet_one_body = _qwrg_gausslet_one_body_matrix(gg_blocks, expansion; Z = Z)
-        one_body_ga = Matrix{Float64}(blocks.kinetic_ga)
-        for term in eachindex(expansion.coefficients)
-            one_body_ga .-= Float64(Z) * expansion.coefficients[term] .* blocks.factor_ga[term]
-        end
-        return _qwrg_one_body_matrices(
-            gausslet_one_body,
-            one_body_ga,
-            one_body_aa,
-            raw_to_final,
-        )[2]
-    end
-
-    fixed_block = context.carried
-    contraction = something(context.contraction)
-    kinetic_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.kinetic_ga)
-    factor_fg = _qwrg_contract_parent_ga_terms(contraction, blocks.factor_ga)
-    one_body_fg = Matrix{Float64}(kinetic_fg)
+    gg_blocks = carried_data.gg_blocks
+    gausslet_one_body = _qwrg_gausslet_one_body_matrix(gg_blocks, expansion; Z = Z)
+    one_body_ga = Matrix{Float64}(blocks.kinetic_ga)
     for term in eachindex(expansion.coefficients)
-        one_body_fg .-= Float64(Z) * expansion.coefficients[term] .* factor_fg[term]
+        one_body_ga .-= Float64(Z) * expansion.coefficients[term] .* blocks.factor_ga[term]
     end
-    fixed_one_body = _qwrg_fixed_block_one_body_matrix(fixed_block, expansion; Z = Z)
     return _qwrg_one_body_matrices(
-        fixed_one_body,
-        one_body_fg,
+        gausslet_one_body,
+        one_body_ga,
         one_body_aa,
         raw_to_final,
     )[2]
@@ -2695,50 +2229,14 @@ function _qwrg_atomic_residual_centers_and_widths(
     residual_accept_tol::Float64,
     interaction_treatment::Symbol,
 )
-    if context.carried_space_kind == :direct_product
-        gg_blocks = carried_data.gg_blocks
-        x_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :x)
-        y_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :y)
-        z_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :z)
-        position_moments = (
-            x = _qwrg_raw_residual_moment_block(x_gg, blocks.position_x_ga, blocks.position_x_aa),
-            y = _qwrg_raw_residual_moment_block(y_gg, blocks.position_y_ga, blocks.position_y_aa),
-            z = _qwrg_raw_residual_moment_block(z_gg, blocks.position_z_ga, blocks.position_z_aa),
-        )
-        return _qwrg_residual_centers_and_widths_from_raw_moments(
-            residual_data,
-            carried_data.count,
-            position_moments;
-            interaction_treatment,
-            residual_accept_tol,
-            residual_center_label = context.capabilities.residual_center_label,
-            x2_moment_builder = () -> begin
-                gg_x2 = (
-                    overlap_gg = gg_blocks.overlap_gg,
-                    position_gg = gg_blocks.position_gg,
-                    x2_gg = gg_blocks.x2_gg,
-                )
-                x2_x_gg = _qwrg_gausslet_axis_matrix(gg_x2, :x; squared = true)
-                x2_y_gg = _qwrg_gausslet_axis_matrix(gg_x2, :y; squared = true)
-                x2_z_gg = _qwrg_gausslet_axis_matrix(gg_x2, :z; squared = true)
-                return (
-                    x = _qwrg_raw_residual_moment_block(x2_x_gg, blocks.x2_x_ga, blocks.x2_x_aa),
-                    y = _qwrg_raw_residual_moment_block(x2_y_gg, blocks.x2_y_ga, blocks.x2_y_aa),
-                    z = _qwrg_raw_residual_moment_block(x2_z_gg, blocks.x2_z_ga, blocks.x2_z_aa),
-                )
-            end,
-        )
-    end
-
-    fixed_block = context.carried
-    contraction = something(context.contraction)
-    x_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.position_x_ga)
-    y_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.position_y_ga)
-    z_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.position_z_ga)
+    gg_blocks = carried_data.gg_blocks
+    x_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :x)
+    y_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :y)
+    z_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :z)
     position_moments = (
-        x = _qwrg_raw_residual_moment_block(fixed_block.position_x, x_fg, blocks.position_x_aa),
-        y = _qwrg_raw_residual_moment_block(fixed_block.position_y, y_fg, blocks.position_y_aa),
-        z = _qwrg_raw_residual_moment_block(fixed_block.position_z, z_fg, blocks.position_z_aa),
+        x = _qwrg_raw_residual_moment_block(x_gg, blocks.position_x_ga, blocks.position_x_aa),
+        y = _qwrg_raw_residual_moment_block(y_gg, blocks.position_y_ga, blocks.position_y_aa),
+        z = _qwrg_raw_residual_moment_block(z_gg, blocks.position_z_ga, blocks.position_z_aa),
     )
     return _qwrg_residual_centers_and_widths_from_raw_moments(
         residual_data,
@@ -2748,20 +2246,24 @@ function _qwrg_atomic_residual_centers_and_widths(
         residual_accept_tol,
         residual_center_label = context.capabilities.residual_center_label,
         x2_moment_builder = () -> begin
-            x2_x_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.x2_x_ga)
-            x2_y_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.x2_y_ga)
-            x2_z_fg = _qwrg_contract_parent_ga_matrix(contraction, blocks.x2_z_ga)
+            gg_x2 = (
+                overlap_gg = gg_blocks.overlap_gg,
+                position_gg = gg_blocks.position_gg,
+                x2_gg = gg_blocks.x2_gg,
+            )
+            x2_x_gg = _qwrg_gausslet_axis_matrix(gg_x2, :x; squared = true)
+            x2_y_gg = _qwrg_gausslet_axis_matrix(gg_x2, :y; squared = true)
+            x2_z_gg = _qwrg_gausslet_axis_matrix(gg_x2, :z; squared = true)
             return (
-                x = _qwrg_raw_residual_moment_block(fixed_block.x2_x, x2_x_fg, blocks.x2_x_aa),
-                y = _qwrg_raw_residual_moment_block(fixed_block.x2_y, x2_y_fg, blocks.x2_y_aa),
-                z = _qwrg_raw_residual_moment_block(fixed_block.x2_z, x2_z_fg, blocks.x2_z_aa),
+                x = _qwrg_raw_residual_moment_block(x2_x_gg, blocks.x2_x_ga, blocks.x2_x_aa),
+                y = _qwrg_raw_residual_moment_block(x2_y_gg, blocks.x2_y_ga, blocks.x2_y_aa),
+                z = _qwrg_raw_residual_moment_block(x2_z_gg, blocks.x2_z_ga, blocks.x2_z_aa),
             )
         end,
     )
 end
 
 function _qwrg_atomic_interaction_matrix(
-    context::_QWRGAtomicBuildContext,
     carried_data,
     gausslet_bundle,
     expansion::CoulombGaussianExpansion,
@@ -2769,69 +2271,23 @@ function _qwrg_atomic_interaction_matrix(
     residual_widths::AbstractMatrix{<:Real},
     interaction_treatment::Symbol,
 )
-    if context.carried_space_kind == :direct_product
-        gausslet_interaction = _qwrg_gausslet_interaction_matrix(
-            carried_data.gg_blocks,
-            expansion,
-        )
-        if interaction_treatment == :ggt_nearest
-            return _qwrg_interaction_matrix_nearest(
-                gausslet_interaction,
-                carried_data.orbitals,
-                residual_centers,
-            )
-        end
-        return _qwrg_interaction_matrix_mwg(
-            gausslet_bundle,
-            gausslet_interaction,
-            expansion,
-            residual_centers,
-            residual_widths,
-        )
-    end
-
-    fixed_block = context.carried
-    fixed_interaction = _qwrg_fixed_block_interaction_matrix(fixed_block, expansion)
-    if interaction_treatment == :mwg
-        return _qwrg_fixed_block_interaction_matrix_mwg(
-            fixed_interaction,
-            something(context.contraction),
-            gausslet_bundle,
-            gausslet_bundle,
-            gausslet_bundle,
-            expansion,
-            residual_centers,
-            residual_widths,
-        )
-    end
-    return _qwrg_interaction_matrix_nearest(
-        fixed_interaction,
-        fixed_block.fixed_centers,
-        residual_centers,
+    gausslet_interaction = _qwrg_gausslet_interaction_matrix(
+        carried_data.gg_blocks,
+        expansion,
     )
-end
-
-function _qwrg_atomic_operator_orbitals(
-    context::_QWRGAtomicBuildContext,
-    carried_data,
-    residual_centers::AbstractMatrix{<:Real},
-    residual_widths::AbstractMatrix{<:Real},
-)
-    if context.carried_space_kind == :direct_product
-        return _qwrg_orbital_data(
+    if interaction_treatment == :ggt_nearest
+        return _qwrg_interaction_matrix_nearest(
+            gausslet_interaction,
             carried_data.orbitals,
             residual_centers,
-            residual_widths,
         )
     end
-
-    fixed_block = context.carried
-    return _qwrg_orbital_data(
-        fixed_block.fixed_centers,
+    return _qwrg_interaction_matrix_mwg(
+        gausslet_bundle,
+        gausslet_interaction,
+        expansion,
         residual_centers,
-        residual_widths;
-        fixed_kind = :nested_fixed,
-        fixed_label_prefix = "nf",
+        residual_widths,
     )
 end
 
@@ -2844,20 +2300,17 @@ function _ordinary_cartesian_qiu_white_operators_atomic(
     residual_keep_policy::Symbol = :near_null_only,
     timing::Bool,
 )
-    resolved_gausslet_backend = _resolve_atomic_qw_gausslet_backend(context, gausslet_backend)
+    resolved_gausslet_backend = _resolve_mapped_ordinary_gausslet_backend(gausslet_backend)
     _validate_operator_route_backend(context, resolved_gausslet_backend)
-    _validate_atomic_qw_nested_backend_consistency(context, resolved_gausslet_backend)
     _validate_operator_route_interaction_treatment(context, interaction_treatment)
     residual_keep_policy_value = _qwrg_atomic_residual_keep_policy(residual_keep_policy)
     residual_keep_tol = _qwrg_atomic_residual_keep_tol()
     residual_accept_tol = _qwrg_atomic_residual_accept_tol()
-    parent_basis = context.parent_basis
-    carried = context.carried
 
     return _qwrg_capture_timeg_report(context.capabilities.timing_label, timing) do
         gausslet_bundle = @timeg context.capabilities.bundle_label begin
             _mapped_ordinary_gausslet_1d_bundle(
-                parent_basis;
+                context.basis;
                 exponents = expansion.exponents,
                 center = 0.0,
                 backend = resolved_gausslet_backend,
@@ -2873,10 +2326,10 @@ function _ordinary_cartesian_qiu_white_operators_atomic(
             )
         end
 
-        carried_data = _qwrg_atomic_carried_data(context, gausslet_bundle)
+        carried_data = _qwrg_atomic_carried_data(
+        gausslet_bundle)
         residual_data = @timeg context.capabilities.residual_space_label begin
             _qwrg_atomic_residual_space(
-                context,
                 carried_data,
                 blocks,
                 residual_keep_policy_value,
@@ -2893,7 +2346,6 @@ function _ordinary_cartesian_qiu_white_operators_atomic(
 
         final_one_body = @timeg context.capabilities.one_body_label begin
             _qwrg_atomic_final_one_body(
-                context,
                 carried_data,
                 gausslet_bundle,
                 blocks,
@@ -2917,7 +2369,6 @@ function _ordinary_cartesian_qiu_white_operators_atomic(
 
         interaction_matrix = @timeg context.capabilities.interaction_label begin
             _qwrg_atomic_interaction_matrix(
-                context,
                 carried_data,
                 gausslet_bundle,
                 expansion,
@@ -2928,7 +2379,7 @@ function _ordinary_cartesian_qiu_white_operators_atomic(
         end
 
         return _qwrg_finalize_ordinary_cartesian_operators(
-            carried,
+            context.basis,
             context.gaussian_data,
             resolved_gausslet_backend,
             interaction_treatment,
@@ -2936,9 +2387,8 @@ function _ordinary_cartesian_qiu_white_operators_atomic(
             overlap = residual_data.final_overlap,
             one_body_hamiltonian = final_one_body,
             interaction_matrix = 0.5 .* (interaction_matrix .+ transpose(interaction_matrix)),
-            orbital_data = _qwrg_atomic_operator_orbitals(
-                context,
-                carried_data,
+            orbital_data = _qwrg_orbital_data(
+                carried_data.orbitals,
                 residual_centers,
                 residual_widths,
             ),
@@ -3022,78 +2472,6 @@ function ordinary_cartesian_qiu_white_operators(
     timing::Bool = false,
     )
     context = _normalized_atomic_build_context(basis, gaussian_data)
-    return _ordinary_cartesian_qiu_white_operators_atomic(
-        context;
-        expansion = expansion,
-        Z = Z,
-        interaction_treatment = interaction_treatment,
-        gausslet_backend = gausslet_backend,
-        residual_keep_policy = residual_keep_policy,
-        timing = timing,
-    )
-end
-
-"""
-    ordinary_cartesian_qiu_white_operators(
-        fixed_block::_NestedFixedBlock3D,
-        gaussian_data::LegacyAtomicGaussianSupplement;
-        expansion = coulomb_gaussian_expansion(doacc = false),
-        Z = 2.0,
-        interaction_treatment = :mwg,
-        gausslet_backend = :auto,
-        residual_keep_policy = :near_null_only,
-        timing = false,
-    )
-
-Build the first nested fixed-block QW-PGDG consumer path.
-
-This overload reuses the stabilized parent PGDG raw fixed-to-Gaussian blocks,
-contracts them through the supplied shell-level fixed map, and then runs the
-same downstream residual-space / one-body / residual-interaction algebra as
-the unnested QW-PGDG route.
-
-This first adapter is intentionally narrow:
-
-- it consumes an already-assembled nonseparable 3D fixed packet
-- it keeps the shell packet as the fixed-fixed block directly
-- it supports `interaction_treatment = :mwg` as the preferred matched-width
-  residual interaction route, with `:ggt_nearest` retained as fallback/debug
-- `gausslet_backend = :auto` reuses the fixed-block backend when it is known;
-  fixed blocks with `:unknown` backend provenance must pass an explicit
-  backend, so the Cr-facing fixed-block/operator path never silently mixes
-  unknown provenance with PGDG; `:numerical_reference` remains available only
-  as an explicit validation backend
-
-It now uses the explicit atomic-centered 3D Cartesian shell route for all
-active atomic supplement content up to `lmax <= 6`, including pure `s`
-shells.
-
-`nested_profile` selects the shell/working-box geometry contract. It is
-independent of supplement residual retention.
-
-`residual_keep_policy = :near_null_only` is now the canonical atomic
-supplement keep contract. It keeps orthogonalized residual directions with
-residual-overlap eigenvalue `> 1e-7`.
-
-`residual_keep_policy = :legacy_profile` remains accepted only as a
-compatibility alias for `:near_null_only`.
-
-After residual directions are selected, the retained residual block is
-explicitly stabilized back to overlap-orthonormality before any downstream
-center/width extraction or raw-to-final transforms are used. The atomic
-residual-center acceptance gate on that stabilized block is `1e-7`.
-"""
-function ordinary_cartesian_qiu_white_operators(
-    fixed_block::_NestedFixedBlock3D,
-    gaussian_data::LegacyAtomicGaussianSupplement;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
-    Z::Real = 2.0,
-    interaction_treatment::Symbol = :mwg,
-    gausslet_backend::Symbol = :auto,
-    residual_keep_policy::Symbol = :near_null_only,
-    timing::Bool = false,
-)
-    context = _normalized_atomic_build_context(fixed_block, gaussian_data)
     return _ordinary_cartesian_qiu_white_operators_atomic(
         context;
         expansion = expansion,
@@ -3292,53 +2670,28 @@ function ordinary_cartesian_qiu_white_operators(
 end
 
 """
-    ordinary_cartesian_qiu_white_operators(
-        fixed_block::_NestedFixedBlock3D{<:BondAlignedDiatomicQWBasis3D},
-        gaussian_data::Union{
-            LegacyBondAlignedDiatomicGaussianSupplement,
-            LegacyBondAlignedHeteronuclearGaussianSupplement,
-        };
-        nuclear_charges = fixed_block.parent_basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(doacc = false),
-        interaction_treatment = :mwg,
-        gausslet_backend = :numerical_reference,
-        timing = false,
-    )
+    ordinary_cartesian_qiu_white_operators(fixed_block::_NestedFixedBlock3D, gaussian_data; kwargs...)
 
-Build the first bond-aligned diatomic nested fixed-block QW route with a true
-molecular supplement and residual-Gaussian completion. The explicit molecular
-Cartesian shell supplement supports shell content through `lmax <= 6`.
-
-This nested molecular supplement route now accepts
-`gausslet_backend = :pgdg_localized_experimental` only when the carried nested
-fixed block still represents a pure Cartesian parent space; the widened scope
-is the fixed-space GG one-body backbone, while GA/AA supplement closure
-remains unchanged. `interaction_treatment = :mwg` is the preferred residual
-interaction route; `:ggt_nearest` remains available as fallback/debug.
+Stop with an error. Until version 0.2.1 this call added residual Gaussians to an older kind of nested basis. With
+`interaction_treatment = :mwg` it left out the integrals w of the gausslets, so that the interaction between gausslets and
+Gaussians came out several times too large. With `:ggt_nearest` it copied this interaction from the nearest gausslet, which is
+crude. Use [`cartesian_residual_gto_mwg_system`](@ref), whose nested basis follows the paper on projected q-shells. It takes
+other arguments: `cartesian_residual_gto_mwg_system(system; basis, supplement)`, three named tuples.
 """
 function ordinary_cartesian_qiu_white_operators(
-    fixed_block::_NestedFixedBlock3D{<:BondAlignedDiatomicQWBasis3D},
-    gaussian_data::Union{
+    ::_NestedFixedBlock3D,
+    ::Union{
+        LegacyAtomicGaussianSupplement,
         LegacyBondAlignedDiatomicGaussianSupplement,
         LegacyBondAlignedHeteronuclearGaussianSupplement,
     };
-    nuclear_charges::AbstractVector{<:Real} = fixed_block.parent_basis.nuclear_charges,
-    nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
-    interaction_treatment::Symbol = :mwg,
-    gausslet_backend::Symbol = :numerical_reference,
-    timing::Bool = false,
+    kwargs...,
 )
-    context = _normalized_bond_aligned_build_context(fixed_block, gaussian_data)
-    return _ordinary_cartesian_qiu_white_operators_bond_aligned_molecular(
-        context;
-        nuclear_charges = nuclear_charges,
-        nuclear_term_storage = nuclear_term_storage,
-        expansion = expansion,
-        interaction_treatment = interaction_treatment,
-        gausslet_backend = gausslet_backend,
-        timing = timing,
-    )
+    throw(ArgumentError(
+        "residual Gaussians can no longer be added to this older kind of nested basis. With interaction_treatment = :mwg " *
+        "their interaction with the gausslets came out several times too large, and :ggt_nearest is a crude approximation. " *
+        "Use cartesian_residual_gto_mwg_system(system; basis, supplement). Its documentation shows the three arguments. " *
+        "Version 0.2.1 repeats old runs."))
 end
 
 """
@@ -3377,9 +2730,9 @@ end
 """
     nested_cartesian_operators(...)
 
-Compatibility-preserving clearer name for the nested fixed-block Cartesian
-routes within the ordinary Cartesian operator family. This includes both pure
-nested fixed-block routes and nested residual-Gaussian hybrid routes.
+Hamiltonian of an older nested basis for two atoms, a chain or a square lattice of hydrogen atoms, without Gaussians: the
+same as [`ordinary_cartesian_qiu_white_operators`](@ref) of the block. With Gaussians it stops with an error that names the
+function to use.
 """
 function nested_cartesian_operators(
     fixed_block::Union{
