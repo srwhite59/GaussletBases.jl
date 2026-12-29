@@ -63,7 +63,7 @@ residual Gaussians, write the same file and then add these groups. Read them wit
 - `recipe_provenance/`: nuclei, electrons, `nesting` (`:pqs` or `:wl`), `ns`, `q` (= ns for PQS, ns − 2 for White–Lindsey), `core_spacing`,
   `s_factor`, `reference_spacing`, `tail_spacing`, `angular_resolution_scale` (two atoms), the family of the gausslets (`parent_axis_family`),
   the box (`radius` for an atom, `xmax_parallel` and `xmax_transverse` for two atoms), the way the outer slabs are made (`outer_by_layer`, see
-  [Shells and the final basis](shells_and_final_basis.md), Section 4), the number of parent gausslets on each axis, the Gaussian basis set, the
+  [Shells and the final basis](shells_and_final_basis.md), Section 4), the number of parent gausslets on each axis, the Gaussian basis set (`basis_by_center` for each nucleus), the
   functions of it that were left out (`leave_out`), and the numbers of gausslets and residual Gaussians. For two nuclei with different spacings
   `core_spacing` is a list. `mapping_s_effective` = `s_factor` · √(Z · `core_spacing`) is the s of the map.
 - `producer_provenance/`: the same. Only files without Gaussians have it.

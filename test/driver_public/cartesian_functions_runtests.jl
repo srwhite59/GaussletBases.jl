@@ -132,6 +132,7 @@ end
     level(H; keep...) = eigmin(Symmetric(one_body_hamiltonian(H; keep...)))
     @test level(turned.hamiltonian) ≈ level(whole.hamiltonian) atol = 1.0e-10
     @test sum(turned.hamiltonian.electron_electron_ida) ≈ sum(whole.hamiltonian.electron_electron_ida) rtol = 1.0e-10
+    # The level of one electron at both nuclei, 1.5 bohr apart, is from a calculation in elliptic coordinates.
     @test 0 < level(whole.hamiltonian) - (-2.695457797100) < 2.0e-3
     @test 0 < level(whole.hamiltonian; center_weights = [1, 0]) + 2 < 2.0e-3
     @test 0 < level(whole.hamiltonian; center_weights = [0, 1]) + 0.5 < 2.0e-3
@@ -146,6 +147,7 @@ end
     # The lattice across the bond is as fine as neon needs it. So the shells around hydrogen are long and thin, and get more functions along
     # the bond. With 3 there, as across it, the 1s level of hydrogen would be 44 mHa too high.
     @test 0 < level(by_layer; center_weights = [0, 1]) + 0.5 < 0.025
+    # The number of functions is from this library, so it only shows a change.
     chromium_hydride = molecule(["Cr", "H"], [24.0, 1.0], [0.0, 3.13])
     @test cartesian_base_working_basis(chromium_hydride; basis = (; q = 3)).terminal_basis.final_dimension == 787
     @test_throws "a slab can have at most" cartesian_base_working_basis(chromium_hydride;
@@ -176,11 +178,16 @@ end
     shell(kind, exponent) = "He    $kind\n    $exponent    1.0\n"
     write(path, "#BASIS SET: He full\n", shell("S", 9.0), shell("S", 2.2), shell("P", 3.0), shell("P", 0.8),
         "\n#BASIS SET: He less\n", shell("S", 9.0), shell("P", 0.8),
-        "\n#BASIS SET: He twins\n", shell("S", 9.0), shell("S", 2.2), shell("S", 2.21), "\n")
+        "\n#BASIS SET: He twins\n", shell("S", 9.0), shell("S", 2.2), shell("S", 2.21),
+        "\n#BASIS SET: He wide\n", shell("S", 0.1), shell("S", 9.0), shell("S", 2.2), "\n")
     helium(set; settings...) = build(atom, basis, (; basis_by_center = [set], lmax = 1, basisfile = path, settings...))
     @test matrices(helium("full"; leave_out = [["s2", "p1"]]).hamiltonian) == matrices(helium("less").hamiltonian)
     @test_throws "names s3 at nucleus 1, but the set there has s1, s2, p1, p2" helium("full"; leave_out = [["s3", "p1"]])
     @test_throws "leaves nothing" helium("less"; leave_out = [["s1", "p1"]])
+
+    # With a limit for the width the numbers count the shells that are left.
+    @test matrices(helium("wide"; width_filtering = (; max_width = 1.0), leave_out = [["s1", ]]).hamiltonian) ==
+        matrices(helium("wide"; leave_out = [["s1", "s2"]]).hamiltonian)
 
     # Two almost equal functions. With a higher cutoff the call stops, and its advice can be used as it is. Or it leaves out one combination.
     @test helium("twins").residual.residual_dimension == 3
@@ -190,6 +197,12 @@ end
     for settings in ((; leave_out = advice), (; below_cutoff = :drop))
         @test helium("twins"; cutoff = 1.0e-4, settings...).residual.residual_dimension == 2
     end
+    # The advice repeats what is left out already.
+    message = try helium("twins"; cutoff = 1.0e-4, leave_out = [["s1"]]) catch err; sprint(showerror, err) end
+    @test occursin("leave_out = [[\"s1\", \"s", message)
+    # -0.0 and 0.0 are the same place.
+    signed = merge(hydride, (; atom_locations = [(-0.0, 0.0, -0.7), (0.0, -0.0, 0.8)]))
+    @test matrices(cartesian_base_hamiltonian(signed; basis)) == matrices(cartesian_base_hamiltonian(hydride; basis))
 
     # The call for any number of nuclei on a line also needs q alone, and gives each nucleus its own spacing.
     expansion = coulomb_gaussian_expansion()
@@ -201,6 +214,11 @@ end
         supplement = gaussians, expansion).hamiltonian.one_body))
     @test 0 < lowest(row([2.0, 1.0]), [2.0, 1.0]) - (-2.695457797100) < 2.0e-3
     @test centers(row([2.0, 1.0])) == centers(row([2.0, 1.0]; core_spacing = [0.3, 0.6], transverse_spacing = [0.3, 0.6]))
+
+    # This call takes the Gaussians themselves, so its advice does not speak of leave_out.
+    twice = GaussletBases.CartesianGaussianShellSupplementRepresentation3D(gaussians.supplement_kind, [gaussians.orbitals; gaussians.orbitals[1]], gaussians.metadata)
+    message = try cartesian_residual_gto_mwg_system(row([2.0, 1.0]), [-0.7, 0.8], [2.0, 1.0]; supplement = twice, expansion) catch err; sprint(showerror, err) end
+    @test occursin("s1 at nucleus 1, of the Gaussians in `supplement`", message)
 
     # What does not fit together stops.
     @test_throws "padding and radius" cartesian_base_hamiltonian(atom; basis = (; q = 3, padding = 5.0, radius = 5.0))

@@ -49,7 +49,7 @@ A single atom sits at (0, 0, 0). These are the settings of the gausslets. All le
 | Setting | Meaning | If not given | Advice |
 | :--- | :--- | :--- | :--- |
 | `q` | functions along each edge of a shell, and across the cube at a nucleus (one more for even q) | | 5 to start with. 3 is enough only up to beryllium, see [Atoms with p electrons](@ref). Then compare with q + 1. |
-| `core_spacing` | distance between neighbors at a nucleus: a number, or a list with one for each nucleus | 1.2/(Z(q − 1)) for odd q, 1.2/(Zq) for even q | leave it |
+| `core_spacing` | distance between neighbors at a nucleus: a number, or a list with one for each nucleus | 1.2/(Z(q − 1)) for odd q, 1.2/(Zq) for even q | leave it. White–Lindsey shells take `ns` in place of q |
 | `padding` | how far the lattice reaches beyond the nuclei | 10 | 6 is enough for small atoms. Take more for negative ions and excited states. |
 | `keep_within` | gausslets farther than this from all nuclei are left out | all are kept | only to save functions in a large box |
 | `tail_spacing` | limit of the distance between neighbors very far out | 10 | leave it. The papers use 2.8. For H₂ at q = 5 that takes 30 percent more functions and lowers the exact error from 0.65 to 0.51 mHa. |

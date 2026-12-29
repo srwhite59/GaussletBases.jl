@@ -159,7 +159,7 @@ end
 function _cartesian_base_location(value)
     value isa Tuple || throw(ArgumentError("nuclear center must be a fixed 3-tuple"))
     length(value) == 3 || throw(ArgumentError("nuclear center must have three coordinates"))
-    location = ntuple(axis -> Float64(value[axis]), 3)
+    location = ntuple(axis -> Float64(value[axis]) + 0.0, 3)       # -0.0 becomes 0.0
     all(isfinite, location) || throw(ArgumentError("nuclear coordinates must be finite"))
     return location
 end
@@ -911,6 +911,7 @@ function _cartesian_recipe_provenance(input, parent, base_dimension;
         atom_symbols = copy(input.symbols), nuclear_charges = copy(input.charges),
         atom_locations = _cartesian_base_atom_location_matrix(input), nup = input.nup, ndn = input.ndn,
         basisname = isnothing(supplement_input) ? nothing : join(unique(supplement_input.basis_by_center), ", "),
+        basis_by_center = isnothing(supplement_input) ? nothing : supplement_input.basis_by_center,
         basisfile = isnothing(supplement_input) ? nothing : supplement_input.basisfile,
         lmax = isnothing(supplement_input) ? nothing : supplement_input.lmax,
         uncontracted = isnothing(supplement_input) ? nothing : supplement_input.uncontracted,
@@ -1011,7 +1012,7 @@ electrons `nup` and `ndn`. An atom sits at (0, 0, 0). Two atoms lie on the z axi
 bohr, and the page [Molecules and chains](@ref) says more about them:
 
 - `core_spacing`, the distance between neighbors at a nucleus: a number, or a list with one for each nucleus. If it is not given, it is
-  1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q;
+  1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q. For `nesting = :wl` take `ns` in place of q;
 - `padding = 10.0`, how far the lattice reaches beyond the nuclei. The older names are `radius` for an atom, and for two atoms `xmax_transverse`
   and `xmax_parallel`, which counts from the middle of the molecule and includes half the bond length;
 - `keep_within`, not given: the gausslets whose mean position is farther from all nuclei than this are left out at the end;
@@ -1189,6 +1190,8 @@ function cartesian_parent_backed_hamiltonian(base, supplement::NamedTuple,
     C, input = CartesianFinalBasisRealization, base.input
     input.nesting === :pqs || throw(ArgumentError("parent-backed Hamiltonians require a PQS working basis"))
     _cuts(base) && throw(ArgumentError("parent-backed Hamiltonians cannot leave gausslets out, so take basis.keep_within away"))
+    any(key -> haskey(supplement, key), (:cutoff, :below_cutoff)) &&
+        throw(ArgumentError("parent-backed Hamiltonians have a fixed cutoff, so take supplement.cutoff and supplement.below_cutoff away"))
     bundles = base.parent.parent_axis_bundle_object
     supplement_basis = cartesian_residual_gto_supplement_basis(base, supplement).basis
     augmentation = C.parent_backed_injected_residual_gto_augmentation(
@@ -1384,7 +1387,7 @@ The Hamiltonian of an atom, or of two atoms, in gausslets and added Gaussians. T
 - `width_filtering`: `(; max_width)` leaves out the Gaussians whose width 1/√(2ζ) is above `max_width` bohr;
 - `basisfile`: a file with basis sets to read in place of the library's own, see [`legacy_atomic_gaussian_supplement`](@ref);
 - `leave_out`: for each nucleus a list of functions of its set to leave out, such as `[["s5"], String[]]`. `s5` is the fifth s function in the
-  order of the set, and `p2` are the three functions of its second p shell;
+  order of the set, and `p2` are the three functions of its second p shell. With `width_filtering` count only the functions that it keeps;
 - `cutoff = 1.0e-8` and `below_cutoff = :stop`: see below.
 
 ```julia
@@ -1463,10 +1466,10 @@ end
 
 function cartesian_residual_gto_augmentation(base, supplement_basis; memory_limit_gib::Real = 16.0)
     C = CartesianFinalBasisRealization
-    (; cutoff, below_cutoff) = supplement_basis.input
+    (; cutoff, below_cutoff, leave_out) = supplement_basis.input
     return C.pqs_terminal_residual_gto_augmentation(
         base.terminal_basis, base.parent.parent_axis_bundle_object,
-        supplement_basis.basis, base.input.locations; residual_occupation_cutoff = cutoff, below_cutoff, memory_limit_gib)
+        supplement_basis.basis, base.input.locations; residual_occupation_cutoff = cutoff, below_cutoff, already_out = leave_out, memory_limit_gib)
 end
 
 function cartesian_residual_gto_augmented_products(base, supplement_basis, residual; base_kinetic = nothing)
@@ -1651,7 +1654,7 @@ The Hamiltonian for nuclei on the z axis in the gausslets of [`cartesian_colline
 - `electron_electron_ida`: V, [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions;
 - `nuclear_repulsion`: a number.
 
-`one_body_hamiltonian(result)` and `nuclear_repulsion(result)` give the first and the last one, as for a single atom or two equal atoms.
+`one_body_hamiltonian(result)` and `nuclear_repulsion(result)` give the first and the last one, as for one atom or two atoms.
 
 `z` and `Z` need not be the nuclei for which the basis was made. So one basis can serve several geometries, or one atom of a molecule.
 `expansion` must be the same as for the basis.

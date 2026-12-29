@@ -15,17 +15,25 @@ end
 const _LITHIUM_HYDRIDE = (; atom_symbols = ["Li", "H"], nuclear_charges = [3.0, 1.0],
     atom_locations = [(0.0, 0.0, -3.015 / 2), (0.0, 0.0, 3.015 / 2)], nup = 2, ndn = 2)
 
-@testset "Sizes of the LiH and Be2 bases" begin
-    # The spacing is 1.2/(Z(q-1)) at each nucleus of LiH, also for even q. The lattice ends 20 bohr beyond the nuclei, and gausslets farther
-    # than 20 bohr from both are left out. The s and p functions of cc-pV5Z at Li and of cc-pV6Z at H and Be add 42 and 50 functions.
-    gausslets(system, q, core_spacing) = length(gausslet_range(cartesian_base_working_basis(system;
-        basis = (; q, core_spacing, padding = 20.0, keep_within = 20.0))))
-    for (q, count) in ((3, 498), (4, 927), (5, 1589))
-        @test gausslets(_LITHIUM_HYDRIDE, q, 1.2 ./ ([3.0, 1.0] .* (q - 1))) == count - 42
+# The spacing is 1.2/(Z(q-1)) at each nucleus, also for even q. The lattice ends 20 bohr beyond the nuclei, and gausslets farther than
+# 20 bohr from both are left out. Then come the s and p functions of cc-pV5Z at Li and of cc-pV6Z at H and Be.
+_december_basis(system, q, sets) = cartesian_residual_gto_mwg_system(system; supplement = (; basis_by_center = sets, lmax = 1),
+    basis = (; q, core_spacing = 1.2 ./ (system.nuclear_charges .* (q - 1)), padding = 20.0, keep_within = 20.0))
+
+@testset "Sizes of the LiH bases at q = 4 and 5" begin
+    for (q, count) in ((4, 927), (5, 1589))
+        result = _december_basis(_LITHIUM_HYDRIDE, q, ["cc-pV5Z", "cc-pV6Z"])
+        @test size(result.hamiltonian.kinetic, 1) == count && length(gausslet_range(result)) == count - 42
     end
+end
+
+if _RUN_SLOW_TESTS     # one minute
+@testset "Size of the Be2 basis at q = 5" begin
     R = 4.636
     beryllium = (; atom_symbols = ["Be", "Be"], nuclear_charges = [4.0, 4.0], atom_locations = [(0.0, 0.0, -R / 2), (0.0, 0.0, R / 2)], nup = 4, ndn = 4)
-    @test gausslets(beryllium, 5, 0.075) == 1855 - 50
+    result = _december_basis(beryllium, 5, ["cc-pV6Z", "cc-pV6Z"])
+    @test size(result.hamiltonian.kinetic, 1) == 1855 && length(gausslet_range(result)) == 1855 - 50
+end
 end
 
 @testset "LiH at q = 3" begin

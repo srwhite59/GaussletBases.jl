@@ -1378,6 +1378,15 @@ println("cartesian_r3u_h2_facade_elapsed_s=", facade_elapsed)
     recipe = GaussletBases._plb_recipe_from_artifact(path)
     @test recipe.leave_out == smaller.leave_out && recipe.gaussian_count == 8
     @test GaussletBases._plb_supplement_spec(recipe).leave_out == smaller.leave_out
+    @test_throws "leaves no Gaussians at one of the two" GaussletBases._plb_build_inputs(merge(recipe, (; leave_out = [["s1", "s2", "p1"], String[]])), NamedTuple[])
+    # And it says how the outer box was made, how fine the long shells are, and which set belongs to which atom.
+    basis, supplement = (; q = 3, padding = 5.0, angular_resolution_scale = 1.0), (; basis_by_center = ["cc-pVDZ", "STO-3G"], lmax = 1)
+    ham = GaussletBases.cartesian_residual_gto_mwg_hamiltonian(FACADE_SYSTEM; basis, supplement, hamfile = path)
+    recipe = GaussletBases._plb_recipe_from_artifact(path)
+    again = GaussletBases._plb_build_inputs(recipe, NamedTuple[])
+    @test GaussletBases._plb_supplement_spec(recipe).basis_by_center == supplement.basis_by_center
+    @test again.ham.kinetic ≈ ham.kinetic[axes(again.ham.kinetic)...] atol = 1.0e-12
+    @test size(ham.kinetic, 1) == size(again.ham.kinetic, 1) + 6          # s, s, p of cc-pVDZ and s of STO-3G
     atom = (; atom_symbols = ["He"], nuclear_charges = [2.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 1)
     GaussletBases.cartesian_residual_gto_mwg_hamiltonian(atom; basis = (; ns = 4, core_spacing = 0.3, radius = 4.0),
         supplement = (; basis_by_center = ["STO-3G"], lmax = 0, uncontracted = false), hamfile = path)

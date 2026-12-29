@@ -34,6 +34,12 @@ function _plb_recipe_from_artifact(path::AbstractString)
         basisfile = file["recipe_provenance/basisfile"]
         haskey(file, "recipe_provenance/tail_spacing") || @warn "This file is from version 0.2.1 or before and does not give " *
             "the spacing of the lattice far from the nuclei. The new basis takes the default, 10 bohr." path
+        # `padding` lets the outer box grow layer by layer, the older settings do not.
+        box = if haskey(file, "recipe_provenance/outer_by_layer") && file["recipe_provenance/outer_by_layer"]
+            (; padding = Float64(file["recipe_provenance/xmax_transverse"]))
+        else
+            (; xmax_parallel = Float64(file["recipe_provenance/xmax_parallel"]), xmax_transverse = Float64(file["recipe_provenance/xmax_transverse"]))
+        end
         recipe = (;
             source_artifact = String(path),
             source_commit = haskey(file, "library_commit") ? file["library_commit"] : "unknown",
@@ -47,13 +53,16 @@ function _plb_recipe_from_artifact(path::AbstractString)
             core_spacing = Float64(file["recipe_provenance/core_spacing"]),
             s_factor = haskey(file, "recipe_provenance/s_factor") ?
                 Float64(file["recipe_provenance/s_factor"]) : 1.0,
-            xmax_parallel = Float64(file["recipe_provenance/xmax_parallel"]),
-            xmax_transverse = Float64(file["recipe_provenance/xmax_transverse"]),
+            box...,
+            angular_resolution_scale = haskey(file, "recipe_provenance/angular_resolution_scale") ?
+                Float64(file["recipe_provenance/angular_resolution_scale"]) : 1.4,
             reference_spacing = haskey(file, "recipe_provenance/reference_spacing") ?
                 Float64(file["recipe_provenance/reference_spacing"]) : 1.0,
             tail_spacing = haskey(file, "recipe_provenance/tail_spacing") ?
                 Float64(file["recipe_provenance/tail_spacing"]) : 10.0,
             basisname = String(file["recipe_provenance/basisname"]),
+            basis_by_center = haskey(file, "recipe_provenance/basis_by_center") ? String.(file["recipe_provenance/basis_by_center"]) :
+                fill(String(file["recipe_provenance/basisname"]), 2),
             basisfile = isnothing(basisfile) ? nothing : String(basisfile),
             lmax = Int(file["recipe_provenance/lmax"]),
             uncontracted = Bool(file["recipe_provenance/uncontracted"]),
@@ -84,7 +93,7 @@ function _plb_system_spec(recipe)
 end
 
 const _PLB_RECIPE_KEYS = (:source_artifact, :source_commit, :atom_symbols, :nuclear_charges, :atom_locations, :nup, :ndn,
-    :ns, :q, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :nesting, :source_span, :s_factor, :coulomb_accuracy,
+    :ns, :q, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :padding, :angular_resolution_scale, :nesting, :source_span, :s_factor, :coulomb_accuracy,
     :reference_spacing, :tail_spacing, :parent_axis_family, :basisname, :basis_by_center, :basisfile, :lmax, :uncontracted,
     :width_filtering, :leave_out, :gaussian_count, :residual_occupation_cutoff, :tau_neg_abs, :tau_neg_rel, :tau_merge_abs, :tau_merge_rel,
     :protected_s_cut, :protected_occ_cut, :source_mode_overrides)
@@ -92,7 +101,7 @@ const _PLB_RECIPE_KEYS = (:source_artifact, :source_commit, :atom_symbols, :nucl
 function _plb_basis_spec(recipe)
     unknown = setdiff(propertynames(recipe), _PLB_RECIPE_KEYS)
     isempty(unknown) || throw(ArgumentError("the recipe has entries that nothing reads: $(join(unknown, ", "))"))
-    keys = (:ns, :q, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :nesting, :source_span, :s_factor,
+    keys = (:ns, :q, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :padding, :angular_resolution_scale, :nesting, :source_span, :s_factor,
         :coulomb_accuracy, :reference_spacing, :tail_spacing, :parent_axis_family)
     return NamedTuple{filter(key -> hasproperty(recipe, key), keys)}(recipe)
 end
@@ -117,6 +126,8 @@ function _plb_build_inputs(recipe, stages; source_mode_overrides = ())
     supplement_basis = _plb_stage!(stages, "ns$(recipe.ns) supplement basis", () ->
         cartesian_residual_gto_supplement_basis(base, _plb_supplement_spec(recipe)))
     supplement = supplement_basis.basis
+    all(place -> any(orbital.center == place for orbital in supplement.orbitals), base.input.locations) || throw(ArgumentError(
+        "leave_out leaves no Gaussians at one of the two atoms. A series of bases with protected orbitals needs them at both"))
     stored = _plb_get(recipe, :gaussian_count, nothing)
     now = length(supplement.orbitals)
     isnothing(stored) || stored == now || @warn "The file holds a basis with $(stored) Gaussian functions, and the same set " *

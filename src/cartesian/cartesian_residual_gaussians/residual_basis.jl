@@ -160,7 +160,8 @@ end
 # The Gaussians of a nucleus become orthonormal with the inverse square root of an overlap matrix. If they are nearly dependent, the
 # call stops and says which to leave out. Leaving out a combination in place of a function would change all others, so that the
 # energy would jump where its eigenvalue passes the cutoff.
-function check_independence(X, S_AA, labels, owners, nuclei, cutoff)
+# `already_out` lists what `leave_out` names for each nucleus. It is nothing for a call that takes the Gaussians themselves.
+function check_independence(X, S_AA, labels, owners, nuclei, already_out, cutoff)
     overlap = _rg_sym(S_AA - transpose(X) * X)
     left_out = map(1:nuclei) do nucleus
         rows = findall(==(nucleus), owners)
@@ -168,8 +169,9 @@ function check_independence(X, S_AA, labels, owners, nuclei, cutoff)
     end
     all(isempty, left_out) && return
     names = ["$(join(shells, ", ")) at nucleus $nucleus" for (nucleus, shells) in enumerate(left_out) if !isempty(shells)]
+    how = isnothing(already_out) ? "of the Gaussians in `supplement`" : "so leave_out = $(map(vcat, already_out, left_out))"
     throw(ArgumentError("the gausslets already describe a combination of the added Gaussians: what it adds is below the cutoff $cutoff. " *
-        "Leave out $(join(names, " and ")), so leave_out = $left_out. On a curve leave out the same functions at every distance. " *
+        "Leave out $(join(names, " and ")), $how. On a curve leave out the same functions at every distance. " *
         "With below_cutoff = :drop only the combination is left out, but then the energy can jump by some mHa"))
 end
 
