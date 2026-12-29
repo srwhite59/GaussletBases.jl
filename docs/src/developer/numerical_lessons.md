@@ -208,9 +208,10 @@ nobody has confirmed since. All times were measured once.
 - **Do not read ``\mathrm{Tr}(P^0J_0)`` − `E0_G` as an energy error.** It is linear in the fit
   error, but the energy error is quadratic. Be₂ has −1.5 mHa and an energy error of 0.011 mHa. It
   comes from 7 broad widths that `AtomicDensityFitOptions` drops. Do not tune the fit to hide it.
-- **Use only closed shells as spherical references.** As of December 2026
-  `atomic_hf_reference_packet_spec` accepts any even number of electrons and reads the density along
-  the x axis. C then gets a self-repulsion of 63.2 Ha instead of 35.9 Ha.
+- **A reference density must be spherical.** The fit reads the density along the x axis. Until December
+  2026 nothing checked the other directions, and C got a self-repulsion of 63.2 Ha instead of 35.9 Ha.
+  `_require_spherical_density` now stops for an open shell. Spread its electrons evenly over the
+  orbitals of the shell, as the screening paper does.
 - **A small residual does not prove a fit.** EGOI (exact Gaussian orbital integrals) changes V so
   that chosen integrals come out exactly. It has many more unknowns than conditions, for Cr₂ once
   120,435 against 21 (reported). Without a cutoff for small singular values one test changed V by

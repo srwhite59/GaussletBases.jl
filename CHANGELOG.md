@@ -70,6 +70,8 @@
   gausslets that used values of an older version now use independent ones.
 
 ### Fixed
+- The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
+  read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 63 Ha instead of 36.
 - Gaussian Coulomb references can run from threaded callers, and concurrent
   angular calls share synchronized point sets, profiles and overlaps.
 - Residual MWG rejects direct base-space injection rather than applying an
