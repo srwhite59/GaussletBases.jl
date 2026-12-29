@@ -56,6 +56,9 @@ A single atom sits at (0, 0, 0). These are the settings of the gausslets. All le
 | `angular_resolution_scale` | for two atoms: how far apart the functions stand along a long shell around both, compared with those around one atom | 1.4 | 1.0 for molecules with p electrons |
 | `nesting` | the kind of shells: `:pqs`, or `:wl` for White–Lindsey shells | `:pqs` | leave it |
 
+Across the bond the lattice has one spacing for all nuclei, the smallest. So the shells around a light atom beside a heavy one are thin, and they get more
+functions along the bond than across it.
+
 For the Gaussians, `basis_by_center` names a basis set for each nucleus, and `lmax` is the largest angular momentum that is taken from
 it. With `lmax = 1` these are the s and p functions. s and p are enough for the peak at a nucleus. d functions lower the correlation
 error a little more. `uncontracted = true` takes every Gaussian of the set as a function of its own. `basisfile` names a file with sets

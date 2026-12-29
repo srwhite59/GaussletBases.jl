@@ -127,7 +127,7 @@ function _plb_build_inputs(recipe, stages; source_mode_overrides = ())
         cartesian_residual_gto_supplement_basis(base, _plb_supplement_spec(recipe)))
     supplement = supplement_basis.basis
     all(place -> any(orbital.center == place for orbital in supplement.orbitals), base.input.locations) || throw(ArgumentError(
-        "leave_out leaves no Gaussians at one of the two atoms. A series of bases with protected orbitals needs them at both"))
+        "one of the two atoms has no Gaussians left. A series of bases with protected orbitals needs them at both"))
     stored = _plb_get(recipe, :gaussian_count, nothing)
     now = length(supplement.orbitals)
     isnothing(stored) || stored == now || @warn "The file holds a basis with $(stored) Gaussian functions, and the same set " *
