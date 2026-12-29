@@ -80,7 +80,7 @@ end
             "manual/angular_gausslets.md" => ["768", "-2.86168", "-2.90351", "1.384"],
             "manual/molecules.md" => ["-7.98535", "0.04928", "0.0148", "1205", "-2.18305", "1803"],
             "manual/reference_density_hartree_screening.md" => ["-14.58618", "-14.56530"],
-            "manual/pair_correction.md" => ["3.544", "-45.74", "-46.3"],
+            "manual/pair_correction.md" => ["3.544", "-45.74", "-46.30"],
             "reference/molecules.md" => ["1.5010"],
         ]
         source = joinpath(_PROJECT_ROOT, "docs", "src")
