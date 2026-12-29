@@ -508,6 +508,9 @@ end
     stopped = @test_logs (:warn,) (:warn,) build_atomic_injected_angular_hf_style_benchmark(
         benchmark.one_body.radial_operators, benchmark.one_body; maxiter = 2)
     @test !stopped.scf_result.converged && !stopped.exact_scf_result.converged
+    # Six electrons fill the p shell only partly, so the comparison means nothing. That is a third warning.
+    @test_logs (:warn,) (:warn,) (:warn,) build_atomic_injected_angular_hf_style_benchmark(
+        benchmark.one_body.radial_operators, benchmark.one_body; nelec = 6, maxiter = 2)
 
     hfdmrg = _local_hfdmrg_module()
     if hfdmrg !== nothing
