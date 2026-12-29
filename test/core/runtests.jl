@@ -204,6 +204,10 @@ end
     # Residual Gaussians are refused on these blocks, because their coupling was combined without the integrals of the gausslets.
     supplement = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", basis.nuclei; lmax = 0)
     @test_throws ArgumentError nested_cartesian_operators(result.fixed_block, supplement)
+    # The block holds V, so it must get the same sum for 1/r as the attraction to the nuclei.
+    operators(expansion) = ordinary_cartesian_qiu_white_operators(result.fixed_block; expansion, nuclear_charges = [1.0, 1.0])
+    @test operators(coulomb_gaussian_expansion()).interaction_matrix ≈ result.fixed_block.pair_sum atol = 1.0e-12
+    @test_throws ArgumentError operators(coulomb_gaussian_expansion(doacc = false))
 end
 
 @testset "Bond-aligned diatomic endcap diagnostics" begin

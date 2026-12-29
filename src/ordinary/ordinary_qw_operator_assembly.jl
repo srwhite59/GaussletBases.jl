@@ -2140,7 +2140,7 @@ function _ordinary_cartesian_qiu_white_operators_pure_bond_aligned_nested(
         one_body_hamiltonian = Matrix{Float64}(transpose(contraction) * one_body_hamiltonian * contraction)
         one_body_hamiltonian = 0.5 .* (one_body_hamiltonian .+ transpose(one_body_hamiltonian))
     end
-    interaction_matrix = _qwrg_fixed_block_interaction_matrix(fixed_block, expansion)
+    interaction_matrix = _qwrg_fixed_block_interaction_matrix(fixed_block, bundles, expansion)
 
     fixed_count = size(fixed_block.overlap, 1)
     zero_residual_centers = zeros(Float64, 0, 3)
