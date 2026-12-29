@@ -1,33 +1,8 @@
 using SHA
 
-@testset "occupied-first capture contract" begin
+@testset "Union of protected occupied orbitals" begin
     CRG = GaussletBases.CartesianResidualGaussians
     S = Matrix{Float64}(I, 3, 3)
-    X = [0.5 0.0 0.0; 0.0 0.8 0.0; 0.0 0.0 0.2; 0.0 0.0 0.0]
-    Y = reshape([1.0, 0.0, 0.0], 3, 1)
-    result = CRG.occupied_first_injection_geometry(
-        4, X, S, Y; optional_capture_cutoff = 0.5)
-    diagnostics = result.diagnostics
-    @test diagnostics.occupied_base_capture_singular_values == [0.5]
-    @test diagnostics.occupied_base_capture_min == 0.25
-    @test diagnostics.occupied_recovery_after_mandatory_inclusion_singular_values ≈ [1.0]
-    @test diagnostics.occupied_recovery_after_mandatory_inclusion_loss <=
-        diagnostics.capture_tol
-    @test diagnostics.complement_metric_minimum_eigenvalue ≈ 0.36
-    @test diagnostics.raw_full_capture_range[1] >= -diagnostics.capture_tol
-    @test diagnostics.raw_full_capture_range[2] <= 1 + diagnostics.capture_tol
-    @test collect(diagnostics.raw_complement_capture_range) ≈ [0.04, 0.64]
-    @test result.capture_eigenvalues ≈ [0.64, 0.04]
-
-    malformed_X = copy(X)
-    malformed_X[1, 1] = 1.1
-    @test_throws ArgumentError CRG.occupied_first_injection_geometry(
-        4, malformed_X, S, Y)
-    @test_throws ArgumentError CRG._rg_validate_capture_eigenvalues(
-        [-0.01, 0.5], diagnostics.capture_tol, "synthetic capture")
-    @test_throws ArgumentError CRG._rg_validate_capture_eigenvalues(
-        [0.5, 1.01], diagnostics.capture_tol, "synthetic capture")
-
     Y1 = reshape([1.0, 0.0, 0.0], 3, 1)
     Y2 = reshape([0.6, 0.8, 0.0], 3, 1)
     union_result = CRG.protected_occupied_union(S, [Y1, Y2])

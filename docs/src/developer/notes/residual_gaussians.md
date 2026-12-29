@@ -181,8 +181,7 @@ same. For orthonormal wanted functions Y:
 `build_injected_residual_gaussian_basis` (`residual_basis.jl`) runs if `residual_injection_cutoff` is above zero. It
 makes the Gaussians of each atom orthonormal and injects the combinations with λ up to that cutoff, which G nearly
 contains. The others become residual Gaussians of F. The one-electron matrices are exact. The code has no V for F, so it
-makes no Hamiltonian and no file. Only tests call `occupied_first_injection_geometry`, a variant for given occupied
-orbitals.
+makes no Hamiltonian and no file.
 
 ## Protected functions (ladder only)
 

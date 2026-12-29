@@ -919,7 +919,7 @@ if _test_group_enabled(:cartesian) && _RUN_SLOW_TESTS
     for file in (
         "cartesian_atomic_hf_reference_packet",
         "cartesian_external_gto_import",
-        "cartesian_occupied_first_injection",
+        "cartesian_reference_packet_overlap",
         "cartesian_r3a_h2_augmented_one_body",
         "cartesian_represented_molecular_hartree",
         "cartesian_screened_hartree_correction",
