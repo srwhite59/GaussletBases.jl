@@ -21,7 +21,7 @@ test = ["Logging", "Test"]
 [compat]
 JLD2 = "0.6.4"
 LinearAlgebra = "1.10"
-SHA = "0.7"
+SHA = "0.7, 1"
 SparseArrays = "1.10"
 SpecialFunctions = "2.8"
 TOML = "1"

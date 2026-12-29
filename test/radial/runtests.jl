@@ -431,8 +431,10 @@ if _RUN_SLOW_TESTS
                           nuclear_matrix(basis, grid; Z = charge) +
                           centrifugal_matrix(basis, grid; l = 0)
             @test norm(overlap - I, Inf) ≤ 1.0e-5
-            eigenvalues = eigen(Hermitian(hamiltonian)).values
-            return abs(minimum(real(eigenvalues)) + 0.5 * charge * charge)
+            # From the lowest eigenvector. The eigenvalue itself is up to 1e-9 Ha off by rounding, because near the nucleus the
+            # kinetic energy has elements of 1e7.
+            lowest = eigen(Hermitian(hamiltonian)).vectors[:, 1]
+            return dot(lowest, hamiltonian, lowest) / dot(lowest, lowest) + 0.5 * charge * charge
         end
 
         err_medium = hydrogenic_error(rb, grid_medium, Z)
@@ -441,8 +443,10 @@ if _RUN_SLOW_TESTS
 
         @test length(quadrature_points(grid_medium)) <= length(quadrature_points(grid_high))
         @test length(quadrature_points(grid_high)) <= length(quadrature_points(grid_veryhigh))
-        @test err_high <= err_medium + 1.0e-12
-        @test err_veryhigh <= err_high + 1.0e-12
+        # The basis is 3e-8 Ha above the exact −50 Ha, and all three grids say so. Rounding alone makes 1e-12 Ha.
+        @test 0 < err_medium < 5.0e-8
+        @test err_high ≈ err_medium atol = 1.0e-11
+        @test err_veryhigh ≈ err_medium atol = 1.0e-11
         @test basis_diagnostics(rb; accuracy = :veryhigh).overlap_error <=
               basis_diagnostics(rb; accuracy = :medium).overlap_error + 1.0e-9
     end

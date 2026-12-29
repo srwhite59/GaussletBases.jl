@@ -166,6 +166,10 @@
   the two fields that counted raised and dropped eigenvalues.
 - `ordinary_cartesian_projected_gaussian_target` takes two electrons for each orbital by default instead of one, because
   the Fock matrix that uses them is that of closed shells.
+- `transfer_orbitals` says how much of the orbitals the target basis holds: `result.diagnostics.kept_norm` is 1 if nothing
+  is lost. Before, it made orbitals orthonormal again without a word about their loss. The number replaces six entries of
+  `CartesianBasisTransferDiagnostics`, four of which were always zero or not a number.
+- With Julia 1.13 the installation no longer warns about the version of the package SHA.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,
