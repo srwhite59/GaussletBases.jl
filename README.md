@@ -64,8 +64,7 @@ exactly, a molecule in an electric field, and which settings give which error.
 There are also a [correction for the core electrons](https://srwhite59.github.io/GaussletBases.jl/dev/manual/reference_density_hartree_screening/) and a way to
 [read orbitals from PySCF](https://srwhite59.github.io/GaussletBases.jl/dev/manual/external_cartesian_gto_transfer/) into a gausslet basis.
 
-**Not yet possible:** nuclei that are not on a line, such as those of water. For two unlike nuclei there is no single call yet, but the manual has
-LiH as a worked case. The library's own solvers stay small. For many electrons hand h and V to a program such as
+**Not yet possible:** nuclei that are not on a line, such as those of water. The library's own solvers stay small. For many electrons hand h and V to a program such as
 [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl).
 
 ## Documentation

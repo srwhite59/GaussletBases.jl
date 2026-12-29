@@ -26,7 +26,7 @@ its matrix. A *stratum* is a face, an edge or a corner. A *CPB* (coordinate prod
 
 ## Order of the steps
 
-`cartesian_base_working_basis` (`cartesian_base_hamiltonian.jl`) runs these steps for one atom or two equal atoms:
+`cartesian_base_working_basis` (`cartesian_base_hamiltonian.jl`) runs these steps for one atom or two atoms:
 
 1. `cartesian_parent` (`pqs_source_box_route_driver_helpers.jl`) makes the three axes.
 2. `raw_terminal_geometry` (`terminal_geometry.jl`) divides the sites into regions (Sections 3 to 5).
@@ -52,7 +52,7 @@ each a\_A. The spacing at the nucleus is (1/d + 1/T)⁻¹, slightly below d (`wh
 Unlike nuclei can have different d. The last condition fixes the β\_A of each axis, so here the spacing at a nucleus is exactly d
 (`fit_combined_invsqrt_mapping`, same file). Nuclei with the same coordinate share one term, with the smallest a.
 
-The axis has 2⌈u(x\_max)⌉ + 1 sites. x\_max is `radius` for an atom. For two atoms it is `xmax_parallel` along the bond
+The axis has 2⌈u⌉ + 1 sites, where u is the larger of |u(x\_max)| and |u(−x\_max)|, which differ along the bond of unlike nuclei. x\_max is `radius` for an atom. For two atoms it is `xmax_parallel` along the bond
 and `xmax_transverse` across it, both measured from the middle of the molecule. So let `xmax_parallel` include half the
 bond. The term x/T is measured from there too, so the lattice moves along with the molecule.
 
