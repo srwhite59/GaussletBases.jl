@@ -122,6 +122,49 @@ function onsite_pair_correction(V::AbstractMatrix{<:Real}, shifts::AbstractVecto
     return OnsitePairCorrection(corrected, added, negative)
 end
 
+"""
+    localize_orbitals(positions, orbitals)
+
+Rotates occupied orbitals of one spin among each other until each is as compact as it can be (Foster and Boys): the sum of their squared distances between two
+points of the same orbital is smallest. `orbitals` holds them in its orthonormal columns. `positions` holds the matrices of x, y and z, as
+[`position_matrices`](@ref) returns them. Leave out the orbitals that shall stay as they are, such as those of the core.
+
+The energies of single pairs depend on this choice. The references of [`atomic_pair_energies`](@ref) from B on belong to the hybrids that come out here:
+two sp, three sp² or four sp³ orbitals. A triple bond becomes three equal bent bonds.
+
+The search starts from `starts` different rotations and returns the best result. Each search ends when a round over all pairs of orbitals gains less than `tol`.
+"""
+function localize_orbitals(positions, orbitals::AbstractMatrix{<:Real}; starts::Integer = 10, tol::Real = 1.0e-10, maxiter::Integer = 5000)
+    all(matrix -> size(matrix) == (size(orbitals, 1), size(orbitals, 1)), positions) ||
+        throw(DimensionMismatch("the position matrices are $(join(size.(collect(positions)), ", ")), but the orbitals have $(size(orbitals, 1)) elements"))
+    norm(orbitals' * orbitals - I) < 1.0e-6 || throw(ArgumentError("the orbitals must be orthonormal columns"))
+    n = size(orbitals, 2)
+    n < 2 && return Matrix{Float64}(orbitals)
+    axes = [orbitals' * matrix * orbitals for matrix in positions]
+    found = [_localizing_rotation(axes, Matrix(qr([sin(start + 3i + 7j^2) for i in 1:n, j in 1:n]).Q), tol, maxiter) for start in 1:starts]
+    return orbitals * found[argmax(last.(found))][1]
+end
+
+function _localizing_rotation(axes, U, tol, maxiter)
+    # The total spread is smallest where the sum of the squared centers of the orbitals is largest.
+    centers(u) = [dot(u, axis, u) for axis in axes]
+    for _ in 1:maxiter
+        gain = 0.0
+        for a in 1:size(U, 2)-1, b in a+1:size(U, 2)
+            x, y = U[:, a], U[:, b]
+            half, across = (centers(x) .- centers(y)) ./ 2, [dot(x, axis, y) for axis in axes]
+            # With the angle t the sum is a constant + even cos 4t + odd sin 4t.
+            even, odd = sum(abs2, half) - sum(abs2, across), 2 * dot(half, across)
+            angle = atan(odd, even) / 4
+            U[:, a], U[:, b] = cos(angle) .* x .+ sin(angle) .* y, cos(angle) .* y .- sin(angle) .* x
+            gain += hypot(even, odd) - even
+        end
+        # Not the angles: the orbitals of an atom can turn together at almost no cost.
+        gain < tol && return (U, sum(sum(abs2, centers(u)) for u in eachcol(U)))
+    end
+    throw(ErrorException("the orbitals are not localized after $maxiter rounds"))
+end
+
 # Two electrons that move freely while the others stay in their orbitals. The amplitude x[i, j] says that the first electron is on function i
 # and the second on j. H x = f₁x + x f₂ + P₁(V .* x)P₂, where f holds the field of the frozen electrons and P keeps the two out of their
 # orbitals. For equal orbitals of both spins x stays symmetric (parity 1), and for two electrons of one spin it is antisymmetric (-1).

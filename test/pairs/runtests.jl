@@ -42,6 +42,12 @@ end
     @test symmetric_sites(places) == [1, 1, 2, 3, 4]
     @test symmetric_sites(places; mirror = true) == [1, 1, 1, 2, 3]
 
+    # Where V_ii + d_i would be negative it is 0. If V is negative elsewhere in that row, two electrons could still be bound there.
+    corrected = onsite_pair_correction([1.0 0.1; 0.1 0.2], [-0.3, -0.5])
+    @test corrected.interaction ≈ [0.7 0.1; 0.1 0.0] && corrected.shifts ≈ [-0.3, -0.2] && corrected.set_to_zero == [2]
+    @test_throws "V[1, 2] = -0.1 is negative" onsite_pair_correction([1.0 -0.1; -0.1 0.2], [-0.3, -0.5])
+    @test onsite_pair_correction([1.0 -0.1; -0.1 0.2], [-0.3, -0.1]).set_to_zero == []
+
     occupations = [1.8 0.2; 0.6 0.6; 0.0 0.4; 0.0 0.0]
     @test group_fractions(occupations) ≈ [0.9 0.1; 0.5 0.5; 0.0 1.0; 0.0 0.0]
     @test group_fractions(occupations; sites = [1, 7, 1, 7]) ≈ [0.75 0.25; 0.5 0.5; 0.75 0.25; 0.5 0.5]
@@ -96,6 +102,30 @@ end
         groups = [(up = [1, 2], down = [1, 2]), (up = [3], down = Int[])])
     @test_throws "orthonormal" pair_energies(h, V, 2 .* down, down)
     @test_throws DimensionMismatch pair_energies(h, V, down[1:3, :], down)
+end
+
+@testset "Localized orbitals" begin
+    # The hybrids of an atom in a model with s, x, y and z, where x connects s with the x orbital, and so on.
+    positions = [[Set((m, n)) == Set((1, axis)) ? 1.0 : 0.0 for m in 1:4, n in 1:4] for axis in 2:4]
+    centers(C) = [dot(c, matrix, c) for c in eachcol(C), matrix in positions]
+    for p in 1:3                                        # s with one, two or three p orbitals: sp, sp² and sp³
+        C = localize_orbitals(positions, Matrix(1.0I, 4, 4)[:, 1:p+1])
+        @test C' * C ≈ I
+        @test C[1, :] .^ 2 ≈ fill(1 / (p + 1), p + 1) atol = 1.0e-4
+        # Their centers are equally far from the nucleus, and from each other.
+        products = centers(C) * centers(C)'
+        @test products ≈ products[1, 1] .* [i == j ? 1 : -1 / p for i in 1:p+1, j in 1:p+1] atol = 1.0e-3
+    end
+    # The space stays, and no small rotation makes the orbitals more compact.
+    rng = MersenneTwister(4)
+    positions = [Symmetric(randn(rng, 8, 8)) for _ in 1:3]
+    start = Matrix(qr(randn(rng, 8, 4)).Q)
+    C = localize_orbitals(positions, start)
+    @test C * C' ≈ start * start' atol = 1.0e-10
+    generator = randn(rng, 4, 4)
+    @test all(sum(abs2, centers(C * exp(t * (generator - generator')))) < sum(abs2, centers(C)) for t in (-1.0e-3, 1.0e-3))
+    @test_throws "orthonormal" localize_orbitals(positions, 2 .* start)
+    @test_throws DimensionMismatch localize_orbitals(positions, start[1:7, :])
 end
 
 # Files of PySCF, see data/make.py.
@@ -163,6 +193,15 @@ end
     @test_throws "must be full" match_hartree_fock(system, li_atom; center_weights = [1, 0], shift = (0, 0, -distance / 2))
 end
 
+@testset "One change of h for two spins that hardly differ" begin
+    # Up and down orbitals that differ by an angle of 0.05, and fields that differ a little in another direction.
+    n, angle, field = 6, 0.05, 0.01
+    unit(k) = [i == k ? 1.0 : 0.0 for i in 1:n]
+    up, down = reshape(unit(1), n, 1), reshape(cos(angle) .* unit(1) .+ sin(angle) .* unit(2), n, 1)
+    X = GaussletBases._common_change((up, down), (reshape(0.3 .* unit(3) .+ field .* unit(4), n, 1), reshape(0.3 .* unit(3) .- field .* unit(4), n, 1)))
+    @test X ≈ X' && norm(X * up - 0.3 .* unit(3)) < 1.0e-3            # what the two have in common, and not field / angle
+end
+
 @testset "The pair correction of LiH from its atoms" begin
     distance = 3.015
     places = [(0.0, 0.0, -distance / 2), (0.0, 0.0, distance / 2)]
@@ -200,4 +239,27 @@ end
 
     @test_throws "2 nuclei, but 1 atoms" atomic_pair_correction(system, [lithium])
     @test_throws "the neutral atom has 2" atomic_pair_correction(system, [merge(lithium, (; reference = h_minus, groups = hydrogen.groups)), hydrogen])
+    # The orbitals of the neutral atom can be named by themselves.
+    @test GaussletBases._shells(lithium) == GaussletBases._shells((; lithium..., shells = [1:2])) == [[1, 2]]
+    @test_throws "the neutral atom has 2" atomic_pair_correction(system, [(; lithium..., shells = [[1]]), hydrogen])
+end
+
+@testset "Pair energies of the atoms" begin
+    # The sums over the pairs, in microhartree, as they were computed with more digits than the table has.
+    sums = Dict("He" => (-42044.38, 0.0), "Li" => (-44669.24, -711.49), "Be" => (-93340.22, -1734.30), "B" => (-126570.84, -8487.13), "C" => (-144342.83, -23028.16),
+        "N" => (-148509.39, -45199.64), "O" => (-212272.16, -54789.72), "F" => (-271361.50, -72839.25), "Ne" => (-326501.72, -98812.21))
+    electrons = Dict("H-" => (1, 1), "He" => (1, 1), "Li" => (2, 1), "Be" => (2, 2), "B" => (3, 2), "C" => (4, 2), "N" => (5, 2), "O" => (5, 3), "F" => (5, 4), "Ne" => (5, 5))
+    for (symbol, (up, down)) in electrons
+        atom = atomic_pair_energies(symbol)
+        number(chosen) = sum(pair.count for pair in atom.pairs if chosen(pair.spins); init = 0)
+        rounding = 0.006e-6 * number(spin -> true)
+        @test number(==(:opposite)) == up * down && number(!=(:opposite)) == up * (up - 1) ÷ 2 + down * (down - 1) ÷ 2
+        symbol == "H-" || @test all(isapprox.((atom.opposite, atom.parallel), sums[symbol] .* 1.0e-6; atol = rounding))
+    end
+    # Two electrons are a single pair: with it the energies are the exact ones.
+    helium, hydride, beryllium = atomic_pair_energies.(("He", "H-", "Be"))
+    @test helium.hartree_fock + helium.core ≈ -2.903724377 atol = 6.0e-9
+    @test hydride.hartree_fock + hydride.core ≈ -0.5277510165 atol = 6.0e-9
+    @test beryllium.core ≈ -0.04267482 && beryllium.valence ≈ -0.0461437 && helium.valence == 0
+    @test_throws "not for \"Na\"" atomic_pair_energies("Na")
 end

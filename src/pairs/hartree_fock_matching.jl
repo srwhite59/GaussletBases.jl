@@ -49,12 +49,13 @@ end
 _action_on(C, R) = _symmetric(R * C' + C * R' - C * _symmetric(C' * R) * C')
 
 # One X for both spins. If the two have the same orbitals this is exact. Otherwise it is the least-squares fit on the space of all occupied
-# orbitals, without the directions in which the two spins hardly differ (singular value below 0.05).
+# orbitals, without the directions in which the two spins hardly differ (singular value below 0.1; it is 0.06 for the 2s orbitals of nitrogen). In such a direction
+# X would be the small difference of the two fields divided by a small number.
 function _common_change(orbitals, residuals)
     up, down = orbitals
     size(up) == size(down) && norm(up - down) < 1.0e-6 && return _action_on(up, residuals[1])
     factors = svd(hcat(up, down))
-    keep = factors.S .>= 0.05
+    keep = factors.S .>= 0.1
     U, S = factors.U[:, keep], factors.S[keep]
     Y = hcat(residuals...) * factors.V[:, keep] / Diagonal(S)
     D, w = U' * Y, S .^ 2

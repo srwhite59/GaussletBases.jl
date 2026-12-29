@@ -39,11 +39,13 @@ symmetric_sites
 group_fractions
 onsite_pair_correction
 OnsitePairCorrection
+localize_orbitals
 pair_energies
 PairEnergies
 missing_pair_energy
 fit_onsite_pair_correction
 atomic_pair_correction
+atomic_pair_energies
 ```
 
 ## Exact repulsion for chosen orbitals

@@ -32,7 +32,7 @@ H₂ has a single pair, and its energy is known: −40.846 mHa at 1.4 bohr. That
 using GaussletBases, LinearAlgebra
 set_timing_live!(false)
 
-function molecule(R; q = 4)
+function hydrogen_molecule(R; q = 4)
     nuclei = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
               atom_locations = [(0.0, 0.0, -R/2), (0.0, 0.0, R/2)], nup = 1, ndn = 1)
     system = cartesian_residual_gto_mwg_system(nuclei; basis = (; q),
@@ -41,7 +41,7 @@ function molecule(R; q = 4)
     return (; h, V, weights = integral_weights(system), gausslets = gausslet_range(system))
 end
 
-function hartree_fock(h, V)
+function lowest_orbital(h, V)
     c = eigen(Symmetric(h), 1:1).vectors
     for _ in 1:80
         c = eigen(Symmetric(h + Diagonal(vec(V * c .^ 2))), 1:1).vectors
@@ -49,18 +49,18 @@ function hartree_fock(h, V)
     return c                                  # one column: the occupied orbital
 end
 
-m = molecule(1.4)
-c = hartree_fock(m.h, m.V)
+m = hydrogen_molecule(1.4)
+c = lowest_orbital(m.h, m.V)
 fit = fit_onsite_pair_correction(m.h, m.V, c, c, m.weights; gausslets = m.gausslets,
     groups = [(up = [1], down = [1])], references = [-0.040846])
-println("strength ", round(only(fit.lambdas); digits = 3))
+println(round(only(fit.lambdas); digits = 3))
 ```
 
 It prints 3.544. With this strength the pair energy at another distance is much better too:
 
 ```julia
-m = molecule(2.0)
-c = hartree_fock(m.h, m.V)
+m = hydrogen_molecule(2.0)
+c = lowest_orbital(m.h, m.V)
 shifts = only(fit.lambdas) .* onsite_shift(m.V, m.weights; gausslets = m.gausslets)
 corrected = onsite_pair_correction(m.V, shifts).interaction
 
@@ -126,7 +126,7 @@ If a neutral atom has a partly filled p shell, as carbon has, take the average o
 
 ## Several groups
 
-Localize the occupied orbitals first, with the core apart from the rest, and give each group its columns. For LiH with the Li core in the first column and
+Localize the occupied orbitals first, with the core apart from the rest ([`localize_orbitals`](@ref)), and give each group its columns. For LiH with the Li core in the first column and
 the bond in the second, for both spins:
 
     groups = [(up = [1], down = [1]), (up = [2], down = [2])]
@@ -153,15 +153,16 @@ the molecule `system` of the section on the starting state, with one more PySCF 
 ```julia-repl
 julia> atom(name) = read_external_cartesian_gto_packet(name * ".toml");
 
-julia> li = (; neutral = atom("li"), reference = atom("li_uhf"), references = [-0.042846977],
+julia> li = (; neutral = atom("li"), reference = atom("li_uhf"), references = [atomic_pair_energies("Li").core],
               groups = [(up = [1], down = [1], others = (up = [2], down = Int[]))]);
 
-julia> h = (; neutral = atom("h"), reference = atom("h_minus"), references = [-0.039821282], groups = [(up = [1], down = [1])]);
+julia> h = (; neutral = atom("h"), reference = atom("h_minus"), references = [atomic_pair_energies("H-").core],
+             groups = [(up = [1], down = [1])]);
 
 julia> result = atomic_pair_correction(system, [li, h]);
 ```
 
-`result.correction.interaction` is the corrected V. A hydrogen atom has no pair, so its strength comes from the ion H⁻. Use many s functions for it, down to very small
+`result.correction.interaction` is the corrected V. [`atomic_pair_energies`](@ref) holds the energies of all pairs of electrons in the atoms from He to Ne. A hydrogen atom has no pair, so its strength comes from the ion H⁻. Use many s functions for it, down to very small
 exponents, because its electrons reach far out. `li_uhf` is lithium with `scf.UHF`, because the pairs need full orbitals for each spin.
 
 With the bases of the paper the errors of the pairs in LiH are, in µHa:
@@ -176,6 +177,30 @@ With the bases of the paper the errors of the pairs in LiH are, in µHa:
 | 5 | from the atoms | −1 | −1 | 86 |
 
 The bond is the weakest point, because neither atom has a pair like it.
+
+## Two programs
+
+The folder [`examples/pair_correction`](https://github.com/srwhite59/GaussletBases.jl/tree/main/examples/pair_correction) has two programs that need PySCF.
+
+`lih_references.py` and `lih.jl` compute the table above, with the strengths, the constant C, and a second fit to the pairs of LiH itself:
+
+```bash
+python examples/pair_correction/lih_references.py lih
+julia --project examples/pair_correction/lih.jl lih 3 4 5
+```
+
+`diatomic.py` goes from the two atoms and their distance all the way to coupled cluster. It makes the Hartree–Fock calculations, calls Julia for h, V and the corrected V,
+and solves for the correlation energy with PySCF:
+
+```bash
+python examples/pair_correction/diatomic.py Li H 3.015 --q 3 --pairs
+```
+
+Every closed-shell molecule of two atoms from H to Ne works. For LiH in 498 functions it takes about two minutes. The energies are −8.06395 Ha without and −8.07039 Ha
+with the correction. The exact one is −8.07055 Ha.
+
+The interaction in gausslets is a matrix, V_ik for (ij|kl) with i = j and k = l. `diatomic.py` shows how to give it to a program that wants all four indices: first find
+the most important orbitals, then transform V to them. CCSD(T) sees 160 orbitals (`--orbitals`), and MP2 supplies the small rest.
 
 ## What to know before you use it
 

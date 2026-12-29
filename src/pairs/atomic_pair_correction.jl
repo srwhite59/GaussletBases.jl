@@ -1,14 +1,18 @@
 # The pair correction of a molecule from its atoms. The pair energies of an atom are known, and each atom can be computed alone in the basis of the
 # molecule. So the strengths come from the atoms, and no reference for the molecule is needed.
 
-# The electrons of a neutral atom on each function of the basis, one column for each group. The groups name the columns of its orbitals.
-function _shell_occupations(system, neutral::ExternalGTOOrbitalPacket, place, groups)
+# The orbitals of the neutral atom that belong to each group: those that the entry names, or else the ones with the numbers of the electrons in the group.
+_shells(atom) = haskey(atom, :shells) ? [collect(Int, shell) for shell in atom.shells] :
+    [sort(union((getfield(part, spin) for group in (set isa AbstractVector ? set : [set]) for part in (group, _others(group)) for spin in (:up, :down))...))
+        for set in atom.groups]
+
+# The electrons of a neutral atom on each function of the basis, one column for each group.
+function _shell_occupations(system, neutral::ExternalGTOOrbitalPacket, place, shells)
     overlap = gto_overlap_matrix(system, _moved(neutral.probes, place))
     blocks = isnothing(neutral.beta) ? [neutral.alpha] : [neutral.alpha, neutral.beta]
-    shells = [sort(union((getfield(part, spin) for group in (set isa AbstractVector ? set : [set]) for part in (group, _others(group)) for spin in (:up, :down))...))
-        for set in groups]
     count = maximum(size(block.coefficients, 2) for block in blocks)
-    issubset(1:count, reduce(vcat, shells)) || throw(ArgumentError("the groups name the orbitals $shells, but the neutral atom has $count"))
+    issubset(1:count, reduce(vcat, shells)) && allunique(reduce(vcat, shells)) ||
+        throw(ArgumentError("the groups name the orbitals $shells, but the neutral atom has $count. Name them in `shells`, one list for each group"))
     return reduce(hcat, map(shells) do shell
         sum(blocks) do block
             columns = filter(<=(size(block.coefficients, 2)), shell)
@@ -26,7 +30,8 @@ result of [`cartesian_residual_gto_mwg_system`](@ref). `atoms` has one entry for
 - `neutral`: the Hartree–Fock calculation of the neutral atom, at the origin and with a density that is a sphere, from [`read_external_cartesian_gto_packet`](@ref);
 - `reference`: the Hartree–Fock calculation in which the pairs are counted. It is the same atom, or for hydrogen the ion H⁻, because a hydrogen atom has no pair;
 - `groups` and `references`: the groups of its electrons and the energies of their pairs in hartree, as in [`fit_onsite_pair_correction`](@ref). The numbers in
-  `groups` also count the orbitals of `neutral`.
+  `groups` also count the orbitals of `neutral`. If that atom has other orbitals, as when its p electrons are spread over all three p orbitals, name them in one more
+  field `shells`, one list for each group: `shells = [[1], 2:5]` for a core and a valence shell. If a group has several orbitals of one spin, they are localized ([`localize_orbitals`](@ref)).
 
 For LiH these are
 
@@ -43,11 +48,16 @@ function atomic_pair_correction(system::_CartesianResidualGTOMWGSystem, atoms; s
     places, charges = _system_nuclei(system), system.hamiltonian.nuclear_charges
     length(atoms) == length(places) || throw(DimensionMismatch("there are $(length(places)) nuclei, but $(length(atoms)) atoms"))
     V, weights, gausslets = Matrix(system.hamiltonian.electron_electron_ida), integral_weights(system), gausslet_range(system)
-    occupations = reduce(hcat, [_shell_occupations(system, atom.neutral, place, atom.groups) for (atom, place) in zip(atoms, places)])
+    occupations = reduce(hcat, [_shell_occupations(system, atom.neutral, place, _shells(atom)) for (atom, place) in zip(atoms, places)])
+    several = any(length(getfield(group, spin)) > 1 for atom in atoms for set in atom.groups for group in (set isa AbstractVector ? set : [set]) for spin in (:up, :down))
+    positions = several ? position_matrices(system) : nothing
     mirrored = length(atoms) == 2 && atoms[1] === atoms[2] && charges[1] == charges[2]        # then the second atom has the strengths of the first
     fits = map(mirrored ? [1] : eachindex(atoms)) do a
         matched = match_hartree_fock(system, atoms[a].reference; atoms = [k == a ? atoms[a].neutral : nothing for k in eachindex(atoms)],
             center_weights = [k == a for k in eachindex(atoms)], shift = places[a])
+        for set in atoms[a].groups, group in (set isa AbstractVector ? set : [set]), (orbitals, columns) in ((matched.up, group.up), (matched.down, group.down))
+            length(columns) > 1 && (orbitals[:, columns] = localize_orbitals(positions, orbitals[:, columns]))
+        end
         fit_onsite_pair_correction(matched.one_body, V, matched.up, matched.down, weights; atoms[a].groups, atoms[a].references, gausslets, sites)
     end
     mirrored && (fits = [fits[1], fits[1]])
