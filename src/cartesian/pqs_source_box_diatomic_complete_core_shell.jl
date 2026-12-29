@@ -126,7 +126,6 @@ function _pqs_source_box_route_driver_terminal_topology_support_region_plan(
         :direct_core_identity_cpb,
         :compact_thin_slab_product_cpb,
         :pqs_filled_source_cpb,
-        :distorted_product_box_comx,
     )
     unsupported_lowering_kinds = Symbol[
         kind for kind in unique(
@@ -269,8 +268,6 @@ function _pqs_source_box_route_driver_terminal_retained_rule_record(
             realization_status = :retained_rule_available_not_realized,
             blocker = nothing,
         )
-    elseif kind === :distorted_product_box_comx
-        return blocked(:distorted_product_realization_missing)
     end
     return blocked(:unsupported_terminal_lowering_kind)
 end

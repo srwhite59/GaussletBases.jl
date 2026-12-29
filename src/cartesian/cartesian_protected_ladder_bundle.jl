@@ -15,32 +15,6 @@ function _plb_write_tsv(path::AbstractString, rows, columns)
     return path
 end
 
-function _plb_current_commit()
-    try
-        return readchomp(`git rev-parse HEAD`)
-    catch
-        return "unknown"
-    end
-end
-
-function _plb_source_commit(path::AbstractString)
-    try
-        return jldopen(path, "r") do file
-            for key in (
-                "producer_provenance/current_commit",
-                "producer_provenance/git_commit",
-                "producer_provenance/source_commit",
-                "provenance/current_commit",
-            )
-                haskey(file, key) && return String(file[key])
-            end
-            return "unknown"
-        end
-    catch
-        return "unknown"
-    end
-end
-
 function _plb_stage!(rows, label::AbstractString, f)
     timed = @timed f()
     push!(rows, (; label, seconds = timed.time,
@@ -52,9 +26,12 @@ function _plb_recipe_from_artifact(path::AbstractString)
     jldopen(path, "r") do file
         expansion = _cartesian_read_coulomb_expansion_summary(file)
         locations = file["recipe_provenance/atom_locations"]
+        basisfile = file["recipe_provenance/basisfile"]
+        haskey(file, "recipe_provenance/tail_spacing") || @warn "This file is from version 0.2.1 or before and does not give " *
+            "the spacing of the lattice far from the nuclei. The new basis takes the default, 10 bohr." path
         recipe = (;
             source_artifact = String(path),
-            source_commit = _plb_source_commit(path),
+            source_commit = haskey(file, "library_commit") ? file["library_commit"] : "unknown",
             atom_symbols = String.(file["recipe_provenance/atom_symbols"]),
             nuclear_charges = Float64.(file["recipe_provenance/nuclear_charges"]),
             atom_locations = [Tuple(Float64.(locations[i, :])) for i in axes(locations, 1)],
@@ -67,8 +44,12 @@ function _plb_recipe_from_artifact(path::AbstractString)
                 Float64(file["recipe_provenance/s_factor"]) : 1.0,
             xmax_parallel = Float64(file["recipe_provenance/xmax_parallel"]),
             xmax_transverse = Float64(file["recipe_provenance/xmax_transverse"]),
+            reference_spacing = haskey(file, "recipe_provenance/reference_spacing") ?
+                Float64(file["recipe_provenance/reference_spacing"]) : 1.0,
+            tail_spacing = haskey(file, "recipe_provenance/tail_spacing") ?
+                Float64(file["recipe_provenance/tail_spacing"]) : 10.0,
             basisname = String(file["recipe_provenance/basisname"]),
-            basisfile = String(file["recipe_provenance/basisfile"]),
+            basisfile = isnothing(basisfile) ? nothing : String(basisfile),
             lmax = Int(file["recipe_provenance/lmax"]),
             uncontracted = Bool(file["recipe_provenance/uncontracted"]),
             width_filtering = file["recipe_provenance/width_filtering"],
@@ -97,19 +78,24 @@ end
 function _plb_basis_spec(recipe)
     if hasproperty(recipe, :radius)
         return (; q = recipe.ns, core_spacing = recipe.core_spacing,
+            source_span = _plb_get(recipe, :source_span, :ordinary),
             s_factor = _plb_get(recipe, :s_factor, 1.0),
             coulomb_accuracy = _plb_get(recipe, :coulomb_accuracy, :high),
             radius = recipe.radius,
             reference_spacing = _plb_get(recipe, :reference_spacing, 1.0),
+            tail_spacing = _plb_get(recipe, :tail_spacing, 10.0),
             d = recipe.core_spacing)
     end
     return (; ns = recipe.ns, q = recipe.ns,
         nesting = _plb_get(recipe, :nesting, :pqs),
+        source_span = _plb_get(recipe, :source_span, :ordinary),
         core_spacing = recipe.core_spacing,
         s_factor = _plb_get(recipe, :s_factor, 1.0),
         coulomb_accuracy = _plb_get(recipe, :coulomb_accuracy, :high),
         xmax_parallel = recipe.xmax_parallel,
         xmax_transverse = recipe.xmax_transverse,
+        reference_spacing = _plb_get(recipe, :reference_spacing, 1.0),
+        tail_spacing = _plb_get(recipe, :tail_spacing, 10.0),
         parent_axis_family = _plb_get(recipe, :parent_axis_family, :G10))
 end
 
@@ -821,7 +807,7 @@ function build_protected_localized_ladder_bundle(
         recipe_or_artifact
     source_artifact = _plb_get(recipe0, :source_artifact, "")
     source_commit = _plb_get(recipe0, :source_commit, "unknown")
-    current_commit = _plb_current_commit()
+    current_commit = _library_commit()
     ns_list = Int.(collect(ns_values))
     length(ns_list) >= 1 || throw(ArgumentError("ns_values must not be empty"))
     mkpath(output_dir)

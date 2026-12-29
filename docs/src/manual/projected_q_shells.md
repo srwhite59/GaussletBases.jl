@@ -132,8 +132,8 @@ q_expansion = coulomb_gaussian_expansion()
 q_working = cartesian_collinear_working_basis(q_z, q_Z; q=5, expansion=q_expansion)
 ```
 
-Integer `q >= 3` sets both spacings to `1.2/(q-1)` bohr, odd core width to
-`q` (odd) or `q+1` (even), angular reference to `q`, and angular scale to 1.4.
+Integer `q >= 3` sets both spacings to `1.2/(q-1)` bohr for odd `q` and
+`1.2/q` for even `q`, odd core width to `q` (odd) or `q+1` (even), angular reference to `q`, and angular scale to 1.4.
 Shell transverse orders are exactly `(q,q)`; longitudinal order remains the
 existing all-nucleus selector's result, including its lower-band-limited
 fallbacks. This is not a guarantee that both angular-band criteria succeed.
@@ -188,8 +188,9 @@ For ordinary non-injected terminal bases, selected residual functions are
 formed directly from the parent stencils and contracted Gaussians, including
 Gaussian content outside the finite parent. Twice-reprojection and symmetric
 Lowdin normalization precede checks on a fixed sequence of positive quadrature
-grids and an enlarged tail region. Failed rank, physical-overlap, refinement,
-or memory-admission checks reject construction; there is no relaxed fallback.
+grids and an enlarged tail region. If the rank, the overlap or the comparison of
+the grids fails, the construction stops. It also stops if it would need more than
+16 GiB of memory; the keyword `memory_limit_gib` raises this limit.
 Owner selection and its cutoff are unchanged. Matrix-only and injected routes
 retain their separate contracts. Different finalizers need not return bitwise
 identical coefficients; exact one-body comparisons must represent the same

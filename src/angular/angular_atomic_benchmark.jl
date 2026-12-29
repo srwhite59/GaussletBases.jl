@@ -68,8 +68,8 @@ density-density model. The overlap matrix is kept only as a conditioning
 diagnostic. It is an HF-style benchmark path, not a general HF framework.
 
 `exact_scf_result` is the Hartree-Fock result in the same radial functions times the spherical harmonics up to
-`exact_common_lmax`, with the complete interaction. `exact_interaction` holds only the terms of that interaction in
-which each electron keeps its harmonic.
+`exact_common_lmax`, with the complete interaction. The field `converged` of both results tells whether the iteration
+reached `tol`. If one did not, the builder prints a warning.
 """
 struct AtomicInjectedAngularHFStyleBenchmark{
     B <: AtomicInjectedAngularOneBodyBenchmark,
@@ -77,17 +77,15 @@ struct AtomicInjectedAngularHFStyleBenchmark{
 }
     one_body::B
     interaction::Matrix{Float64}
-    projected_exact_interaction::Matrix{Float64}
     exact_ida_reference::I
-    exact_interaction::Matrix{Float64}
     scf_result::NamedTuple
     exact_scf_result::NamedTuple
     interaction_lmax_plan::NamedTuple
 end
 
-AtomicInjectedAngularHFStyleBenchmark(args::Vararg{Any,7}) =
+AtomicInjectedAngularHFStyleBenchmark(args::Vararg{Any,5}) =
     AtomicInjectedAngularHFStyleBenchmark(args..., _external_interaction_lmax_plan(:unknown))
-AtomicInjectedAngularHFStyleBenchmark{B,I}(args::Vararg{Any,7}) where {B,I} =
+AtomicInjectedAngularHFStyleBenchmark{B,I}(args::Vararg{Any,5}) where {B,I} =
     AtomicInjectedAngularHFStyleBenchmark{B,I}(args..., _external_interaction_lmax_plan(:unknown))
 
 """
@@ -1352,11 +1350,7 @@ function build_atomic_injected_angular_hf_style_benchmark(
         one_body.angular_assembly;
         interaction_lmax,
     )
-    projected_exact_interaction =
-        one_body.exact_transform * interaction * transpose(one_body.exact_transform)
     exact_ida_reference = atomic_ida_operators(radial_ops; lmax = one_body.exact_common_lmax)
-    exact_interaction =
-        atomic_ida_density_interaction_matrix(exact_ida_reference; ordering = :shell_major)
 
     scf_result = _closed_shell_density_density_scf(
         one_body.hamiltonian,
@@ -1367,7 +1361,7 @@ function build_atomic_injected_angular_hf_style_benchmark(
         damping = damping,
         tol = tol,
     )
-    # With occupied p functions the reference needs the exchange between different harmonics, which `exact_interaction` lacks.
+    # With occupied p functions the reference needs the exchange between different harmonics, so it takes the complete interaction.
     exact = uhf_scf(exact_ida_reference; nalpha = nelec ÷ 2, nbeta = nelec ÷ 2, maxiter, damping, tol)
     exact_scf_result = (;
         exact.energy,
@@ -1379,13 +1373,16 @@ function build_atomic_injected_angular_hf_style_benchmark(
         orbital_energies = exact.orbital_energies_alpha,
         electron_count_error = abs(2 * tr(exact.density_alpha) - nelec),
     )
+    for (result, functions) in ((scf_result, "angular gausslets"), (exact_scf_result, "spherical harmonics"))
+        result.converged || @warn "The Hartree–Fock energy in the $functions is not converged. Use more steps (`maxiter`) or " *
+            "keep a larger part of the old density in each step (`damping`, below 1)." energy = result.energy last_change =
+            result.energy_change maxiter damping tol
+    end
 
     return AtomicInjectedAngularHFStyleBenchmark(
         one_body,
         interaction,
-        projected_exact_interaction,
         exact_ida_reference,
-        exact_interaction,
         scf_result,
         exact_scf_result,
         interaction_lmax_plan,
@@ -1748,8 +1745,12 @@ function atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(
         has_benchmark_reference = adapter.hf_style !== nothing,
         benchmark_full_energy =
             adapter.hf_style === nothing ? missing : adapter.hf_style.scf_result.energy,
+        benchmark_full_converged =
+            adapter.hf_style === nothing ? missing : adapter.hf_style.scf_result.converged,
         benchmark_exact_energy =
             adapter.hf_style === nothing ? missing : adapter.hf_style.exact_scf_result.energy,
+        benchmark_exact_converged =
+            adapter.hf_style === nothing ? missing : adapter.hf_style.exact_scf_result.converged,
     )
 end
 
@@ -1931,11 +1932,12 @@ function build_atomic_injected_angular_small_ed_benchmark(
             hf_style.interaction,
         ),
         size(one_body.overlap, 1)^2;
-        krylovdim = 220,
-        maxiter = 220,
+        krylovdim = 500,
+        maxiter = 500,
         tol = 1.0e-8,
         v0 = initial_product,
     )
+    lanczos.converged || @warn "The energy of the two electrons is not converged." energy = lanczos.value lanczos.residual
 
     norb = size(one_body.overlap, 1)
     return AtomicInjectedAngularSmallEDBenchmark(

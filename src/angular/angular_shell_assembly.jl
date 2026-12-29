@@ -55,6 +55,8 @@ The lower entrance uses actual angular bases and contiguous base-site ranges.
 Base site-map labels identify localized functions, not individual harmonics.
 Supplement input `(grid, reduced_values, channels)` supplies final phased reduced
 radial columns and one actual YlmChannel per appended function, with explicit labels.
+The harmonics of a supplement are real ones with the factor (-1)^m; the file that is
+written says so.
 No function reconstruction, normalization or phase alignment occurs. Volume
 weights are squared signed integrals; zero weights are legal (and diagnostic
 only for supplements). Accuracy and support coverage remain caller obligations.
@@ -379,9 +381,6 @@ function _shell_raw_overlap(shell_a::ShellLocalInjectedAngularBasis, shell_b::Sh
     )
 
     g_g = Matrix{Float64}(undef, ng_a, ng_b)
-    for j in 1:ng_b, i in 1:ng_a
-        g_g[i, j] = _prototype_overlap(shell_a.point_set.coordinates, shell_a.kappa, i, i)
-    end
     for j in 1:ng_b, i in 1:ng_a
         ki = shell_a.kappa[i]
         kj = shell_b.kappa[j]

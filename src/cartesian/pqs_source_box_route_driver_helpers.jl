@@ -872,7 +872,6 @@ function _pqs_source_box_route_driver_shell_stage_terminal_shellification(
     )
     return (;
         status = :available_terminal_cartesian_shellification_geometry,
-        blocker = nothing,
         policy,
         plan,
         raw_plan = CartesianShellification.raw_plan(plan),
@@ -881,34 +880,7 @@ function _pqs_source_box_route_driver_shell_stage_terminal_shellification(
         ordered_region_roles = scaffold.ordered_region_roles,
         spatial_policy_order = scaffold.spatial_policy_order,
         coverage_complete = scaffold.coverage.coverage_complete,
-        central_gap_region_count = scaffold.central_gap_region_count,
         central_midpoint_slab_count = scaffold.central_midpoint_slab_count,
-        central_distorted_product_box_count =
-            scaffold.central_distorted_product_box_count,
-        central_distorted_product_box_metadata =
-            scaffold.central_distorted_product_box_metadata,
-    )
-end
-
-function _pqs_source_box_route_driver_blocked_terminal_shellification(
-    parent,
-    recipe,
-    error,
-)
-    return (;
-        status = :blocked_terminal_cartesian_shellification_geometry,
-        blocker = Symbol(nameof(typeof(error))),
-        blocker_message = sprint(showerror, error),
-        policy = nothing,
-        plan = nothing,
-        raw_plan = nothing,
-        scaffold = nothing,
-        route_family = recipe.route_family,
-        system_classification = parent.system_classification,
-        bond_axis = parent.bond_axis,
-        core_side = parent.standard_setup.core_cube_side,
-        q = parent.standard_setup.q,
-        parent_axis_counts = parent.axis_counts,
     )
 end
 
@@ -928,40 +900,20 @@ function _pqs_source_box_route_driver_shell_stage_low_order_shellization(
     uses_terminal_shellification ||
         return nothing
 
-    terminal = try
-        _pqs_source_box_route_driver_shell_stage_terminal_shellification(
-            parent,
-            recipe,
-        )
-    catch error
-        (error isa ArgumentError || error isa DimensionMismatch) || rethrow()
-        _pqs_source_box_route_driver_blocked_terminal_shellification(
-            parent,
-            recipe,
-            error,
-        )
-    end
+    terminal = _pqs_source_box_route_driver_shell_stage_terminal_shellification(parent, recipe)
     return (;
         status = terminal.status,
-        blocker = terminal.blocker,
-        blocker_message = get(terminal, :blocker_message, nothing),
         route_family = recipe.route_family,
         shellification_kind = :terminal_cartesian_shellification_geometry,
         terminal_shellification = terminal,
-        shellification_plan = get(terminal, :plan, nothing),
-        raw_shellification_plan = get(terminal, :raw_plan, nothing),
-        shellification_scaffold = get(terminal, :scaffold, nothing),
-        region_count = get(terminal, :region_count, nothing),
-        ordered_region_roles = get(terminal, :ordered_region_roles, ()),
-        spatial_policy_order = get(terminal, :spatial_policy_order, nothing),
-        coverage_complete = get(terminal, :coverage_complete, false),
-        central_gap_region_count = get(terminal, :central_gap_region_count, 0),
-        central_midpoint_slab_count =
-            get(terminal, :central_midpoint_slab_count, 0),
-        central_distorted_product_box_count =
-            get(terminal, :central_distorted_product_box_count, 0),
-        central_distorted_product_box_metadata =
-            get(terminal, :central_distorted_product_box_metadata, ()),
+        shellification_plan = terminal.plan,
+        raw_shellification_plan = terminal.raw_plan,
+        shellification_scaffold = terminal.scaffold,
+        region_count = terminal.region_count,
+        ordered_region_roles = terminal.ordered_region_roles,
+        spatial_policy_order = terminal.spatial_policy_order,
+        coverage_complete = terminal.coverage_complete,
+        central_midpoint_slab_count = terminal.central_midpoint_slab_count,
     )
 end
 
@@ -989,14 +941,6 @@ function cartesian_shells(
             isnothing(shellification) ?
             :not_requested :
             shellification.status,
-        shellification_blocker =
-            isnothing(shellification) ?
-            nothing :
-            shellification.blocker,
-        shellification_blocker_message =
-            isnothing(shellification) ?
-            nothing :
-            get(shellification, :blocker_message, nothing),
         shellification_plan =
             isnothing(shellification) ?
             nothing :
@@ -1373,8 +1317,6 @@ function _pqs_source_box_route_driver_terminal_lowering_source_cpb_plan_kind(
     kind == :white_lindsey_boundary_strata &&
         return :complete_shell_boundary_strata
     kind == :pqs_filled_source_cpb && return :filled_source_cpb
-    kind == :distorted_product_box_comx &&
-        return :central_distorted_product_box_source
     return :terminal_lowering_source_cpb
 end
 
@@ -1437,8 +1379,6 @@ function _pqs_source_box_route_driver_terminal_lowering_final_granularity(
         return :white_lindsey_boundary_strata_children_planned
     kind == :pqs_filled_source_cpb &&
         return :single_pqs_shell_realized_unit_planned
-    kind == :distorted_product_box_comx &&
-        return :single_distorted_product_box_unit_planned
     return :single_direct_source_cpb
 end
 
@@ -1531,7 +1471,7 @@ function _pqs_source_box_route_driver_terminal_lowering_contract_record(
                 nothing,
             ),
         intermediate_retained_space_status =
-            lowering_kind in (:pqs_filled_source_cpb, :distorted_product_box_comx) ?
+            lowering_kind === :pqs_filled_source_cpb ?
             :planned_not_materialized :
             :not_materialized,
         shell_realization_status =
@@ -1723,10 +1663,6 @@ function cartesian_units(parent, shells, recipe; source_mode_overrides = ())
         route_kind = recipe.route_kind,
         shellification_status =
             get(shells, :shellification_status, :not_requested),
-        shellification_blocker =
-            get(shells, :shellification_blocker, nothing),
-        shellification_blocker_message =
-            get(shells, :shellification_blocker_message, nothing),
         low_order_units,
         shellification_kind = shells.shellification_kind,
         route_shape = shells.route_shape,
@@ -1774,7 +1710,8 @@ function _pqs_source_box_route_driver_terminal_basis_realization(
         CartesianRetainedUnitTransformContracts.transform_contracts(contract_plan)
     if recipe.route_family === :pqs_source_box
         plan = low_order_transforms.terminal_retained_rule_plan
-        plan.status === :available_terminal_retained_rule_plan || return nothing
+        plan.status === :available_terminal_retained_rule_plan ||
+            throw(ArgumentError("the basis cannot be built: $(plan.blocker)"))
         return CartesianFinalBasisRealization.pqs_terminal_basis_realization(
             plan.support_plan.terminal_support_records,
             plan.records,
@@ -1809,10 +1746,6 @@ function cartesian_transforms(units, recipe)
         retained_units,
         shellification_status =
             get(units, :shellification_status, :not_requested),
-        shellification_blocker =
-            get(units, :shellification_blocker, nothing),
-        shellification_blocker_message =
-            get(units, :shellification_blocker_message, nothing),
         low_order_transforms,
         terminal_retained_rule_plan =
             isnothing(low_order_transforms) ?
@@ -2103,7 +2036,7 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
     atoms = [(location = p, nuclear_charge = 1.0) for p in basis.nuclei]
     axes, bundles = @timeg "rectangle parent" begin
         parent_axes = ntuple(j -> first(_cartesian_center_list_parent_axis(atoms,
-            (core_spacing=1.2/(ns-1), s_factor=1.0, reference_spacing=1.0, tail_spacing=2.8,
+            (core_spacing=_default_core_spacing(1.0, ns), s_factor=1.0, reference_spacing=1.0, tail_spacing=2.8,
                 radius=(ax, by, 0.0)[j]+padding), (;), j)), 3)
         parts = map(axis -> _mapped_ordinary_gausslet_1d_bundle(axis;
             exponents=expansion.exponents, backend=:pgdg_localized_experimental), parent_axes)

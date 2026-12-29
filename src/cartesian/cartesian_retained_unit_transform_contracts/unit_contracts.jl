@@ -166,11 +166,6 @@ function _retained_unit_transform_paths(unit_kind::Symbol)
         :shell_projection_lowdin_planned,
         nothing,
     )
-    unit_kind === :distorted_product_box_retained_unit && return (
-        :distorted_product_comx_contract,
-        :distorted_product_realization_planned,
-        nothing,
-    )
     unit_kind === :compact_thin_slab_retained_unit && return (
         :compact_thin_slab_face_product_contract,
         :compact_thin_slab_face_stack_realization,

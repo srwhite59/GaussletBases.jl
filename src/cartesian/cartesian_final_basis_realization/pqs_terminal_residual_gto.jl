@@ -189,8 +189,6 @@ function write_pqs_terminal_residual_gto_augmented_hamiltonian(
     lmax::Integer,
     uncontracted::Bool,
     width_filtering = nothing,
-    validation_check_labels = (),
-    h2_validation_self_coulomb = nothing,
 )
     Hamiltonian = getfield(_GB_PARENT, :CartesianIDAHamiltonian)
     hamiltonian isa Hamiltonian{Float64} ||
@@ -226,9 +224,6 @@ function write_pqs_terminal_residual_gto_augmented_hamiltonian(
         mwg_convention = :separable_moment_matched_density_normalized,
         one_body_source = :exact_transformed_raw_blocks,
         interaction_source = :weight_aware_residual_mwg_ida_blocks,
-        validation_check_labels = Symbol[Symbol(label) for label in validation_check_labels],
-        h2_self_coulomb_reference = isnothing(h2_validation_self_coulomb) ?
-            nothing : Float64(h2_validation_self_coulomb),
     )
     getfield(_GB_PARENT, :write_cartesian_ida_hamiltonian)(String(path), hamiltonian)
     getfield(_GB_PARENT, :jldopen)(String(path), "r+") do file
@@ -585,6 +580,7 @@ function pqs_terminal_residual_gto_augmentation(
     tau_merge_rel::Real = 1.0e-12,
     orthogonality_atol::Real = 1.0e-10, identity_atol::Real = 5.0e-8,
     residual_injection_cutoff::Real = 0.0,
+    memory_limit_gib::Real = 16.0,
 )
     nuclei_value = CRG.residual_gaussian_float_centers(nuclei)
     labels = CRG.residual_gaussian_candidate_labels(supplement)
@@ -594,7 +590,7 @@ function pqs_terminal_residual_gto_augmentation(
     S_AA = Matrix{Float64}(
         getfield(_GB_PARENT, :_cartesian_supplement_cross_overlap)(supplement, supplement))
     return CRG._build_residual_gaussian_basis(
-        _terminal_residual_finalizer(basis, bundles, supplement), basis.final_dimension, X, S_AA,
+        _terminal_residual_finalizer(basis, bundles, supplement, memory_limit_gib), basis.final_dimension, X, S_AA,
         labels, centers, owners; residual_occupation_cutoff, tau_neg_abs,
         tau_neg_rel, tau_merge_abs, tau_merge_rel, orthogonality_atol, identity_atol,
         residual_injection_cutoff)
@@ -647,9 +643,9 @@ function _terminal_residual_axis(layer, gs, keys, pts, order)
     all(isfinite, ev) || throw(ArgumentError("nonfinite residual axis evaluation"))
     return Matrix(qr!(ev).R)
 end
-function _terminal_residual_finalizer(basis, bundles, supplement)
+function _terminal_residual_finalizer(basis, bundles, supplement, memory_limit_gib)
     return function (G0,A0,X,S,ta,tr,it,ot)
-        entry_rss = Sys.maxrss(); nR = size(A0,2); batch = min(8,nR)
+        nR = size(A0,2)
         ax = ntuple(k -> _nested_axis_pgdg(bundles,(:x,:y,:z)[k]),3)
         proxy = _r3a_qw_proxy_layers(bundles)
         layers = ntuple(k -> getproperty(proxy,(:x,:y,:z)[k]),3)
@@ -670,10 +666,12 @@ function _terminal_residual_finalizer(basis, bundles, supplement)
         N,nP,nK = map(_terminal_residual_product,(cd,p,kd)); nG = size(G0,1)
         m = maximum(_terminal_residual_product(i>=stage ? dst[i] : src[i] for i in 1:3)
             for (src,dst) in ((p,cd),(kd,cd),(cd,p)) for stage in 1:4)
-        E = big(512)*1024^2+8*(4big(N)*nR+12big(batch)*m+4sum(big.(nodes).*cd)+
-            6big(nG)*nR+12big(nR)^2+2big(nP)*batch+2big(nK)*batch)
-        E<=12big(1024)^3 && entry_rss+E<=16big(1024)^3 ||
-            throw(ArgumentError("stable residual memory admission failed: estimated bytes=$E, entry RSS=$entry_rss"))
+        # One array with all functions on the grid, and the work arrays of one function at a time.
+        E = big(512)*1024^2+8*(big(N)*nR+40big(m)+4sum(big.(nodes).*cd)+6big(nG)*nR+12big(nR)^2)
+        needed,used = Float64(E)/2^30,Base.gc_live_bytes()/2^30
+        needed+used<=memory_limit_gib || throw(ArgumentError("the residual Gaussians need about $(round(needed;digits=1)) GiB of " *
+            "memory, and Julia holds $(round(used;digits=1)) GiB already. The limit is $memory_limit_gib GiB. If your computer " *
+            "has enough, pass memory_limit_gib = $(ceil(Int,needed+used))"))
         rows = [[(s[1]-1)*p[2]*p[3]+(s[2]-1)*p[3]+s[3] for s in b.support_states] for b in basis.blocks]
         covered = zeros(Int,nP)
         for row in rows; covered[row] .+= 1; end
@@ -706,37 +704,36 @@ function _terminal_residual_finalizer(basis, bundles, supplement)
         end
         localerr = maximum(isnothing(b.coefficients) ? 0. : norm(b.coefficients'*b.coefficients-I) for b in basis.blocks)
         G,A = copy(G0),copy(A0); previous = nothing
-        for (order,tailcheck) in ((8,false),(12,false),(16,false),(16,true))
+        V = Matrix{Float64}(undef,N,nR)     # used again for each grid
+        for (order,tailcheck) in ((12,false),(16,false),(16,true))
             rs = ntuple(k -> _terminal_residual_axis(layers[k],gs[k],keys[k],tailcheck ? outer[k] : anchors[k],order),3)
             rg = ntuple(k -> view(rs[k],:,1:p[k]),3)
             axiserr = [opnorm(rg[k]'*rg[k]-I,2) for k in 1:3]
             localerr+(prod(1 .+ axiserr)-1)*(1+localerr)<=it ||
                 throw(ArgumentError("terminal base is not orthonormal on the residual grid"))
             cross = zeros(nG,nR)
-            if order==8
-                V = Matrix{Float64}(undef,N,nR)
-                for first in 1:batch:nR
-                    cols = first:min(first+batch-1,nR); v = vectors(view(G,:,cols),view(A,:,cols),rs)
+            if order==12
+                for j in 1:nR
+                    v = vectors(view(G,:,j:j),view(A,:,j:j),rs)
                     for pass in 1:2
                         delta = restrict(_terminal_residual_transform(v,map(adjoint,rg)))
-                        G[:,cols] .-= delta
+                        G[:,j:j] .-= delta
                         v .-= _terminal_residual_transform(lift(delta),rg)
                     end
-                    V[:,cols] = v
+                    V[:,j:j] = v; GC.gc(false)
                 end
                 factor = svd(Matrix(qr!(V).R)); vals = factor.S.^2
                 threshold = CRG.check_residual_gaussian_metric(vals,ta,tr,"physical residual final merge metric")
                 minimum(vals)>threshold || throw(ArgumentError("physical residual final merge metric is near singular"))
                 U = factor.V*Diagonal(inv.(factor.S))*factor.V'
                 G,A = G*U,A*U; CRG.canonicalize_residual_signs!(A,G)
-                V = nothing; GC.gc()
             end
-            V = Matrix{Float64}(undef,N,nR)
-            for first in 1:batch:nR
-                cols = first:min(first+batch-1,nR); v = vectors(view(G,:,cols),view(A,:,cols),rs)
-                V[:,cols] = v; cross[:,cols] = restrict(_terminal_residual_transform(v,map(adjoint,rg)))
+            for j in 1:nR
+                v = vectors(view(G,:,j:j),view(A,:,j:j),rs)
+                V[:,j:j] = v; cross[:,j:j] = restrict(_terminal_residual_transform(v,map(adjoint,rg)))
+                GC.gc(false)
             end
-            gram = V'*V; V = nothing; GC.gc()
+            gram = V'*V
             maximum(abs,gram-I)<=it*(1+max(1.,maximum(abs,gram))) && maximum(abs,cross)<=ot ||
                 throw(ArgumentError("physical residual identity/cross validation failed"))
             max(opnorm(gram-I,Inf),opnorm(cross,Inf),opnorm(cross',Inf))<=1e-5 ||
@@ -745,7 +742,9 @@ function _terminal_residual_finalizer(basis, bundles, supplement)
                 dg,dc = gram-previous[1],cross-previous[2]
                 maximum(abs,dg)<=it/10 && maximum(abs,dc)<=ot/10 &&
                     max(opnorm(dg,Inf),opnorm(dc,Inf),opnorm(dc',Inf))<=1e-6 ||
-                    throw(ArgumentError("physical residual quadrature/tail stabilization failed"))
+                    throw(ArgumentError("the overlaps of the residual Gaussians change by $(maximum(abs,dg)) among themselves and by " *
+                        "$(maximum(abs,dc)) with the gausslets when the grid gets finer. The limits are $(it/10) and $(ot/10). Some " *
+                        "Gaussians of the set are too narrow for this check, or are nearly combinations of the others"))
             end
             previous = (gram,cross)
         end

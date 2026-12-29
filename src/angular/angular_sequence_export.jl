@@ -14,6 +14,7 @@ function write_atomic_contact_integrals_jld2(path::AbstractString, result)
                 file[string(key)] = getproperty(result, key)
             end
             file["U"], file["T"], file["w"] = dense.U, dense.T, dense.w
+            file["harmonics"] = "real, with the factor (-1)^m: for l = 1, m = -1, 0, 1 are -y, z, -x"
         end
     end
     return path
