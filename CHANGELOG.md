@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.3.0
 
 ### Added
 - `cartesian_collinear_working_basis` and `cartesian_collinear_operators`: a nested basis and its matrices for any
