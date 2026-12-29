@@ -52,7 +52,7 @@ function _lanczos_ground_state_apply(
         breakdown = b <= eps(Float64) * norm(scratch)
         # After the first 20 steps look at the result only at every tenth, because this takes longer with every step.
         if breakdown || step == maxsteps || step <= 20 || step % 10 == 0
-            # `eigen` fails for some tridiagonal matrices of a few hundred rows.
+            # `eigen` fails for some tridiagonal matrices, already with 31 rows.
             small_values, small_vectors = LinearAlgebra.LAPACK.stev!('V', copy(alpha), copy(beta))
             best_value = small_values[1]
             small_vector = small_vectors[:, 1]
