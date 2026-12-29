@@ -393,11 +393,13 @@ end
         @test_throws ArgumentError cartesian_collinear_working_basis(z, ones(3); q, expansion)
     end
     for kw in ((; core_spacing=.3), (; transverse_spacing=.3), (; core_side=7),
-        (; angular_reference_count=4), (; angular_resolution_scale=1.5),
+        (; angular_reference_count=4), (; angular_resolution_scale=1.0),
         (; padding_parallel=0), (; tail_spacing=Inf), (; outer_face_count=0))
         @test_throws ArgumentError cartesian_collinear_working_basis(z, ones(3); q=5, expansion, kw...)
     end
-    @test_throws ArgumentError cartesian_collinear_working_basis(z, [1.,2.,1.]; q=5, expansion)
+    # Unlike nuclei are fine with q alone (test/driver_public/cartesian_functions_runtests.jl), but every nucleus needs a charge.
+    @test_throws ArgumentError cartesian_collinear_working_basis(z, [1.,0.,1.]; q=5, expansion)
+    @test_throws ArgumentError cartesian_collinear_working_basis(z, [1.,2.]; q=5, expansion)
 end
 
 @testset "Finite collinear PQS" begin

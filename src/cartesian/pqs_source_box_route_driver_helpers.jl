@@ -868,6 +868,7 @@ function _pqs_source_box_route_driver_shell_stage_terminal_shellification(
             core_side = parent.standard_setup.core_cube_side,
             q = parent.standard_setup.n_s,
             bond_axis = parent.bond_axis,
+            outer_by_layer = get(parent.spacing_inputs, :outer_by_layer, false),
         )
     plan = CartesianShellification.shellify(parent_axes, nuclear_positions, policy)
     scaffold = CartesianShellification.scaffold(
@@ -1036,7 +1037,7 @@ function _pqs_source_box_route_driver_complete_shell_source_dimensions(parent, r
             bond_axis = get(raw.metadata, :bond_axis, parent.bond_axis),
             nside = q,
             selected_q = q,
-            shared_shell_angular_resolution_scale = 1.4,
+            shared_shell_angular_resolution_scale = get(parent.spacing_inputs, :angular_resolution_scale, 1.4),
             support_count = raw.support_count,
         )
     finally
@@ -1104,6 +1105,13 @@ function _pqs_source_box_route_driver_aspect_shell_lowering_plan(
         CartesianShellification.terminal_regions(shellification_plan)
     )
     dimensions_by_region = Dict{Symbol,Any}()
+    # Next to a heavier nucleus the lattice around a light one is far finer across the bond than along it. A shell that is more
+    # than three times as long as wide gets more functions along the bond, by the same rule as a shell around both nuclei.
+    function long_and_thin(box)
+        width(axis) = (centers = _nested_axis_pgdg(parent.parent_axis_bundle_object, axis).centers;
+            range = box[_nested_axis_index(axis)]; centers[last(range)] - centers[first(range)])
+        return width(:z) > 3 * width(:x)
+    end
     function enriched(contract)
         contract.lowering_kind in
             (:pqs_filled_source_cpb, :white_lindsey_boundary_strata) ||
@@ -1111,7 +1119,8 @@ function _pqs_source_box_route_driver_aspect_shell_lowering_plan(
         contract.terminal_region_kind === :complete_shell || return contract
         region = get(region_by_key, contract.terminal_region_key, nothing)
         isnothing(region) && return contract
-        region.role === :shared_molecular_shell || return contract
+        own = region.role === :atom_local_shell
+        region.role === :shared_molecular_shell || own && long_and_thin(region.raw_region.outer_box) || return contract
         dimensions = get!(dimensions_by_region, contract.terminal_region_key) do
             _pqs_source_box_route_driver_complete_shell_source_dimensions(
                 parent,
@@ -1119,6 +1128,7 @@ function _pqs_source_box_route_driver_aspect_shell_lowering_plan(
                 q,
             )
         end
+        own && return _pqs_source_box_route_driver_atom_shell_contract(contract, (q, q, dimensions.source_mode_dims[3]))
         return _pqs_source_box_route_driver_aspect_shell_contract(contract, dimensions)
     end
     available = CartesianTerminalLowering.TerminalLoweringContract[
@@ -1167,8 +1177,7 @@ function _pqs_source_box_route_driver_source_mode_overrides(overrides, route_q)
     return normalized
 end
 
-function _pqs_source_box_route_driver_atom_shell_override_contract(contract, source_q)
-    shape = (source_q, source_q, source_q)
+function _pqs_source_box_route_driver_atom_shell_contract(contract, shape)
     return CartesianTerminalLowering.TerminalLoweringContract(
         contract.contract_key, contract.terminal_region_key,
         contract.terminal_region_role, contract.terminal_region_kind,
@@ -1220,8 +1229,8 @@ function _pqs_source_box_route_driver_source_mode_override_plan(
         isnothing(override) && return contract
         region = region_by_key[contract.terminal_region_key]
         override.role === :atom_local_shell &&
-            return _pqs_source_box_route_driver_atom_shell_override_contract(
-                contract, override.source_q)
+            return _pqs_source_box_route_driver_atom_shell_contract(
+                contract, ntuple(_ -> override.source_q, 3))
         dims = get!(dimensions, contract.terminal_region_key) do
             _pqs_source_box_route_driver_complete_shell_source_dimensions(
                 parent, region, override.source_q)

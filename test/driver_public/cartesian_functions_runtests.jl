@@ -136,6 +136,21 @@ end
     @test 0 < level(whole.hamiltonian; center_weights = [1, 0]) + 2 < 2.0e-3
     @test 0 < level(whole.hamiltonian; center_weights = [0, 1]) + 0.5 < 2.0e-3
 
+    # Beyond the light atom the lattice has fewer layers, so the shells stop there first. At the other sides the box goes on layer by layer.
+    # The older settings make one thick slab there, which describes electrons far out worse (n = 2 levels of a charge of 1 at neon).
+    neon_hydride = molecule(["Ne", "H"], [10.0, 1.0], [0.0, 1.9])
+    by_layer = cartesian_base_hamiltonian(neon_hydride; basis = (; q = 3))
+    one_slab = cartesian_base_hamiltonian(neon_hydride; basis = (; q = 3, xmax_parallel = 10.95, xmax_transverse = 10.0))
+    far(H) = eigen(Symmetric(H.kinetic + H.nuclear_attraction_unit_by_center[1]), 2:5).values .+ 0.125
+    @test all(0 .< far(by_layer) .< 0.017) && maximum(far(one_slab)) > 0.028
+    # The lattice across the bond is as fine as neon needs it. So the shells around hydrogen are long and thin, and get more functions along
+    # the bond. With 3 there, as across it, the 1s level of hydrogen would be 44 mHa too high.
+    @test 0 < level(by_layer; center_weights = [0, 1]) + 0.5 < 0.025
+    chromium_hydride = molecule(["Cr", "H"], [24.0, 1.0], [0.0, 3.13])
+    @test cartesian_base_working_basis(chromium_hydride; basis = (; q = 3)).terminal_basis.final_dimension == 787
+    @test_throws "a slab can have at most" cartesian_base_working_basis(chromium_hydride;
+        basis = (; q = 3, xmax_parallel = 11.565, xmax_transverse = 10.0))
+
     # The cut takes functions out at the end. So the others, and all that the basis says about them, stay the same.
     distance(r) = minimum(norm(r .- nucleus) for nucleus in hydride.atom_locations)
     cut = build(hydride, merge(basis, (; keep_within = 4.0)), supplement)
@@ -176,6 +191,17 @@ end
         @test helium("twins"; cutoff = 1.0e-4, settings...).residual.residual_dimension == 2
     end
 
+    # The call for any number of nuclei on a line also needs q alone, and gives each nucleus its own spacing.
+    expansion = coulomb_gaussian_expansion()
+    row(charges; settings...) = cartesian_collinear_working_basis([-0.7, 0.8], charges; q = 3, padding_parallel = 5.0, padding_transverse = 5.0,
+        expansion, settings...)
+    gaussians = basis_representation(legacy_bond_aligned_heteronuclear_gaussian_supplement("He", "cc-pVTZ", "H", "cc-pVDZ",
+        hydride.atom_locations; lmax = 1))
+    lowest(working, charges) = eigmin(Symmetric(cartesian_residual_gto_mwg_system(working, [-0.7, 0.8], charges;
+        supplement = gaussians, expansion).hamiltonian.one_body))
+    @test 0 < lowest(row([2.0, 1.0]), [2.0, 1.0]) - (-2.695457797100) < 2.0e-3
+    @test centers(row([2.0, 1.0])) == centers(row([2.0, 1.0]; core_spacing = [0.3, 0.6], transverse_spacing = [0.3, 0.6]))
+
     # What does not fit together stops.
     @test_throws "padding and radius" cartesian_base_hamiltonian(atom; basis = (; q = 3, padding = 5.0, radius = 5.0))
     @test_throws "only one of" cartesian_base_hamiltonian(hydride; basis = (; q = 3, xmax_parallel = 6.0))
@@ -198,7 +224,8 @@ end
     end
     pair(; settings...) = cartesian_collinear_working_basis([-1.5, 1.5], [1.0, 1.0]; settings...)
     expansion = coulomb_gaussian_expansion()
-    @test_throws "leave q out" cartesian_collinear_working_basis([-1.5, 1.5], [3.0, 1.0]; q = 3, expansion)
+    @test_throws "both core_spacing and transverse_spacing" pair(; q = 3, core_spacing = 0.6, expansion)
+    @test_throws "one number for each nucleus" pair(; q = 3, core_spacing = [0.6, 0.6, 0.6], transverse_spacing = 0.6, expansion)
     @test_throws "needs core_spacing, transverse_spacing, padding_transverse" pair(; padding_parallel = 4.0, core_side = 3,
         angular_reference_count = 3, outer_face_count = 3, tail_spacing = 2.8, angular_resolution_scale = 1.4, expansion)
     small = pair(; q = 3, padding_parallel = 4.0, padding_transverse = 4.0, expansion)

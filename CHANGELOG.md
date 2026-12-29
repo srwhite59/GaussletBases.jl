@@ -3,8 +3,13 @@
 ## Unreleased
 
 ### Added
+- `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` take two unlike nuclei, such as those of LiH. Each nucleus
+  has its own spacing and its own Gaussian set. Only `q` is needed now: the spacings and the size of the box have usual values.
+  New settings are `padding` (how far the box reaches beyond the nuclei), `keep_within` (gausslets farther than this from all nuclei
+  are left out) and `angular_resolution_scale` (1.0 instead of 1.4 puts more functions along the bond, for molecules with p electrons),
+  and for the Gaussians `leave_out`, `cutoff` and `below_cutoff`.
 - `cartesian_collinear_working_basis` and `cartesian_collinear_operators`: a nested basis and its matrices for any
-  number of nuclei on the z axis, such as a row of hydrogen atoms.
+  number of nuclei on the z axis, such as a row of hydrogen atoms. `q` alone is enough here too.
 - `coiflet_angular_profile`: another choice of localized functions on a sphere, which integrate low polynomials like a
   point. `evaluate_angular_basis` gives the values of the functions on a sphere in any direction.
 - `cubature_sphere_point_set` and `cubature_sphere_point_set_names`: 15 sets of points on the sphere with positive
@@ -37,6 +42,10 @@
 - Radial integrals of 1/r are taken panel by panel, up to the kink at equal radii. Version 0.2.1 summed over grid points.
   Its Hartree–Fock energies in a fine basis are too high, by 0.3 µHa for He, 0.6 for Li, 1.0 for Be and 7.9 for Ne. A
   radial grid of your own still gets the sum.
+- If the gausslets already describe a combination of the added Gaussians (an eigenvalue of 10⁻⁸ or less), the call stops
+  and says which function to leave out. Before, it left out the combination, which changed all other added functions of that atom, and the
+  energy could jump by some millihartree along a curve. `below_cutoff = :drop` still does this. With the usual spacing this concerns
+  single atoms only from q = 6 on, with cc-pV5Z or cc-pV6Z for Li, C, O and Ne.
 - Residual Gaussians are kept if their eigenvalue is above 10⁻⁸, before above 10⁻⁶. So a basis can hold a few more
   functions, and its energy can move by some millihartree. C₂ at R = 2.35 bohr with `ns = 5` goes from 2,119 to 2,121
   functions, and its Hartree–Fock energy rises by 2.6 mHa.

@@ -27,7 +27,7 @@ using GaussletBases, LinearAlgebra
 
 nuclei = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
             atom_locations = [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)], nup = 1, ndn = 1)
-basis = (; q = 5, core_spacing = 0.3, xmax_parallel = 10.7, xmax_transverse = 10.0)
+basis = (; q = 5)                               # functions along each edge of a shell
 gaussians = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1)
 
 molecule = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = gaussians).hamiltonian

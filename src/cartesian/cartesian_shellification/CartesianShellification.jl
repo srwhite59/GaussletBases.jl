@@ -37,21 +37,26 @@ abstract type ShellificationPolicy end
 
 """
     AtomOutwardShellification(; core_side = 5, q = core_side,
-                              bond_axis = :auto, audit_coverage = true)
+                              bond_axis = :auto, outer_by_layer = false,
+                              audit_coverage = true)
 
 Policy object for atom-outward terminal shellification. It supports the current
-one-center and bond-aligned diatomic geometry path.
+one-center and bond-aligned diatomic geometry path. With `outer_by_layer` the
+box of two atoms goes on growing by one layer at a time on the sides that still
+have room, when the shells have reached one side of the lattice.
 """
 struct AtomOutwardShellification <: ShellificationPolicy
     core_side::Int
     q::Int
     bond_axis::Symbol
+    outer_by_layer::Bool
     audit_coverage::Bool
 
     function AtomOutwardShellification(
         core_side::Integer,
         q::Integer,
         bond_axis::Symbol,
+        outer_by_layer::Bool,
         audit_coverage::Bool,
     )
         core_side > 0 && isodd(core_side) ||
@@ -59,7 +64,7 @@ struct AtomOutwardShellification <: ShellificationPolicy
         q > 0 || throw(ArgumentError("q must be a positive integer"))
         bond_axis in (:auto, :x, :y, :z) ||
             throw(ArgumentError("bond_axis must be :auto, :x, :y, or :z"))
-        return new(Int(core_side), Int(q), bond_axis, audit_coverage)
+        return new(Int(core_side), Int(q), bond_axis, outer_by_layer, audit_coverage)
     end
 end
 
@@ -67,8 +72,9 @@ AtomOutwardShellification(;
     core_side::Integer = 5,
     q::Integer = core_side,
     bond_axis::Symbol = :auto,
+    outer_by_layer::Bool = false,
     audit_coverage::Bool = true,
-) = AtomOutwardShellification(core_side, q, bond_axis, audit_coverage)
+) = AtomOutwardShellification(core_side, q, bond_axis, outer_by_layer, audit_coverage)
 
 """
     OneCenterShellification(; core_side = 5, q = core_side,
@@ -251,6 +257,7 @@ function shellify(
         core_side = policy.core_side,
         q = policy.q,
         bond_axis = policy.bond_axis,
+        outer_by_layer = policy.outer_by_layer,
         audit_coverage = policy.audit_coverage,
     )
     return _shellification_plan(raw, policy; metadata)

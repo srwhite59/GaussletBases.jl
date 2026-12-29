@@ -146,6 +146,7 @@ function raw_terminal_geometry(
     core_side::Int = 5,
     q::Int = core_side,
     bond_axis::Symbol = :auto,
+    outer_by_layer::Bool = false,
     audit_coverage::Bool = true,
 )
     shell_side = q
@@ -394,11 +395,18 @@ function raw_terminal_geometry(
     outer_mismatch_pieces(inner_box) =
         Tuple(_outer_mismatch_pieces(parent_box, inner_box, shell_side))
 
+    # What the shared shells leave over at the sides. One slab for each side covers the whole width of the lattice, however near
+    # its first layer is to the nuclei. With `outer_by_layer` the box grows on by one layer at a time on the sides that have room.
     function push_diatomic_outer_remainder!(current, axis, shell_index)
-        for piece in outer_mismatch_pieces(current)
-            push_region!(role = piece.role, region_kind = :outer_mismatch_slab,
-                outer_box = piece.box, shell_index = shell_index,
-                metadata = merge(piece.metadata, (; bond_axis = axis_symbol(axis))))
+        while !same_box(current, parent_box)
+            next = outer_by_layer ? ntuple(a -> max(first(current[a]) - 1, first(parent_box[a])):
+                min(last(current[a]) + 1, last(parent_box[a])), 3) : parent_box
+            for piece in _outer_mismatch_pieces(next, current, shell_side)
+                push_region!(role = piece.role, region_kind = :outer_mismatch_slab,
+                    outer_box = piece.box, shell_index = shell_index,
+                    metadata = merge(piece.metadata, (; bond_axis = axis_symbol(axis))))
+            end
+            current, shell_index = next, shell_index + 1
         end
     end
 

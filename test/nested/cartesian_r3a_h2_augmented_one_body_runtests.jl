@@ -1372,10 +1372,16 @@ println("cartesian_r3u_h2_facade_elapsed_s=", facade_elapsed)
     @test_logs (:warn, r"with 1 Gaussian functions, and the same set STO-3G now gives 2") match_mode = :any begin
         GaussletBases._plb_build_inputs(older, NamedTuple[])
     end
+    # A file also says which Gaussians were left out.
+    smaller = (; basis_by_center = ["cc-pVDZ", "cc-pVDZ"], lmax = 1, leave_out = [["s2"], ["s2"]])
+    GaussletBases.cartesian_residual_gto_mwg_hamiltonian(FACADE_SYSTEM; basis, supplement = smaller, hamfile = path)
+    recipe = GaussletBases._plb_recipe_from_artifact(path)
+    @test recipe.leave_out == smaller.leave_out && recipe.gaussian_count == 8
+    @test GaussletBases._plb_supplement_spec(recipe).leave_out == smaller.leave_out
     atom = (; atom_symbols = ["He"], nuclear_charges = [2.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 1)
     GaussletBases.cartesian_residual_gto_mwg_hamiltonian(atom; basis = (; ns = 4, core_spacing = 0.3, radius = 4.0),
         supplement = (; basis_by_center = ["STO-3G"], lmax = 0, uncontracted = false), hamfile = path)
     for one_atom in (path, atom)
-        @test_throws "two atoms" GaussletBases.build_protected_localized_ladder_bundle(one_atom; ns_values = [4], output_dir = mktempdir())
+        @test_throws "two equal atoms" GaussletBases.build_protected_localized_ladder_bundle(one_atom; ns_values = [4], output_dir = mktempdir())
     end
 end

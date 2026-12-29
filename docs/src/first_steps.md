@@ -70,7 +70,7 @@ ordinary basis set are added at each nucleus, where the density has a sharp peak
 ```julia
 nuclei = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
             atom_locations = [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)], nup = 1, ndn = 1)
-basis = (; q = 5, core_spacing = 0.3, xmax_parallel = 10.7, xmax_transverse = 10.0)
+basis = (; q = 5)
 gaussians = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1)
 
 molecule = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = gaussians)
@@ -83,8 +83,8 @@ println(size(h, 1), " functions")
 Some calls also print how long their parts take, for example those for nuclei on a line. `set_timing_live!(false)` turns this off.
 
 - `q` is the number of functions along an edge of a shell. It is the main setting: a larger q means more functions and a smaller error.
-- `core_spacing` is the distance between neighbors at a nucleus. The usual choice is 1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q.
-- `xmax_parallel` and `xmax_transverse` say how far the box reaches from the middle of the molecule, along its axis and across it.
+  The spacing at the nuclei and the size of the box have usual values, here 0.3 and 10 bohr beyond the nuclei. The page
+  [Molecules and chains](manual/molecules.md) says how to choose others.
 - `lmax = 1` takes the s and p functions of the basis set.
 - `nup` and `ndn` are the numbers of electrons with spin up and down. h and V do not depend on them.
 
@@ -224,8 +224,6 @@ At q = 5 the matrices take about 5 seconds, at q = 7 about 25 seconds and 4 GB o
 ## What it cannot do yet
 
 - **Nuclei at any place.** Today a basis has one atom, or several nuclei on a line. Water, for example, is not possible.
-- **Unlike nuclei in one simple call.** The call of this page takes one atom or two equal ones. For LiH you must choose all settings
-  yourself. The section [Unlike nuclei: lithium hydride](@ref) shows how.
 - **Solvers for many electrons.** The library gives h and V. It has Hartree–Fock for atoms and small solvers for two electrons. For
   more, hand h and V to another program.
 - **Pseudopotentials, forces and periodic systems.**
@@ -233,7 +231,7 @@ At q = 5 the matrices take about 5 seconds, at q = 7 about 25 seconds and 4 GB o
 ## Where to go next
 
 - [Atoms](manual/atoms.md): radial gausslets with harmonics, or with functions that are localized on the sphere too.
-- [Molecules and chains](manual/molecules.md): what the settings mean, chains of hydrogen atoms, unlike nuclei.
+- [Molecules and chains](manual/molecules.md): what the settings mean, lithium hydride, rows of atoms.
 - [The papers](papers.md): which function belongs to which paper.
 - [Examples](examples.md): short programs, each about one thing.
 - [Reference](reference/index.md): the description of every public function. In Julia, type `?` and the name.

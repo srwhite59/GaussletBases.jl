@@ -28,12 +28,14 @@ for it is on the page [The construction of Qiu and White](../../algorithms/qiu_w
 
 ## Order of the work
 
-`cartesian_residual_gto_mwg_system` (`cartesian_base_hamiltonian.jl`) does everything for one atom, or for two equal
-atoms on the z axis. It first makes G and its matrices. Then it calls four functions of `pqs_terminal_residual_gto.jl`.
+`cartesian_residual_gto_mwg_system` (`cartesian_base_hamiltonian.jl`) does everything for one atom, or for two atoms on
+the z axis. It first makes G and its matrices. Then it calls four functions of `pqs_terminal_residual_gto.jl`.
 `pqs_terminal_residual_gto_augmentation` makes R (steps 1 to 4). `pqs_terminal_residual_gto_augmented_products` and
 `pqs_terminal_residual_gto_augmented_unit_nuclear` make the one-electron matrices (step 5).
 `pqs_terminal_residual_gto_augmented_vee` makes the interaction V (steps 6 and 7). The final basis lists G first, then
-R. `cartesian_residual_gto_supplement_basis` takes the Gaussians from a named basis set, up to angular momentum `lmax`.
+R. `cartesian_residual_gto_supplement_basis` takes the Gaussians from a named basis set for each nucleus, up to angular
+momentum `lmax`, without the shells that `leave_out` names. With `keep_within` the call makes all matrices with the whole G
+and at the end takes out the rows and columns of the gausslets that are too far away. So R is the same as without a cut.
 A second method, for a row of atoms, takes the finished gausslet basis and the Gaussians themselves.
 
 ## Step 1. The overlaps
@@ -50,20 +52,26 @@ the Gaussians of one atom. After the projection their overlap matrix is
 
     M = S_II − X_Iᵀ X_I = U λ Uᵀ.
 
-`owner_residual_gaussian_block` (same file) keeps the combinations with λ > 1e-8. Other atoms do not enter here. A λ can
-be small for two reasons. The gausslets already contain the combination, or the atom's own Gaussians nearly depend on
-each other. M does not tell the two apart. No other rule drops a function. If no λ of an atom passes, that atom gets no
+A combination passes if λ > 1e-8 (`cutoff`). Other atoms do not enter here. A λ can be small for two reasons. The gausslets
+already contain the combination, or the atom's own Gaussians nearly depend on each other. M does not tell the two apart. No
+other rule drops a function.
+
+If a λ fails, the call stops (`check_independence`, same file). It takes away one shell after the other, always the one without
+which the smallest λ becomes largest, until all λ pass, and names these shells for `leave_out`. For a single atom with a usual set and the usual
+spacing this happens only from q = 6 on, and it is always one s function (Li, C, O and Ne with cc-pV5Z or cc-pV6Z).
+`below_cutoff = :drop` goes on without the combination, as version 0.2.1 did. If no λ of an atom passes, that atom then gets no
 residual Gaussians, and the code does not say so.
 
 ## Step 3. Two ways to make the functions of an atom orthonormal
 
 - *First way, if every λ passes:* the coefficients of the new functions are T\_A0 = M^(−1/2), as in Qiu and White. Each
   function stays close to one Gaussian. The label `r1_3_17` means atom 1, function 3, Gaussian 17.
-- *Second way, if at least one λ fails:* they are T\_A0 = U λ^(−1/2), only with the columns that pass, the largest λ
+- *Second way, if at least one λ fails and `below_cutoff = :drop`:* they are T\_A0 = U λ^(−1/2), only with the columns that pass, the largest λ
   first. Each function mixes all Gaussians of the atom. Its label looks like `r1_mode3`.
 
-So one λ near the threshold decides the shape of every function of its atom. The space hardly changes, but V in step 7
-depends on the single functions. The energy can therefore jump along a bond, or from one n\_s to the next. From the first
+In the second way one λ near the threshold decides the shape of every function of its atom. The space hardly changes, but V in
+step 7 depends on the single functions. The energy can therefore jump along a bond, or from one n\_s to the next. This is why the
+call stops instead. From the first
 way to the second, Hartree–Fock energies changed by −2.18 mHa (LiH, n\_s = 3), −0.02 mHa (LiH, n\_s = 5) and −2.61 mHa
 (C₂, n\_s = 5), and by about 0.02 mHa or less for He and Be. Neither way is always the more accurate one. The number of
 functions can change along a bond too. C₂ at n\_s = 7 keeps 50 functions at 2.35 bohr and 48 at 3.00.
@@ -138,7 +146,7 @@ V between two residual Gaussians is the same double integral with two MWGs. 1/r 
 
 | Value | Name | What it does |
 | :--- | :--- | :--- |
-| 1e-8 | `residual_occupation_cutoff` | the smallest λ that is kept; only the call for a row of atoms lets the user choose it |
+| 1e-8 | `residual_occupation_cutoff` | the smallest λ that passes; `cutoff` in the settings of the Gaussians |
 | 1e-10 | the same | in bases that should keep every Gaussian: the "numerical-complete" ones in `cartesian_protected_ladder_bundle.jl`, and those with parent functions |
 | 1e-6 | the same | in the private code for four hydrogens in a rectangle |
 | 1e-12 | `tau_neg_abs`, `tau_neg_rel` | the code stops if a λ is more negative |

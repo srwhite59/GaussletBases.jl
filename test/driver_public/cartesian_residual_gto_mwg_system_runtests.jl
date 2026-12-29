@@ -718,8 +718,8 @@ end
     @test cartesian_residual_gto_mwg_system(neon; basis, supplement).residual.residual_dimension == 38
     @test_throws "memory_limit_gib" cartesian_residual_gto_mwg_system(neon; basis, supplement, memory_limit_gib = 0.5)
     without(record, name) = Base.structdiff(record, NamedTuple{(name,)})
-    @test_throws "radius" cartesian_base_hamiltonian(neon; basis = without(basis, :radius))
-    @test_throws "padding" cartesian_base_hamiltonian(neon; basis = (; basis..., padding = 10.0))
+    @test_throws "radius" cartesian_base_hamiltonian(neon; basis = (; basis..., padding = 10.0))
+    @test_throws "Padding" cartesian_base_hamiltonian(neon; basis = (; basis..., Padding = 10.0))
     @test_throws "nup" cartesian_base_hamiltonian(without(neon, :nup); basis)
     @test_throws "l_max" cartesian_residual_gto_mwg_system(neon; basis, supplement = (; supplement..., l_max = 1))
 end

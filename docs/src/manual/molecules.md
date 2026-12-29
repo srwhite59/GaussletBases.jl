@@ -1,14 +1,14 @@
 # Molecules and chains
 
-This page says what the settings of a molecular basis mean, and how to treat unlike nuclei and chains of atoms. The hydrogen molecule from
+This page says what the settings of a molecular basis mean, and treats lithium hydride and chains of atoms. The hydrogen molecule from
 beginning to end, with errors for many settings, is on the page [First steps](../first_steps.md).
 
 Today the nuclei must lie on a line, the z axis:
 
 | System | Call |
 | :--- | :--- |
-| one atom, or two equal atoms | [`cartesian_residual_gto_mwg_system`](@ref) with Gaussians, [`cartesian_base_hamiltonian`](@ref) without |
-| any nuclei on a line | [`cartesian_collinear_working_basis`](@ref) for the basis, then [`cartesian_residual_gto_mwg_system`](@ref) or [`cartesian_collinear_operators`](@ref) |
+| one atom, or two atoms | [`cartesian_residual_gto_mwg_system`](@ref) with Gaussians, [`cartesian_base_hamiltonian`](@ref) without |
+| any number of nuclei on a line | [`cartesian_collinear_working_basis`](@ref) for the basis, then [`cartesian_residual_gto_mwg_system`](@ref) or [`cartesian_collinear_operators`](@ref) |
 | long chains of hydrogen atoms, one function per plane | [`sliced_hydrogen_chain`](@ref) |
 
 ## How the basis is made
@@ -33,31 +33,34 @@ the integral diagonal approximation, which is the name of this V.
 
 ## The settings
 
+`q` is the only setting that you must choose:
+
 ```julia
 using GaussletBases, LinearAlgebra
 
-nuclei = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
-            atom_locations = [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)], nup = 1, ndn = 1)
-basis = (; q = 4, core_spacing = 0.3, xmax_parallel = 6.7, xmax_transverse = 6.0)
+nuclei = (; atom_symbols = ["Li", "H"], nuclear_charges = [3.0, 1.0],
+            atom_locations = [(0.0, 0.0, 0.0), (0.0, 0.0, 3.015)], nup = 2, ndn = 2)
 gaussians = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1)
-molecule = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = gaussians)
+molecule = cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 3), supplement = gaussians)
 ```
 
-A single atom sits at (0, 0, 0). For an atom, `radius` takes the place of the two lengths `xmax_parallel` and `xmax_transverse`.
+A single atom sits at (0, 0, 0). These are the settings of the gausslets. All lengths are in bohr:
 
-| Setting | Meaning | Advice |
-| :--- | :--- | :--- |
-| `q` | functions along each edge of a shell, and across the cube at a nucleus (one more for even q) | 4 or 5 to start with. Then compare with q + 1. |
-| `core_spacing` | distance between neighbors at a nucleus, in bohr | 1.2/(Z(q − 1)) for odd q, 1.2/(Zq) for even q |
-| `xmax_parallel` | from the middle of the molecule to the end of the lattice, along the axis | half the bond length plus 6 to 10 bohr |
-| `xmax_transverse`, `radius` | the same across the axis, or for an atom | 6 to 10 bohr |
-| `tail_spacing` | limit of the distance between neighbors very far out, 10 bohr if not given | leave it. The papers use 2.8. For H₂ at q = 5 that takes 30 percent more functions and lowers the exact error from 0.65 to 0.51 mHa. |
-| `nesting` | the kind of shells: `:pqs` (not given), or `:wl` for White–Lindsey shells | leave it |
+| Setting | Meaning | If not given | Advice |
+| :--- | :--- | :--- | :--- |
+| `q` | functions along each edge of a shell, and across the cube at a nucleus (one more for even q) | | 5 to start with. 3 is enough only up to beryllium, see [Atoms with p electrons](@ref). Then compare with q + 1. |
+| `core_spacing` | distance between neighbors at a nucleus: a number, or a list with one for each nucleus | 1.2/(Z(q − 1)) for odd q, 1.2/(Zq) for even q | leave it |
+| `padding` | how far the lattice reaches beyond the nuclei | 10 | 6 is enough for small atoms. Take more for negative ions and excited states. |
+| `keep_within` | gausslets farther than this from all nuclei are left out | all are kept | only to save functions in a large box |
+| `tail_spacing` | limit of the distance between neighbors very far out | 10 | leave it. The papers use 2.8. For H₂ at q = 5 that takes 30 percent more functions and lowers the exact error from 0.65 to 0.51 mHa. |
+| `angular_resolution_scale` | for two atoms: how far apart the functions stand along a long shell around both, compared with those around one atom | 1.4 | 1.0 for molecules with p electrons |
+| `nesting` | the kind of shells: `:pqs`, or `:wl` for White–Lindsey shells | `:pqs` | leave it |
 
 For the Gaussians, `basis_by_center` names a basis set for each nucleus, and `lmax` is the largest angular momentum that is taken from
 it. With `lmax = 1` these are the s and p functions. s and p are enough for the peak at a nucleus. d functions lower the correlation
 error a little more. `uncontracted = true` takes every Gaussian of the set as a function of its own. `basisfile` names a file with sets
-of your own, in the form that [`legacy_atomic_gaussian_supplement`](@ref) shows. The library has these sets, among others:
+of your own, in the form that [`legacy_atomic_gaussian_supplement`](@ref) shows. With large q and a large set the gausslets may already
+describe a combination of the Gaussians. Then the call stops and says what to write for `leave_out`. The library has these sets, among others:
 
 | Atom | Sets |
 | :--- | :--- |
@@ -93,27 +96,88 @@ quantum chemistry: `one_body_hamiltonian(ham; center_weights = [1, 0])` keeps th
 
 What you can ask about the functions themselves is in the table under [Something of your own](@ref).
 
-## Unlike nuclei: lithium hydride
+## Lithium hydride
 
-For unlike nuclei there is no single call yet. You choose the settings of the lattice yourself, place the Gaussians on the nuclei, and
-then call the same function as above. `spacing` is the usual one for the larger charge, and the box ends 10 bohr beyond the nuclei.
-`tail_spacing` is the limit of the distance between neighbors very far out. At the end of this box they are 3 to 4 bohr apart. The
-description of [`cartesian_collinear_working_basis`](@ref) explains the other settings:
+With more than one orbital for each spin, Hartree–Fock also has exchange. The density matrix of each spin replaces the orbital of the page
+[First steps](../first_steps.md):
 
 ```julia
-z, Z = [-1.5075, 1.5075], [3.0, 1.0]              # Li and H, 3.015 bohr apart
-q = 3
-spacing = 1.2 / (maximum(Z) * (q - 1))            # for even q: 1.2 / (maximum(Z) * q)
-expansion = coulomb_gaussian_expansion()          # 1/r as a sum of Gaussians
-
-working = cartesian_collinear_working_basis(z, Z; expansion,
-    core_spacing = spacing, transverse_spacing = spacing,
-    padding_parallel = 10.0, padding_transverse = 10.0,
-    core_side = isodd(q) ? q : q + 1, angular_reference_count = q, outer_face_count = q,
-    tail_spacing = 10.0, angular_resolution_scale = 1.4)
+function hartree_fock(h, V, up, down)             # electrons with spin up and down
+    occupy(F, k) = k == 0 ? zero(F) : (C = eigen(Symmetric(F), 1:k).vectors; C * C')
+    A, B, before = occupy(h, up), occupy(h, down), Inf
+    for step in 1:500
+        n = diag(A) + diag(B)
+        J = Diagonal(V * n)
+        energy = dot(h, A + B) + (dot(n, V, n) - dot(A, V .* A) - dot(B, V .* B)) / 2
+        abs(energy - before) < 1e-9 && return (; energy, density = n)
+        before = energy
+        A = (A + occupy(h + J - V .* A, up)) / 2  # half of the old matrix keeps it steady
+        B = (B + occupy(h + J - V .* B, down)) / 2
+    end
+    error("Hartree-Fock did not converge")
+end
 ```
 
-This function puts Gaussians from the library's sets on any number of nuclei on the z axis:
+Now the molecule, and each atom in the basis of the molecule:
+
+```julia
+ham = molecule.hamiltonian
+V = ham.electron_electron_ida
+result = hartree_fock(one_body_hamiltonian(ham), V, 2, 2)
+hydride = result.energy + nuclear_repulsion(ham)
+lithium = hartree_fock(one_body_hamiltonian(ham; center_weights = [1, 0]), V, 2, 1).energy
+hydrogen = hartree_fock(one_body_hamiltonian(ham; center_weights = [0, 1]), V, 1, 0).energy
+println("LiH ", hydride, " Ha, binding energy ", lithium + hydrogen - hydride, " Ha")
+```
+
+This gives −7.98535 Ha and 0.04928 Ha. The exact Hartree–Fock values are −7.98735 Ha and 0.05460 Ha. These are the errors in mHa for
+other q:
+
+| q | Functions without Gaussians | Error for LiH | Functions with Gaussians | LiH | Li | H | Binding energy |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 3 | 441 | 124.7 | 463 | 2.0 | −3.5 | 0.2 | −5.3 |
+| 4 | 962 | 132.0 | 984 | −9.9 | −9.1 | 0.1 | 1.0 |
+| 5 | 1,499 | 11.6 | 1,521 | 0.3 | 0.0 | 0.1 | −0.2 |
+
+**With Gaussians the energies can be too low.** V is an approximation, so an energy can lie below the exact one. A part of the error is the
+same in the molecule and in its atoms and cancels in their difference.
+
+This loop settles for closed shells. For an atom with a partly filled p shell, such as boron, it may go in circles. For a single atom
+[`uhf_scf`](@ref) finds the ground state, see [Atoms](atoms.md).
+
+## Atoms with p electrons
+
+At q = 3 and 4 the gausslets miss a part of the p orbitals of a heavier atom, and the added Gaussians take it. There the simple Gaussian that
+stands for the function makes the repulsion too weak, and the energy falls far below the exact one. The number of electrons in the added
+Gaussians shows it:
+
+```julia
+n = result.density
+println(sum(n) - sum(n[gausslet_range(molecule)]), " electrons in the added Gaussians")
+```
+
+For LiH at q = 3 it is 0.0148 of four electrons. These are errors of the Hartree–Fock energy in mHa, with the s and p functions of cc-pV5Z
+(cc-pVTZ for H), and behind each one the electrons in the added Gaussians:
+
+| System | q = 3 | q = 4 | q = 5 |
+| :--- | :--- | :--- | :--- |
+| Be | 14.5 (0.007) | −12.8 (0.011) | 0.4 (0.0001) |
+| FH, 1.733 bohr | −402 (0.194) | −171 (0.050) | −11.0 (0.006) |
+| C₂, 2.348 bohr | −88 (0.081) | −94 (0.046) | −3.4 (0.004) |
+| N₂, 2.074 bohr | −773 (0.433) | −225 (0.075) | −4.7 (0.006) |
+| CO, 2.132 bohr | −485 (0.280) | −172 (0.061) | −9.8 (0.008) |
+| Ne | −363 (0.224) | −170 (0.044) | −4.7 (0.003) |
+
+So take q = 5 or more as soon as p orbitals are occupied. In a molecule a part of what is left at
+q = 5 comes from the long shells around both atoms, where the functions stand too far apart along the bond. The setting
+`angular_resolution_scale = 1.0`, in place of 1.4, puts them closer. The error is then −1.4 mHa for N₂, with 2,223 functions instead of
+1,853, and −3.1 mHa for CO, with 2,221 instead of 1,869. C₂ gains nothing. q = 6 costs more and does less for N₂: −5.9 mHa with 3,604
+functions.
+
+## Three and more nuclei on a line
+
+[`cartesian_collinear_working_basis`](@ref) makes the basis, and [`cartesian_residual_gto_mwg_system`](@ref) then takes it in place of the
+system. Here you place the Gaussians on the nuclei yourself, with this function:
 
 ```julia
 function gaussians_at(sets, z; lmax = 1)
@@ -128,71 +192,20 @@ function gaussians_at(sets, z; lmax = 1)
     end
     return CartesianGaussianShellSupplementRepresentation3D(:nuclei_on_a_line, moved, (;))
 end
-supplement = gaussians_at([("Li", "cc-pVTZ"), ("H", "cc-pVTZ")], z)
 ```
 
-With more than one orbital for each spin, Hartree–Fock also has exchange. The density matrix of each spin replaces the orbital of the page
-[First steps](../first_steps.md):
-
-```julia
-function hartree_fock(h, V, up, down)             # electrons with spin up and down
-    occupy(F, k) = k == 0 ? zero(F) : (C = eigen(Symmetric(F), 1:k).vectors; C * C')
-    A, B, before = occupy(h, up), occupy(h, down), Inf
-    for step in 1:500
-        n = diag(A) + diag(B)
-        J = Diagonal(V * n)
-        energy = dot(h, A + B) + (dot(n, V, n) - dot(A, V .* A) - dot(B, V .* B)) / 2
-        abs(energy - before) < 1e-9 && return energy
-        before = energy
-        A = (A + occupy(h + J - V .* A, up)) / 2  # half of the old matrix keeps it steady
-        B = (B + occupy(h + J - V .* B, down)) / 2
-    end
-    error("Hartree-Fock did not converge")
-end
-```
-
-Now the molecule, and each atom in the basis of the molecule. A charge of almost zero removes a nucleus and keeps its functions:
-
-```julia
-function energy(Z, up, down)
-    m = cartesian_residual_gto_mwg_system(working, z, Z; supplement, expansion).hamiltonian
-    return hartree_fock(m.one_body, m.electron_electron_ida, up, down) + m.nuclear_repulsion
-end
-hydride = energy([3.0, 1.0], 2, 2)
-lithium = energy([3.0, 1e-12], 2, 1)
-hydrogen = energy([1e-12, 1.0], 1, 0)
-println("LiH ", hydride, " Ha, binding energy ", lithium + hydrogen - hydride, " Ha")
-```
-
-This gives −8.01678 Ha and 0.05760 Ha. The exact Hartree–Fock values are −7.98735 Ha and 0.05460 Ha. These are the errors in mHa for
-other q:
-
-| q | Spacing | Functions | LiH without Gaussians | LiH | Li | H | Binding energy |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 3 | 0.2 | 643 | 211.7 | −29.4 | −26.6 | 0.2 | 3.0 |
-| 4 | 0.1 | 1,404 | 118.0 | −7.1 | −4.4 | 0.1 | 2.7 |
-| 5 | 0.1 | 1,805 | 32.9 | −2.2 | 0.6 | 0.1 | 2.8 |
-
-**With Gaussians the energies are too low.** V is an approximation, so an energy can lie below the exact one. A large part of the error
-is the same in the molecule and in its atoms and cancels in their difference. About 3 mHa of the binding energy remain at all three q.
-More functions far from the nuclei help a little: with `tail_spacing = 2.8` and q = 5, 2,153 functions give an error of −1.1 mHa for
-LiH.
-
-The spacing at the hydrogen nucleus is here as fine as at lithium. This takes more functions than hydrogen needs.
-
-## Chains of atoms
-
-For hydrogen atoms on a line q alone is enough. It sets the spacing, the box reaches 10 bohr beyond the outermost atoms, and `tail_spacing`
-is 2.8:
+Again q alone is enough. The spacing at each nucleus is the usual one, the box reaches 10 bohr beyond the outermost nuclei, and
+`tail_spacing` is 2.8. This is a row of four hydrogen atoms:
 
 ```julia
 z, Z = [-2.7, -0.9, 0.9, 2.7], ones(4)
+expansion = coulomb_gaussian_expansion()          # 1/r as a sum of Gaussians
 working = cartesian_collinear_working_basis(z, Z; q = 4, expansion)
 supplement = gaussians_at(fill(("H", "cc-pVTZ"), 4), z)
-chain = cartesian_residual_gto_mwg_system(working, z, Z; supplement, expansion).hamiltonian
-h, V = chain.one_body, chain.electron_electron_ida
+row = cartesian_residual_gto_mwg_system(working, z, Z; supplement, expansion).hamiltonian
+h, V = row.one_body, row.electron_electron_ida
 println(size(h, 1), " functions, ",
-        hartree_fock(h, V, 2, 2) + chain.nuclear_repulsion, " Ha")
+        hartree_fock(h, V, 2, 2).energy + row.nuclear_repulsion, " Ha")
 ```
 
 This gives 1,205 functions and −2.18305 Ha. `cartesian_collinear_operators(working, z, Z; expansion)` leaves the Gaussians out. These
