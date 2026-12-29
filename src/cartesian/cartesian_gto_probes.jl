@@ -10,7 +10,7 @@ function _gto_working_representation(working)
     )
     _cartesian_supports_gto_overlap(representation) || throw(
         ArgumentError(
-            "gto_overlap_matrix supports explicit Cartesian product, nested fixed-block, and hybrid residual-Gaussian Cartesian working bases with exact factorized sidecars or dense parent analytic GTO sidecars; got parent_kind :$(representation.metadata.parent_kind)",
+            "gto_overlap_matrix takes a product basis, a nested basis, or one of these with residual Gaussians of one atom or of two atoms on an axis; got parent_kind :$(representation.metadata.parent_kind)",
         ),
     )
     return representation
@@ -200,21 +200,17 @@ function _gto_raw_components(
 )
     if representation.metadata.parent_kind == :cartesian_product_basis
         nraw = representation.metadata.final_dimension
-        factorized = _cartesian_optional_factorized_parent_basis(representation)
-        return merge(
-            (
-                cartesian_representation = representation,
-                supplement_representation = _cartesian_empty_supplement_representation(),
-                raw_to_final = Matrix{Float64}(I, nraw, nraw),
-                exact_cartesian_supplement_overlap = nothing,
-                exact_supplement_overlap = nothing,
-            ),
-            isnothing(factorized) ? (;) : (factorized_cartesian_parent_basis = factorized,),
+        return (
+            cartesian_representation = representation,
+            supplement_representation = _cartesian_empty_supplement_representation(),
+            raw_to_final = Matrix{Float64}(I, nraw, nraw),
+            exact_cartesian_supplement_overlap = nothing,
+            exact_supplement_overlap = nothing,
         )
     elseif representation.metadata.parent_kind == :cartesian_plus_supplement_raw
         _cartesian_supports_gto_overlap(representation) || throw(
             ArgumentError(
-                "gto_overlap_matrix requires hybrid residual-Gaussian representations to expose an exact factorized sidecar or dense parent analytic GTO sidecar",
+                "gto_overlap_matrix does not support this basis with residual Gaussians. It takes the ones of `ordinary_cartesian_qiu_white_operators`",
             ),
         )
         raw_to_final = representation.coefficient_matrix === nothing ?
@@ -228,9 +224,6 @@ function _gto_raw_components(
             cartesian_representation = representation.parent_data.cartesian_parent_representation,
             supplement_representation = representation.parent_data.supplement_representation,
             raw_to_final = raw_to_final,
-            factorized_cartesian_parent_basis =
-                hasproperty(representation.parent_data, :factorized_cartesian_parent_basis) ?
-                representation.parent_data.factorized_cartesian_parent_basis : nothing,
             exact_cartesian_supplement_overlap =
                 hasproperty(representation.parent_data, :exact_cartesian_supplement_overlap) ?
                 representation.parent_data.exact_cartesian_supplement_overlap : nothing,

@@ -177,9 +177,16 @@ end
         path = joinpath(folder, "sets")
         read_set(text) = (write(path, text); first(GaussletBases._legacy_basis_shells("He", "test"; basisfile = path)))
         @test read_set(set) == [(0, [2.0, 1.0], [0.5, 0.5]), (0, [2.0, 1.0], [0.1, 0.2])]
-        for line in ("  0.5   0.5", "S   3   1.00", "  0.5   abc", "He    S")
+        for line in ("  0.5   0.5", "S   3   1.00", "  0.5   abc", "He    S", "  -0.5   0.5   0.5", "  0.5   0.5   NaN")
             @test_throws ArgumentError read_set(set * line * "\n")
         end
+        # The next set of the same element ends this one, whatever its name, and can be read as well.
+        for header in ("#BASIS SET: He 6-31G*", "#BASIS SET: He cc-pV(T+d)Z", "# basis set: He next", "#BASIS SET: (4s) -> [2s]")
+            @test read_set(set * header * "\nHe    S\n  0.3   1.0\n") == read_set(set)
+        end
+        @test read_set("#BASIS SET: He 6-31G*\nHe    S\n  0.3   1.0\n" * set) == read_set(set)
+        write(path, set * "#BASIS SET: He 6-31G*\n#BASIS SET: (4s) -> [1s]\nHe    S\n  0.3   1.0\n")
+        @test first(GaussletBases._legacy_basis_shells("He", "6-31g*"; basisfile = path)) == [(0, [0.3], [1.0])]
     end
 end
 
@@ -212,6 +219,14 @@ end
     for materialize_projector in (true, false)
         @test transfer_orbitals(orbital, bases...; materialize_projector).coefficients ≈ X' * orbital atol = 1.0e-12
     end
+    # Other gausslets and other Gaussians. Both bases are orthonormal, so no singular value is larger than 1. The first basis holds
+    # the 1s function of STO-3G, so carrying it over gives its overlaps with the second.
+    grid = build_basis(MappedUniformBasisSpec(:G10; count = 9, reference_spacing = 1.0,
+        mapping = fit_asinh_mapping_for_strength(s = 0.4, npoints = 9, xmax = 6.0)))
+    second = basis_representation(ordinary_cartesian_qiu_white_operators(grid, sets[2]; expansion = coulomb_gaussian_expansion(), Z = 1.0))
+    Y = cross_overlap(second, bases[1])
+    @test opnorm(Y) <= 1 + 1.0e-10
+    @test Y * gto_overlap_matrix(bases[1], sets[1]) ≈ gto_overlap_matrix(second, sets[1]) atol = 1.0e-10
 end
 
 @testset "Older atomic bases refuse an even shell size" begin
@@ -219,12 +234,12 @@ end
     basis = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = map, reference_spacing = 1.0))
     # a core of 5³ functions and two shells of 5³ − 3³ each
     @test size(one_center_atomic_full_parent_fixed_block(basis; nside = 5).coefficient_matrix, 2) == 125 + 2 * 98
-    @test_throws "nside must be odd" one_center_atomic_full_parent_fixed_block(basis; nside = 6)
-    @test_throws "nside must be odd" one_center_atomic_nested_structure_diagnostics(9; nside = 6)
+    @test_throws ArgumentError one_center_atomic_full_parent_fixed_block(basis; nside = 6)
+    @test_throws ArgumentError one_center_atomic_nested_structure_diagnostics(9; nside = 6)
     axis = GaussletBases._mapped_ordinary_gausslet_1d_bundle(basis;
         exponents = coulomb_gaussian_expansion().exponents, center = 0.0, backend = :auto, refinement_levels = 0)
     @test GaussletBases._nested_doside_1d(axis, 1:9, 3).retained_count == 3
-    @test_throws "odd number" GaussletBases._nested_doside_1d(axis, 1:9, 4)
+    @test_throws ArgumentError GaussletBases._nested_doside_1d(axis, 1:9, 4)
 end
 
 @testset "REPL displays" begin

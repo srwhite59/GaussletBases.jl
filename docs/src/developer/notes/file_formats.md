@@ -146,9 +146,10 @@ Gaussians and returns some data under other names (`C_occ`, `density_AA`). The c
 
 *Order.* Radial function by radial function, from the nucleus outward. Within each, l rises, and m runs from −l to l.
 
-*Harmonics.* V belongs to complex harmonics Y_lm, and keeps only the terms diagonal in the channels. Since version 0.3.0
-`meta/manifest/interaction/harmonics` and `…/complete` say so. `complete` is true only for s functions alone. Real
-harmonics give other numbers for m ≠ 0. The sign of a harmonic does not matter here.
+*Harmonics.* V belongs to complex harmonics Y_lm, and keeps only the terms diagonal in the channels.
+`meta/manifest/interaction/harmonics` and `…/complete` say so. Files of version 0.2.1 and before lack these two entries.
+`complete` is true only for s functions alone. Real harmonics give other numbers for m ≠ 0. The sign of a harmonic does not
+matter here.
 
 `write_sliced_ham_jld2` and `write_atomic_hamv6_jld2` store the same matrices in blocks. A *slice* is one radial function
 with all its channels. `layout/offs` holds the first index of each slice, `basis/l_flat` and `basis/m_flat` l and m of

@@ -97,6 +97,7 @@ end
 function _plb_basis_spec(recipe)
     if hasproperty(recipe, :radius)
         return (; q = recipe.ns, core_spacing = recipe.core_spacing,
+            source_span = _plb_get(recipe, :source_span, :ordinary),
             s_factor = _plb_get(recipe, :s_factor, 1.0),
             coulomb_accuracy = _plb_get(recipe, :coulomb_accuracy, :high),
             radius = recipe.radius,
@@ -105,6 +106,7 @@ function _plb_basis_spec(recipe)
     end
     return (; ns = recipe.ns, q = recipe.ns,
         nesting = _plb_get(recipe, :nesting, :pqs),
+        source_span = _plb_get(recipe, :source_span, :ordinary),
         core_spacing = recipe.core_spacing,
         s_factor = _plb_get(recipe, :s_factor, 1.0),
         coulomb_accuracy = _plb_get(recipe, :coulomb_accuracy, :high),
