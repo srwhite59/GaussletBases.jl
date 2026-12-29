@@ -24,10 +24,11 @@
   it goes from −2.87895 to −2.90040 Ha with p functions, and to −2.90263 Ha with d functions. With s functions alone
   nothing changes.
 - The Hartree–Fock reference that `build_atomic_injected_angular_hf_style_benchmark` gives for comparison now has the
-  complete exchange. It changes for every atom with occupied p functions: for O from −73.912 to −74.690, for Ne from
-  −126.704 to −128.547, for Mg from −196.982 to −199.615 Ha. The energies of the angular gausslets themselves do not
-  change. If one of the two Hartree–Fock iterations does not converge, there is a warning now. The fields
-  `projected_exact_interaction` and `exact_interaction` of the result are gone, because they held incomplete interactions.
+  complete exchange. It changes for every atom with occupied p functions: for Ne from −126.704 to −128.547, for Mg from
+  −196.982 to −199.615 Ha. The energies of the angular gausslets themselves do not change. There is a warning now if one of
+  the two Hartree–Fock iterations does not converge, and one if a shell is partly filled, as in C or O: then the reference
+  can be in another state than the angular gausslets. The fields `projected_exact_interaction` and `exact_interaction` of
+  the result are gone, because they held incomplete interactions.
 - `lanczos_ground_state` no longer fails after a few hundred steps with a message from LAPACK.
 - `write_fullida_dense_jld2`, `write_sliced_ham_jld2` and `write_atomic_hamv6_jld2` print a warning if the atom has p,
   d, … functions, because their files can hold only a part of the interaction. The files say so too, in
@@ -42,8 +43,9 @@
 - Gaussian basis sets are read completely. Before, a shell with several columns of coefficients was skipped: cc-pVDZ of B,
   C, O, F and Ne kept one s function of three, and the set `cc-pVDZ-uncon` of N lost two. In cc-pV5Z of Cr the last shell
   (l = 6) was lost. The reader now stops at a line that it cannot read. With `uncontracted = true` each primitive counts
-  once, also when two contracted functions share it. This changes 28 sets. The functions span the same space as before, but
-  the centers and widths of residual Gaussians change, and so do energies: for Be with cc-pVTZ and q = 4 by −0.6 mHa.
+  once, also when two contracted functions share it. This changes 28 sets: the seven above, which get back what they had
+  lost, and 21 others. Those 21 span the same space as before, but the centers and widths of their residual Gaussians
+  change, and so do energies: for Be with cc-pVTZ and q = 4 by −0.6 mHa.
 - `cross_overlap`, `basis_projector` and `transfer_orbitals` are right for the older bases with contracted residual
   Gaussians (`ordinary_cartesian_qiu_white_operators`). Between two bases with the same gausslets, the overlap of these
   Gaussians with the gausslets came out wrong if the Gaussians differed, or if one basis had none. Two bases that differ in
@@ -64,8 +66,9 @@
   they built the basis of `nside - 1` without a message. To repeat such a run, ask for `nside - 1`.
   `cartesian_base_hamiltonian` takes even sizes, and so do the older functions for two atoms, as always.
 - At even `q` the default core spacing is 1.2/(Zq) bohr, before 1.2/[Z(q − 1)]. It is used by
-  `cartesian_collinear_working_basis` when you give `q` alone. To repeat an older row of hydrogen atoms at even `q`, set both
-  `core_spacing` and `transverse_spacing` to 1.2/(q − 1).
+  `cartesian_collinear_working_basis` when you give `q` alone. For a single H atom the lowest level goes from −0.494135 to
+  −0.492817 Ha at q = 4, and from −0.499755 to −0.499789 Ha at q = 6. To repeat an older row of hydrogen atoms at even `q`,
+  set both `core_spacing` and `transverse_spacing` to 1.2/(q − 1).
 - The set cc-pVTZ of Be has its primitive with exponent 0.1101 again. It was missing in both contracted s functions. The
   Hartree–Fock energy of Be falls by 0.7 mHa at q = 5 and a spacing of 0.15 bohr, and by 17.7 mHa in the Gaussians alone.
 
@@ -131,14 +134,16 @@
 - `cartesian_base_hamiltonian` and the calls like it say what is wrong if a box does not suit the molecule: it is too
   small, too long in one direction, or the nuclei are too far apart for it. Before, the message was that a "path" is "not
   yet wired to a terminal basis".
-- Files of Hamiltonians record the commit or the version of the library that wrote them, as `library_commit`. Files of
-  localized Hamiltonians and of reference densities had the commit of the folder in which Julia ran.
+- Files of Hamiltonians in Cartesian gausslets record the commit or the version of the library that wrote them, as
+  `library_commit`. Files of localized Hamiltonians and of reference densities had the commit of the folder in which
+  Julia ran.
 - Files of a molecule with residual Gaussians record the family of the gausslets, `reference_spacing` and `tail_spacing`,
   the spacings of the lattice in the middle and far from the nuclei. Without them a basis with other values than 1 and 10
-  bohr could not be rebuilt from its file. Files of contact integrals record the signs of the harmonics. Files of H₂ at one geometry no longer
-  hold a fixed number, `h2_self_coulomb_reference`, that was not computed.
+  bohr could not be rebuilt from its file. Files of contact integrals record the signs of the harmonics. Files of H₂ at
+  one geometry no longer hold a fixed number, `h2_self_coulomb_reference`, that was not computed.
 - Residual Gaussians of uncontracted sets with very narrow functions, such as cc-pV5Z of Ne, can be built. Before, the call
-  stopped, because the grid on which they are made orthonormal was a little too coarse.
+  stopped, because the grid on which they are made orthonormal was a little too coarse. With the finer grid, matrix
+  elements of sets with narrow functions change by up to 10⁻⁶ Ha, energies by less than 10⁻⁸ Ha.
 - Residual Gaussians need much less memory. For Cr₂ with s, p and d functions at q = 5 it is 7 GiB in all. Before, the call
   expected to need 24 and stopped on every computer, because its limit was fixed in the code. The limit is now an option of
   `cartesian_residual_gto_mwg_system`, `memory_limit_gib`, with the value 16 unless you choose another. A call that needs

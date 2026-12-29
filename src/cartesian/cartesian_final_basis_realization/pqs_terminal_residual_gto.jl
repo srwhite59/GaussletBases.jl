@@ -92,16 +92,6 @@ function _r3_validate_base_hamiltonian(base_hamiltonian, residual)
     return center_count
 end
 
-function _r3_validate_same_construction_nuclear_charges(nuclear_charges, base_hamiltonian)
-    charges = Float64.(collect(nuclear_charges))
-    base_charges = Float64.(collect(base_hamiltonian.nuclear_charges))
-    length(charges) == length(base_charges) ||
-        throw(DimensionMismatch("R3 same-construction nuclear charge count must match base Hamiltonian"))
-    charges == base_charges ||
-        throw(ArgumentError("R3 same-construction nuclear charges must match base Hamiltonian"))
-    return nothing
-end
-
 function pqs_terminal_residual_gto_augmented_hamiltonian(
     base_hamiltonian,
     basis::CartesianTerminalBasisRealization,
@@ -135,38 +125,6 @@ function pqs_terminal_residual_gto_augmented_vee(base_hamiltonian, basis::Cartes
     return CRG.assemble_residual_ida_interaction(
         base_hamiltonian.electron_electron_ida, basis, bundles, residual,
         augmented_operators; expansion)
-end
-
-function pqs_terminal_residual_gto_augmented_hamiltonian(
-    base_hamiltonian,
-    basis::CartesianTerminalBasisRealization,
-    bundles,
-    supplement,
-    atom_locations,
-    nuclear_charges;
-    expansion,
-)
-    _r3_validate_same_construction_nuclear_charges(nuclear_charges, base_hamiltonian)
-    _r3_validate_pgdg_expansion(bundles, expansion)
-    supplement_blocks = _r3a_qw_blocks(basis, bundles, supplement, atom_locations,
-        expansion)
-    nuclei_value = CRG.residual_gaussian_float_centers(atom_locations)
-    labels = CRG.residual_gaussian_candidate_labels(supplement)
-    centers = CRG.residual_gaussian_candidate_centers(supplement)
-    owners = Int[CRG.residual_candidate_owner(center, nuclei_value) for center in centers]
-    S_AA = Matrix{Float64}(
-        getfield(_GB_PARENT, :_cartesian_supplement_cross_overlap)(supplement, supplement))
-    residual = CRG._build_residual_gaussian_basis(
-        _terminal_residual_finalizer(basis, bundles, supplement),
-        basis.final_dimension, supplement_blocks.mixed.overlap, S_AA, labels, centers, owners)
-    augmented_operators = pqs_terminal_residual_gto_augmented_operators(
-        basis, bundles, nothing, supplement, residual, atom_locations, nuclear_charges;
-        expansion, supplement_blocks,
-        base_kinetic = base_hamiltonian.kinetic,
-        base_unit_nuclear = base_hamiltonian.nuclear_attraction_unit_by_center)
-    return pqs_terminal_residual_gto_augmented_hamiltonian(
-        base_hamiltonian, basis, bundles, residual, augmented_operators;
-        expansion)
 end
 
 function _r3_supplement_owner_counts(residual, center_count)
