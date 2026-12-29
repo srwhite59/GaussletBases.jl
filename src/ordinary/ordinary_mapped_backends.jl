@@ -105,6 +105,11 @@ function Base.show(io::IO, intermediate::_MappedOrdinaryPGDGIntermediate1D)
     )
 end
 
+# Values of the functions of a one-dimensional basis: a row for each point, a column for each function. Many programs use it.
+function _basis_sample_matrix(basis_like, points::AbstractVector{<:Real})
+    return _primitive_sample_matrix(primitive_set(basis_like), Float64.(points)) * Matrix{Float64}(stencil_matrix(basis_like))
+end
+
 function _mapped_ordinary_backend_layer(
     basis::MappedUniformBasis,
     backend::Symbol,
