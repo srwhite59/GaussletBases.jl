@@ -8,7 +8,7 @@
 - `coiflet_angular_profile`: another choice of localized functions on a sphere, which integrate low polynomials like a
   point. `evaluate_angular_basis` gives the values of the functions on a sphere in any direction.
 - `cubature_sphere_point_set` and `cubature_sphere_point_set_names`: 15 sets of points on the sphere with positive
-  weights that integrate all harmonics up to a stated degree exactly.
+  weights that integrate all harmonics up to a stated degree exactly. A set is a `CubatureSpherePointSet`.
 - `atomic_contact_integrals`, `materialize_atomic_contact_integrals` and `write_atomic_contact_integrals_jld2`: the
   integrals of φ_i² φ_j² and φ_i³ φ_j for an atom in angular gausslets.
 
@@ -19,45 +19,65 @@
 - Residual Gaussians are kept if their eigenvalue is above 10⁻⁸, before above 10⁻⁶. So a basis can hold a few more
   functions, and its energy can move by some millihartree. C₂ at R = 2.35 bohr with `ns = 5` goes from 2,119 to 2,121
   functions, and its Hartree–Fock energy rises by 2.6 mHa.
-- 1/r is a sum of 135 Gaussians everywhere unless you choose another. Before, the functions for atoms and molecules on
-  Cartesian products took 45. With 45 the lowest pair of electrons comes out too high, by 0.02 mHa in C, 0.16 mHa in Ne and
-  5.4 mHa in Cr. To repeat an older run, set `coulomb_accuracy = :compact` in `basis`, or pass
-  `expansion = coulomb_gaussian_expansion(doacc = false)`. The energies of reference densities keep 45.
 - `atomic_ida_two_electron_problem` now holds the complete interaction, in which both electrons can change their
   spherical harmonics. Before, p and d functions did not lower the energy of He at all. With the same radial functions
   it goes from −2.87895 to −2.90040 Ha with p functions, and to −2.90263 Ha with d functions. With s functions alone
   nothing changes.
 - The Hartree–Fock reference that `build_atomic_injected_angular_hf_style_benchmark` gives for comparison now has the
-  complete exchange. For Ne it goes from −126.704 to −128.547098 Ha. The energies of the angular gausslets themselves
-  do not change.
+  complete exchange. It changes for every atom with occupied p functions: for O from −73.912 to −74.690, for Ne from
+  −126.704 to −128.547, for Mg from −196.982 to −199.615 Ha. The energies of the angular gausslets themselves do not
+  change. If one of the two Hartree–Fock iterations does not converge, there is a warning now. The fields
+  `projected_exact_interaction` and `exact_interaction` of the result are gone, because they held incomplete interactions.
+- `lanczos_ground_state` no longer fails after a few hundred steps with a message from LAPACK.
 - `write_fullida_dense_jld2`, `write_sliced_ham_jld2` and `write_atomic_hamv6_jld2` print a warning if the atom has p,
   d, … functions, because their files can hold only a part of the interaction. The files say so too, in
   `meta/manifest/interaction/complete`.
 - `ordinary_cartesian_qiu_white_operators` and `nested_cartesian_operators` refuse residual Gaussians on the older nested
-  blocks (`one_center_atomic_full_parent_fixed_block`, `bond_aligned_diatomic_nested_fixed_block`). There the interaction
-  between gausslets and Gaussians came out 1 to 9 times too large. `cartesian_residual_gto_mwg_system` replaces them. On the
-  full product grid, and for nested blocks without Gaussians, nothing changes. Old runs can be repeated with version 0.2.1.
+  blocks (`one_center_atomic_full_parent_fixed_block`, `one_center_atomic_legacy_profile_fixed_block`,
+  `bond_aligned_diatomic_nested_fixed_block`). With `interaction_treatment = :mwg` the interaction between gausslets and
+  Gaussians came out several times too large there, since April 30, 2026 for two atoms and since May 3 for one. With
+  `:ggt_nearest` it is copied from the nearest gausslet, which is crude. `cartesian_residual_gto_mwg_system` replaces both.
+  On the full product grid, and for nested blocks without Gaussians, nothing changes. Old runs can be repeated with version
+  0.2.1.
 - Gaussian basis sets are read completely. Before, a shell with several columns of coefficients was skipped: cc-pVDZ of B,
   C, O, F and Ne kept one s function of three, and the set `cc-pVDZ-uncon` of N lost two. In cc-pV5Z of Cr the last shell
   (l = 6) was lost. The reader now stops at a line that it cannot read. With `uncontracted = true` each primitive counts
-  once, also when two contracted functions share it.
-- `one_center_atomic_full_parent_fixed_block` and the other older nested bases stop at an even `nside`. Before, they built
-  the basis of `nside - 1` without a message. To repeat such a run, ask for `nside - 1`. `cartesian_base_hamiltonian`
-  takes even sizes.
+  once, also when two contracted functions share it. This changes 28 sets. The functions span the same space as before, but
+  the centers and widths of residual Gaussians change, and so do energies: for Be with cc-pVTZ and q = 4 by −0.6 mHa.
 - `cross_overlap`, `basis_projector` and `transfer_orbitals` are right for the older bases with contracted residual
-  Gaussians (`ordinary_cartesian_qiu_white_operators`). The overlap of these Gaussians with the gausslets came out wrong if
-  the two bases had different Gaussians, or if one had none.
+  Gaussians (`ordinary_cartesian_qiu_white_operators`). Between two bases with the same gausslets, the overlap of these
+  Gaussians with the gausslets came out wrong if the Gaussians differed, or if one basis had none. Two bases that differ in
+  both stopped with an error, and now work.
+- 1/r is a sum of 135 Gaussians everywhere unless you choose another. Before, the functions for atoms and molecules on
+  Cartesian products took 45. With 45 the lowest pair of electrons comes out too high, by 0.02 mHa in C, 0.16 mHa in Ne and
+  5.4 mHa in Cr. To repeat an older run, set `coulomb_accuracy = :compact` in `basis`, or pass
+  `expansion = coulomb_gaussian_expansion(doacc = false)` to every call that takes `expansion`. The older functions for atoms
+  and for two atoms stop if the calls differ. A whole build takes 1.7 to 1.9 times as long. The energies of reference
+  densities keep 45.
 - The lattice and the box of a molecule are measured from the middle between its outer nuclei, no longer from the origin. A
   molecule with its middle at the origin keeps every number. One that was moved along its axis had a box too short on one
-  side: H₂ at R = 4 bohr lost 32 of 1,253 functions when moved by 2 bohr, and 1.3 mHa of its Hartree–Fock energy. For
-  nuclei on a line the lattice alone moves, by a small part of its spacing.
+  side: H₂ at R = 4 bohr lost 32 of 1,253 functions when moved by 2 bohr, and 1.3 mHa of its Hartree–Fock energy. A row
+  of nuclei away from the origin had other lattice points and up to 75 percent more functions. In coarse bases its energy
+  differed by up to 20 mHa. The older rows and squares move along in the same way. Bases that you saved with Julia's
+  `serialize` must be built again or read with the older version, because the coordinate map has a new entry.
+- `one_center_atomic_full_parent_fixed_block` and the other older functions for one atom stop at an even `nside`. Before,
+  they built the basis of `nside - 1` without a message. To repeat such a run, ask for `nside - 1`.
+  `cartesian_base_hamiltonian` takes even sizes, and so do the older functions for two atoms, as always.
+- At even `q` the default core spacing is 1.2/(Zq) bohr, before 1.2/[Z(q − 1)]. It is used by
+  `cartesian_collinear_working_basis` when you give `q` alone. To repeat an older row of hydrogen atoms at even `q`, set both
+  `core_spacing` and `transverse_spacing` to 1.2/(q − 1).
+- The set cc-pVTZ of Be has its primitive with exponent 0.1101 again. It was missing in both contracted s functions. The
+  Hartree–Fock energy of Be falls by 0.7 mHa at q = 5 and a spacing of 0.15 bohr, and by 17.7 mHa in the Gaussians alone.
 
 ### Removed
 - `ordinary_cartesian_ida_operators`, its result `OrdinaryCartesianIDAOperators` and the examples 26 to 28 and 33 to 37. This
   older product grid took the kinetic energy without the overlaps along the other two axes, so energies were wrong unless the
-  functions were orthonormal. `cartesian_base_hamiltonian` gives H and V of an atom or a molecule of two equal atoms.
+  functions were orthonormal. `cartesian_base_hamiltonian` gives H and V of an atom or a molecule of two equal atoms. With
+  Gaussians on each axis (`hybrid_mapped_ordinary_basis`) the energies were right. Use `cartesian_residual_gto_mwg_system`
+  or `ordinary_cartesian_qiu_white_operators` instead. Version 0.2.1 repeats old runs.
 - The choice `source_span = :mapped_comx`, another set of polynomials for the sides of a shell. It could not reproduce a
-  constant function, because it left out the integrals of the gausslets. `source_span = :ordinary` is still accepted.
+  constant function, because it left out the integrals of the gausslets. `source_span = :ordinary` is still accepted, and
+  version 0.2.1 repeats old runs with the other choice.
 
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
@@ -66,18 +86,10 @@
   1,300 lines in all. Git keeps the older design notes, plans and logs: the last commit that has them
   is `ca45967b2`.
 - GitHub now tests every branch before it is merged, and a longer set of tests runs once a week.
-- `test/published/` compares the library with the printed numbers of eight papers. Three comparisons for angular
-  gausslets that used values of an older version now use independent ones.
+- `test/published/` compares the library with printed numbers of eight papers, and with some stored ones behind their
+  figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
-- Files of Hamiltonians record the commit or the version of the library that wrote them, as `library_commit`. Files of
-  localized Hamiltonians and of reference densities had the commit of the folder in which Julia ran.
-- Files of a molecule with residual Gaussians record `reference_spacing` and `tail_spacing`, the spacings of the lattice
-  in the middle and far from the nuclei. Without them a basis with other values than 1 and 10 bohr could not be rebuilt
-  from its file. Files of contact integrals record the signs of the harmonics. Files of H₂ at one geometry no longer
-  hold a fixed number, `h2_self_coulomb_reference`, that was not computed.
-- The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
-  read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 63 Ha instead of 36.
 - Gaussian Coulomb references can run from threaded callers, and concurrent
   angular calls share synchronized point sets, profiles and overlaps.
 - Residual MWG rejects direct base-space injection rather than applying an
@@ -112,6 +124,17 @@
   normalization `(r_q / r_p)^L` recursion. Independent extended-precision regressions cover
   the same discrete quadrature through L = 132 at a 1e-12 relative limit. This does not certify
   continuum quadrature accuracy or remove all Float64 range and cancellation limitations.
+- The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
+  read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 63 Ha instead of 36.
+- `cartesian_base_hamiltonian` and the calls like it say what is wrong if a box does not suit the molecule: it is too
+  small, too long in one direction, or the nuclei are too far apart for it. Before, the message was that a "path" is "not
+  yet wired to a terminal basis".
+- Files of Hamiltonians record the commit or the version of the library that wrote them, as `library_commit`. Files of
+  localized Hamiltonians and of reference densities had the commit of the folder in which Julia ran.
+- Files of a molecule with residual Gaussians record `reference_spacing` and `tail_spacing`, the spacings of the lattice
+  in the middle and far from the nuclei. Without them a basis with other values than 1 and 10 bohr could not be rebuilt
+  from its file. Files of contact integrals record the signs of the harmonics. Files of H₂ at one geometry no longer
+  hold a fixed number, `h2_self_coulomb_reference`, that was not computed.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,

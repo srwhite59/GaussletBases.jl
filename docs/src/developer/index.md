@@ -39,13 +39,14 @@ Without the first variable, the longer cases of `core`, `misc`, `ida`, `radial`,
 | `docs` | the reference lists every public name, and the first program of the manual runs | 30 |
 | `examples` | the example programs run | 227 |
 | `pqs_release` | energies of H₂⁺ from the paper on projected q-shells | 66 |
-| `screening_release` | the numbers of the paper on Hartree screening | 10 |
+| `screening_release` | the correction of Hartree screening, for a made-up density | 10 |
 | `angular` | everything about angular gausslets | 250 |
 | `published_atoms` | the numbers of the four papers on atoms | 112 |
 | `published_molecules` | the numbers of the four papers on molecules and chains. C₂ and Be₂ are longer cases | 425 |
 
 The times are for a Mac Studio with Julia 1.13.6, with the longer cases and with compilation. GitHub needs two to five times as
-long. It runs every group for each branch, without the longer cases. Once a week it runs everything, with the newest Julia.
+long. It runs every group for each branch, without the longer cases. Once a week it runs everything, with the newest Julia
+(`published_atoms` with the oldest one that the library supports).
 
 ## Older documents
 

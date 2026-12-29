@@ -2104,13 +2104,24 @@ function _qwrg_contract_parent_symmetric_matrix(
     return Matrix{Float64}(0.5 .* (contracted .+ transpose(contracted)))
 end
 
+# V was made together with the nested block, perhaps with another sum for 1/r than `expansion`. One diagonal element tells,
+# here for the function with the fewest gausslets.
 function _qwrg_fixed_block_interaction_matrix(
     fixed_block::_NestedFixedBlock3D,
+    bundles::_CartesianNestedAxisBundles3D,
     expansion::CoulombGaussianExpansion,
 )
     isnothing(fixed_block.pair_sum) && throw(
         ArgumentError("nested fixed-block QW interaction assembly requires pair_sum"),
     )
+    column = argmin(j -> count(!iszero, view(fixed_block.coefficient_matrix, :, j)), axes(fixed_block.coefficient_matrix, 2))
+    coefficients = view(fixed_block.coefficient_matrix, :, column)
+    x, y, z = map(axis -> _nested_axis_pgdg(bundles, axis).pair_factor_terms_raw, (:x, :y, :z))
+    sites = [(coefficients[row], _cartesian_unflat_index(row, size.((x, y, z), 2))) for row in findall(!iszero, coefficients)]
+    V = sum(c * d * sum(expansion.coefficients .* x[:, a[1], b[1]] .* y[:, a[2], b[2]] .* z[:, a[3], b[3]])
+        for (c, a) in sites, (d, b) in sites) / fixed_block.weights[column]^2
+    isapprox(V, fixed_block.pair_sum[column, column]; rtol = 1.0e-11) || throw(ArgumentError(
+        "the nested block was made with another sum of Gaussians for 1/r. Give the same `expansion` there and here"))
     interaction = Matrix{Float64}(fixed_block.pair_sum)
     return Matrix{Float64}(0.5 .* (interaction .+ transpose(interaction)))
 end
