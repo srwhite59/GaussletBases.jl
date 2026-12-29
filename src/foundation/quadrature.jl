@@ -331,7 +331,7 @@ const _basis_sample_matrix = _basis_values_matrix   # programs use this older na
     evaluate_basis(basis, points; derivative = 0)
 
 Values of the functions of a one-dimensional basis: one row for each point and one column for each function. With
-`derivative = 1` it returns their first derivatives. Higher ones exist only for a `UniformBasis`. The functions of a
+`derivative = 1` it returns their first derivatives. Higher ones exist only for a basis without a map. The functions of a
 `RadialBasis` are χ(r) = r R(r).
 
 ```julia
