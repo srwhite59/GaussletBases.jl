@@ -403,3 +403,14 @@ if _RUN_SLOW_TESTS
         @test occursin("LeafBoxContractionLayer1D(nleaves=4", sprint(show, contracted_layer))
     end
 end
+
+@testset "A new program finds the library as if nothing had been called" begin
+    # The calls that are compiled during the installation (src/precompile_workload.jl) must leave no tables behind.
+    program = """
+        using GaussletBases
+        tables = filter(name -> endswith(string(name), "_CACHE"), names(GaussletBases; all = true))
+        print(length(tables), " ", all(name -> getfield(GaussletBases, name)[] === nothing, tables), " ", timing_enabled(), " ",
+            timing_live_enabled())
+        """
+    @test readchomp(`$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $program`) == "6 true true true"
+end
