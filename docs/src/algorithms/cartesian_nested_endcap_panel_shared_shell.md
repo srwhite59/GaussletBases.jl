@@ -151,7 +151,3 @@ from the shared-shell policy.
   [Cartesian nested diatomic box policy](cartesian_nested_diatomic_box_policy.md)
 - Primitive shell packet construction:
   [Cartesian nested face construction](cartesian_nested_face_construction.md)
-- Developer validation memo:
-  [High-order endcap/panel mainline validation](../developer/high_order_endcap_panel_mainline_validation_2026-05-16.md)
-- Developer chemistry reproduction:
-  [High-order endcap/panel H2 chemistry reproduction](../developer/high_order_endcap_panel_h2_chemistry_reproduction_2026-05-16.md)

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed (work on the library)
+- `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
+  They replace the earlier rules, permits, roles and logs.
+- The documents for developers are now a map of the code, a page of numerical lessons and four notes,
+  1,300 lines in all. Git keeps the older design notes, plans and logs: the last commit that has them
+  is `ca45967b2`.
+- GitHub now tests every branch before it is merged, and a longer set of tests runs once a week.
+
 ### Fixed
 - Gaussian Coulomb references can run from threaded callers, and concurrent
   angular calls share synchronized point sets, profiles and overlaps.
@@ -42,8 +50,8 @@
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,
   `..._hfdmrg_hf_adapter`, `..._hf_style_benchmark`, `..._small_ed_benchmark`,
   `build_atomic_fixed_radial_angular_sequence`) now sums multipoles through the shell interaction
-  moment `lcap` (new keyword `interaction_lmax = :auto`), as documented in
-  `docs/angular_interaction_moment_span_note.md`. Previously the sum silently stopped at the
+  moment `lcap` (new keyword `interaction_lmax = :auto`), as described in
+  `docs/src/explanations/angular_research_track.md`. Previously the sum silently stopped at the
   multipoles stored by `atomic_operators`, `L <= 2 * lmax`, e.g. L <= 12 for the common
   `lmax = 6`, while the moment tables reach L = 34 / 46 / 52 / 66 for NΩ = 50 / 98 / 130 / 200.
   Reviewed packet cases: the Be2+ pair energy at s = 0.25 and NΩ = 98 drops by 0.41 µHa, and

@@ -6,10 +6,8 @@ practical PGDG refinement hierarchy step.
 
 The stored coefficients are ordered by integer fine-grid offsets
 `-support_radius:support_radius` and are built directly from the analytic
-Gaussian quasi-refinement formula described in:
-
-- `docs/gaussian_refinement_analytic_mask_note.md`
-- `docs/gaussian_refinement_analytic_mask_comparison.md`
+Gaussian quasi-refinement formula in the documentation of
+`_analytic_ternary_gaussian_refinement_mask`.
 
 This internal object is intentionally narrow. It provides the first practical
 stored mask and local application helpers, but not the full hierarchy

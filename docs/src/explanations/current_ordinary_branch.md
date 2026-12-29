@@ -67,12 +67,7 @@ For the current ordinary / Cartesian story, use these pages in this order:
 - this page for branch status and scope
 - [Reference](../reference/index.md) for exported API surface
 - [Algorithms](../algorithms/index.md) for path-specific construction recipes
-- [Developer Notes](../developer/index.md) for lower-priority architecture and
-  supporting material
-
-Older flat `docs/*.md` notes remain available as supporting or historical
-material, but they should not override this page as the current ordinary branch
-summary.
+- [For developers](../developer/index.md) for how the code is organized
 
 ## Current interpretation
 

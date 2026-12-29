@@ -126,11 +126,6 @@ model choice, not a failed attempt to store full four-index ERIs.
 - `src/ordinary/ordinary_qw_raw_blocks.jl` still contains donor/reference raw-block
   surfaces used by surviving QW routes.
 
-The obsolete multilayer complete-core-shell path was
-[retired](../developer/designs/cartesian_hamiltonian_producer/contracted_parent_multilayer_retirement.md).
-The unused source-safe-term/pair-materialization pilot was separately
-[retired](../developer/designs/cartesian_hamiltonian_producer/cartesian_pair_planning_materialization_retirement.md).
-
 ## Current Implementation Deviations
 
 Some older donor routes still expose QW/WL-specific wrapper names around shared

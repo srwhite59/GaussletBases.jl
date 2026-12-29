@@ -47,8 +47,8 @@ Current public capability guides:
   with capture loss and separate caller-thresholded determinant cleanup, not
   a Hamiltonian/restart or broader destination geometry.
 
-The rendered docs are now organized into a small set of primary sections:
-Manual, Algorithms, Examples, Reference, and Developer Notes.
+The rendered docs have these sections: Manual, Algorithms, Examples, Reference,
+and pages for developers.
 
 ## Who this package is for
 
@@ -223,30 +223,11 @@ The main entry pages are:
   The user-facing atomic status path.
 - [Current ordinary branch](https://srwhite59.github.io/GaussletBases.jl/stable/explanations/current_ordinary_branch/)
   The user-facing ordinary-branch status path.
-- [Developer Notes](https://srwhite59.github.io/GaussletBases.jl/stable/developer/)
-  Lower-priority architecture and supporting-note entry points.
+- [For developers](https://srwhite59.github.io/GaussletBases.jl/dev/developer/)
+  How the code is organized, and the numerical lessons behind its rules.
 
-The narrower notes remain in the repository, but they should be read as
-supporting notes after the current branch pages are clear.
-
-## Top-level repo docs
-
-At the repository root, the current documentation authority is now split
-deliberately:
-
-- `README.md`: onboarding and first trustworthy repo overview
-- `DESIGN.md`: stable repo-wide design/contracts note and doc-authority map
-- `STATUS.md`: current capability / trust matrix
-- `ROADMAP.md`: strategic next-pressure note, not a schedule
-
-For branch-specific current status, use:
-
-- [Current atomic branch](https://srwhite59.github.io/GaussletBases.jl/stable/explanations/current_atomic_branch/)
-- [Current ordinary branch](https://srwhite59.github.io/GaussletBases.jl/stable/explanations/current_ordinary_branch/)
-
-For path-specific construction details, use the rendered
-[Algorithms](https://srwhite59.github.io/GaussletBases.jl/stable/algorithms/)
-pages rather than older flat note-history files.
+At the repository root, `GOALS.md` says what the library is for and `AGENTS.md`
+how changes are made.
 
 ## Current scope and limits
 

@@ -1,142 +1,65 @@
-name: CI
+# Runs the tests for every change on its own branch, before it is merged, and again on main.
+name: Tests
 
 on:
   push:
-    branches:
-      - main
-    tags:
-      - "v*"
+    branches: ["**"]
+    tags: ["v*"]
   pull_request:
 
-jobs:
-  classify:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      scope: ${{ steps.classify.outputs.scope }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - id: classify
-        shell: bash
-        run: |
-          set -euo pipefail
-          scope=full
-          before="${{ github.event.before }}"
-          after="${{ github.sha }}"
-          if [[ "$before" =~ ^[0-9a-f]{40}$ && "$before" != 0000000000000000000000000000000000000000 ]] &&
-             git cat-file -e "${before}^{commit}" && git cat-file -e "${after}^{commit}" &&
-             changed="$(git diff --name-only --no-renames "$before" "$after" --)" && [[ -n "$changed" ]] &&
-             ! grep -Eqv '^(AGENTS\.md|docs/.+|test/docs/.+|\.github/workflows/docs\.yml)$' <<< "$changed"; then
-            scope=docs_only
-          fi
-          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+permissions:
+  contents: read
 
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
   test:
-    needs: classify
-    if: ${{ always() && !startsWith(github.ref, 'refs/tags/') }}
-    name: ${{ matrix.gate }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    name: ${{ matrix.name }}, Julia ${{ matrix.julia }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - gate: Supported floor
+          - name: Functions, atoms and documents
             julia: "1.10"
-            groups: core,ida,cartesian,examples,radial,misc,angular_public,docs_fast
-          - gate: PQS paper
-            julia: "1.12"
+            groups: core,ida,radial,misc,angular_public,docs
+          - name: Molecular bases and examples
+            julia: "1.10"
+            groups: cartesian,examples
+          - name: Paper on projected q-shells
+            julia: "1.13"
             groups: pqs_release
-          - gate: Screening paper
-            julia: "1.12"
+          - name: Paper on Hartree screening
+            julia: "1.13"
             groups: screening_release
-
     steps:
-      - name: Documentation-only marker
-        if: ${{ needs.classify.result == 'success' && needs.classify.outputs.scope == 'docs_only' }}
-        run: echo "Documentation-only change; numerical gate skipped."
-
-      - name: Check out repository
-        if: ${{ needs.classify.result != 'success' || needs.classify.outputs.scope != 'docs_only' }}
-        uses: actions/checkout@v4
-
-      - name: Set up Julia
-        if: ${{ needs.classify.result != 'success' || needs.classify.outputs.scope != 'docs_only' }}
-        uses: julia-actions/setup-julia@v2
+      - uses: actions/checkout@v4
+      - uses: julia-actions/setup-julia@v2
         with:
           version: ${{ matrix.julia }}
-
-      - name: Cache Julia artifacts
-        if: ${{ needs.classify.result != 'success' || needs.classify.outputs.scope != 'docs_only' }}
-        uses: julia-actions/cache@v2
-
-      - name: Instantiate package
-        if: ${{ needs.classify.result != 'success' || needs.classify.outputs.scope != 'docs_only' }}
+      - uses: julia-actions/cache@v2
+      - name: Install the packages
         run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
-
-      - name: Check package load
-        if: ${{ needs.classify.result != 'success' || needs.classify.outputs.scope != 'docs_only' }}
-        run: julia --project=. -e 'using GaussletBases'
-
-      - name: Run selected tests
-        if: ${{ needs.classify.result != 'success' || needs.classify.outputs.scope != 'docs_only' }}
+      - name: Run the tests
         env:
           GAUSSLETBASES_TEST_GROUPS: ${{ matrix.groups }}
-          GAUSSLETBASES_SLOW_TESTS: "0"
         run: julia --project=. -e 'using Pkg; Pkg.test()'
 
-  docs-only:
-    needs: classify
-    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.classify.result == 'success' && needs.classify.outputs.scope == 'docs_only' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: julia-actions/setup-julia@v2
-        with:
-          version: "1.12"
-      - name: Instantiate and load package
-        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); using GaussletBases'
-      - name: Instantiate docs environment
-        run: julia --project=docs -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
-      - name: Run documentation tests
-        env:
-          GAUSSLETBASES_TEST_GROUPS: docs
-          GAUSSLETBASES_SLOW_TESTS: "0"
-        run: julia --project=. -e 'using Pkg; Pkg.test()'
-
-  tag-identity-install:
+  release:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    name: Install the release from its tag
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
         with:
-          version: "1.12"
-      - name: Verify annotated tag identity
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="$GITHUB_REF_NAME"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]] || exit 1
-          test "$tag" = "v$(julia --startup-file=no -e 'print(VersionNumber(ARGS[1]))' "${tag#v}")"
-          verification_ref="refs/verification/release-tag"
-          if git show-ref --verify --quiet "$verification_ref"; then exit 1; fi
-          git fetch --no-tags origin "refs/tags/${tag}:${verification_ref}"
-          tag_object="$(git rev-parse --verify "${verification_ref}^{tag}")"
-          test "$(git cat-file -t "$tag_object")" = tag
-          commit="$(git rev-parse "${verification_ref}^{commit}")"
-          test "$commit" = "$GITHUB_SHA"
-          test "$(git rev-parse "${commit}^{tree}")" = "$(git rev-parse 'HEAD^{tree}')"
-          test "$tag" = "v$(julia --project=. -e 'using TOML; print(TOML.parsefile("Project.toml")["version"])')"
-      - name: Install and load remote tag
-        run: julia --startup-file=no -e 'using Pkg; Pkg.activate(; temp=true); Pkg.add(url="https://github.com/srwhite59/GaussletBases.jl.git", rev=ENV["GITHUB_REF_NAME"]); using GaussletBases'
+          version: "1.13"
+      - name: The tag must name the version in Project.toml
+        run: test "$GITHUB_REF_NAME" = "v$(julia -e 'using TOML; print(TOML.parsefile("Project.toml")["version"])')"
+      - name: Install and load the tag
+        run: julia -e 'using Pkg; Pkg.activate(; temp = true); Pkg.add(url = "https://github.com/srwhite59/GaussletBases.jl.git", rev = ENV["GITHUB_REF_NAME"]); using GaussletBases'

@@ -178,13 +178,6 @@ construction backends:
 The likely first practical hierarchy uses one stored local refinement mask,
 applied repeatedly to the base `1/3` Gaussian line.
 
-For the current supporting math and numerics behind that first practical mask,
-see:
-
-- `docs/gaussian_refinement_analytic_mask_note.md`
-- `docs/gaussian_refinement_analytic_mask_comparison.md`
-- `docs/pgdg_refinement_hierarchy_first_mask.md`
-
 That first mask is now settled and implemented narrowly, but the larger
 hierarchy and downstream integration are still open, so this page still stops
 mostly at the framing level.

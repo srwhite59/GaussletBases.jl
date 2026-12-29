@@ -102,13 +102,6 @@ original discrete rule. No quadrature fix certifies a basis or many-body energy.
 Form physical functions before centrifugal integration; separately accumulated
 primitive inverse-square matrices are finite-grid diagnostics, not a continuum roundtrip.
 
-## References
-
-- Supporting notes:
-  - `docs/radial_extent_policy_note.md`
-  - `docs/radial_trust_milestone_note.md`
-  - `docs/radial_default_path_cache_study.md`
-
 ## What This Builds
 
 This page records the current trusted radial construction route:

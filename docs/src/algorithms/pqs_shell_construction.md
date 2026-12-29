@@ -83,6 +83,11 @@ For a bond-aligned diatomic, first define one odd `q`-side atom seed box around
 each snapped nuclear grid index. These seed boxes describe direct gausslet
 support near each nucleus; they are not shell-projected PQS sectors.
 
+Do not contract the innermost cube. For one electron in He, with 589 contracted gausslets, replacing the
+5 × 5 × 5 gausslets at the nucleus by 4 × 4 × 4 or 3 × 3 × 3 contracted ones raised the energy by 27 mHa
+and saved only 61 or 98 functions. Both gave the same energy, because the fourth function on each axis is
+odd about the nucleus and a 1s orbital does not use it.
+
 If the two seed boxes overlap, touch, or have a bond-axis gap shorter than `q`,
 the direct molecular core is the discrete hull of the two seed boxes:
 
@@ -168,12 +173,6 @@ nonzero and remain assembled over terminal block pairs.
 - `src/cartesian/cartesian_shellification/terminal_geometry.jl` implements the
   diatomic atom-contact core seed-box hull rule and terminal region coverage
   checks before lowering.
-- The obsolete complete-core-shell and multilayer oracle route was deleted
-  under the
-  [contracted-parent/multilayer retirement](../developer/designs/cartesian_hamiltonian_producer/contracted_parent_multilayer_retirement.md).
-  It is not a current terminal-basis donor.
-- The unused source-shell final-basis prototype was deleted under the
-  [pair-ladder retirement](../developer/designs/cartesian_hamiltonian_producer/cartesian_pair_planning_materialization_retirement.md).
 
 ## Current Implementation Deviations
 
@@ -181,7 +180,3 @@ The active PQS route has removed the forbidden combined core/shell Lowdin. The
 public base facade exposes bounded origin-centered one-center and homonuclear
 z-axis diatomic constructions. Shell construction remains source-box-first,
 owned-support restricted, and shell-local.
-
-Production source still needs cleanup to replace cross-overlap audit /
-`max_cross_overlap` plumbing with structural support checks. That cleanup is a
-separate implementation handoff, not approved by this algorithm note.

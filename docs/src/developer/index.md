@@ -1,66 +1,51 @@
-# Developer Notes
+# For developers
 
-These notes describe the documentation revision linked in the footer, including
-development internals, relocated source paths, and history. They are not a
-promise of additional API in released v0.2.0; use the Manual and Reference for
-the release-validated reader interface.
+These pages are for people and agents who change the library. The [manual](../manual/index.md) is for those who use it.
 
-This section is for lower-priority development, architecture, and history
-material.
+| Document | What it says |
+| --- | --- |
+| [Goals](https://github.com/srwhite59/GaussletBases.jl/blob/main/GOALS.md) | what the library is for, and what belongs in it |
+| [Rules](https://github.com/srwhite59/GaussletBases.jl/blob/main/AGENTS.md) | how a change is made, checked and released |
+| [How the code is organized](code_organization.md) | a map of the source, the words it uses, and where to change what |
+| [Numerical lessons](numerical_lessons.md) | what can go wrong with the numbers, and why the rules say what they say |
+| [Changelog](https://github.com/srwhite59/GaussletBases.jl/blob/main/CHANGELOG.md) | what changed from version to version, and which numbers moved |
 
-This is a real top-level document, but it is intentionally not the first one to
-read. If you are trying to use the package, start in:
+Four notes explain parts of the code that have no comments yet. Each one goes when its comments are written.
 
-- [Manual](../manual/index.md)
-- [Reference](../reference/index.md)
+- [Shells and the final basis](notes/shells_and_final_basis.md): how a box around the nuclei becomes a set of nested gausslets.
+- [Residual Gaussians](notes/residual_gaussians.md): how atomic Gaussians are added to a nested basis.
+- [Reference densities](notes/reference_densities.md): how the density of an atom is stored and fitted for Hartree screening.
+- [Files](notes/file_formats.md): what the files hold that the library writes and reads.
 
-This section is where to go when you want:
+## The tests
 
-- the package-shape and architecture view
-- the supporting note chains behind the current branch interpretations
-- transition and hardening notes about the docs themselves
+This runs the whole suite:
 
-## Main developer-facing pages
+    GAUSSLETBASES_SLOW_TESTS=1 julia --project=. -e 'using Pkg; Pkg.test()'
 
-- [Architecture and current direction](architecture.md)
-- [Gausslet algorithm refresher](architecture/gausslet_algorithm_refresher.md)
-- [Gausslet methods fundamentals](architecture/gausslet_methods_fundamentals.md)
-- [Algorithm implementation index](algorithm_implementation_index.md)
-- [Developer designs](designs/README.md)
-- [Developer roadmaps](roadmaps/README.md)
-- [Cartesian long-range roadmap](roadmaps/cartesian_long_range_roadmap.md)
-- [Cartesian Hamiltonian producer current authority](designs/cartesian_hamiltonian_producer/README.md)
-- [Cartesian route migration](cartesian/route_migration.md)
-- [Cartesian feature donor inventory](cartesian/feature_donor_inventory.md)
-- [PQS thin route demolition history](archive/pqs_thin_route_demolition_history.md)
-- [Cartesian source/build unification plan](cartesian_source_build_unification_plan.md)
-- [Cartesian nesting route driver organization memo](cartesian_nesting_route_driver_organization_2026-06-04.md)
-- [Cartesian parent factors and historical CPB provider pilot](cartesian_parent_factors_and_cpb_kernels.md)
-- [Historical CPB overlap placement plan](cartesian_cpb_overlap_placement_plan.md)
-- [Cartesian CPB block-provider retirement](designs/cartesian_hamiltonian_producer/cartesian_cpb_block_provider_retirement.md)
-- [Contracted-parent and multilayer retirement](designs/cartesian_hamiltonian_producer/contracted_parent_multilayer_retirement.md)
-- [Cartesian coordinate product box contract](cartesian_coordinate_product_box_contract.md)
-- [Cartesian route dictionary](cartesian_route_dictionary.md)
-- [Historical Cartesian QW receipt wrapper status](cartesian_qw_receipt_wrapper_status.md)
-- [Cartesian nested decomposition plan](cartesian_nested_decomposition_plan.md)
-- [Historical high-order doside nesting plan](high_order_doside_experimental_plan.md)
-- [High-order doside distorted-parent follow-up](high_order_doside_distorted_parent_followup.md)
-- [High-order mainline import readiness](high_order_mainline_import_readiness_2026-05-15.md)
-- [High-order endcap/panel mainline validation](high_order_endcap_panel_mainline_validation_2026-05-16.md)
-- [High-order endcap/panel H2 chemistry reproduction](high_order_endcap_panel_h2_chemistry_reproduction_2026-05-16.md)
-- [High-order Cr side-29 support policy audit](high_order_cr_side29_support_policy_audit_2026-05-27.md)
-- [High-order q4 recipe CR2 validation handoff](high_order_q4_recipe_cr2_validation_handoff_2026-05-27.md)
-- [PQS source-box operator framework](pqs_source_box_operator_framework.md)
-- [PQS manager running log](https://github.com/srwhite59/GaussletBases.jl/blob/main/docs/src/developer/pqs_manager_running_log.md) (bounded live manager ledger with task-gated historical volumes; not rendered into the docs site)
-- [Projected q-Shell policy](projected_q_shell_policy.md) (compatibility pointer)
-- [High-order doside terminology](high_order_doside_terminology.md)
-- [Test suite reorganization plan](test_suite_reorganization_plan.md)
-- [Post-decomposition efficiency resume plan](post_decomposition_efficiency_resume_plan.md)
-- [PGDG Cartesian efficiency contract](pgdg_cartesian_efficiency_contract.md)
-- [Numerical contracts](numerical_contracts.md)
-- [Performance review contracts](performance_review_contracts.md)
-- [Manager-doer collaboration contract](manager_doer_collaboration_contract_2026-05-26.md)
-- [Supporting note map](supporting_notes.md)
+Without the first variable, the longer cases of `core`, `misc`, `ida`, `radial` and `examples` are left out. To run some of
+the groups, name them:
 
-The broader flat `docs/` tree still contains the full supporting-note history.
-This section is the lowest-priority entry point into that material.
+    GAUSSLETBASES_TEST_GROUPS=core,radial julia --project=. -e 'using Pkg; Pkg.test()'
+
+| Group | What it tests | Seconds |
+| --- | --- | --- |
+| `core` | functions of one variable, maps, integrals of Gaussians, the Gaussian sum for 1/r | 52 |
+| `radial` | radial gausslets and their matrices | 115 |
+| `ida` | atoms in spherical harmonics, Hartree–Fock, files, hydrogen chains | 89 |
+| `angular_public` | the public calls for angular gausslets | 46 |
+| `cartesian` | nested bases, their Hamiltonians, residual Gaussians, orbitals from PySCF | 160 |
+| `misc` | the choice of residual Gaussians, the Gaussian basis sets, how objects print | 22 |
+| `docs` | the reference lists every public name, and the first program of the manual runs | 30 |
+| `examples` | the example programs run | 227 |
+| `pqs_release` | energies of H₂⁺ from the paper on projected q-shells | 66 |
+| `screening_release` | the numbers of the paper on Hartree screening | 10 |
+| `angular` | everything about angular gausslets. It stops at two outdated reference values, so GitHub does not run it yet | 250 |
+
+The times are for a Mac Studio with Julia 1.13.6, with the longer cases and with compilation. GitHub needs two to five times as
+long. It runs all groups but the last for every branch. Five longer files in `test/nested/` run once a week.
+
+## Older documents
+
+Until December 2026 the library kept its design notes, logs and plans here. Git still has them, for example at the commit
+[`ca45967`](https://github.com/srwhite59/GaussletBases.jl/tree/ca45967b2/docs).

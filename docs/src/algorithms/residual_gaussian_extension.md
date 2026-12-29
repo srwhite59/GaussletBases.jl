@@ -69,6 +69,17 @@ directions survive the cutoff, the residual block `R` has `k` columns.
    R = A_\perp L_R.
    ```
 
+   Use a fixed threshold for these eigenvalues, not a fraction of the largest one. Beside a good
+   gausslet basis all of them are small. For Ne with 25 s and p functions beside 2,523 gausslets the
+   largest was 0.0019. A threshold at a tenth of it removed 17 of the 25, and none of the 17 was a
+   rounding error.
+
+   Take all blocks of a matrix from the same one-dimensional tables. A residual Gaussian with a small
+   eigenvalue λ multiplies the errors of the integrals by up to 1/λ. In one test the blocks between
+   gausslets and Gaussians came from a grid and the other blocks from sums of plain Gaussians. One
+   electron in He had an energy of −2.53 Ha, far below the exact −2 Ha. This mismatch was the most
+   likely cause.
+
 6. Append `R` to the fixed basis without reorthogonalizing `[G, R]`.
 
 ## Linear Algebra
