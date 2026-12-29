@@ -22,8 +22,12 @@ function _plb_stage!(rows, label::AbstractString, f)
     return timed.value
 end
 
+_plb_check_two_atoms(count) = count == 2 ||
+    throw(ArgumentError("a series of bases with protected orbitals can be built for two atoms, not for $(count)"))
+
 function _plb_recipe_from_artifact(path::AbstractString)
     jldopen(path, "r") do file
+        _plb_check_two_atoms(length(file["recipe_provenance/atom_symbols"]))
         expansion = _cartesian_read_coulomb_expansion_summary(file)
         locations = file["recipe_provenance/atom_locations"]
         basisfile = file["recipe_provenance/basisfile"]
@@ -53,6 +57,7 @@ function _plb_recipe_from_artifact(path::AbstractString)
             lmax = Int(file["recipe_provenance/lmax"]),
             uncontracted = Bool(file["recipe_provenance/uncontracted"]),
             width_filtering = file["recipe_provenance/width_filtering"],
+            gaussian_count = Int(file["supplement_provenance/candidate_count"]),
             residual_occupation_cutoff =
                 Float64(file["supplement_provenance/occupation_cutoff"]),
             tau_neg_abs = Float64(file["supplement_provenance/tau_neg_abs"]),
@@ -79,7 +84,7 @@ end
 const _PLB_RECIPE_KEYS = (:source_artifact, :source_commit, :atom_symbols, :nuclear_charges, :atom_locations, :nup, :ndn,
     :ns, :q, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :nesting, :source_span, :s_factor, :coulomb_accuracy,
     :reference_spacing, :tail_spacing, :parent_axis_family, :basisname, :basis_by_center, :basisfile, :lmax, :uncontracted,
-    :width_filtering, :residual_occupation_cutoff, :tau_neg_abs, :tau_neg_rel, :tau_merge_abs, :tau_merge_rel,
+    :width_filtering, :gaussian_count, :residual_occupation_cutoff, :tau_neg_abs, :tau_neg_rel, :tau_merge_abs, :tau_merge_rel,
     :protected_s_cut, :protected_occ_cut, :source_mode_overrides)
 
 function _plb_basis_spec(recipe)
@@ -109,6 +114,11 @@ function _plb_build_inputs(recipe, stages; source_mode_overrides = ())
     supplement_basis = _plb_stage!(stages, "ns$(recipe.ns) supplement basis", () ->
         cartesian_residual_gto_supplement_basis(base, _plb_supplement_spec(recipe)))
     supplement = supplement_basis.basis
+    stored = _plb_get(recipe, :gaussian_count, nothing)
+    now = length(supplement.orbitals)
+    isnothing(stored) || stored == now || @warn "The file holds a basis with $(stored) Gaussian functions, and the same set " *
+        "$(recipe.basisname) now gives $(now). Versions up to 0.2.1 left out some functions of these sets and took others " *
+        "twice. So the new bases do not continue the stored one." recipe.source_artifact
     X = _plb_stage!(stages, "ns$(recipe.ns) mixed terminal-supplement overlap", () ->
         CartesianFinalBasisRealization._terminal_residual_mixed_overlap(
             base.terminal_basis, base.parent.parent_axis_bundle_object, supplement))
@@ -796,6 +806,7 @@ function build_protected_localized_ladder_bundle(
     recipe0 = recipe_or_artifact isa AbstractString ?
         _plb_recipe_from_artifact(String(recipe_or_artifact)) :
         recipe_or_artifact
+    _plb_check_two_atoms(length(recipe0.atom_symbols))
     source_artifact = _plb_get(recipe0, :source_artifact, "")
     source_commit = _plb_get(recipe0, :source_commit, "unknown")
     current_commit = _library_commit()
