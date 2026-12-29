@@ -573,6 +573,14 @@ end
     for ((l, m), exact) in explicit
         @test real_spherical_harmonic(l, m, (x, y, z)) ≈ exact atol = 1.0e-14
     end
+    # The table of angular integrals uses the same signs. It writes the harmonics as sums of the complex ones.
+    ylm = Dict((0, 0) => 1 / sqrt(4pi), (1, 0) => sqrt(3 / 4pi / r2) * z, (1, 1) => -sqrt(3 / 8pi / r2) * (x + im * y),
+        (2, 0) => sqrt(5 / 16pi) * (3z^2 / r2 - 1), (2, 1) => -sqrt(15 / 8pi) / r2 * (x + im * y) * z, (2, 2) => sqrt(15 / 32pi) / r2 * (x + im * y)^2)
+    complex_harmonic(l, m) = m >= 0 ? ylm[l, m] : (-1)^m * conj(ylm[l, -m])
+    for l in 0:2, m in -l:l
+        total = sum(c * (times_i ? im : 1) * complex_harmonic(l, k) for (k, c, times_i) in GaussletBases._to_real_pairs(l, m))
+        @test total ≈ real_spherical_harmonic(l, m, (x, y, z)) atol = 1.0e-14
+    end
     @test_throws ArgumentError real_spherical_harmonic(1, 2, (x, y, z))
     @test_throws ArgumentError real_spherical_harmonic(1, 0, (0.0, 0.0, 0.0))
 
@@ -606,6 +614,11 @@ end
         repulsion = [n' * V[a, b] * n for a in blocks, b in blocks]
         @test repulsion ≈ 4pi / (2l + 1) .* multipole(operators, l) rtol = 1.0e-10
     end
+    # One angular basis for each radial function, and points that are spread evenly.
+    @test_throws ArgumentError atomic_interaction(operators, build_atomic_shell_local_angular_assembly(centers(rb)[2:end], fill(profile, length(rb) - 1)))
+    crowded = shell_local_angular_profile(SpherePointSet([1 0 0; -1 0 0; 0 1 0; 0 -1 0; 0 0 1; 0 0 -1; 0.1 0 1]))
+    @test_logs (:warn, r"integral") angular_moments(crowded, 1; divide_by_integrals = true)
+
     # Only L = 0 to 2 are stored here. Larger L come from the same grid.
     @test multipole(operators, 3) == multipole(atomic_operators(rb, grid; Z = 2.0, lmax = 1, multipole_lmax = 3), 3)
     @test_throws ArgumentError multipole(operators, -1)

@@ -370,7 +370,8 @@ end
     )
 
 Build the fixed-radial-basis angular profile ladder for a user-specified list
-of `N_sph` values.
+of `N_sph` values. The interaction of each level is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 
 The radial substrate is held fixed across every level. Each level reuses one
 cached shell-local angular profile for its `N_sph` value and exports the dense
@@ -789,7 +790,8 @@ The required top-level datasets are:
 
 with `meta/Z` and additional provenance carried under `meta/` and `bridge/`.
 The exported `basis_centers` use a representative-center policy for legacy
-ordering heuristics, not exact physical orbital centers.
+ordering heuristics, not exact physical orbital centers. `Vee` is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function atomic_fixed_radial_legacy_dmrgatom_payload(
     level::AtomicFixedRadialAngularSequenceLevel;

@@ -78,10 +78,10 @@ a fitted field is.
 The call prints a warning if `q0' * V_IDA * q0` differs from `(rho0|rho0)` by more
 than 10 percent. Both are the self-repulsion of the reference density, once from
 `V_IDA` and once from integrals. For a 1s density they agree to 0.5 percent at the
-default core spacing, and to about 4 percent at twice that spacing. If they do not,
+default core spacing, and to about 5 percent at twice that spacing. If they do not,
 `V_IDA` probably has its functions in another order, or is not divided by their
-integrals, or the lattice is much too coarse for this density. No other check looks at
-`V_IDA`, and this one misses small mistakes: a `V_IDA` in which only the residual
+integrals, or the lattice is much too coarse for this density. No other check sees
+this, and this one misses small mistakes: a `V_IDA` in which only the residual
 Gaussians stand at another place usually passes.
 
 The correction is

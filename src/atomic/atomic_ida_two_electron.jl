@@ -244,7 +244,7 @@ end
     atomic_ida_two_electron_problem(ops::AtomicIDAOperators; orbital_indices=nothing)
 
 Build the first tiny interacting `1 up, 1 down` IDA problem on top of
-`AtomicIDAOperators`.
+`AtomicIDAOperators`. The interaction is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 
 The spatial-orbital basis is the channel-major orbital basis already exposed by
 `ops`, optionally restricted to an explicit active subset through

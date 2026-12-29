@@ -586,8 +586,12 @@ function _shell_angular_weights(moment_blocks::Dict{Int,Matrix{Float64}})
     haskey(moment_blocks, 0) ||
         throw(ArgumentError("shell-local moment blocks must contain the monopole L=0 block"))
     weights = sqrt(4 * pi) .* vec(moment_blocks[0][1, :])
-    any(weight -> abs(weight) <= 1.0e-12, weights) &&
-        throw(ArgumentError("shell-local angular weights are too small for density-density assembly"))
+    # The interaction is divided by these integrals. In the point sets of the library each is at least 0.88 of the usual size.
+    smallest, usual = argmin(abs.(weights)), sqrt(4 * pi / length(weights))
+    text = "function $smallest of the angular basis has the integral $(weights[smallest]) over the sphere, where $usual is usual. " *
+        "The interaction is divided by it. Spread the points on the sphere more evenly."
+    abs(weights[smallest]) <= 1.0e-12 && throw(ArgumentError(text))
+    abs(weights[smallest]) < 0.3usual && @warn text maxlog = 1 _id = Symbol(text)
     return weights
 end
 
@@ -747,24 +751,39 @@ end
 """
     atomic_interaction(radial_operators, angular_assembly; interaction_lmax = :auto)
 
-Interaction between the electrons of an atom in functions χ_a(r)/r · φ_α(Ω), where every radial function has its own angular
+Interaction between the electrons of an atom in functions `χ_a(r)/r · φ_α(Ω)`, where every radial function has its own angular
 basis (`build_atomic_shell_local_angular_assembly`):
 
     V[aα, bβ] = Σ_L 4π/(2L+1) R_L[a, b] Σ_M m_LM[aα] m_LM[bβ],
 
-with R_L from [`multipole`](@ref) and m from [`angular_moments`](@ref) with `divide_by_integrals = true`. V is already divided by
+with `R_L` from [`multipole`](@ref) and `m_LM` from [`angular_moments`](@ref) with `divide_by_integrals = true`. V is already divided by
 the integrals of the functions, so electrons with the occupations n repel each other with ½ nᵀ V n before exchange. All
 functions of the first radial function come first, then those of the next.
 
-`interaction_lmax = :auto` takes every L that products of the angular functions contain. A number stops the sum earlier. The
-angular benchmark of an atom (`build_atomic_injected_angular_one_body_benchmark`) can take the place of the first two arguments.
+`interaction_lmax = :auto` takes every L in which the functions have moments. A number stops the sum there, and `:stored` at the
+last L that `atomic_operators` has stored. The angular benchmark of an atom (`build_atomic_injected_angular_one_body_benchmark`)
+can take the place of the first two arguments.
+
+```julia
+basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.05, s = 0.2)))
+operators = atomic_operators(basis, radial_quadrature(basis); Z = 2.0, lmax = 1)
+sphere = shell_local_angular_profile(32)
+V = atomic_interaction(operators, build_atomic_shell_local_angular_assembly(centers(basis), fill(sphere, length(basis))))
+```
 """
 function atomic_interaction(
     radial_operators::RadialAtomicOperators,
     angular_assembly::AtomicShellLocalInjectedAngularAssembly;
     interaction_lmax::Union{Symbol,Integer} = :auto,
 )
+    _require_a_shell_for_each_radial_function(radial_operators, angular_assembly)
     return first(_assemble_atomic_injected_angular_interaction_with_plan(radial_operators, angular_assembly; interaction_lmax))
+end
+
+function _require_a_shell_for_each_radial_function(radial_operators, angular_assembly)
+    functions, shells = size(radial_operators.overlap, 1), length(angular_assembly.shells)
+    functions == shells ||
+        throw(ArgumentError("there are $functions radial functions but $shells angular bases, and each radial function needs one"))
 end
 
 atomic_interaction(benchmark::AtomicInjectedAngularOneBodyBenchmark; interaction_lmax::Union{Symbol,Integer} = :auto) =
@@ -971,15 +990,8 @@ function build_atomic_injected_angular_one_body_benchmark(
     radial_ops::RadialAtomicOperators,
     assembly::AtomicShellLocalInjectedAngularAssembly,
 )
-    radial_dim = size(radial_ops.overlap, 1)
-    nshells = length(assembly.shells)
-    radial_dim == nshells ||
-        throw(
-            ArgumentError(
-                "radial dimension $radial_dim must match the number of angular shells $nshells",
-            ),
-        )
-
+    _require_a_shell_for_each_radial_function(radial_ops, assembly)
+    radial_dim = nshells = length(assembly.shells)
     shell_ranges = _matrix_ranges(assembly.shell_offsets, assembly.shell_dimensions)
     overlap = zeros(Float64, size(assembly.overlap))
     hamiltonian = zeros(Float64, size(assembly.overlap))
@@ -1850,7 +1862,8 @@ end
                                                      w_hi=0.7)
 
 Build the first narrow interacting small-ED angular benchmark on top of the
-existing one-electron and HF-style benchmark layer.
+existing one-electron and HF-style benchmark layer. The interaction is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function build_atomic_injected_angular_small_ed_benchmark(
     radial_ops::RadialAtomicOperators;

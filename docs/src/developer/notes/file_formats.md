@@ -9,9 +9,12 @@ in the group `bridge`. A star (*) marks a function that is not exported: call it
 
 - Lengths are in bohr and energies in hartree. Only the PySCF file names its units.
 - Every basis of gausslets is orthonormal, and no file holds its overlap matrix.
-- Every two-electron matrix V is already divided by the integrals w_i = ∫ φ_i, so do not divide it again:
-  V_ij = ∫∫ φ_i(r) φ_j(r') / |r − r'| / (w_i w_j). No file holds the w_i. The entry `interaction_divided_by_integrals`, for
-  atoms `meta/manifest/interaction/divided_by_integrals`, says so. Files of version 0.2.1 and before lack it.
+- Every two-electron matrix V is already divided by the integrals of the functions, so do not divide it again
+  ([formula](../../reference/operators_and_diagnostics.md#Is-V-divided-by-the-integrals?)). No file holds the integrals. The entry
+  `interaction_divided_by_integrals`, for atoms `meta/manifest/interaction/divided_by_integrals`, says so. Files of the versions
+  0.2.0 and 0.2.1 lack it, but are divided too.
+- There is one exception among older files: `*basis_bundle.jld2` with `ham/interaction_treatment = "mwg"`, written by development
+  versions from April 30 to May 5, 2026. In them V is divided for the gausslets, but not for the residual Gaussians. Do not use them.
 - No file holds a Cartesian basis itself, and no Hamiltonian file holds its functions. So nobody can draw an orbital, or
   carry it to another basis, from a Hamiltonian file alone.
 - The library writes uncorrected Hamiltonians. If a program adds a correction (Hartree screening, pair correction) and
@@ -177,8 +180,6 @@ number of points on the sphere.
 point of the sphere, and the label only numbers it. The overlaps of the functions with the harmonics are not in the
 file. Take `basis.injected_channels` and `basis.injected_overlap` from the same angular basis in memory. They use real
 harmonics that keep the factor (−1)^m of the complex ones: m = 1 is −x, m = −1 is −y and m = 0 is z, times √(3/4π)/r.
-The table of angular integrals (`src/atomic/gaunt_tables.jl`) takes the other sign for m < 0. This does no harm, because
-the functions with m < 0 enter these integrals only in pairs.
 
 The overlap file holds one matrix `overlap`: rows are the functions of the `source` basis, columns those of the
 `target`. It serves every shell, because the angular functions do not depend on the radius. The file for `dmrgatom.jl`

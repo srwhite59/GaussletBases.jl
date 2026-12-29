@@ -474,7 +474,8 @@ end
 """
     bond_aligned_diatomic_nested_fixed_source(basis; kwargs...)
 
-Build the source object for the bond-aligned diatomic nested fixed-block route.
+Build the source object for the bond-aligned diatomic nested fixed-block route. Each `packet.pair_sum` in it is V,
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 
 `shared_shell_layer_policy = :complete_rectangular` is the public/default
 policy and preserves the existing complete rectangular shared-shell
@@ -529,7 +530,8 @@ end
 """
     bond_aligned_diatomic_nested_fixed_block(basis; kwargs...)
 
-Build a bond-aligned diatomic nested fixed block. The shared-shell policy
+Build a bond-aligned diatomic nested fixed block. Its `pair_sum` is V,
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. The shared-shell policy
 keywords are the same as `bond_aligned_diatomic_nested_fixed_source`: the
 default `:complete_rectangular` path is unchanged, while
 `:endcap_panel_owned` is an experimental opt-in validation path.
