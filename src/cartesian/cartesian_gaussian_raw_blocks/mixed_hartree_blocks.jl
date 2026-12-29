@@ -148,11 +148,10 @@ function _mixed_hartree_primitive_polynomial_factor(a, b, exponent::Float64,
     alpha_a = gaussian_exponent(a)
     alpha_b = gaussian_exponent(b)
     gamma = alpha_a + alpha_b + exponent
-    weighted_center = (alpha_a * a.center_value + alpha_b * b.center_value +
-        exponent * center) / gamma
-    constant = alpha_a * a.center_value^2 + alpha_b * b.center_value^2 +
-        exponent * center^2 - gamma * weighted_center^2
-    shift = weighted_center - center
+    # From the distances, because a difference of large numbers loses digits far from the origin.
+    constant = (alpha_a * alpha_b * (a.center_value - b.center_value)^2 +
+        alpha_a * exponent * (a.center_value - center)^2 + alpha_b * exponent * (b.center_value - center)^2) / gamma
+    shift = (alpha_a * (a.center_value - center) + alpha_b * (b.center_value - center)) / gamma
     value = 0.0
     for moment_power in 0:power
         value += binomial(power, moment_power) * shift^(power - moment_power) *
@@ -236,13 +235,12 @@ function _mixed_hartree_polynomial_factor_integral(
     right_exponent, right_center, right_power, right_prefactor,
     factor_exponent, factor_center, factor_power)
     gamma = left_exponent + right_exponent + factor_exponent
-    weighted_center = (left_exponent * left_center + right_exponent * right_center +
-        factor_exponent * factor_center) / gamma
-    constant = left_exponent * left_center^2 + right_exponent * right_center^2 +
-        factor_exponent * factor_center^2 - gamma * weighted_center^2
-    left_shift = weighted_center - left_center
-    right_shift = weighted_center - right_center
-    factor_shift = weighted_center - factor_center
+    constant = (left_exponent * right_exponent * (left_center - right_center)^2 +
+        left_exponent * factor_exponent * (left_center - factor_center)^2 +
+        right_exponent * factor_exponent * (right_center - factor_center)^2) / gamma
+    left_shift = (right_exponent * (right_center - left_center) + factor_exponent * (factor_center - left_center)) / gamma
+    right_shift = (left_exponent * (left_center - right_center) + factor_exponent * (factor_center - right_center)) / gamma
+    factor_shift = (left_exponent * (left_center - factor_center) + right_exponent * (right_center - factor_center)) / gamma
     value = 0.0
     for i in 0:left_power, j in 0:right_power, k in 0:factor_power
         moment_power = i + j + k

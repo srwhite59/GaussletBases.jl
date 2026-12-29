@@ -544,3 +544,15 @@ end
     X=ones(128,128); D._screened_hartree_trace_product(X,X)
     @test (@allocated D._screened_hartree_trace_product(X,X)) < sizeof(X)
 end
+
+@testset "Sharp densities far from the origin" begin
+    # The integrals depend only on the distances between the three centers.
+    raw = GaussletBases.CartesianGaussianRawBlocks
+    between_gaussians(x, power) = raw._mixed_hartree_polynomial_factor_integral(
+        1.0e3, x, 1, 1.0, 1.0e3, x + 0.01, 1, 1.0, 1.0e8, x - 0.02, power)
+    between_gausslets(x, power) = raw._mixed_hartree_primitive_polynomial_factor(
+        Gaussian(center = x, width = 0.02), Gaussian(center = x + 0.01, width = 0.02), 1.0e8, x - 0.02, power)
+    for integral in (between_gaussians, between_gausslets), x in (10.0, 1000.0), power in (1, 2)
+        @test integral(x, power) ≈ integral(0.0, power) rtol = 1.0e-9
+    end
+end
