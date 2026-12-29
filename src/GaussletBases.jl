@@ -746,8 +746,8 @@ function two_electron_states end
 """
     radial_multipole(operators, L)
 
-Return the requested stored radial multipole matrix from `AtomicIDAOperators`.
-Treat the matrix as read-only.
+Return the requested stored radial multipole matrix from `AtomicIDAOperators`. It is [already divided by the integrals](@ref "Is V divided by the integrals?")
+of the radial functions. Treat the matrix as read-only.
 """
 function radial_multipole end
 function direct_matrix end

@@ -18,6 +18,9 @@
 - `potential_matrix`: the matrix of any potential U(x, y, z) in a Cartesian basis, also of one that is singular at the
   nuclei. `position_matrices` gives those of x, y and z. `evaluate_basis`, `centers` and `integral_weights` also accept
   Cartesian bases, with or without residual Gaussians, and `gausslet_range` says which functions are gausslets.
+- The functions that return the interaction V, and the files that hold it, say whether it is already divided by the integrals
+  of the functions. [One table](docs/src/reference/operators_and_diagnostics.md) lists them all. The readers of Cartesian
+  Hamiltonians refuse a file that says that it is not.
 
 ### Numbers that change
 - Radial integrals of 1/r are taken panel by panel, up to the kink at equal radii. Version 0.2.1 summed over grid points.
@@ -43,10 +46,10 @@
 - `ordinary_cartesian_qiu_white_operators` and `nested_cartesian_operators` refuse residual Gaussians on the older nested
   blocks (`one_center_atomic_full_parent_fixed_block`, `one_center_atomic_legacy_profile_fixed_block`,
   `bond_aligned_diatomic_nested_fixed_block`). With `interaction_treatment = :mwg` the interaction between gausslets and
-  Gaussians came out several times too large there, since April 30, 2026 for two atoms and since May 3 for one. With
-  `:ggt_nearest` it is copied from the nearest gausslet, which is crude. `cartesian_residual_gto_mwg_system` replaces both.
-  On the full product grid, and for nested blocks without Gaussians, nothing changes. Old runs can be repeated with version
-  0.2.1.
+  Gaussians came out too large there, since April 30, 2026 for two atoms and since May 3 for one: several times too large,
+  and until May 2 by factors of 100 and more. With `:ggt_nearest` it is copied from the nearest gausslet, which is crude.
+  `cartesian_residual_gto_mwg_system` replaces both. On the full product grid, and for nested blocks without Gaussians,
+  nothing changes. Old runs can be repeated with version 0.2.1.
 - Gaussian basis sets are read completely. Before, a shell with several columns of coefficients was skipped: cc-pVDZ of B,
   C, O, F and Ne kept one s function of three, and the set `cc-pVDZ-uncon` of N lost two. In cc-pV5Z of Cr the last shell
   (l = 6) was lost. The reader now stops at a line that it cannot read. With `uncontracted = true` each primitive counts

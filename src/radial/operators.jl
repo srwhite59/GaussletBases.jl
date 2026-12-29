@@ -371,12 +371,8 @@ end
                      L::Int,
                      approximation::AbstractDiagonalApproximation = IntegralDiagonal())
 
-Build the v0 supported two-index radial multipole matrix on the supplied
-quadrature `grid`.
-
-In this release, `multipole_matrix` means the IDA-style two-index radial object
-used together with separate angular Gaunt/Ylm machinery. It does not represent
-an exact four-index electron-electron tensor.
+The radial part of the interaction for one angular momentum `L`, integrated on `grid`. The formula is the one in
+[`multipole`](@ref). The matrix is [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function multipole_matrix(
     basis::RadialBasis,
@@ -489,7 +485,7 @@ The bundle stores:
 - `ops.kinetic`
 - `ops.nuclear`
 - `centrifugal(ops, l)` for `l = 0:lmax`
-- `multipole(ops, L)` for any `L`
+- `multipole(ops, L)` for any `L`, [already divided by the integrals](@ref "Is V divided by the integrals?")
 
 `lmax` is the largest angular momentum of one electron. The matrices up to `multipole_lmax` are stored. The default
 `2 * lmax` is what products of two `Y_lm` with `l <= lmax` need. Angular gausslets need many more, for example up to

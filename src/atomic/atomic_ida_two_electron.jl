@@ -196,7 +196,7 @@ end
     atomic_ida_density_interaction_matrix(ops::AtomicIDAOperators; ordering=:channel_major)
 
 Return the interaction as a matrix with one row and one column for each orbital, in an explicit
-orbital ordering.
+orbital ordering. It is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 
 Such a matrix holds only the terms in which each electron keeps its complex spherical harmonic ``Y_{lm}``.
 With s functions alone these are all terms. With p, d, … functions it lacks part of the exchange and all angular
@@ -244,7 +244,7 @@ end
     atomic_ida_two_electron_problem(ops::AtomicIDAOperators; orbital_indices=nothing)
 
 Build the first tiny interacting `1 up, 1 down` IDA problem on top of
-`AtomicIDAOperators`.
+`AtomicIDAOperators`. The interaction is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 
 The spatial-orbital basis is the channel-major orbital basis already exposed by
 `ops`, optionally restricted to an explicit active subset through

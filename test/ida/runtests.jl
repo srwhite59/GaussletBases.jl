@@ -136,6 +136,7 @@ end
             @test String(file["meta/manifest/producer/object_type"]) == "AtomicIDAOperators"
             @test String(file["meta/manifest/interaction/model"]) == "density_density_ida"
             @test String(file["meta/manifest/interaction/detail"]) == "two_index_ida"
+            @test file["meta/manifest/interaction/divided_by_integrals"]
             @test !file["meta/manifest/interaction/complete"]
             @test String(file["meta/manifest/source/branch"]) == "atomic_ida"
             @test String(file["meta/manifest/source/model"]) == "radial_atomic_ida"
@@ -296,6 +297,7 @@ end
             @test String(file["meta/manifest/producer/object_type"]) == "AtomicIDAOperators"
             @test String(file["meta/manifest/interaction/model"]) == "density_density_ida"
             @test String(file["meta/manifest/interaction/detail"]) == "two_index_ida_pair_diagonal"
+            @test file["meta/manifest/interaction/divided_by_integrals"]
             @test !file["meta/manifest/interaction/complete"]
             @test String(file["meta/manifest/source/branch"]) == "atomic_ida"
             @test String(file["meta/manifest/source/model"]) == "radial_atomic_ida"

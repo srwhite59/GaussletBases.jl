@@ -201,7 +201,8 @@ end
 """
     egoi_target_coulomb_matrix(pair_coulomb, Ctarget)
 
-Transform a dense Gaussian pair Coulomb matrix into target-orbital pair space.
+Transform a dense Gaussian pair Coulomb matrix into target-orbital pair space. The result holds the integrals of the orbitals
+themselves, not divided by anything.
 `pair_coulomb` uses the [`gaussian_coulomb_pair_index`](@ref) convention, and
 `Ctarget` columns are target orbitals in that Gaussian basis.
 """
@@ -230,7 +231,8 @@ end
 Compute a symmetric density-density correction `ΔV` so the target-orbital pair
 space reproduces `exact_target` as closely as possible:
 `P' * (V + ΔV) * P ≈ exact_target`, where `P =
-egoi_target_product_matrix(Qtarget)`.
+egoi_target_product_matrix(Qtarget)`. `V` must be
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 
 Positive regularization uses the CR2 smooth SVD filter in the product basis.
 At zero, the correction uses a pseudoinverse on the numerical product rank,
@@ -307,8 +309,8 @@ end
     density_density_restricted_fock(H, V, D)
 
 Build the density-density restricted Fock matrix
-`H + Diagonal(V * diag(D)) - 0.5 .* (D .* V)` in the repo two-index
-interaction convention. `D` is the full projected working-basis density matrix
+`H + Diagonal(V * diag(D)) - 0.5 .* (D .* V)`. `V` must be
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. `D` is the full projected working-basis density matrix
 from [`projected_orbital_density`](@ref).
 """
 function density_density_restricted_fock(
@@ -410,7 +412,9 @@ end
         include_egoi=true, include_stationary=true, regularization=1e-18)
 
 Compose the EGOI density-density interaction correction and the stationary-Fock
-one-body correction on dense matrices in an orthonormal working basis.
+one-body correction on dense matrices in an orthonormal working basis. `V` must be
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions, and `exact_target` holds the
+integrals of the target orbitals themselves.
 """
 function egoi_stationary_hamiltonian_correction(
     H::AbstractMatrix{<:Real},
@@ -480,7 +484,7 @@ end
 
 Project selected Gaussian target orbitals into an ordinary Cartesian working
 basis, normalize each projected column, and build their dense Gaussian exact
-Coulomb target matrix. Diagnostics retain the raw projected Gram/column norms
+Coulomb target matrix, not divided by anything. Diagnostics retain the raw projected Gram/column norms
 and the normalized Gram so projection quality remains visible. `occupations` are
 the numbers of electrons in the orbitals, both spins together, because
 [`density_density_restricted_fock`](@ref) needs them so. This is a
@@ -567,7 +571,8 @@ end
 
 Apply the shared matrix-level EGOI/stationary correction machinery to an
 ordinary Cartesian QW operator payload. The result is a
-[`HamiltonianCorrectionResult`](@ref), not a new operator payload.
+[`HamiltonianCorrectionResult`](@ref), not a new operator payload. Its V is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions, like the one of `operators`.
 """
 function ordinary_cartesian_egoi_stationary_correction(
     operators::OrdinaryCartesianOperators3D;

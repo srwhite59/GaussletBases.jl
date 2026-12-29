@@ -37,9 +37,9 @@ struct _MappedOrdinaryPGDGIntermediate1D{B,L,A,M}
     x2::Matrix{Float64}
     gaussian_factors::Vector{Matrix{Float64}}
     gaussian_factor_terms::Array{Float64,3}
-    pair_factor_terms_raw::Array{Float64,3}
-    pair_factors::Vector{Matrix{Float64}}
-    pair_factor_terms::Array{Float64,3}
+    pair_factor_terms_raw::Array{Float64,3}     # not divided by the integrals `weights`
+    pair_factors::Vector{Matrix{Float64}}       # divided
+    pair_factor_terms::Array{Float64,3}         # divided
     exponents::Vector{Float64}
     center::Float64
     weights::Vector{Float64}

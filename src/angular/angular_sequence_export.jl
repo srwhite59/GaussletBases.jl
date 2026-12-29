@@ -370,7 +370,8 @@ end
     )
 
 Build the fixed-radial-basis angular profile ladder for a user-specified list
-of `N_sph` values.
+of `N_sph` values. The interaction of each level is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 
 The radial substrate is held fixed across every level. Each level reuses one
 cached shell-local angular profile for its `N_sph` value and exports the dense
@@ -499,6 +500,7 @@ function _fixed_radial_level_meta_values(
             "manifest/interaction/multipole_Lmax_required" => coalesce(plan.interaction_lmax_required, "unknown"),
             "manifest/interaction/multipole_Lmax_mode" => string(plan.interaction_lmax_mode),
             "manifest/interaction/truncated" => coalesce(plan.interaction_truncated, "unknown"),
+            "manifest/interaction/divided_by_integrals" => true,
         ),
     )
     return meta_values
@@ -508,7 +510,8 @@ end
     atomic_fixed_radial_angular_level_dense_payload(level; meta=nothing)
 
 Build the current dense per-level bridge payload for one fixed-radial angular
-sequence level without writing a file.
+sequence level without writing a file. Its interaction `Vee` is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function atomic_fixed_radial_angular_level_dense_payload(
     level::AtomicFixedRadialAngularSequenceLevel;
@@ -563,7 +566,8 @@ end
 Write one native dense per-level artifact for the fixed-radial increasing-`N_sph`
 sequence line.
 
-This writer stores the current level Hamiltonian, interaction, seeds, stable
+This writer stores the current level Hamiltonian, the interaction
+([already divided by the integrals](@ref "Is V divided by the integrals?") of the functions), seeds, stable
 radial shell metadata, and stable within-shell labels from the cached angular
 profile. The labels identify localized sites, not individual harmonics. The
 injected-channel transform is not stored; use the matching in-memory profile.
@@ -786,7 +790,8 @@ The required top-level datasets are:
 
 with `meta/Z` and additional provenance carried under `meta/` and `bridge/`.
 The exported `basis_centers` use a representative-center policy for legacy
-ordering heuristics, not exact physical orbital centers.
+ordering heuristics, not exact physical orbital centers. `Vee` is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function atomic_fixed_radial_legacy_dmrgatom_payload(
     level::AtomicFixedRadialAngularSequenceLevel;

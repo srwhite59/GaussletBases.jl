@@ -94,7 +94,8 @@ orthonormalized 3D residual Gaussians. The one-body matrices are built exactly
 in the raw gausslet-plus-GTO space and transformed into the final basis when a
 residual supplement is present, while the two-electron interaction stays in the
 same two-index integral-diagonal approximation (IDA) representation used for
-the gausslet channel.
+the gausslet channel. `interaction_matrix` is V, [already divided by the integrals](@ref "Is V divided by the integrals?")
+of the functions.
 """
 struct OrdinaryCartesianOperators3D{B,D}
     basis::B

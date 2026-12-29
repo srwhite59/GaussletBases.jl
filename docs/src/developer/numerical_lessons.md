@@ -123,7 +123,8 @@ nobody has confirmed since. All times were measured once.
   the energy of C changed by 2.7 mHa. `ordinary_cartesian_qiu_white_operators` now refuses this case.
 - **Know whether a matrix is already divided by w.** Mistakes with w entered the code three times
   in 2026. Of the one-dimensional tables, `pair_factor_terms_raw` is not divided and
-  `pair_factor_terms` is. As of December 2026 a finished matrix carries no label.
+  `pair_factor_terms` is. In memory a finished matrix carries no label. The files say it, and
+  the reference has a table: [Is V divided by the integrals?](../reference/operators_and_diagnostics.md#Is-V-divided-by-the-integrals?)
 - **To put given orbitals into the basis exactly, replace functions and do not append.** Let A be
   the overlap of the new basis with the old one. The transformation ``W = A(A^T A)^{-1/2}`` brings
   each function as close as possible to one old function. Transform only the one-electron matrices

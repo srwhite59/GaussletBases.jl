@@ -795,7 +795,9 @@ sliced_h1(chain::SlicedHydrogenChain) = _SlicedH1View(chain)
     sliced_vee(chain::SlicedHydrogenChain)
 
 Return a read-only, lazily evaluated two-index density-density interaction
-view, not a four-index electron-repulsion tensor. The view retains `chain` and
+view, not a four-index electron-repulsion tensor. Along the chain it is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions; across the
+chain it uses their densities. The view retains `chain` and
 supports matrix size, scalar indexing, and `mul!` without owning an `N x N`
 dense matrix. Its concrete type is private; explicit `Matrix` materialization
 is intended only for bounded diagnostics.
@@ -857,7 +859,8 @@ end
 Validate `destination` length and `row`, completely overwrite the
 caller-owned destination, and return it. A compatible buffer follows the
 zero-allocation path. H1 extraction evaluates only its represented band and
-writes zeros elsewhere; Vee extraction evaluates every column.
+writes zeros elsewhere; Vee extraction evaluates every column. Vee is
+[already divided by the integrals](@ref "Is V divided by the integrals?") along the chain, see [`sliced_vee`](@ref).
 
 Obtain supported views from `sliced_h1` or `sliced_vee`; their concrete types
 are private.
