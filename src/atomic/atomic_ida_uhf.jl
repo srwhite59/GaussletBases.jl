@@ -120,25 +120,65 @@ function uhf_step(
     )
 end
 
-function _initial_uhf_density(ops::AtomicIDAOperators, nocc::Int)
-    norbitals = size(ops.one_body.hamiltonian, 1)
-    nocc = _validate_occupation_count(norbitals, nocc, "occupation count")
-    eig = eigen(Hermitian(ops.one_body.hamiltonian))
-    occupied = _occupied_columns(eig.vectors, nocc)
-    return density_matrix(occupied)
+# The densities to start from. They come from a round atom: every shell holds its electrons evenly, and an electron feels h and the field of
+# all the others. Without that field 2s and 2p lie at the same energy, and lithium ends with a 2p electron.
+#
+# A small term then splits each shell into real orbitals, in the opposite order for the other spin. So rounding does not choose the orbitals of
+# a partly filled shell, and electrons of different spin avoid the same one.
+function _initial_uhf_densities(ops::AtomicIDAOperators, nalpha::Int, nbeta::Int)
+    h, channels, electrons = ops.one_body.hamiltonian, ops.one_body.channels.channel_data, nalpha + nbeta
+    nradial = length(channel_range(ops, 1))
+    field, highest = zeros(nradial), 0.0
+    for _ in 1:20
+        levels = Tuple{Float64,Vector{Float64}}[]
+        for range in channel_range.(Ref(ops), eachindex(channels))
+            energies, orbitals = eigen(Symmetric(h[range, range] + Diagonal(field)))
+            append!(levels, zip(energies, [abs2.(orbital) for orbital in eachcol(orbitals)]))
+        end
+        sort!(levels; by = first)
+        charges, left = zeros(nradial), electrons
+        while left > 0
+            highest = first(levels[1])
+            shell = findall(level -> first(level) <= highest + 1e-6abs(highest), levels)
+            filled = min(left, 2length(shell))
+            charges .+= filled / length(shell) .* sum(last, levels[shell])
+            left -= filled
+            deleteat!(levels, shell)
+        end
+        field = (field + (1 - 1 / max(electrons, 1)) .* (radial_multipole(ops, 0) * charges)) / 2
+    end
+
+    split = [a.l == b.l ? (a.m == b.m) * abs(a.m) + (a.m == -b.m) / 4 : 0.0 for a in channels, b in channels]
+    term = 0.01abs(highest) .* kron(split, Matrix(1.0I, nradial, nradial))
+    round_atom = h + Diagonal(repeat(field, length(channels)))
+    return map((nalpha => term, nbeta => -term)) do (count, term)
+        density_matrix(_occupied_columns(eigen(Symmetric(round_atom + term)).vectors, count))
+    end
+end
+
+# Whether a shell with l = 2 or more holds only a part of the electrons that it can take. A little d in an s orbital does not count.
+# In the 3d metals 3d, 4s and 4p lie close together, and the start does not always put the right number of electrons into each.
+function _open_d_shell(ops::AtomicIDAOperators, density)
+    held = Dict{Int,Float64}()
+    for orbital in orbitals(ops)
+        l = orbital.channel.l
+        held[l] = get(held, l, 0.0) + density[orbital.index, orbital.index]
+    end
+    return any(l >= 2 && abs(electrons / (2l + 1) - round(electrons / (2l + 1))) > 0.02 for (l, electrons) in held)
 end
 
 """
-    uhf_scf(operators::AtomicIDAOperators; nalpha, nbeta, maxiter=50, damping=0.25, tol=1e-8)
+    uhf_scf(operators::AtomicIDAOperators; nalpha, nbeta, maxiter=200, damping=0.25, tol=1e-8)
 
-Unrestricted Hartree–Fock for an atom with `nalpha` electrons of one spin and `nbeta` of the other. It starts from the orbitals of h. In
-each step it fills the lowest orbitals and mixes the new densities with `damping` times the old ones. It stops when the energy and the
-densities change by less than `tol`.
+Unrestricted Hartree–Fock for an atom with `nalpha` electrons of one spin and `nbeta` of the other. It starts from a round atom, in which
+each shell holds its electrons evenly. In each step it fills the lowest orbitals and keeps the part `damping` of the old densities, or more
+if that gives a lower energy. It stops when the energy and the densities change by less than `tol`.
 
 **Look at `converged` in the result.** The call does not stop with an error if the iteration did not converge. Other fields are
 `energy`, `density_alpha`, `occupied_coefficients_alpha`, `orbital_energies_alpha`, `fock_alpha`, the same with `beta`, and `iterations`.
 
-An open shell, as in C or O, can end in different states, because the harmonics are complex and m is conserved.
+An atom with a partly filled p shell, such as C or O, is not round and needs `lmax = 3`. With a partly filled d shell, as in Ti, the calculation
+can end in an excited state, and it prints a warning.
 
 ```julia
 stretch = AsinhMapping(c = 0.1, s = 0.2)
@@ -152,7 +192,7 @@ function uhf_scf(
     ops::AtomicIDAOperators;
     nalpha::Int,
     nbeta::Int,
-    maxiter::Int = 50,
+    maxiter::Int = 200,
     damping::Real = 0.25,
     tol::Real = 1.0e-8,
 )
@@ -163,8 +203,11 @@ function uhf_scf(
     0 <= damping < 1 || throw(ArgumentError("uhf_scf requires 0 <= damping < 1"))
     tol > 0 || throw(ArgumentError("uhf_scf requires tol > 0"))
 
-    density_alpha = _initial_uhf_density(ops, nalpha)
-    density_beta = _initial_uhf_density(ops, nbeta)
+    density_alpha, density_beta = _initial_uhf_densities(ops, nalpha, nbeta)
+    fock_alpha = fock_matrix_alpha(ops, density_alpha, density_beta)
+    fock_beta = fock_matrix_beta(ops, density_alpha, density_beta)
+    one_body = ops.one_body.hamiltonian
+    energy = (dot(one_body + fock_alpha, density_alpha) + dot(one_body + fock_beta, density_beta)) / 2
     energies = Float64[]
     residuals = Float64[]
     energy_change = Inf
@@ -173,25 +216,28 @@ function uhf_scf(
 
     for iteration in 1:maxiter
         iterations = iteration
-        step = uhf_step(ops, density_alpha, density_beta; nalpha = nalpha, nbeta = nbeta)
-        mixed_alpha = (1 - damping) .* step.density_alpha .+ damping .* density_alpha
-        mixed_beta = (1 - damping) .* step.density_beta .+ damping .* density_beta
-        mixed_alpha = 0.5 .* (mixed_alpha .+ transpose(mixed_alpha))
-        mixed_beta = 0.5 .* (mixed_beta .+ transpose(mixed_beta))
+        new_alpha = _diagonalize_fock(fock_alpha, nalpha).density
+        new_beta = _diagonalize_fock(fock_beta, nbeta).density
+        change_alpha, change_beta = new_alpha - density_alpha, new_beta - density_beta
+        fock_change_alpha = fock_matrix_alpha(ops, new_alpha, new_beta) - fock_alpha
+        fock_change_beta = fock_matrix_beta(ops, new_alpha, new_beta) - fock_beta
 
-        residual = max(
-            norm(mixed_alpha - density_alpha, Inf),
-            norm(mixed_beta - density_beta, Inf),
-        )
-        energy = uhf_energy(ops, mixed_alpha, mixed_beta)
+        # With the part x of the change the energy is E + slope x + curvature x^2. Take the x with the lowest energy, at most 1 - damping. So
+        # the energy does not rise, and the iteration cannot run in circles (Cances and Le Bris, 2000). Very small slopes are rounding.
+        slope = dot(fock_alpha, change_alpha) + dot(fock_beta, change_beta)
+        curvature = (dot(fock_change_alpha, change_alpha) + dot(fock_change_beta, change_beta)) / 2
+        part = -slope > 1e-10abs(energy) && curvature > 0 ? min(-slope / 2curvature, 1 - damping) : 1 - damping
+        density_alpha += part * change_alpha
+        density_beta += part * change_beta
+        fock_alpha += part * fock_change_alpha
+        fock_beta += part * fock_change_beta
+
+        change = max(norm(change_alpha, Inf), norm(change_beta, Inf))
+        energy = (dot(one_body + fock_alpha, density_alpha) + dot(one_body + fock_beta, density_beta)) / 2
         energy_change = isempty(energies) ? Inf : abs(energy - energies[end])
         push!(energies, energy)
-        push!(residuals, residual)
-
-        density_alpha = mixed_alpha
-        density_beta = mixed_beta
-
-        if step.residual <= tol && energy_change <= tol
+        push!(residuals, part * change)
+        if change <= tol && energy_change <= tol
             converged = true
             break
         end
@@ -201,11 +247,12 @@ function uhf_scf(
     final_beta = fock_matrix_beta(ops, density_alpha, density_beta)
     alpha_solution = _diagonalize_fock(final_alpha, nalpha)
     beta_solution = _diagonalize_fock(final_beta, nbeta)
-    converged = converged && max(
-        norm(alpha_solution.density - density_alpha, Inf),
-        norm(beta_solution.density - density_beta, Inf),
-    ) <= tol
     final_energy = uhf_energy(ops, density_alpha, density_beta)
+
+    if _open_d_shell(ops, density_alpha) || _open_d_shell(ops, density_beta)
+        @warn "A d or f shell is partly filled. The calculation may have ended in an excited state, so compare the energy with a known " *
+            "one. Another `damping` can lead to another state." energy = final_energy converged
+    end
 
     return (
         density_alpha = density_alpha,

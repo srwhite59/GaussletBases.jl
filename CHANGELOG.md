@@ -48,7 +48,7 @@
   complete exchange. It changes for every atom with occupied p functions: for Ne from −126.704 to −128.547, for Mg from
   −196.982 to −199.615 Ha. The energies of the angular gausslets themselves do not change. There is a warning now if one of
   the two Hartree–Fock iterations does not converge, and one if a shell is partly filled, as in C or O: then the reference
-  can be in another state than the angular gausslets. The fields `projected_exact_interaction` and `exact_interaction` of
+  is in another state than the angular gausslets. The fields `projected_exact_interaction` and `exact_interaction` of
   the result are gone, because they held incomplete interactions.
 - `lanczos_ground_state` no longer fails after a few hundred steps with a message from LAPACK.
 - `write_fullida_dense_jld2`, `write_sliced_ham_jld2` and `write_atomic_hamv6_jld2` print a warning if the atom has p,
@@ -203,6 +203,11 @@
   the same set gives now. It cannot notice a set that changed and kept its number, such as cc-pVTZ of Be.
 - `basis_diagnostics` of gausslets on a half line uses a finer grid. Before, it gave an `overlap_error` of about 0.01 for every such
   basis, because its own integrals were too coarse. The right number is below 1e-6.
+- `uhf_scf` finds the ground states of the atoms up to Ca. Before, it started from the orbitals of the bare nucleus, where 2s and 2p
+  have the same energy. So lithium with `lmax = 1` ended with a 2p electron in place of the 2s one, 68 mHa too high, and helium with
+  two electrons of the same spin 43 mHa too high, and the call said `converged`. In B, C, O and F rounding chose the p orbitals. Now
+  it starts from a round atom, and in each step it takes as much of the change as gives the lowest energy, at most the part
+  `1 - damping`. The default of `maxiter` is 200. With a partly filled d shell it can still end in an excited state, and it warns.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,

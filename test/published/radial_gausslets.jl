@@ -1,7 +1,7 @@
 # "Radial Gausslets": Hartree-Fock energies of atoms with radial gausslets and spherical harmonics. The energy of He is the exact one, to
 # which Fig. 5 compares. The others are from Table I, whose digits also agree with a real-space program (MRCHEM). Its settings:
 # s = 0.15, c = s/(2Z), functions out to 30 bohr. In these atoms the p shell is empty, half full (N) or full, so the atom is round and
-# l <= 1 is enough. The other atoms of the table need l up to 8 and a solver that can hold the occupied shell.
+# l <= 1 is enough.
 
 @testset "Radial Gausslets: Hartree-Fock energies" begin
     s = 0.15
@@ -20,5 +20,19 @@
         if up == down
             @test result.energy ≈ closed_shell_atom_hartree_fock(operators, lmax == 0 ? (up,) : (2, 1)) atol = 1.0e-9 rtol = 0
         end
+    end
+end
+
+@testset "Radial Gausslets: atoms with a partly filled p shell" begin
+    # The other atoms of Table I. They are not round, so their orbitals need larger l. With l <= 3 the energies are 0.5 to 0.9 microhartree
+    # above the table, with l <= 2 those of O and F 1.4 millihartree.
+    s = 0.25
+    for (atom, Z, up, down, published) in (
+            ("B", 5, 3, 2, -24.53315846), ("C", 6, 4, 2, -37.69374038), ("O", 8, 5, 3, -74.81898015), ("F", 9, 5, 4, -99.41630602))
+        basis = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = AsinhMapping(c = s / (2Z), s = s)))
+        operators = atomic_operators(basis, radial_quadrature(basis); Z, lmax = 3)
+        result = uhf_scf(atomic_ida_operators(operators; lmax = 3); nalpha = up, nbeta = down)
+        @test result.converged
+        @test 0 < result.energy - published < 1.2e-6
     end
 end

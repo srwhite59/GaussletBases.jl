@@ -777,10 +777,28 @@ end
     @test fresh.residual <= 1.0e-10
     @test norm(density_matrix(scf.occupied_coefficients_alpha) - scf.density_alpha, Inf) <= 1.0e-10
     @test norm(density_matrix(scf.occupied_coefficients_beta) - scf.density_beta, Inf) <= 1.0e-10
-    damped = uhf_scf(ida; nalpha = 1, nbeta = 1, damping = 1 - 1e-9, maxiter = 8, tol = 1e-8)
+    damped = uhf_scf(ida; nalpha = 2, nbeta = 0, damping = 1 - 1e-9, maxiter = 8, tol = 1e-8)
     @test !damped.converged && damped.iterations == 8
     @test last(damped.residuals) <= 1e-8 && damped.energy_change <= 1e-8
     @test norm(density_matrix(damped.occupied_coefficients_alpha) - damped.density_alpha, Inf) > 1e-2
+end
+
+@testset "Hartree-Fock of atoms finds the lowest state" begin
+    # The limits of lithium and of helium with two electrons of the same spin. With an electron in 2p they would be -7.365 and -2.131 Ha.
+    # The last one is carbon with three electrons of each spin, in 2pz and 2px, from PySCF with 24 s and 15 p Gaussians. With both electrons in
+    # 2pz it would be -37.6035 Ha.
+    for (Z, up, down, limit) in ((3.0, 2, 1, -7.432750921), (2.0, 2, 0, -2.174250778), (6.0, 3, 3, -37.6596966))
+        radial = build_basis(RadialBasisSpec(:G10; rmax = 15.0, mapping = AsinhMapping(c = 0.3 / 2Z, s = 0.3)))
+        atom = atomic_ida_operators(atomic_operators(radial, radial_quadrature(radial); Z, lmax = 1); lmax = 1)
+        result = uhf_scf(atom; nalpha = up, nbeta = down)
+        @test result.converged
+        @test result.energy ≈ limit atol = 4e-6 rtol = 0
+        @test maximum(diff(result.energies)) < 1e-8
+    end
+    # Scandium has one d electron.
+    radial = build_basis(RadialBasisSpec(:G10; rmax = 8.0, mapping = AsinhMapping(c = 0.5 / 42, s = 0.5)))
+    scandium = atomic_ida_operators(atomic_operators(radial, radial_quadrature(radial); Z = 21.0, lmax = 2); lmax = 2)
+    @test_logs (:warn, r"d or f shell is partly filled") uhf_scf(scandium; nalpha = 11, nbeta = 10, maxiter = 2)
 end
 
 @testset "Atomic IDA two-electron problem" begin

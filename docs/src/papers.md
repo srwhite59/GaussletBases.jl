@@ -20,7 +20,7 @@ Each paper added one piece to the method. This page says what the piece is, and 
 
 | Paper | With the public functions | Not yet |
 | :--- | :--- | :--- |
-| Radial gausslets | the bases, and the Hartree–Fock energies of He, Li, Be, N and Ne | the atoms with a partly filled p shell need a Hartree–Fock program that fixes the occupation |
+| Radial gausslets | the bases, and the Hartree–Fock energies of all atoms from He to Ne | |
 | Angular gausslets | the bases and Hamiltonians, and the energy of Ne | the atoms with open shells need HFDMRG.jl |
 | Projected q-Shells | the bases, the energies of H₂⁺ ([`pqs_h2plus_comparison`](@ref)) and H₂ | C₂, because the choice of the residual Gaussians has changed since |
 | Hartree screening | the Hamiltonians without the correction | the fitted densities of the atoms are not public |
