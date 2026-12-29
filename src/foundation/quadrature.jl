@@ -321,21 +321,28 @@ function moment_center(f::AbstractFunction1D, grid)
     return _moment_center_from_points_weights(f, quadrature_points(grid), quadrature_weights(grid))
 end
 
-function _primitive_sample_matrix(
-    primitive_data::Vector{AbstractPrimitiveFunction1D},
-    points::AbstractVector{Float64},
-)
-    samples = zeros(Float64, length(points), length(primitive_data))
-    for mu in eachindex(primitive_data)
-        samples[:, mu] = [value(primitive_data[mu], point) for point in points]
-    end
-    return samples
-end
+# Values of the functions of a one-dimensional basis, or their derivatives: a row for each point, a column for each function.
+_basis_values_matrix(basis, points; order::Int = 0) =
+    _primitive_sample_matrix(primitives(basis), Vector{Float64}(points); derivative_order = order) * stencil_matrix(basis)
+_basis_derivative_matrix(basis, points; order::Int = 1) = _basis_values_matrix(basis, points; order)
+const _basis_sample_matrix = _basis_values_matrix   # programs use this older name
 
-function _basis_values_matrix(basis, points::AbstractVector{Float64})
-    primitive_values = _primitive_sample_matrix(primitives(basis), points)
-    return primitive_values * stencil_matrix(basis)
-end
+"""
+    evaluate_basis(basis, points; derivative = 0)
+
+Values of the functions of a one-dimensional basis: one row for each point and one column for each function. With
+`derivative = 1` it returns their first derivatives. Higher ones exist only for a basis without a map. The functions of a
+`RadialBasis` are χ(r) = r R(r).
+
+```julia
+basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.1, s = 0.2)))
+grid = radial_quadrature(basis)
+chi = evaluate_basis(basis, quadrature_points(grid))
+overlap = chi' * (quadrature_weights(grid) .* chi)      # the unit matrix, to about 1e-8
+```
+"""
+evaluate_basis(basis::Union{UniformBasis,MappedUniformBasis,HalfLineBasis,RadialBasis}, points::AbstractVector{<:Real};
+    derivative::Integer = 0) = _basis_values_matrix(basis, points; order = Int(derivative))
 
 function _basis_overlap_error_from_points_weights(
     basis,

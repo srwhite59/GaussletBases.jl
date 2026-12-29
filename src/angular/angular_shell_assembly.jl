@@ -334,7 +334,7 @@ function _ylm_rows_for_l(channels::YlmChannelSet, l::Int)
 end
 
 function _shell_local_ylm_moment_block(shell::ShellLocalInjectedAngularBasis, l::Int)
-    l >= 0 || throw(ArgumentError("_shell_local_ylm_moment_block requires l >= 0"))
+    l >= 0 || throw(ArgumentError("the angular momentum l must not be negative"))
     channels = YlmChannelSet(l, [YlmChannel(l, m) for m in -l:l])
     raw_overlap, _ = _ylm_prototype_coupling(
         shell.point_set.coordinates,
@@ -351,6 +351,30 @@ function _shell_local_ylm_moment_block(shell::ShellLocalInjectedAngularBasis, l:
     end
     return y_rows .+ gaussian_part
 end
+
+"""
+    angular_moments(angular_basis, l; divide_by_integrals = false)
+
+Integrals `∫ Y_lm(Ω) φ_i(Ω) dΩ` over the sphere: one row for each m = −l, …, l and one column for each function `φ_i` of an
+angular basis or of its profile (`shell_local_angular_profile`). The harmonics are those of [`real_spherical_harmonic`](@ref).
+With `divide_by_integrals = true` each column is divided by `∫ φ_i dΩ`. The interaction needs that form, see
+[`atomic_interaction`](@ref). The sign of a function is arbitrary, so some integrals are negative. The divided form does not
+depend on it.
+
+```julia
+profile = shell_local_angular_profile(32)
+moments = angular_moments(profile, 0)
+integrals = sqrt(4pi) .* vec(moments)               # ∫ φ_i dΩ
+```
+"""
+function angular_moments(shell::ShellLocalInjectedAngularBasis, l::Integer; divide_by_integrals::Bool = false)
+    moments = _shell_local_ylm_moment_block(shell, Int(l))
+    divide_by_integrals || return moments
+    return moments ./ reshape(_shell_angular_weights(Dict(0 => _shell_local_ylm_moment_block(shell, 0))), 1, :)
+end
+
+angular_moments(profile::ShellLocalAngularProfile, l::Integer; divide_by_integrals::Bool = false) =
+    angular_moments(profile.basis, l; divide_by_integrals)
 
 function _shell_raw_overlap(shell_a::ShellLocalInjectedAngularBasis, shell_b::ShellLocalInjectedAngularBasis)
     channels_a = shell_a.injected_channels

@@ -549,3 +549,79 @@ end
         @info "Exact angular squared-coordinate minimum" axis lambda_min
     end
 end
+
+@testset "The pieces of an atom" begin
+    rb = build_basis(RadialBasisSpec(:G10; rmax = 3.0, mapping = AsinhMapping(c = 0.2, s = 0.5)))
+    grid = radial_quadrature(rb)
+    operators = atomic_operators(rb, grid; Z = 2.0, lmax = 1)
+    r, w = quadrature_points(grid), quadrature_weights(grid)
+    chi, slopes = evaluate_basis(rb, r), evaluate_basis(rb, r; derivative = 1)
+    @test maximum(abs, chi - [value(rb[a], x) for x in r, a in 1:length(rb)]) < 1.0e-12
+    @test chi' * (w .* chi) ≈ I atol = 1.0e-7
+    @test 0.5 .* slopes' * (w .* slopes) ≈ operators.kinetic atol = 1.0e-8
+    step = 1.0e-5
+    @test (evaluate_basis(rb, [1.0 + step]) - evaluate_basis(rb, [1.0 - step])) ./ 2step ≈ evaluate_basis(rb, [1.0]; derivative = 1) atol = 1.0e-7
+    line = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = AsinhMapping(c = 0.3, s = 1.0)))
+    @test evaluate_basis(line, [0.4, -1.0]) ≈ [value(line[a], x) for x in (0.4, -1.0), a in 1:5] atol = 1.0e-13
+
+    x, y, z = 0.3, -0.5, 2.0
+    r2 = x^2 + y^2 + z^2
+    explicit = Dict((0, 0) => 1 / sqrt(4pi), (1, -1) => -sqrt(3 / 4pi / r2) * y, (1, 0) => sqrt(3 / 4pi / r2) * z,
+        (1, 1) => -sqrt(3 / 4pi / r2) * x, (2, -2) => sqrt(15 / 4pi) * x * y / r2, (2, 0) => sqrt(5 / 16pi) * (3z^2 / r2 - 1),
+        (2, 1) => -sqrt(15 / 4pi) * x * z / r2)
+    for ((l, m), exact) in explicit
+        @test real_spherical_harmonic(l, m, (x, y, z)) ≈ exact atol = 1.0e-14
+    end
+    # The table of angular integrals uses the same signs. It writes the harmonics as sums of the complex ones.
+    ylm = Dict((0, 0) => 1 / sqrt(4pi), (1, 0) => sqrt(3 / 4pi / r2) * z, (1, 1) => -sqrt(3 / 8pi / r2) * (x + im * y),
+        (2, 0) => sqrt(5 / 16pi) * (3z^2 / r2 - 1), (2, 1) => -sqrt(15 / 8pi) / r2 * (x + im * y) * z, (2, 2) => sqrt(15 / 32pi) / r2 * (x + im * y)^2)
+    complex_harmonic(l, m) = m >= 0 ? ylm[l, m] : (-1)^m * conj(ylm[l, -m])
+    for l in 0:2, m in -l:l
+        total = sum(c * (times_i ? im : 1) * complex_harmonic(l, k) for (k, c, times_i) in GaussletBases._to_real_pairs(l, m))
+        @test total ≈ real_spherical_harmonic(l, m, (x, y, z)) atol = 1.0e-14
+    end
+    @test_throws ArgumentError real_spherical_harmonic(1, 2, (x, y, z))
+    @test_throws ArgumentError real_spherical_harmonic(1, 0, (0.0, 0.0, 0.0))
+
+    # Integrals over the sphere from a product of Gauss-Legendre points and equal steps in the angle.
+    gauss = eigen(SymTridiagonal(zeros(40), [k / sqrt(4k * k - 1) for k in 1:39]))
+    sphere = reduce(vcat, [[sqrt(1 - c^2) * cos(phi) sqrt(1 - c^2) * sin(phi) c] for c in gauss.values, phi in 2pi .* (0:79) ./ 80])
+    areas = repeat(2 .* gauss.vectors[1, :] .^ 2, 80) .* (2pi / 80)
+    profile = shell_local_angular_profile(32)
+    functions = evaluate_angular_basis(profile, sphere)
+    own_points = SpherePointSet(3 .* sphere_point_set(32).coordinates; note = "the same points, three times as far away")
+    @test own_points.nn_ratio ≈ sphere_point_set(32).nn_ratio atol = 1.0e-12
+    @test evaluate_angular_basis(shell_local_angular_profile(own_points), sphere) ≈ functions atol = 1.0e-9
+    @test_throws ArgumentError SpherePointSet([0.0 0.0 0.0])
+    integrals = vec(sum(areas .* functions; dims = 1))
+    for l in (0, 3, 5)
+        moments = [sum(areas .* real_spherical_harmonic(l, m, sphere) .* functions[:, i]) for m in -l:l, i in axes(functions, 2)]
+        @test angular_moments(profile, l) ≈ moments atol = 1.0e-10
+        @test angular_moments(profile, l; divide_by_integrals = true) ≈ moments ./ integrals' atol = 1.0e-9
+    end
+    Y = Dict((l, m) => real_spherical_harmonic(l, m, sphere) for l in 0:4 for m in -l:l)
+    table = GaussletBases.build_gaunt_table(2; basis = :real)
+    @test maximum(abs(GaussletBases.gaunt_value(table, L, l1, m1, l2, m2, M) - sum(areas .* Y[L, M] .* Y[l1, m1] .* Y[l2, m2]))
+        for (L, M) in keys(Y), (l1, m1) in keys(Y), (l2, m2) in keys(Y) if max(l1, l2) <= 2) < 1.0e-13
+
+    # Occupations that make the charge Y_lm on every sphere. The exact repulsion of two such spheres is 4π/(2l+1) R_l.
+    assembly = build_atomic_shell_local_angular_assembly(centers(rb), fill(profile, length(rb)))
+    V = atomic_interaction(operators, assembly)
+    blocks = [(32a - 31):(32a) for a in 1:length(rb)]
+    for (l, m) in ((0, 0), (1, -1), (3, 2))
+        n = integrals .* angular_moments(profile, l)[m + l + 1, :]
+        repulsion = [n' * V[a, b] * n for a in blocks, b in blocks]
+        @test repulsion ≈ 4pi / (2l + 1) .* multipole(operators, l) rtol = 1.0e-10
+    end
+    # One angular basis for each radial function, and points that are spread evenly.
+    too_few = build_atomic_shell_local_angular_assembly(centers(rb)[2:end], fill(profile, length(rb) - 1))
+    @test_throws ArgumentError atomic_interaction(operators, too_few)
+    @test_throws ArgumentError build_atomic_injected_angular_one_body_benchmark(operators, too_few)
+    crowded = shell_local_angular_profile(SpherePointSet([1 0 0; -1 0 0; 0 1 0; 0 -1 0; 0 0 1; 0 0 -1; 0.1 0 1]))
+    @test_logs (:warn, r"integral") angular_moments(crowded, 1; divide_by_integrals = true)
+    @test_logs angular_moments(profile, 1; divide_by_integrals = true)          # no warning for the sets of the library
+
+    # Only L = 0 to 2 are stored here. Larger L come from the same grid.
+    @test multipole(operators, 3) == multipole(atomic_operators(rb, grid; Z = 2.0, lmax = 1, multipole_lmax = 3), 3)
+    @test_throws ArgumentError multipole(operators, -1)
+end

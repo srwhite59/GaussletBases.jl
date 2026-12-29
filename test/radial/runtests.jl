@@ -432,7 +432,7 @@ if _RUN_SLOW_TESTS
                           centrifugal_matrix(basis, grid; l = 0)
             @test norm(overlap - I, Inf) ≤ 1.0e-5
             # From the lowest eigenvector. The eigenvalue itself is up to 3.3e-12 Ha off by rounding, because near the nucleus the
-            # kinetic energy has elements of 3e5 Ha. That is as much as the grids differ.
+            # kinetic energy has elements of 3e5 Ha. That is more than the grids differ (4e-13 Ha).
             lowest = eigen(Hermitian(hamiltonian)).vectors[:, 1]
             return dot(lowest, hamiltonian, lowest) / dot(lowest, lowest) + 0.5 * charge * charge
         end
@@ -601,7 +601,7 @@ end
     ops = atomic_operators(rb, grid; Z = 2.0, lmax = 1)
     @test length(ops.centrifugal_data) == 2
     @test length(ops.multipole_data) == 3
-    @test_throws BoundsError multipole(ops, 3)
+    @test multipole(ops, 3) == multipole_matrix(rb, grid; L = 3)
 
     ops_wide = atomic_operators(rb, grid; Z = 2.0, lmax = 1, multipole_lmax = 24)
     @test length(ops_wide.centrifugal_data) == 2
@@ -1158,5 +1158,5 @@ end
     @test centrifugal(ops, 2) ≈ centrifugal_matrix(rb, grid; l = 2) atol = 1.0e-12 rtol = 1.0e-12
     @test multipole(ops, 1) ≈ multipole_matrix(rb, grid; L = 1) atol = 1.0e-12 rtol = 1.0e-12
     @test size(multipole(ops, 4)) == (length(rb), length(rb))
-    @test_throws BoundsError multipole(ops, 5)
+    @test multipole(ops, 5) == multipole_matrix(rb, grid; L = 5)
 end

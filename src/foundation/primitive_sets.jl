@@ -43,6 +43,7 @@ end
 Base.length(set::PrimitiveSet1D) = length(set.primitive_data)
 Base.getindex(set::PrimitiveSet1D, index::Integer) = set.primitive_data[index]
 primitives(set::PrimitiveSet1D) = set.primitive_data
+primitives(layer) = primitives(primitive_set(layer))       # layers of a lattice, and representations
 primitive_set(set::PrimitiveSet1D) = set
 
 function Base.show(io::IO, set::PrimitiveSet1D)
@@ -338,20 +339,15 @@ _primitive_extent(primitive) = (_primitive_support_bounds(primitive)..., _primit
 _primitive_extents(sets::PrimitiveSet1D...) = [_primitive_extent(primitive) for set in sets for primitive in primitives(set)]
 _gaussian_extent(exponent, center) = (center - 7 / sqrt(exponent), center + 7 / sqrt(exponent), 1 / sqrt(2exponent))
 
-function _primitive_sample_matrix(
-    set::PrimitiveSet1D,
-    points::AbstractVector{Float64};
-    derivative_order::Int = 0,
-)
-    samples = zeros(Float64, length(points), length(set))
-    for mu in eachindex(primitives(set))
+# The values of some functions, or their derivatives: a row for each point and a column for each function.
+_primitive_sample_matrix(set::PrimitiveSet1D, points; kwargs...) = _primitive_sample_matrix(primitives(set), points; kwargs...)
+function _primitive_sample_matrix(functions::AbstractVector, points::AbstractVector{Float64}; derivative_order::Int = 0)
+    samples = zeros(Float64, length(points), length(functions))
+    for (mu, f) in enumerate(functions)
         if derivative_order == 0
-            samples[:, mu] = [value(primitives(set)[mu], point) for point in points]
+            samples[:, mu] = [value(f, point) for point in points]
         else
-            samples[:, mu] = [
-                derivative(primitives(set)[mu], point; order = derivative_order)
-                for point in points
-            ]
+            samples[:, mu] = [derivative(f, point; order = derivative_order) for point in points]
         end
     end
     return samples

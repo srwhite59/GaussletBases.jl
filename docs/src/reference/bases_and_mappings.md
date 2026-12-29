@@ -145,6 +145,7 @@ Normal evaluation may use a specialized function method, while
 centers use physical coordinates unless explicitly identified as reference.
 
 ```@docs
+evaluate_basis
 value
 direct_value
 derivative

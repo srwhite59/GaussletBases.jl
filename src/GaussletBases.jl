@@ -1,6 +1,7 @@
 module GaussletBases
 
-export evaluate_angular_basis, atomic_contact_integrals,
+export evaluate_basis, evaluate_angular_basis, real_spherical_harmonic, angular_moments, atomic_interaction,
+       atomic_contact_integrals,
        materialize_atomic_contact_integrals, write_atomic_contact_integrals_jld2
 
 using JLD2

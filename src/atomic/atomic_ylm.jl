@@ -4,7 +4,7 @@
 Angular channel labeled by spherical-harmonic quantum numbers `(l, m)`.
 
 The operators of an atom (`atomic_ida_operators` and what is built on it) use complex harmonics. The angular gausslets use
-real ones that keep the factor (−1)^m: for l = 1, the functions m = −1, 0, 1 are −y, z, −x times √(3/4π)/r.
+the real ones of [`real_spherical_harmonic`](@ref).
 """
 struct YlmChannel
     l::Int
