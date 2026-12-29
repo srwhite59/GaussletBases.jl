@@ -200,7 +200,7 @@ Each point says what one change does. A calculation can meet several of them.
 - The numerical integrals behind `backend = :numerical_reference` missed Gaussian factors with exponents above about 10⁵:
   they gave 0 when no point of the grid met the Gaussian. Now each such Gaussian gets a fine enough grid. The reference
   energy of H in example 29 goes from −0.4911784 to −0.4911747 Ha with 135 Gaussians for 1/r, and the example takes a tenth
-  of the time. The energies of examples 24 and 25 fall by 1 µHa for the same reason.
+  of the time. The energies of examples 24 and 25 that come from this backend fall by 1 µHa for the same reason.
 - `basis_representation` of a normal radial basis needs seconds and 1 GB. Before, it asked for up to 52 GB for Ne and more
   for heavier atoms, and its integrals on the half line were correct only to about 10⁻⁶.
 - Several functions stop where they used to go on without a word: numerical integrals that are not converged on the

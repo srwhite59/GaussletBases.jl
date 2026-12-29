@@ -495,6 +495,7 @@ function ordinary_cartesian_projected_gaussian_target(
     gaussians = basis_representation(supplement)
     gaussian_overlap = _cartesian_supplement_cross_overlap(gaussians, gaussians)
     for column in eachcol(target_coefficients)
+        column ./= maximum(abs, column)
         square = dot(column, gaussian_overlap, column)
         square > 0 || throw(ArgumentError("a column of the coefficients is not an orbital: the square of its norm is $square"))
         column ./= sqrt(square)

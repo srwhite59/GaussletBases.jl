@@ -801,9 +801,9 @@ end
     result = @test_logs (:warn, r"d or f shell is partly filled") uhf_scf(titanium; nalpha = 12, nbeta = 10, maxiter = 12)
     @test maximum(diff(result.energies)) < 1e-8
     # Copper comes near its end slowly. Steps that lower the energy by less than 1e-10 of it still have the right length, so it does not
-    # rise. With whole steps there it would, by 6e-8 Ha.
+    # rise. With whole steps there it would, by 6e-8 Ha. Its d shell is full, so there is no warning.
     copper = atomic_ida_operators(atomic_operators(radial, radial_quadrature(radial); Z = 29.0, lmax = 2); lmax = 2)
-    result = @test_logs (:warn, r"d or f shell is partly filled") match_mode = :any uhf_scf(copper; nalpha = 15, nbeta = 14, damping = 0.0, maxiter = 60)
+    result = @test_logs uhf_scf(copper; nalpha = 15, nbeta = 14, damping = 0.0, maxiter = 60)
     @test maximum(diff(result.energies)) < 5e-9
 end
 
