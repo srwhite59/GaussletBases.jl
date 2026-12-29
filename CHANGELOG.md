@@ -65,6 +65,10 @@
 - `one_center_atomic_full_parent_fixed_block` and the other older functions for one atom stop at an even `nside`. Before,
   they built the basis of `nside - 1` without a message. To repeat such a run, ask for `nside - 1`.
   `cartesian_base_hamiltonian` takes even sizes, and so do the older functions for two atoms, as always.
+- At even `q` the default core spacing is 1.2/(Zq) bohr, before 1.2/[Z(q − 1)]. It is used by
+  `cartesian_collinear_working_basis` when you give `q` alone. For a single H atom the lowest level goes from −0.494135 to
+  −0.492817 Ha at q = 4, and from −0.499755 to −0.499789 Ha at q = 6. To repeat an older row of hydrogen atoms at even `q`,
+  set both `core_spacing` and `transverse_spacing` to 1.2/(q − 1).
 
 ### Removed
 - `ordinary_cartesian_ida_operators`, its result `OrdinaryCartesianIDAOperators` and the examples 26 to 28 and 33 to 37. This

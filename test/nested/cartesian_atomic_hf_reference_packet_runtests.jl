@@ -229,6 +229,13 @@ function _packet_roundtrip_smoke(spec, label)
     return readback
 end
 
+@testset "Default core spacing" begin
+    # 1.2/[Z(q - 1)] for odd q and 1.2/(Zq) for even q
+    @test CRD.be_core_reference_packet_spec(ns = 5).core_spacing ≈ 0.075
+    @test CRD.be_core_reference_packet_spec(ns = 6).core_spacing ≈ 0.05
+    @test CRD.ne_all_electron_reference_packet_spec(ns = 4).core_spacing ≈ 0.03
+end
+
 @testset "Atomic HF reference packet roundtrip" begin
     _packet_roundtrip_smoke(CRD.be_core_reference_packet_spec(), "be_core")
     _packet_roundtrip_smoke(

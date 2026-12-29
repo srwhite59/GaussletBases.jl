@@ -120,7 +120,7 @@ function atomic_hf_reference_packet_spec(;
 end
 
 be_core_reference_packet_spec(; ns::Integer = 5,
-    core_spacing::Real = 1.2 / (4.0 * (Int(ns) - 1)),
+    core_spacing::Real = _GB_PARENT._default_core_spacing(4.0, ns),
     kwargs...) = atomic_hf_reference_packet_spec(;
         atom = "Be", nuclear_charge = 4.0, electron_count = 2,
         basis_name = "cc-pV5Z", lmax = 1, ns, core_spacing,
@@ -128,7 +128,7 @@ be_core_reference_packet_spec(; ns::Integer = 5,
         kwargs...)
 
 ne_all_electron_reference_packet_spec(; ns::Integer = 5,
-    core_spacing::Real = 1.2 / (10.0 * (Int(ns) - 1)),
+    core_spacing::Real = _GB_PARENT._default_core_spacing(10.0, ns),
     kwargs...) = atomic_hf_reference_packet_spec(;
         atom = "Ne", nuclear_charge = 10.0, electron_count = 10,
         basis_name = "cc-pV5Z", lmax = 1, ns, core_spacing,

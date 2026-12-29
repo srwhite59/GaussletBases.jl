@@ -1548,6 +1548,10 @@ function _collinear_nuclei(z, Z)
     return positions, charges
 end
 
+# The spacing at a nucleus of charge Z. A core has q functions on each edge, or q + 1 at even q, because the nucleus sits
+# on one of them. So its box keeps the edge length 1.2/Z.
+_default_core_spacing(Z::Real, q::Integer) = 1.2 / (Z * (isodd(q) ? q - 1 : q))
+
 """
     cartesian_collinear_working_basis(z, Z; q=nothing, core_spacing, transverse_spacing,
         padding_parallel, padding_transverse, core_side, angular_reference_count,
@@ -1555,7 +1559,7 @@ end
 
 Construct an expert finite, open, three-dimensional PQS basis for ordered z-axis
 nuclei (positions in bohr, positive charges). Without `q`, all controls are required.
-For hydrogen, integer `q >= 3` prescribes spacing `1.2/(q-1)`, odd core width
+For hydrogen, integer `q >= 3` prescribes the spacing `1.2/(q-1)` (odd `q`) or `1.2/q` (even `q`), odd core width
 `q` or `q+1`, angular reference `q`, scale 1.4, tail spacing 2.8, both paddings
 10 bohr, and outer-face count `q`. Expansion is always required. Shell transverse
 orders are exactly `(q,q)`; the existing selector still determines longitudinal
@@ -1594,7 +1598,7 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
             isnothing(value) || (value isa Real && value == expected) ||
                 throw(ArgumentError("core side, angular reference and scale must agree with q"))
         end
-        isnothing(core_spacing) && (core_spacing = transverse_spacing = 1.2 / (q-1))
+        isnothing(core_spacing) && (core_spacing = transverse_spacing = _default_core_spacing(1.0, q))
         isnothing(core_side) && (core_side = isodd(q) ? q : q+1)
         isnothing(angular_reference_count) && (angular_reference_count = q)
         isnothing(angular_resolution_scale) && (angular_resolution_scale = 1.4)

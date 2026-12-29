@@ -341,7 +341,9 @@ end
     z = [-1.8, 0., 1.8]; expansion = coulomb_gaussian_expansion(doacc=false)
     frozen_L = ([5,5,5,5,4,4,4], [9,7,6,5,5,5,5,5], [9,8,7,7,7,7,6,6])
     for q in 4:6
-        w = cartesian_collinear_working_basis(z, ones(3); q, expansion)
+        # The spacing is the default of version 0.2.1, for which the numbers of functions are known.
+        d = 1.2 / (q - 1)
+        w = cartesian_collinear_working_basis(z, ones(3); q, core_spacing = d, transverse_spacing = d, expansion)
         pg = ntuple(a -> G._nested_axis_pgdg(w.parent_axis_bundles, (:x,:y,:z)[a]), 3)
         dims = length.(getproperty.(pg, :weights)); S = getproperty.(pg, :overlap)
         @test dims == ((19,19,29), (21,21,35), (23,23,41))[q-3]
@@ -371,8 +373,8 @@ end
         @test selected == frozen_L[q-3]
         @test shell_counts == [q*q*L - (q-2)^2*(L-2) for L in selected]
         if q == 5
-            fixed = cartesian_collinear_working_basis(z, ones(3); q=4,
-                core_spacing=.3, transverse_spacing=.3, expansion)
+            # At even q the core has q + 1 functions on an edge, so q = 4 has the same spacing as q = 5.
+            fixed = cartesian_collinear_working_basis(z, ones(3); q=4, expansion)
             @test all(G._nested_axis_pgdg(fixed.parent_axis_bundles, a).centers == pg[i].centers
                 for (i,a) in enumerate((:x,:y,:z)))
         end
