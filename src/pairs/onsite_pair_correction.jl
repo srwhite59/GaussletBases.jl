@@ -344,10 +344,11 @@ end
     missing_pair_energy(reference, energies)
 
 What the pairs of `energies` still lack in all, compared with those of `reference`: the constant C that is added to the total energy. Both are
-[`PairEnergies`](@ref) with the orbitals in the same order.
+[`PairEnergies`](@ref) with the orbitals in the same order. For an atom `reference` can also be the result of [`atomic_pair_energies`](@ref).
 """
 missing_pair_energy(reference::PairEnergies, energies::PairEnergies) =
     sum(sum(getfield(reference, name) - getfield(energies, name)) for name in fieldnames(PairEnergies))
+missing_pair_energy(atom::NamedTuple, energies::PairEnergies) = atom.opposite + atom.parallel - sum(sum, (energies.opposite, energies.up, energies.down))
 
 _others(group) = get(group, :others, (up = Int[], down = Int[]))
 
@@ -364,7 +365,8 @@ The strengths λ for which chosen pairs have given energies.
   of Be₂. An electron without a partner of the other spin takes the λ of another group: `(up = [1], down = [1], others = (up = [2], down = Int[]))` for the
   lithium atom, whose 2s electron takes the λ of the core. The pairs of the `others` are not counted.
 - `references` holds for each group the sum of the energies, in hartree, that its pairs with opposite spins should have. For equal groups it is the sum over all of them.
-  They are negative.
+  They are negative, and they belong to certain orbitals. For those of [`atomic_pair_energies`](@ref) from B to F the valence orbitals must be the hybrids of
+  [`atomic_hybrids`](@ref). With other orbitals the strengths come out wrong, and nothing warns.
 - `sites` is explained at [`group_fractions`](@ref).
 - `tol` is the largest error of a sum in hartree at which the fit stops.
 
@@ -420,5 +422,6 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
         lambdas -= slopes \ errors
         all(isfinite, lambdas) || break
     end
-    throw(ErrorException("the fit of λ did not come within $tol Ha of the reference energies. The last values were $lambdas"))
+    throw(ErrorException("the fit of λ did not come within $tol Ha of the reference energies. The last values were $lambdas. " *
+        "Are the references in hartree, and do they belong to these orbitals?"))
 end

@@ -171,7 +171,8 @@ For LiH at q = 3 it is 0.0148 of four electrons. These are errors of the Hartree
 | CO, 2.132 bohr | −485 (0.280) | −172 (0.061) | −9.8 (0.008) |
 | Ne | −363 (0.224) | −170 (0.044) | −4.7 (0.003) |
 
-So take q = 5 or more as soon as p orbitals are occupied. In a molecule a part of what is left at
+So take q = 5 or more as soon as p orbitals are occupied, unless you
+[match the Hartree–Fock state](pair_correction.md), which takes this error away. In a molecule a part of what is left at
 q = 5 comes from the long shells around both atoms, where the functions stand too far apart along the bond. The setting
 `angular_resolution_scale = 1.0`, in place of 1.4, puts them closer. The error is then −1.4 mHa for N₂, with 2,223 functions instead of
 1,853, and −3.1 mHa for CO, with 2,221 instead of 1,869. C₂ gains nothing. q = 6 costs more and does less for N₂: −5.9 mHa with 3,604

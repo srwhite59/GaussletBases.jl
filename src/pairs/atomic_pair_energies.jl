@@ -68,8 +68,8 @@ The energies of the pairs of electrons in an atom from He to Ne, or in the ion `
 - `core` and `valence`: the energy of the 1s² pair, and the sum over all pairs of two valence electrons with opposite spins;
 - `opposite` and `parallel`: the sums over all pairs with opposite and with parallel spins;
 - `hartree_fock`: the Hartree–Fock energy to which they belong;
-- `pairs`: each type of pair with `spins` (`:opposite`, `:up`, `:down`, or `:both` for the pairs with parallel spins of a closed shell), the `orbitals`, the number
-  of such pairs (`count`), the `energy` of one, and its `uncertainty`.
+- `pairs`: each type of pair with `spins` (`:opposite`, `:up`, `:down`, or `:both` for the pairs with parallel spins of a closed shell), the `orbitals`, for opposite
+  spins the one with spin up first, the number of such pairs (`count`), the `energy` of one, and its `uncertainty`.
 
 ```julia
 beryllium = atomic_pair_energies("Be")

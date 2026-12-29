@@ -34,7 +34,10 @@ molecule = match_hartree_fock(system, packet("molecule"); atoms = [atom.neutral 
 corrected = atomic_pair_correction(system, atoms)
 h, V, W, up = molecule.one_body, molecule.interaction, corrected.correction.interaction, molecule.up
 println("q = $q: $(size(V, 1)) functions, strengths ", join((join(round.(strengths; digits = 3), " and ") for strengths in corrected.lambdas), "; "),
-    ". $(length(corrected.correction.set_to_zero)) functions have V_ii = 0 after the correction.")
+    ".")
+zero = corrected.correction.set_to_zero
+@printf("%d functions have V_ii = 0 after the correction. They hold %.1g of the %d electrons. Of the uncorrected pairs of the atoms %.4f is left.\n",
+    length(zero), 2 * sum(abs2, up[zero, :]), electrons, corrected.kept)
 
 if with_pairs                                                       # each pair of electrons by itself, with the others at rest
     cores = count(>(2), charges)
@@ -44,6 +47,7 @@ if with_pairs                                                       # each pair 
         energies = pair_energies(h, V, orbitals, orbitals; corrected = interaction)
         @printf("sum of the pair energies %-22s  opposite spins %10.3f mHa   parallel spins %10.3f mHa\n", name, 1000 * sum(energies.opposite),
             1000 * (sum(energies.up) + sum(energies.down)))
+        println("    two electrons in the same orbital: ", join((@sprintf("%.3f", 1000 * energy) for energy in diag(energies.opposite)), ", "))
     end
 end
 

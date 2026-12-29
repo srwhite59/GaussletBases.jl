@@ -1,15 +1,16 @@
 """CCSD(T) for a closed-shell diatomic molecule in gausslets, with the on-site pair correction from its atoms.
 
-    python diatomic.py N N 2.0743 --q 3 --folder n2
+    python diatomic.py Li H 3.015 --q 3 --folder lih
 
 Hartree-Fock calculations with Gaussians (PySCF) for the molecule and its atoms come first. Then diatomic.jl makes the corrected Hamiltonian in gausslets.
 At last PySCF computes the correlation energy with and without the correction: MP2 in all functions, and CCSD(T) in the natural orbitals of MP2
-with the largest occupations. With --pairs, Julia also prints the sums of the pair energies.
+with the largest occupations. With --pairs, Julia also prints the pair energies, and with --only-pairs the program stops after them.
 
 The bond length is in bohr. The molecule must be a closed shell of two atoms from H to Ne. Needs PySCF, h5py and Julia with GaussletBases.
 """
 import argparse
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -37,14 +38,14 @@ def large(symbol, highest=4):
     return shells
 
 
-def save(name, folder, mol, energy, levels, orbitals, occupations):
+def save(name, folder, mol, energy, levels, orbitals, occupations, kind="Hartree-Fock energy"):
     for old in folder.glob(name + ".*"):
         old.unlink()
     with tempfile.TemporaryDirectory() as scratch:
         checkpoint = scratch + "/scf.chk"
         scf.chkfile.dump_scf(mol, checkpoint, energy, levels, orbitals, occupations)
         subprocess.run([sys.executable, exporter, "--checkpoint", checkpoint, "--output", folder / (name + ".toml")], check=True)
-    print(f"{name}: Hartree-Fock energy {energy:.8f} Ha", flush=True)
+    print(f"{name}: {kind} {energy:.8f} Ha", flush=True)
 
 
 def solve(name, folder, method, occupied=None, **molecule):
@@ -65,7 +66,7 @@ def references(folder, symbols, distance):
         neutral = dict(atom=[[symbol, (0, 0, 0)]], basis={symbol: small}, spin=unpaired[symbol])
         if symbol in p_orbitals:                                                                # an average over all directions, so that its density is a sphere
             atom = gto.M(verbose=0, **neutral)
-            save(symbol + "_neutral", folder, atom, *atom_hf.get_atm_nrhf(atom)[symbol])
+            save(symbol + "_neutral", folder, atom, *atom_hf.get_atm_nrhf(atom)[symbol], kind="energy of the average over all directions")
         else:
             solve(symbol + "_neutral", folder, scf.ROHF, **neutral)
         if symbol == "H":                                                                       # a hydrogen atom has no pair, so the pair of the ion counts
@@ -156,13 +157,18 @@ def main():
     parser.add_argument("--orbitals", type=int, default=160, help="how many orbitals CCSD(T) gets")
     parser.add_argument("--folder", type=Path, default=Path("diatomic"))
     parser.add_argument("--pairs", action="store_true", help="also compute the energy of each pair of electrons")
-    parser.add_argument("--julia", default="julia")
+    parser.add_argument("--only-pairs", action="store_true", help="stop after the energies of the pairs, before coupled cluster")
+    parser.add_argument("--julia", default="julia", help='the command for Julia, such as "julia +1.13"')
     options = parser.parse_args()
     options.folder.mkdir(parents=True, exist_ok=True)
     symbols = [options.first, options.second]
     references(options.folder, symbols, options.distance)
     project = [] if "JULIA_PROJECT" in os.environ else ["--project"]
-    subprocess.run([options.julia, *project, here / "diatomic.jl", options.folder, str(options.q), *symbols, str(options.distance), *["pairs"] * options.pairs], check=True)
+    pairs = options.pairs or options.only_pairs
+    print("Julia makes h, V and the corrected V, which takes minutes", flush=True)
+    subprocess.run([*shlex.split(options.julia), *project, here / "diatomic.jl", options.folder, str(options.q), *symbols, str(options.distance), *["pairs"] * pairs], check=True)
+    if options.only_pairs:
+        return
     with h5py.File(options.folder / f"hamiltonian_q{options.q}.jld2") as file:
         h, V, W, C = (np.array(file[name]).T for name in ("h", "V", "W", "orbitals"))         # Julia stores the columns first
         constant = float(file["constant"][()])
@@ -171,6 +177,7 @@ def main():
     for name, repulsion in (("without the correction", V), ("with the correction", W)):
         reference, full, singles_doubles, triples, rest = correlation(h, repulsion, constant, C, options.orbitals)
         print(f"{name:24s} {reference:14.6f} {full:18.6f} {singles_doubles:11.6f} {triples:9.6f} {rest:12.6f} {reference + singles_doubles + triples + rest:19.6f}", flush=True)
+    print("Compare the last column only: the correction also lowers the energy of electrons that stay in their Hartree-Fock orbitals.")
 
 
 if __name__ == "__main__":

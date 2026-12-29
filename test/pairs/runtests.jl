@@ -78,6 +78,7 @@ end
     @test closed.opposite ≈ [_pair_energy_by_full_diagonalization(h, V, corrected, down, down, (1, a), (2, c)) for a in 1:2, c in 1:2] atol = 1.0e-11
     plain = pair_energies(h, V, down, down)
     @test missing_pair_energy(closed, plain) ≈ sum(closed.opposite - plain.opposite) atol = 1.0e-12
+    @test missing_pair_energy((; opposite = -2.0, parallel = -1.0), plain) ≈ -3 - sum(plain.opposite) - sum(plain.up) - sum(plain.down)
     @test closed.up ≈ plain.up atol = 1.0e-12       # two electrons of one spin are never on the same function
 
     # The fit finds the strengths that made the reference energies. Three groups, two of which share one strength.
