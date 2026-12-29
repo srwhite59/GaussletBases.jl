@@ -91,6 +91,14 @@ end
     @test fit.correction.shifts ≈ (fractions * [0.06, 0.03]) .* b atol = 1.0e-7
     @test 0.9 < fit.kept < 1
 
+    # References of the wrong kind
+    @test_throws "pair energies are negative" fit_onsite_pair_correction(h, V, three, three, weights; groups, references = [-target[1, 1], -0.1], gausslets = 1:6)
+    low = pair_energies(h, V, down[:, 1:1], down[:, 1:1]).opposite[1] + 1.0e-4                  # the pair is already lower than that
+    @test_logs (:warn, r"is negative") fit_onsite_pair_correction(h, V, down[:, 1:1], down[:, 1:1], weights; groups = [(up = [1], down = [1])], references = [low], gausslets = 1:6,
+        start = [0.01])
+    @test_throws "did not come within" fit_onsite_pair_correction(h, V, down[:, 1:1], down[:, 1:1], weights; groups = [(up = [1], down = [1])],
+        references = [low], gausslets = 1:6)
+
     # An electron without a partner takes the strength of another group, and its pairs do not count.
     lone = (up = [1], down = [1], others = (up = [2, 3], down = [2]))
     alone = fit_onsite_pair_correction(h, V, up, down, weights; groups = [lone], references = [pair_energies(h, V, up, down;
@@ -117,6 +125,22 @@ end
         products = centers(C) * centers(C)'
         @test products ≈ products[1, 1] .* [i == j ? 1 : -1 / p for i in 1:p+1, j in 1:p+1] atol = 1.0e-3
     end
+    # For an atom the directions are given, whatever the order, the signs and the mixture of the p orbitals.
+    places(C) = [dot(c, matrix, c) for c in eachcol(C), matrix in positions]
+    turned(k) = Matrix(qr(_numbers(k, 3, 3) .- 0.5).Q)
+    corners = [1 1 1; 1 -1 -1; -1 1 -1; -1 -1 1]
+    for k in 1:3
+        atom = cat(-1.0, turned(k); dims = (1, 2))
+        C = atomic_hybrids(positions, atom)
+        @test C' * C ≈ I && C[1, :] .^ 2 ≈ fill(1 / 4, 4)
+        @test places(C) ≈ corners ./ 2
+    end
+    sp2 = atomic_hybrids(positions, [1.0 0 0; 0 0.6 0.8; 0 -0.8 0.6; 0 0 0])                   # p_x and p_y
+    @test sp2' * sp2 ≈ I && places(sp2) ≈ (sqrt(8) / 3) .* [1 0 0; -1/2 sqrt(3)/2 0; -1/2 -sqrt(3)/2 0]
+    @test places(atomic_hybrids(positions, [1.0 0; 0 0; 0 0; 0 -1])) ≈ [0 0 1; 0 0 -1]          # p_z
+    @test atomic_hybrids(positions, [1.0; 0; 0; 0;;]) == [1.0; 0; 0; 0;;]
+    @test_throws "first orbital must be the 2s" atomic_hybrids(positions, Matrix(1.0I, 4, 4)[:, [2, 1, 3]])
+
     # The space stays, and no small rotation makes the orbitals more compact.
     positions = [Symmetric(_numbers(k, 8, 8) .- 0.5) for k in 1:3]
     start = Matrix(qr(_numbers(4, 8, 4) .- 0.5).Q)
@@ -262,4 +286,119 @@ end
     @test hydride.hartree_fock + hydride.core ≈ -0.5277510165 atol = 6.0e-9
     @test beryllium.core ≈ -0.04267482 && beryllium.valence ≈ -0.0461437 && helium.valence == 0
     @test_throws "not for \"Na\"" atomic_pair_energies("Na")
+end
+
+@testset "Atoms in fine radial functions times harmonics" begin
+    # The Hartree-Fock limits, as in the tables of the papers.
+    for (Z, nup, ndn, limit) in ((3, 2, 1, -7.432750921), (4, 2, 2, -14.573023168), (7, 5, 2, -54.404548303))
+        atom = atomic_hartree_fock(Z; nup, ndn)
+        @test atom.energy ≈ limit atol = 1.0e-9
+        @test (size(atom.up, 2), size(atom.down, 2)) == (nup, ndn) && atom.up' * atom.up ≈ I && atom.down' * atom.down ≈ I
+    end
+    hydrogen = atomic_hartree_fock(1; nup = 1, ndn = 0)
+    @test hydrogen.energy ≈ -0.5 atol = 1.0e-9
+    @test match_hartree_fock(atomic_gausslet_system(hydrogen; spheres = "Ih_12")).energy == hydrogen.energy
+
+    @test_throws "only the shells 1s, 2s and 2p" atomic_hartree_fock(11; nup = 6, ndn = 5)
+    @test_throws "not more down" atomic_hartree_fock(4; nup = 1, ndn = 3)
+    @test_throws "for one spin only" atomic_hartree_fock(6; nup = 3, ndn = 3)
+    @test_throws "needs lmax = 3" atomic_hartree_fock(5; nup = 3, ndn = 2, lmax = 1)
+end
+
+@testset "Atoms with a partly filled shell: harmonics against angular gausslets" begin
+    for (Z, nup, ndn, along_z) in ((5, 3, 2, (:up, 3)), (8, 5, 3, (:down, 3)))
+        # Both calculations have the same radial functions, so only the directions differ.
+        radial = build_paper_parity_radial_basis(; rmax = 15.0, mapping = AsinhMapping(c = 1.6 / Z, s = 0.8))
+        atom = atomic_hartree_fock(Z; nup, ndn, lmax = 3, radial)
+        # All harmonics up to l = 3, with the start of the library, give the same energies. The orientation of the atom is another one.
+        operators = atomic_ida_operators(atomic_operators(radial, radial_quadrature(radial); Z, lmax = 3); lmax = 3)
+        full = uhf_scf(operators; nalpha = nup, nbeta = ndn)
+        @test full.converged
+        @test atom.energy ≈ full.energy atol = 1.0e-9
+        @test atom.up_energies ≈ full.orbital_energies_alpha[1:nup] atol = 1.0e-6
+        again = uhf_scf(operators; nalpha = nup, nbeta = ndn, start = (full.density_alpha, full.density_beta))
+        @test again.converged && again.iterations < 5
+        @test again.energy ≈ full.energy atol = 1.0e-10
+        # The lone p electron of a spin is in p_z.
+        orbital = reshape(getfield(atom, along_z[1])[:, along_z[2]], length(radial), :)
+        @test sum(abs2, orbital[:, [c.m == 0 for c in atom.channels]]) ≈ 1 atol = 1.0e-8
+
+        # The energy of the orbitals in angular gausslets. A wrong sign of a harmonic would raise it by 1e-3 Ha.
+        system = atomic_gausslet_system(atom; radial, spheres = "Ih_32", orbitals = String[])
+        @test length(system.shells) == 32 * length(radial) && gausslet_range(system) == eachindex(system.shells)
+        @test sum(abs2, system.up; dims = 1) ≈ ones(1, nup) atol = 1.0e-4
+        h, V = one_body_hamiltonian(system), system.interaction
+        n = vec(sum(abs2, system.up; dims = 2) + sum(abs2, system.down; dims = 2))
+        exchange = sum(dot(C * C', V .* (C * C')) for C in (system.up, system.down))
+        @test dot(system.up, h, system.up) + dot(system.down, h, system.down) + (dot(n, V, n) - exchange) / 2 ≈ atom.energy atol = 2.0e-5
+
+        # X does the same to p_x, p_y and p_z, although the density of the atom is no sphere.
+        small = atomic_gausslet_system(atom; radial, spheres = "Ih_12", orbitals = String[])
+        p = kron(I(length(radial)), angular_moments(coiflet_angular_profile("Ih_12"), 1)')
+        # What X does to a p function of one shell and one of another, minus the mean over the three directions
+        directions(X) = (Y = reshape(p' * X * p, 3, length(radial), 3, length(radial)); Y .- [m == k ? sum(Y[q, a, q, b] for q in 1:3) / 3 : 0.0
+            for m in 1:3, a in eachindex(centers(radial)), k in 1:3, b in eachindex(centers(radial))])
+        X = match_hartree_fock(small).matching
+        @test maximum(abs, directions(X)) < 1.0e-14 && maximum(abs, X) > 1.0e-4
+        @test_throws "already hold" atomic_gausslet_system(atom; radial, spheres = "Ih_12", orbitals = ["1s"])
+    end
+end
+
+@testset "Atoms with orbitals of a finer calculation" begin
+    # A p orbital that is added to neon, against the formulas of Slater. All integrals are sums over a grid of the test.
+    neon = atomic_hartree_fock(10; nup = 5, ndn = 5)
+    radial = build_paper_parity_radial_basis(; rmax = 15.0, mapping = AsinhMapping(c = 1.6 / 10, s = 0.5))
+    system = atomic_gausslet_system(neon; radial, spheres = "Ih_12", orbitals = ["2p"])
+    x, y, z = last(gausslet_range(system)) .+ (3, 1, 2)
+    t = ((1:40000) .- 0.5) .* (10.5 / 40000)          # the middle of each step, because the integrand of the kinetic energy is not zero at r = 0
+    r, w = 0.01 .* sinh.(t), step(t) .* 0.01 .* cosh.(t)
+    orbital = reshape(neon.up[:, 3], length(neon.radial), :)
+    part = orbital[:, argmax(norm.(eachcol(orbital)))]
+    chi, dchi = evaluate_basis(radial, r), evaluate_basis(radial, r; derivative = 1)
+    u, du = evaluate_basis(neon.radial, r) * part, evaluate_basis(neon.radial, r; derivative = 1) * part
+    inside = chi' * (w .* u)
+    R, dR = u - chi * inside, du - dchi * inside
+    size_of_R = sqrt(sum(w .* R .^ 2))
+    R, dR = R / size_of_R, dR / size_of_R
+    # The potential of the density R² for one L, and its energy with another density.
+    inner(f) = cumsum(w .* f) - w .* f ./ 2
+    potential(L) = inner(R .^ 2 .* r .^ L) ./ r .^ (L + 1) + (f = R .^ 2 ./ r .^ (L + 1); (sum(w .* f) .- inner(f)) .* r .^ L)
+    F0, F2 = (sum(w .* R .^ 2 .* potential(L)) for L in (0, 2))
+    V, h = system.interaction, system.one_body
+    @test V[z, z] ≈ F0 + 4F2 / 25 rtol = 1.0e-6
+    @test V[x, z] ≈ F0 - 2F2 / 25 rtol = 1.0e-6
+    @test V[x, x] ≈ V[y, y] ≈ V[z, z] && V[x, y] ≈ V[x, z] ≈ V[y, z]
+    @test h[x, x] ≈ h[y, y] ≈ h[z, z]
+    @test h[z, z] ≈ sum(w .* (dR .^ 2 ./ 2 + (1 ./ r .^ 2 - 10 ./ r) .* R .^ 2)) rtol = 1.0e-6
+    # With a gausslet: the mean over a sphere holds only the potential for L = 0.
+    sphere = cubature_sphere_point_set("Ih_12")
+    for shell in (4, 9, 14)
+        on_shell = findall(==(shell), system.shells)
+        point = chi[:, shell] ./ sum(w .* chi[:, shell])
+        @test dot(sphere.cubature_weights, V[on_shell, z]) / 4pi ≈ sum(w .* point .* potential(0)) rtol = 1.0e-6
+        @test integral_weights(system)[on_shell] ≈ sqrt.(sphere.cubature_weights) .* sum(w .* r .* chi[:, shell]) rtol = 1.0e-6
+    end
+    @test integral_weights(system)[[x, y, z]] == zeros(3)
+    # A gausslet sits on its shell in the direction of its point on the sphere.
+    @test centers(system) ≈ [kron(centers(radial), sphere.point_set.coordinates); zeros(3, 3)] rtol = 1.0e-6
+
+    # With all orbitals the basis holds the finer state, because in neon both spins have the same orbitals. So h gives its one-electron energy, whatever the angular functions are.
+    system = atomic_gausslet_system(neon; radial, spheres = "Ih_12")
+    @test length(system.shells) == 18 * 12 + 5 && gausslet_range(system) == 1:216
+    @test system.up' * system.up ≈ I && system.down' * system.down ≈ I
+    fine = atomic_one_body_operators(atomic_operators(neon.radial, radial_quadrature(neon.radial); Z = 10.0, lmax = 1); lmax = 1).hamiltonian
+    @test dot(system.up, system.one_body, system.up) ≈ dot(neon.up, fine, neon.up) atol = 1.0e-7
+
+    # After the matching, Hartree-Fock from h alone finds the energy of the finer calculation.
+    for (Z, nup, ndn) in ((4, 2, 2), (3, 2, 1))
+        atom = atomic_hartree_fock(Z; nup, ndn)
+        small = atomic_gausslet_system(atom; spheres = "Ih_12")
+        @test length(small.shells) == 194
+        matched = match_hartree_fock(small)
+        energy, up = _hartree_fock_from_h(matched.one_body, matched.interaction, nup, ndn)
+        @test energy + matched.constant ≈ atom.energy atol = 1.0e-8
+        @test norm(up - small.up * small.up') < (nup == ndn ? 1.0e-6 : 2.0e-3)
+        @test match_hartree_fock(small; energy = -15.0).energy == -15.0
+    end
+    @test_throws "but not \"3d\"" atomic_gausslet_system(neon; radial, spheres = "Ih_12", orbitals = ["3d"])
 end

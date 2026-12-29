@@ -129,20 +129,24 @@ Rotates occupied orbitals of one spin among each other until each is as compact 
 points of the same orbital is smallest. `orbitals` holds them in its orthonormal columns. `positions` holds the matrices of x, y and z, as
 [`position_matrices`](@ref) returns them. Leave out the orbitals that shall stay as they are, such as those of the core.
 
-The energies of single pairs depend on this choice. The references of [`atomic_pair_energies`](@ref) from B on belong to the hybrids that come out here:
-two sp, three sp² or four sp³ orbitals. A triple bond becomes three equal bent bonds.
+The energies of single pairs depend on this choice. A triple bond becomes three equal bent bonds. For an atom take [`atomic_hybrids`](@ref) instead, because
+an atom has equally compact orbitals in many directions.
 
 The search starts from `starts` different rotations and returns the best result. Each search ends when a round over all pairs of orbitals gains less than `tol`.
 """
 function localize_orbitals(positions, orbitals::AbstractMatrix{<:Real}; starts::Integer = 10, tol::Real = 1.0e-10, maxiter::Integer = 5000)
-    all(matrix -> size(matrix) == (size(orbitals, 1), size(orbitals, 1)), positions) ||
-        throw(DimensionMismatch("the position matrices are $(join(size.(collect(positions)), ", ")), but the orbitals have $(size(orbitals, 1)) elements"))
-    norm(orbitals' * orbitals - I) < 1.0e-6 || throw(ArgumentError("the orbitals must be orthonormal columns"))
+    _check_localization(positions, orbitals)
     n = size(orbitals, 2)
     n < 2 && return Matrix{Float64}(orbitals)
     axes = [orbitals' * matrix * orbitals for matrix in positions]
     found = [_localizing_rotation(axes, Matrix(qr([sin(start + 3i + 7j^2) for i in 1:n, j in 1:n]).Q), tol, maxiter) for start in 1:starts]
     return orbitals * found[argmax(last.(found))][1]
+end
+
+function _check_localization(positions, orbitals)
+    all(matrix -> size(matrix) == (size(orbitals, 1), size(orbitals, 1)), positions) ||
+        throw(DimensionMismatch("the position matrices are $(join(size.(collect(positions)), ", ")), but the orbitals have $(size(orbitals, 1)) elements"))
+    norm(orbitals' * orbitals - I) < 1.0e-6 || throw(ArgumentError("the orbitals must be orthonormal columns"))
 end
 
 function _localizing_rotation(axes, U, tol, maxiter)
@@ -159,10 +163,43 @@ function _localizing_rotation(axes, U, tol, maxiter)
             U[:, a], U[:, b] = cos(angle) .* x .+ sin(angle) .* y, cos(angle) .* y .- sin(angle) .* x
             gain += hypot(even, odd) - even
         end
-        # Not the angles: the orbitals of an atom can turn together at almost no cost.
+        # Not the angles: some orbitals, such as those of a bond of π type, can turn together at almost no cost.
         gain < tol && return (U, sum(sum(abs2, centers(u)) for u in eachcol(U)))
     end
     throw(ErrorException("the orbitals are not localized after $maxiter rounds"))
+end
+
+"""
+    atomic_hybrids(positions, orbitals)
+
+The hybrids of the valence orbitals of an atom to which the references of [`atomic_pair_energies`](@ref) belong. `orbitals` holds in orthonormal columns the 2s
+orbital first, and then one, two or three 2p orbitals. The result has as many columns: two sp hybrids along the p orbital, three sp² hybrids in the plane
+of the two, or four sp³ hybrids along (1, 1, 1), (1, −1, −1), (−1, 1, −1) and (−1, −1, 1). `positions` holds the matrices of x, y and z ([`position_matrices`](@ref)).
+
+In O and F the energies depend on the angles between the hybrids of the two spins. So the p orbitals must lie along x, y and z, for example a single one of
+the other spin along z.
+"""
+function atomic_hybrids(positions, orbitals::AbstractMatrix{<:Real})
+    _check_localization(positions, orbitals)
+    n = size(orbitals, 2)
+    n == 1 && return Matrix{Float64}(orbitals)
+    n <= 4 || throw(ArgumentError("a 2s orbital and one to three 2p orbitals make hybrids, but there are $n orbitals"))
+    s, p = orbitals[:, 1], orbitals[:, 2:end]
+    U, sizes, W = svd([dot(s, matrix, p[:, k]) for matrix in positions, k in 1:n-1])
+    sizes[end] > 0.8 * sizes[1] > 0 || throw(ArgumentError("the first orbital must be the 2s orbital of the atom, and the others its 2p orbitals"))
+    if n == 2
+        frame, directions = U .* sign(U[argmax(abs.(U))]), [1.0; -1.0;;]
+    elseif n == 3               # in the plane of the two p orbitals, the first hybrid along x, or along y if x is not in the plane
+        first_axis = U * U' * (norm(U[1, :]) > 0.1 ? [1.0, 0, 0] : [0, 1.0, 0])
+        first_axis /= norm(first_axis)
+        second_axis = cross(cross(U[:, 1], U[:, 2]), first_axis)
+        second_axis *= sign(second_axis[argmax(abs.(second_axis))])
+        frame, directions = hcat(first_axis, second_axis), [cosd(120k) * (j == 1) + sind(120k) * (j == 2) for k in 0:2, j in 1:2]
+    else
+        frame, directions = Matrix(1.0I, 3, 3), [1.0 1 1; 1 -1 -1; -1 1 -1; -1 -1 1] ./ sqrt(3)
+    end
+    along = p * W * (U' * frame)            # the p orbitals along the axes of the frame
+    return s * fill(1 / sqrt(n), 1, n) + sqrt((n - 1) / n) .* along * directions'
 end
 
 # Two electrons that move freely while the others stay in their orbitals. The amplitude x[i, j] says that the first electron is on function i
@@ -327,12 +364,13 @@ The strengths λ for which chosen pairs have given energies.
   of Be₂. An electron without a partner of the other spin takes the λ of another group: `(up = [1], down = [1], others = (up = [2], down = Int[]))` for the
   lithium atom, whose 2s electron takes the λ of the core. The pairs of the `others` are not counted.
 - `references` holds for each group the sum of the energies, in hartree, that its pairs with opposite spins should have. For equal groups it is the sum over all of them.
+  They are negative.
 - `sites` is explained at [`group_fractions`](@ref).
 - `tol` is the largest error of a sum in hartree at which the fit stops.
 
-The result has the fields `lambdas`, `correction` (an [`OnsitePairCorrection`](@ref)), `energies` (the sums that the fit reached), and `kept`:
-how much of the uncorrected pair the corrected one still holds, the smallest value over all pairs. If it is below 0.9 the correction
-is too strong for this basis, and the call stops.
+The result has the fields `lambdas`, `correction` (an [`OnsitePairCorrection`](@ref)), and `kept`: how much of the uncorrected pair the corrected one still holds,
+the smallest value over all pairs. If it is below 0.9 the correction is too strong for this basis, and the call stops. A negative λ means that a group already has too
+low an energy without the correction. That is a sign of wrong references or groups, so there is a warning.
 """
 function fit_onsite_pair_correction(h, V, up, down, weights; groups, references, gausslets = eachindex(weights), sites = nothing,
         start = ones(length(groups)), tol::Real = 1.0e-8, maxiter::Integer = 20)
@@ -340,6 +378,7 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
     sets = [group isa AbstractVector ? collect(group) : [group] for group in groups]
     length(sets) == length(references) == length(start) ||
         throw(DimensionMismatch("groups, references and start need one entry for each λ"))
+    all(<(0), references) || throw(ArgumentError("the references are $references, but pair energies are negative"))
     for (spin, name) in ((1, :up), (2, :down))
         used = [k for set in sets for group in set for part in (group, _others(group)) for k in getfield(part, name)]
         sort(used) == collect(axes(orbitals[spin], 2)) ||
@@ -374,8 +413,10 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
             kept = minimum(dot(x, y)^2 for (one, two) in zip(plain, amplitudes) for (x, y) in zip(one, two))
             kept > 0.9 || throw(ErrorException("with λ = $lambdas a corrected pair holds only $kept of the uncorrected one. " *
                 "The correction is too strong for this basis, or a reference energy is wrong"))
-            return (; lambdas, correction, energies = sums, kept)
+            all(>=(0), lambdas) || @warn "A strength of the pair correction is negative: λ = $lambdas. Do the references belong to the groups, and in the right order?"
+            return (; lambdas, correction, kept)
         end
+        iszero(det(slopes)) && break          # with a start far too large every V_ii is 0, and λ changes nothing
         lambdas -= slopes \ errors
         all(isfinite, lambdas) || break
     end

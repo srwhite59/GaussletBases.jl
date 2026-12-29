@@ -40,6 +40,7 @@ group_fractions
 onsite_pair_correction
 OnsitePairCorrection
 localize_orbitals
+atomic_hybrids
 pair_energies
 PairEnergies
 missing_pair_energy

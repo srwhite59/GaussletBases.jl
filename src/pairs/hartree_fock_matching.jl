@@ -70,7 +70,8 @@ function _relax_orbitals(h, V, up, down; tol = 1.0e-9, maxiter = 200)
     for _ in 1:maxiter
         fock = _spin_fock(h, V, orbitals...)
         residual = map((F, C) -> F * C - C * (C' * F * C), fock, orbitals)
-        maximum(norm, residual) < tol && return orbitals
+        # The occupied orbitals in the order of their energies, whatever the order of the reference was.
+        maximum(norm, residual) < tol && return map((F, C) -> C * eigen(_symmetric(C' * F * C)).vectors, fock, orbitals)
         push!(focks, fock)
         push!(errors, reduce(vcat, vec(R * C' - C * R') for (R, C) in zip(residual, orbitals)))
         length(focks) > 8 && (popfirst!(focks); popfirst!(errors))
@@ -89,7 +90,7 @@ The result of [`match_hartree_fock`](@ref):
 
 - `one_body` and `interaction`: h with all changes, and V, which stays as it was;
 - `constant`: the nuclear repulsion and the constants of the changes, in hartree. Add it to every energy of the electrons;
-- `up` and `down`: the occupied Hartree–Fock orbitals of the two spins, in columns;
+- `up` and `down`: the occupied Hartree–Fock orbitals of the two spins, in columns, the lowest first;
 - `energy`: their energy with `constant`, which is that of the reference;
 - `matching`: the part X of the change of h, and `matching_constant`: the part C_HF of the constant;
 - `captures`: the smallest norm that a normalized reference orbital keeps in this basis, for each spin. It should be close to 1.
@@ -117,6 +118,10 @@ one_body_hamiltonian(m::MatchedHamiltonian) = m.one_body
 Changes h so that the Hartree–Fock state of `reference` is also the solution in the basis of `system`, with the same energy. The result is a
 [`MatchedHamiltonian`](@ref). The pair correction starts from it, see [`fit_onsite_pair_correction`](@ref).
 
+The change X of h is the same for both spins. If their orbitals differ, it cannot make both exactly right, and X is a least-squares fit to what the reference Fock matrices do to
+the occupied orbitals of both. Where an orbital hardly differs between the spins, as the 2s orbitals of nitrogen, only the mean is fitted. So the orbitals of an open shell
+differ a little from the reference, but the energy is still right.
+
 - `system` is the result of [`cartesian_residual_gto_mwg_system`](@ref).
 - `reference` holds the Hartree–Fock orbitals of an accurate calculation with Gaussians for the same nuclei, from
   [`read_external_cartesian_gto_packet`](@ref).
@@ -137,7 +142,12 @@ function match_hartree_fock(system::_CartesianResidualGTOMWGSystem, reference::E
         h += screened_hartree_delta_one_body(screening)
         constant += screened_hartree_energy_constant(screening)
     end
-    projected = _reference_orbitals(system, reference, shift)
+    return _match_orbitals(h, V, constant, _reference_orbitals(system, reference, shift), energy)
+end
+
+# `projected` holds for each spin the orbitals of the reference in this basis, as they come out of the projection, and their energies.
+# `common_change` makes one X for both spins from the closest orthonormal orbitals and what is missing in their Fock matrices.
+function _match_orbitals(h, V, constant, projected, energy, common_change = _common_change)
     captures = map(((C, _),) -> size(C, 2) == 0 ? 1.0 : minimum(svdvals(C)), projected)
     minimum(captures) > 0.9 || throw(ArgumentError("the basis holds only $(minimum(captures)) of an orbital of the reference: are the nuclei at the same places?"))
     # The closest orthonormal orbitals, and what the Fock matrix of the reference makes of them.
@@ -146,7 +156,7 @@ function match_hartree_fock(system::_CartesianResidualGTOMWGSystem, reference::E
     actions = map(((C, energies), root) -> C * Diagonal(energies) * root, projected, roots)
     actions = map((C, A) -> (L = C' * A; A + C * (_symmetric(L) - L)), orbitals, actions)
     fock = _spin_fock(h, V, orbitals...)
-    change = _common_change(orbitals, map((A, F, C) -> A - F * C, actions, fock, orbitals))
+    change = common_change(orbitals, map((A, F, C) -> A - F * C, actions, fock, orbitals))
     h += change
     up, down = _relax_orbitals(h, V, orbitals...)
     matching_constant = energy - constant - _determinant_energy(h, V, up, down)

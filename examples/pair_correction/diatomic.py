@@ -18,6 +18,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 from pyscf import ao2mo, cc, gto, scf
+from pyscf.scf import atom_hf
 
 here = Path(__file__).resolve().parent
 exporter = here.parents[1] / "bin" / "export_pyscf_cartesian_gto.py"
@@ -61,8 +62,12 @@ def references(folder, symbols, distance):
     solve("molecule", folder, scf.RHF, atom=[[symbols[0], (0, 0, -distance / 2)], [symbols[1], (0, 0, distance / 2)]], basis={s: large(s) for s in symbols})
     for symbol in set(symbols):
         small = [shell for shell in gto.basis.load(sets[symbol], symbol) if shell[0] < 2]           # the Gaussians that the gausslets get, too
-        atom = gto.M(atom=[[symbol, (0, 0, 0)]], basis={symbol: small}, spin=unpaired[symbol], verbose=0)
-        save(symbol + "_neutral", folder, atom, *scf.atom_hf.get_atm_nrhf(atom)[symbol])          # an average over all directions, so its density is a sphere
+        neutral = dict(atom=[[symbol, (0, 0, 0)]], basis={symbol: small}, spin=unpaired[symbol])
+        if symbol in p_orbitals:                                                                # an average over all directions, so that its density is a sphere
+            atom = gto.M(verbose=0, **neutral)
+            save(symbol + "_neutral", folder, atom, *atom_hf.get_atm_nrhf(atom)[symbol])
+        else:
+            solve(symbol + "_neutral", folder, scf.ROHF, **neutral)
         if symbol == "H":                                                                       # a hydrogen atom has no pair, so the pair of the ion counts
             solve("H_reference", folder, scf.RHF, atom=[["H", (0, 0, 0)]], charge=-1, basis={"H": [[0, [0.00012 * 1.75**k, 1.0]] for k in range(43)]})
         else:

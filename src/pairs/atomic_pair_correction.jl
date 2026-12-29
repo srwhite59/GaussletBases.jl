@@ -31,7 +31,8 @@ result of [`cartesian_residual_gto_mwg_system`](@ref). `atoms` has one entry for
 - `reference`: the Hartree–Fock calculation in which the pairs are counted. It is the same atom, or for hydrogen the ion H⁻, because a hydrogen atom has no pair;
 - `groups` and `references`: the groups of its electrons and the energies of their pairs in hartree, as in [`fit_onsite_pair_correction`](@ref). The numbers in
   `groups` also count the orbitals of `neutral`. If that atom has other orbitals, as when its p electrons are spread over all three p orbitals, name them in one more
-  field `shells`, one list for each group: `shells = [[1], 2:5]` for a core and a valence shell. If a group has several orbitals of one spin, they are localized ([`localize_orbitals`](@ref)).
+  field `shells`, one list for each group: `shells = [[1], 2:5]` for a core and a valence shell. If a group has several orbitals of one spin, they must be the 2s and 2p orbitals in the order of
+  their energies. The call makes hybrids of them ([`atomic_hybrids`](@ref)).
 
 For LiH these are
 
@@ -51,16 +52,14 @@ function atomic_pair_correction(system::_CartesianResidualGTOMWGSystem, atoms; s
     occupations = reduce(hcat, [_shell_occupations(system, atom.neutral, place, _shells(atom)) for (atom, place) in zip(atoms, places)])
     several = any(length(getfield(group, spin)) > 1 for atom in atoms for set in atom.groups for group in (set isa AbstractVector ? set : [set]) for spin in (:up, :down))
     positions = several ? position_matrices(system) : nothing
-    mirrored = length(atoms) == 2 && atoms[1] === atoms[2] && charges[1] == charges[2]        # then the second atom has the strengths of the first
-    fits = map(mirrored ? [1] : eachindex(atoms)) do a
+    fits = map(eachindex(atoms)) do a
         matched = match_hartree_fock(system, atoms[a].reference; atoms = [k == a ? atoms[a].neutral : nothing for k in eachindex(atoms)],
             center_weights = [k == a for k in eachindex(atoms)], shift = places[a])
         for set in atoms[a].groups, group in (set isa AbstractVector ? set : [set]), (orbitals, columns) in ((matched.up, group.up), (matched.down, group.down))
-            length(columns) > 1 && (orbitals[:, columns] = localize_orbitals(positions, orbitals[:, columns]))
+            length(columns) > 1 && (orbitals[:, columns] = atomic_hybrids(positions, orbitals[:, columns]))
         end
         fit_onsite_pair_correction(matched.one_body, V, matched.up, matched.down, weights; atoms[a].groups, atoms[a].references, gausslets, sites)
     end
-    mirrored && (fits = [fits[1], fits[1]])
     strengths = group_fractions(occupations; sites) * reduce(vcat, fit.lambdas for fit in fits)
     correction = onsite_pair_correction(V, strengths .* onsite_shift(V, weights; gausslets))
     return (; correction, lambdas = [fit.lambdas for fit in fits], kept = minimum(fit.kept for fit in fits))

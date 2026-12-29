@@ -23,7 +23,7 @@ This runs the whole suite:
 
     GAUSSLETBASES_SLOW_TESTS=1 julia --project=. -e 'using Pkg; Pkg.test()'
 
-Without the first variable, the longer cases of `core`, `misc`, `ida`, `radial`, `cartesian`, `examples` and
+Without the first variable, the longer cases of `core`, `misc`, `ida`, `radial`, `cartesian`, `examples`, `published_atoms` and
 `published_molecules` are left out, and a message says so. To run some of the groups, name them:
 
     GAUSSLETBASES_TEST_GROUPS=core,radial julia --project=. -e 'using Pkg; Pkg.test()'
@@ -35,13 +35,13 @@ Without the first variable, the longer cases of `core`, `misc`, `ida`, `radial`,
 | `ida` | atoms in spherical harmonics, Hartree–Fock, files, hydrogen chains | 89 |
 | `angular_public` | the public calls for angular gausslets | 46 |
 | `cartesian` | nested bases, their Hamiltonians, residual Gaussians, orbitals from PySCF | 276 |
-| `misc` | the choice of residual Gaussians, the Gaussian basis sets, how objects print | 22 |
+| `misc` | the choice of residual Gaussians, the Gaussian basis sets, how objects print, the pair correction and its atoms | 183 |
 | `docs` | the reference lists every public name. The programs in the README, the manual and the descriptions run and print the numbers in the text | 190 |
 | `examples` | the example programs run | 227 |
 | `pqs_release` | energies of H₂⁺ from the paper on projected q-shells | 66 |
 | `screening_release` | the correction of Hartree screening, for a made-up density | 10 |
 | `angular` | everything about angular gausslets | 250 |
-| `published_atoms` | the numbers of the four papers on atoms | 112 |
+| `published_atoms` | the numbers of the four papers on atoms, and the atoms of the pair correction. The Hartree–Fock limits of open shells are longer cases | 437 |
 | `published_molecules` | the numbers of the three papers on molecules and chains, and bases for LiH and Be₂. C₂ and Be₂ are longer cases | 660 |
 
 The times are for a Mac Studio with Julia 1.13.6, with the longer cases and with compilation. GitHub needs two to five times as

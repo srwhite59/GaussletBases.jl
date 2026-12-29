@@ -6,11 +6,14 @@
 - The on-site pair correction, which lowers V_ii a little so that pairs of electrons get the right energy in a coarse basis. [The manual](docs/src/manual/pair_correction.md)
   explains it. `onsite_shift`, `group_fractions`, `symmetric_sites` and `onsite_pair_correction` make the corrected V, `pair_energies` solves for each pair of electrons,
   `fit_onsite_pair_correction` finds the strengths, `missing_pair_energy` gives the constant for the pairs that are not fitted, and `atomic_pair_correction` takes the
-  strengths from the atoms of a molecule. `atomic_pair_energies` holds the energies of all pairs of electrons in the atoms from He to Ne, and `localize_orbitals`
-  localizes occupied orbitals. Two programs in `examples/pair_correction` go from PySCF through the correction and, for two atoms, on to coupled cluster.
+  strengths from the atoms of a molecule. `atomic_pair_energies` holds the energies of all pairs of electrons in the atoms from He to Ne, `atomic_hybrids`
+  makes the hybrids to which they belong, and `localize_orbitals` localizes the orbitals of a molecule. Two programs in `examples/pair_correction` go from PySCF through the correction and, for two atoms, on to coupled cluster.
 - `match_hartree_fock` changes h so that the Hartree–Fock state of a PySCF calculation is also the solution in a gausslet basis. `neutral_atom_screening` takes the
   repulsion of the neutral atoms of a molecule from their Gaussians. `bin/export_pyscf_cartesian_gto.py` writes the energies for this (format version 2) and accepts
   restricted open shells.
+- The atoms of *Beyond CCSD(T)* and of the pair correction, from Li to Ne. `atomic_hartree_fock` computes the Hartree–Fock state in a fine basis, and `atomic_gausslet_system`
+  makes h and V in radial and angular gausslets together with the 1s, 2s and 2p orbitals of that state. `match_hartree_fock`, `integral_weights` and `gausslet_range`
+  accept the result. `uhf_scf` can begin with densities of your own (`start`), and `atomic_ida_operators` accepts a part of the harmonics of one l.
 - `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` take two unlike nuclei, such as those of LiH. Each nucleus
   has its own spacing and its own Gaussian set. Only `q` is needed now: the spacings and the size of the box have usual values.
   New settings are `padding` (how far the box reaches beyond the nuclei), `keep_within` (gausslets farther than this from all nuclei

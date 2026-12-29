@@ -693,30 +693,27 @@ function _assemble_atomic_injected_angular_interaction_with_plan(
     interaction_lmax::Union{Symbol,Integer} = :auto,
 )
     plan = _atomic_injected_angular_interaction_lmax_plan(radial_ops, assembly, interaction_lmax)
-    nshells = length(assembly.shells)
-    shell_ranges = _matrix_ranges(assembly.shell_offsets, assembly.shell_dimensions)
-    interaction = zeros(Float64, size(assembly.overlap))
+    interaction = _sum_over_multipoles(L -> _radial_multipole_on_demand(radial_ops, L),
+        (shell, L) -> _scaled_shell_moment_block(assembly.shell_interaction_moment_blocks[shell], L),
+        _matrix_ranges(assembly.shell_offsets, assembly.shell_dimensions), plan.interaction_lmax)
+    return interaction, plan
+end
 
-    for L in 0:plan.interaction_lmax
+# V = Σ_L 4π/(2L+1) R_L[a, b] Σ_M m_LM[aα] m_LM[bβ], summed for each pair of shells. `radial(L)` is the matrix R_L, and `moments(shell, L)` the matrix m, or
+# nothing if the functions of the shell have no moments with this L.
+function _sum_over_multipoles(radial, moments, shell_ranges, lmax)
+    interaction = zeros(last(shell_ranges[end]), last(shell_ranges[end]))
+    for L in 0:lmax
         prefactor = 4 * pi / (2 * L + 1)
-        radial_block = _radial_multipole_on_demand(radial_ops, L)
-        scaled_blocks = [
-            _scaled_shell_moment_block(assembly.shell_interaction_moment_blocks[a], L) for a in 1:nshells
-        ]
-        for a in 1:nshells
-            ia = shell_ranges[a]
-            left = scaled_blocks[a]
-            left === nothing && continue
-            for b in 1:nshells
-                ib = shell_ranges[b]
-                right = scaled_blocks[b]
-                right === nothing && continue
-                interaction[ia, ib] .+= prefactor .* radial_block[a, b] .* (transpose(left) * right)
-            end
+        radial_block = radial(L)
+        scaled_blocks = [moments(a, L) for a in eachindex(shell_ranges)]
+        for (a, ia) in enumerate(shell_ranges), (b, ib) in enumerate(shell_ranges)
+            left, right = scaled_blocks[a], scaled_blocks[b]
+            (left === nothing || right === nothing) && continue
+            interaction[ia, ib] .+= prefactor .* radial_block[a, b] .* (transpose(left) * right)
         end
     end
-
-    return 0.5 .* (interaction .+ transpose(interaction)), plan
+    return 0.5 .* (interaction .+ transpose(interaction))
 end
 
 """
