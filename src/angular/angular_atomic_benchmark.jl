@@ -1253,9 +1253,9 @@ end
                                                      w_lo=0.2,
                                                      w_hi=0.7)
 
-Build the first narrow angular HF-style benchmark on top of the shell-local
-angular assembly layer. The mean-field model is the current density-density
-closed-shell SCF benchmark, not a full general Hartree-Fock framework.
+Hartree-Fock for an atom with closed shells, in radial gausslets times angular gausslets, and in the same radial functions
+times spherical harmonics. The result is an [`AtomicInjectedAngularHFStyleBenchmark`](@ref), which says when the two can be
+compared.
 """
 function build_atomic_injected_angular_hf_style_benchmark(
     radial_ops::RadialAtomicOperators;
