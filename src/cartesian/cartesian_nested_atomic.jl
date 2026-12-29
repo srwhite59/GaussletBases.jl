@@ -149,7 +149,8 @@ end
     )
 
 Build the canonical one-center atomic nested shell sequence on the full parent
-cube of the supplied mapped 1D gausslet bundle.
+cube of the supplied mapped 1D gausslet bundle. Its `packet.pair_sum` is V,
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 
 This helper is the supported atomic one-center backbone:
 
@@ -214,7 +215,8 @@ end
     )
 
 Build the explicit legacy-profile one-center atomic nested shell sequence on a
-chosen inner working box of the supplied parent lattice.
+chosen inner working box of the supplied parent lattice. Its `packet.pair_sum` is V,
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 
 This helper is intentionally separate from the modern canonical full-parent
 path. It keeps the same exact complete-shell retention contract:

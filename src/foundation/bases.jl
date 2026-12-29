@@ -138,10 +138,13 @@ function _sample_shifted_gausslet(
     last_index < first_index && return _IntervalSampledSetupVector(1, Float64[])
 
     values = Vector{Float64}(undef, last_index - first_index + 1)
+    nterms = length(sampler.coefficients)
     @inbounds for grid_index in first_index:last_index
         x = xgrid[grid_index]
         total = 0.0
-        for term in eachindex(sampler.coefficients)
+        # The Gaussians stand one width apart. Those more than 12 widths away give less than 1e-31.
+        nearest = round(Int, (x - center_value) / sampler.primitive_spacing) + (nterms + 1) ÷ 2
+        for term in max(1, nearest - 13):min(nterms, nearest + 13)
             z = (x - center_value - sampler.relative_centers[term]) / sampler.primitive_spacing
             total += sampler.coefficients[term] * exp(-0.5 * z * z)
         end

@@ -326,8 +326,9 @@ function _build_screened_hartree_correction(
         abs(fit_validation_error) <= representation_atol || throw(ArgumentError(
             "screened-Hartree fitted-potential consistency validation error $(fit_validation_error) exceeds $(representation_atol)"))
     end
-    # No other check sees V. Both numbers are the self-repulsion of the same density, once from V and once from integrals. They agree
-    # to 4.2 percent or better in 80 bases of He, Be, Ne and Cr with ns = 3 to 6 and up to twice the default core spacing.
+    # No other check sees a wrong order in V. Both numbers are the self-repulsion of the same density, once from V and once from
+    # integrals. They agree to 4.8 percent or better in 86 bases of He, Be, Ne and Cr with ns = 3 to 6 and up to twice the default
+    # core spacing.
     abs(q0Vq0 - E0_G) <= 0.1 * abs(E0_G) || @warn "V gives the reference density a self-repulsion that is far from the exact " *
         "one. Its functions may stand in another order than those of the field, or it is not divided by their integrals, or the " *
         "lattice is much too coarse for this density." from_V = q0Vq0 exact = Float64(E0_G)

@@ -432,7 +432,7 @@ if _RUN_SLOW_TESTS
                           centrifugal_matrix(basis, grid; l = 0)
             @test norm(overlap - I, Inf) ≤ 1.0e-5
             # From the lowest eigenvector. The eigenvalue itself is up to 3.3e-12 Ha off by rounding, because near the nucleus the
-            # kinetic energy has elements of 3e5 Ha. That is as much as the grids differ.
+            # kinetic energy has elements of 3e5 Ha. That is more than the grids differ (4e-13 Ha).
             lowest = eigen(Hermitian(hamiltonian)).vectors[:, 1]
             return dot(lowest, hamiltonian, lowest) / dot(lowest, lowest) + 0.5 * charge * charge
         end

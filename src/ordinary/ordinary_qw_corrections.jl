@@ -1120,7 +1120,8 @@ center-local subspace. `orbital_selector = :global_lowest` remains available
 only for single-correction debug/reference calls. Multi-correction calls reject
 duplicate localized center indices. The result is a matrix-level
 [`OrdinaryCartesianBranchCorrectionResult`](@ref), not a transformed
-`OrdinaryCartesianOperators3D`.
+`OrdinaryCartesianOperators3D`. Its interaction is, like the one in `operators`,
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function ordinary_cartesian_corrected_branch(
     operators::OrdinaryCartesianOperators3D;

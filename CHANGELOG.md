@@ -12,14 +12,21 @@
 - `atomic_contact_integrals`, `materialize_atomic_contact_integrals` and `write_atomic_contact_integrals_jld2`: the
   integrals of φ_i² φ_j² and φ_i³ φ_j for an atom in angular gausslets.
 - The pieces of an atom, for programs that build something new from them. `evaluate_basis` gives the values and slopes of
-  the functions of any one-dimensional basis, `real_spherical_harmonic` a harmonic in any direction, with its sign written
+  the functions of a one-dimensional basis, `real_spherical_harmonic` a harmonic in any direction, with its sign written
   down, `angular_moments` the integrals of localized functions on a sphere with the harmonics, and `atomic_interaction` the
   interaction between the electrons. `multipole` now accepts any L, and `SpherePointSet` points of your own.
 - `potential_matrix`: the matrix of any potential U(x, y, z) in a Cartesian basis, also of one that is singular at the
   nuclei. `position_matrices` gives those of x, y and z. `evaluate_basis`, `centers` and `integral_weights` also accept
   Cartesian bases, with or without residual Gaussians, and `gausslet_range` says which functions are gausslets.
 - The functions that return the interaction V, and the files that hold it, say whether it is already divided by the integrals
-  of the functions. [One table](docs/src/reference/operators_and_diagnostics.md) lists them all.
+  of the functions. [One table](docs/src/reference/operators_and_diagnostics.md) lists them all. The readers of Cartesian
+  Hamiltonians refuse a file that says that it is not.
+
+### Faster
+- The first molecule of a program takes 8 seconds instead of 32, because the installation already compiles the usual calls. The
+  installation takes a minute longer. There is a switch for people who change the source (see the pages for developers).
+  This adds a dependency, PrecompileTools. An environment that uses a working copy of the library needs `Pkg.resolve()` once.
+- A radial basis is built five times faster, in 2 seconds instead of 10. The functions are the same to the last bit.
 
 ### Numbers that change
 - Radial integrals of 1/r are taken panel by panel, up to the kink at equal radii. Version 0.2.1 summed over grid points.
@@ -45,10 +52,10 @@
 - `ordinary_cartesian_qiu_white_operators` and `nested_cartesian_operators` refuse residual Gaussians on the older nested
   blocks (`one_center_atomic_full_parent_fixed_block`, `one_center_atomic_legacy_profile_fixed_block`,
   `bond_aligned_diatomic_nested_fixed_block`). With `interaction_treatment = :mwg` the interaction between gausslets and
-  Gaussians came out several times too large there, since April 30, 2026 for two atoms and since May 3 for one. With
-  `:ggt_nearest` it is copied from the nearest gausslet, which is crude. `cartesian_residual_gto_mwg_system` replaces both.
-  On the full product grid, and for nested blocks without Gaussians, nothing changes. Old runs can be repeated with version
-  0.2.1.
+  Gaussians came out too large there, since April 30, 2026 for two atoms and since May 3 for one: several times too large,
+  and until May 2 by factors of 100 and more. With `:ggt_nearest` it is copied from the nearest gausslet, which is crude.
+  `cartesian_residual_gto_mwg_system` replaces both. On the full product grid, and for nested blocks without Gaussians,
+  nothing changes. Old runs can be repeated with version 0.2.1.
 - Gaussian basis sets are read completely. Before, a shell with several columns of coefficients was skipped: cc-pVDZ of B,
   C, O, F and Ne kept one s function of three, and the set `cc-pVDZ-uncon` of N lost two. In cc-pV5Z of Cr the last shell
   (l = 6) was lost. The reader now stops at a line that it cannot read. With `uncontracted = true` each primitive counts
@@ -159,7 +166,7 @@
   more says how much.
 - An unknown or missing entry of `system`, `basis` or `supplement` is named in the error message.
 - `screened_hartree_correction` prints a warning if V gives the reference density a self-repulsion that is more than 10
-  percent from the exact one, as a V does with its functions in reversed order. Before, nothing looked at V. Two checks
+  percent from the exact one, as a V does with its functions in reversed order. Before, no check could see this. Two checks
   that could never fail are gone, and with them the entry `derivative_anchor_error`, which was always zero.
 - The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
   read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 60 Ha instead of 36.

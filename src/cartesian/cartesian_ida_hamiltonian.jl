@@ -449,13 +449,20 @@ function write_cartesian_ida_hamiltonian(path, ham::CartesianIDAHamiltonian)
     return path
 end
 
+# Files of version 0.2.1 lack the entry. Their V is divided.
+_require_divided_interaction(file) =
+    !haskey(file, "interaction_divided_by_integrals") || Bool(file["interaction_divided_by_integrals"]) ||
+    throw(ArgumentError("in this file V is not divided by the integrals of the functions, so it cannot be used as it is"))
+
 """
     read_cartesian_ida_hamiltonian(path)
 
-Read a minimal Cartesian IDA Hamiltonian JLD2 artifact.
+Read a minimal Cartesian IDA Hamiltonian JLD2 artifact. V in it is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function read_cartesian_ida_hamiltonian(path)
     return jldopen(String(path), "r") do file
+        _require_divided_interaction(file)
         file["artifact_kind"] === :cartesian_ida_hamiltonian ||
             throw(ArgumentError("artifact_kind must be :cartesian_ida_hamiltonian"))
         Int(file["format_version"]) == 1 ||
@@ -779,6 +786,7 @@ function read_protected_localized_ida_hamiltonian(path)
             throw(ArgumentError("unrecognized protected-localized convention_id"))
         Int(_protected_localized_read_key(file, "convention_version")) == 1 ||
             throw(ArgumentError("unsupported protected-localized convention version"))
+        _require_divided_interaction(file)
         dimension = Int(_protected_localized_read_key(file, "final_dimension"))
         H1 = _protected_localized_read_matrix(file, "H1_L", dimension)
         Vee = _protected_localized_read_matrix(file, "Vee_L", dimension)

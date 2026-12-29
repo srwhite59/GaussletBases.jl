@@ -29,7 +29,13 @@ end
 
 Points on the unit sphere, from which `shell_local_angular_profile` makes one localized function at each. The library has sets
 of its own, see `sphere_point_set`. For your own set, `points` has a direction (x, y, z) of any length in each row, and `note`
-says where it comes from.
+says where it comes from. Spread the points evenly, so that every function has an integral ∫φ dΩ near √(4π/n) for n points. The
+interaction is divided by these integrals, and with a small one it becomes useless.
+
+```julia
+corners = SpherePointSet(reduce(vcat, [[x y z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]); note = "a cube")
+cube = shell_local_angular_profile(corners)        # eight functions
+```
 """
 struct SpherePointSet
     order::Int

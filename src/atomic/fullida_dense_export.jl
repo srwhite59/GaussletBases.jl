@@ -172,7 +172,7 @@ end
     fullida_dense_payload(ops::AtomicIDAOperators; Vps=nothing, nelec=nothing, meta=nothing)
 
 Build the current dense full-IDA export payload in memory without writing a
-JLD2 file.
+JLD2 file. The interaction in it is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 
 The returned named tuple contains:
 

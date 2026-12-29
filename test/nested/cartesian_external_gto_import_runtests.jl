@@ -170,6 +170,9 @@ _replace_jld2!(file, key, value) = (delete!(file, key); file[key] = value)
     @test_throws ArgumentError _write_synthetic_protected_artifact(member_path, member; without = (:B_min,))
     @test !isfile(member_path)
     _write_synthetic_protected_artifact(member_path, member)
+    @test GaussletBases.read_protected_localized_ida_hamiltonian(member_path).Vee_L == member.V
+    undivided = _mutated_sidecar(member_path, file -> _replace_jld2!(file, "interaction_divided_by_integrals", false))
+    @test_throws ArgumentError GaussletBases.read_protected_localized_ida_hamiltonian(undivided)
     value = GaussletBases.protected_localized_external_gto_import(
         member, packet; member_artifact = member_path)
     path = tempname() * ".jld2"
