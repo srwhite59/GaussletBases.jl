@@ -725,6 +725,36 @@ end
     end
 end
 
+"""
+The integrals R[a, b] = int int f_a(r) f_b(s) min(r,s)^L / max(r,s)^(L+1) dr ds / (w_a w_b) of a radial basis for each L in `orders`, where w
+are the integrals of the functions. Gauss-Legendre panels follow the spacing of the basis, with shorter ones next to the nucleus for the
+narrow Gaussians there. The inner integral runs from the start of a panel to r, so the kink at s = r is treated exactly.
+"""
+function _radial_integrals(basis, rmax, orders; points = 16)
+    legendre = eigen(SymTridiagonal(zeros(points), [k / sqrt(4k^2 - 1) for k in 1:points-1]))
+    x, w = legendre.values, 2 .* legendre.vectors[1, :] .^ 2
+    lower = [(1 + xi) / 2 .* (1 .+ x) .- 1 for xi in x]                  # the points on the part of a panel below its i-th point
+    lagrange(t, j) = prod((t - x[m]) / (x[j] - x[m]) for m in 1:points if m != j)
+    from_panel = [[lagrange(t, j) for t in ts, j in 1:points] for ts in lower]
+    edges = xofu.(Ref(mapping(basis)), [0; 2.0 .^ (-6:-1); 1:uofx(mapping(basis), rmax)+1])
+    panels = [(a, b, (a + b) / 2 .+ (b - a) / 2 .* x) for (a, b) in zip(edges, edges[2:end])]
+    functions = [basis[i] for i in 1:length(centers(basis))]
+    values = [[value(f, t) for t in r, f in functions] for (a, b, r) in panels]
+    integrals = sum((b - a) / 2 .* (w' * F) for ((a, b, r), F) in zip(panels, values))
+    return map(orders) do L
+        R, below = zeros(length(functions), length(functions)), zeros(1, length(functions))
+        for ((a, b, r), F) in zip(panels, values)
+            for i in 1:points
+                s = (a + b) / 2 .+ (b - a) / 2 .* lower[i]
+                inner = ((r[i] - a) / 2 .* w .* (s ./ r[i]) .^ L)' * (from_panel[i] * F) .+ below .* (a / r[i])^L
+                R .+= ((b - a) / 2 * w[i] / r[i]) .* F[i, :] .* inner
+            end
+            below = below .* (a / b)^L .+ ((b - a) / 2 .* w .* (r ./ b) .^ L)' * F
+        end
+        (R .+ R') ./ (integrals .* integrals')                           # the part s > r is the transpose
+    end
+end
+
 @testset "Angular interaction multipole cap follows the moment tables" begin
     benchmark = _paper_style_angular_one_body_benchmark_fixture(15; Z = 2.0, lmax = 2)
     radial_ops, assembly = benchmark.radial_operators, benchmark.angular_assembly
@@ -738,28 +768,18 @@ end
     @test plan.interaction_lmax_mode == :auto && !plan.interaction_truncated
     @test maximum(abs, V_auto - V_stored) > 1.0e-4 * maximum(abs, V_auto)
     @test V_auto ≈ transpose(V_auto) atol = 1.0e-12 rtol = 1.0e-12
-    # Independent absolute-power quadrature in extended precision, then every angular block.
+    # The same matrix from radial integrals that use neither the grid nor the kernel of the library.
+    rb, grid, _ = _paper_style_angular_anchor_radial_fixture(; Z = 2.0, lmax = 2)
+    radial = _radial_integrals(rb, maximum(quadrature_points(grid)), 0:lcap)
     oracle = zeros(size(V_auto))
-    samples = radial_ops.multipole_samples
-    setprecision(BigFloat, 192) do
-        r = BigFloat.(samples.points); x = BigFloat.(samples.weights .* samples.values)
-        iw = vec(sum(x; dims = 1))
-        for L in 0:lcap
-            prefix = cumsum(x .* r.^L; dims = 1)
-            suffix = reverse(cumsum(reverse(x .* r.^(-L-1); dims = 1); dims = 1); dims = 1) .- x .* r.^(-L-1)
-            R = Float64.((x' * (prefix .* r.^(-L-1) .+ suffix .* r.^L)) ./ (iw * iw'))
-            for a in eachindex(benchmark.shell_ranges), b in eachindex(benchmark.shell_ranges)
-                ma, mb = assembly.shell_interaction_moment_blocks[a], assembly.shell_interaction_moment_blocks[b]
-                haskey(ma, L) && haskey(mb, L) || continue
-                left = ma[L] ./ reshape(sqrt(4pi) .* vec(ma[0]), 1, :)
-                right = mb[L] ./ reshape(sqrt(4pi) .* vec(mb[0]), 1, :)
-                oracle[benchmark.shell_ranges[a], benchmark.shell_ranges[b]] .+=
-                    (4pi / (2L+1)) * R[a,b] .* (left' * right)
-            end
-        end
+    for L in 0:lcap, a in eachindex(benchmark.shell_ranges), b in eachindex(benchmark.shell_ranges)
+        ma, mb = assembly.shell_interaction_moment_blocks[a], assembly.shell_interaction_moment_blocks[b]
+        haskey(ma, L) && haskey(mb, L) || continue
+        left = ma[L] ./ reshape(sqrt(4pi) .* vec(ma[0]), 1, :)
+        right = mb[L] ./ reshape(sqrt(4pi) .* vec(mb[0]), 1, :)
+        oracle[benchmark.shell_ranges[a], benchmark.shell_ranges[b]] .+= (4pi / (2L+1)) * radial[L+1][a,b] .* (left' * right)
     end
     @test maximum(abs, V_auto - oracle) <= 1.0e-12 * max(1.0, maximum(abs, oracle))
-    rb, grid, _ = _paper_style_angular_anchor_radial_fixture(; Z = 2.0, lmax = 2)
     full = atomic_operators(rb, grid; Z = 2.0, lmax = 2, multipole_lmax = lcap)
     @test assemble(:stored; ops = full) == V_auto
     @test assemble(stored) == V_stored
@@ -877,8 +897,10 @@ end
     @test diagnostics.state_interaction_diagonal_max > diagnostics.state_interaction_diagonal_min
     @test diagnostics.full_converged
     @test diagnostics.full_residual ≤ 1.0e-7
-    @test diagnostics.exact_reference_energy ≈ 13.020668426715936 atol = 1.0e-8 rtol = 1.0e-8
-    @test diagnostics.full_energy ≈ 12.97749161121589 atol = 1.0e-5 rtol = 1.0e-8
+    # Both energies are from separate calculations with the radial integrals of _radial_integrals and an eigenvalue solver of their own.
+    # The first leaves out the pairs of p functions, as atomic_ida_two_electron_problem does. With them it would be 12.982325201968.
+    @test diagnostics.exact_reference_energy ≈ 13.019470113303 atol = 1.0e-9
+    @test diagnostics.full_energy ≈ 12.976438248657 atol = 1.0e-9
     @test diagnostics.energy_difference_to_exact_reference < -1.0e-3
 end
 

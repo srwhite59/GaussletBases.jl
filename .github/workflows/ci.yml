@@ -37,6 +37,15 @@ jobs:
           - name: Paper on Hartree screening
             julia: "1.13"
             groups: screening_release
+          - name: Published numbers of atoms
+            julia: "1.13"
+            groups: published_atoms
+          - name: Published numbers of molecules
+            julia: "1.13"
+            groups: published_molecules
+          - name: Angular gausslets
+            julia: "1.13"
+            groups: angular
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2

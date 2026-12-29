@@ -21,6 +21,8 @@ const _AVAILABLE_TEST_GROUPS = (
     :examples,
     :pqs_release,
     :screening_release,
+    :published_atoms,
+    :published_molecules,
     :misc,
 )
 const _FAST_TEST_GROUPS = Set((
@@ -915,6 +917,35 @@ if _test_group_enabled(:cartesian)
     include(joinpath(@__DIR__, "driver_public", "cartesian_residual_gto_mwg_system_runtests.jl"))
 end
 
+# Each of these longer files has names of its own, so each gets a module of its own.
+if _test_group_enabled(:cartesian) && _RUN_SLOW_TESTS
+    for file in (
+        "cartesian_atomic_hf_reference_packet",
+        "cartesian_external_gto_import",
+        "cartesian_occupied_first_injection",
+        "cartesian_r3a_h2_augmented_one_body",
+        "cartesian_represented_molecular_hartree",
+        "cartesian_screened_hartree_correction",
+    )
+        Base.include(Module(Symbol(file)), joinpath(@__DIR__, "nested", file * "_runtests.jl"))
+    end
+end
+
+# The numbers of the published papers, one file for each paper.
+if _test_group_enabled(:published_atoms) || _test_group_enabled(:published_molecules)
+    include(joinpath(@__DIR__, "published", "hartree_fock.jl"))
+end
+if _test_group_enabled(:published_atoms)
+    for paper in ("radial_gausslets", "angular_gausslets", "angular_gausslets_revisited", "beyond_ccsdt")
+        include(joinpath(@__DIR__, "published", paper * ".jl"))
+    end
+end
+if _test_group_enabled(:published_molecules)
+    for paper in ("projected_q_shells", "hartree_screening", "hfdmrg_chains", "onsite_pair_corrections")
+        include(joinpath(@__DIR__, "published", paper * ".jl"))
+    end
+end
+
 if _test_group_enabled(:misc)
     include(joinpath(@__DIR__, "misc", "runtests.jl"))
 end
@@ -986,3 +1017,5 @@ if _RUN_SLOW_TESTS
 end
 
 end
+
+_RUN_SLOW_TESTS || @info "The longer tests were left out. GAUSSLETBASES_SLOW_TESTS=1 runs them too."

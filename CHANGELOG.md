@@ -27,6 +27,8 @@
   1,300 lines in all. Git keeps the older design notes, plans and logs: the last commit that has them
   is `ca45967b2`.
 - GitHub now tests every branch before it is merged, and a longer set of tests runs once a week.
+- `test/published/` compares the library with the printed numbers of eight papers. Three comparisons for angular
+  gausslets that used values of an older version now use independent ones.
 
 ### Fixed
 - Gaussian Coulomb references can run from threaded callers, and concurrent

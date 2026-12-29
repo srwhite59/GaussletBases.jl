@@ -23,9 +23,8 @@ This runs the whole suite:
 
     GAUSSLETBASES_SLOW_TESTS=1 julia --project=. -e 'using Pkg; Pkg.test()'
 
-At present it stops at the group `angular`, where three comparisons use outdated values, and the groups after it do not
-run. The next change replaces the three values. Until then name the other ten groups. Without the first variable, the longer
-cases of `core`, `misc`, `ida`, `radial` and `examples` are left out. To run some of the groups, name them:
+Without the first variable, the longer cases of `core`, `misc`, `ida`, `radial`, `cartesian`, `examples` and
+`published_molecules` are left out, and a message says so. To run some of the groups, name them:
 
     GAUSSLETBASES_TEST_GROUPS=core,radial julia --project=. -e 'using Pkg; Pkg.test()'
 
@@ -35,16 +34,18 @@ cases of `core`, `misc`, `ida`, `radial` and `examples` are left out. To run som
 | `radial` | radial gausslets and their matrices | 115 |
 | `ida` | atoms in spherical harmonics, Hartree–Fock, files, hydrogen chains | 89 |
 | `angular_public` | the public calls for angular gausslets | 46 |
-| `cartesian` | nested bases, their Hamiltonians, residual Gaussians, orbitals from PySCF | 160 |
+| `cartesian` | nested bases, their Hamiltonians, residual Gaussians, orbitals from PySCF | 276 |
 | `misc` | the choice of residual Gaussians, the Gaussian basis sets, how objects print | 22 |
 | `docs` | the reference lists every public name, and the first program of the manual runs | 30 |
 | `examples` | the example programs run | 227 |
 | `pqs_release` | energies of H₂⁺ from the paper on projected q-shells | 66 |
 | `screening_release` | the numbers of the paper on Hartree screening | 10 |
-| `angular` | everything about angular gausslets. Three comparisons use outdated values, so GitHub does not run it yet | 250 |
+| `angular` | everything about angular gausslets | 250 |
+| `published_atoms` | the numbers of the four papers on atoms | 112 |
+| `published_molecules` | the numbers of the four papers on molecules and chains. C₂ and Be₂ are longer cases | 425 |
 
 The times are for a Mac Studio with Julia 1.13.6, with the longer cases and with compilation. GitHub needs two to five times as
-long. It runs all groups but the last for every branch, without the longer cases. Five longer files in `test/nested/` run once a week.
+long. It runs every group for each branch, without the longer cases. Once a week it runs everything, with the newest Julia.
 
 ## Older documents
 
