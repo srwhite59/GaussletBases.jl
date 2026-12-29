@@ -30,9 +30,12 @@
   d, … functions, because their files can hold only a part of the interaction. The files say so too, in
   `meta/manifest/interaction/complete`.
 - `ordinary_cartesian_qiu_white_operators` and `nested_cartesian_operators` refuse residual Gaussians on the older nested
-  blocks (`one_center_atomic_full_parent_fixed_block`, `bond_aligned_diatomic_nested_fixed_block`). There the interaction
-  between gausslets and Gaussians came out 1 to 9 times too large. `cartesian_residual_gto_mwg_system` replaces them. On the
-  full product grid, and for nested blocks without Gaussians, nothing changes. Old runs can be repeated with version 0.2.1.
+  blocks (`one_center_atomic_full_parent_fixed_block`, `one_center_atomic_legacy_profile_fixed_block`,
+  `bond_aligned_diatomic_nested_fixed_block`). With `interaction_treatment = :mwg` the interaction between gausslets and
+  Gaussians came out several times too large there, since April 30, 2026 for two atoms and since May 3 for one. With
+  `:ggt_nearest` it is copied from the nearest gausslet, which is crude. `cartesian_residual_gto_mwg_system` replaces both.
+  On the full product grid, and for nested blocks without Gaussians, nothing changes. Old runs can be repeated with version
+  0.2.1.
 
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
