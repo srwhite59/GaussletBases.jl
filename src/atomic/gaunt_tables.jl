@@ -164,6 +164,7 @@ end
            _wigner3j(fact_table, l1, L, l2, -m1, M, m2)
 end
 
+# The harmonics of `real_spherical_harmonic` as sums of complex ones: (m, coefficient, whether the coefficient is times i).
 @inline function _to_real_pairs(l::Int, μ::Int)
     if μ == 0
         return ((0, 1.0, false),)
@@ -178,8 +179,8 @@ end
         m = -μ
         coefficient = inv(sqrt(2.0))
         return (
-            (m, coefficient, true),
-            (-m, -(iseven(m) ? 1.0 : -1.0) * coefficient, true),
+            (m, -coefficient, true),
+            (-m, (iseven(m) ? 1.0 : -1.0) * coefficient, true),
         )
     end
 end

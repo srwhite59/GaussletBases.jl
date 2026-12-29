@@ -739,26 +739,33 @@ function _assemble_atomic_injected_angular_interaction_with_plan(
     return 0.5 .* (interaction .+ transpose(interaction)), plan
 end
 
-function _assemble_atomic_injected_angular_interaction(
-    radial_ops::RadialAtomicOperators,
-    assembly::AtomicShellLocalInjectedAngularAssembly;
+"""
+    atomic_interaction(radial_operators, angular_assembly; interaction_lmax = :auto)
+
+Interaction between the electrons of an atom in functions χ_a(r)/r · φ_α(Ω), where every radial function has its own angular
+basis (`build_atomic_shell_local_angular_assembly`):
+
+    V[aα, bβ] = Σ_L 4π/(2L+1) R_L[a, b] Σ_M m_LM[aα] m_LM[bβ],
+
+with R_L from [`multipole`](@ref) and m from [`angular_moments`](@ref) with `divide_by_integrals = true`. V is already divided by
+the integrals of the functions, so electrons with the occupations n repel each other with ½ nᵀ V n before exchange. All
+functions of the first radial function come first, then those of the next.
+
+`interaction_lmax = :auto` takes every L that products of the angular functions contain. A number stops the sum earlier. The
+angular benchmark of an atom (`build_atomic_injected_angular_one_body_benchmark`) can take the place of the first two arguments.
+"""
+function atomic_interaction(
+    radial_operators::RadialAtomicOperators,
+    angular_assembly::AtomicShellLocalInjectedAngularAssembly;
     interaction_lmax::Union{Symbol,Integer} = :auto,
 )
-    return first(
-        _assemble_atomic_injected_angular_interaction_with_plan(radial_ops, assembly; interaction_lmax),
-    )
+    return first(_assemble_atomic_injected_angular_interaction_with_plan(radial_operators, angular_assembly; interaction_lmax))
 end
 
-function _assemble_atomic_injected_angular_interaction(
-    benchmark::AtomicInjectedAngularOneBodyBenchmark;
-    interaction_lmax::Union{Symbol,Integer} = :auto,
-)
-    return _assemble_atomic_injected_angular_interaction(
-        benchmark.radial_operators,
-        benchmark.angular_assembly;
-        interaction_lmax,
-    )
-end
+atomic_interaction(benchmark::AtomicInjectedAngularOneBodyBenchmark; interaction_lmax::Union{Symbol,Integer} = :auto) =
+    atomic_interaction(benchmark.radial_operators, benchmark.angular_assembly; interaction_lmax)
+
+const _assemble_atomic_injected_angular_interaction = atomic_interaction   # programs use this older name
 
 function _restricted_density_density_fock(
     one_body::AbstractMatrix{<:Real},

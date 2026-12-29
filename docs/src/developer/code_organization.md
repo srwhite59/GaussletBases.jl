@@ -132,7 +132,7 @@ The page [For developers](index.md) says how to run a group of tests.
 ## Conventions
 
 - Units are Hartree atomic units. Kinetic matrices include the ½, and nuclear matrices include the minus sign.
-- `atomic` uses complex harmonics. `angular` uses real ones that keep the factor (−1)^m: for l = 1, the functions m = −1, 0,
+- `atomic` uses complex harmonics. `angular` uses those of `real_spherical_harmonic`: for l = 1, the functions m = −1, 0,
   1 are −y, z, −x times √(3/4π)/r. `ylm_channels` lists l upward and, for each l, m from −l to l.
 - `atomic_ida_operators` lists all radial functions of the first (l, m), then those of the next. The angular code and
   `fullida_dense_payload` list all angular functions of the first radial function, then those of the next.
@@ -145,7 +145,7 @@ The page [For developers](index.md) says how to run a group of tests.
 | Is V divided by w_i w_j? | Public functions that return V, or its radial part |
 | --- | --- |
 | yes: radial functions, harmonics | `multipole_matrix`, `multipole`, `radial_multipole`, `atomic_operators`, `atomic_ida_operators`, `atomic_ida_density_interaction_matrix`, `atomic_ida_two_electron_problem`, `fullida_dense_payload`, `sliced_ham_payload`, `atomic_hamv6_payload`, `angular_benchmark_exact_hamv6_payload` |
-| yes: angular gausslets | `build_atomic_injected_angular_hf_style_benchmark`, `build_atomic_injected_angular_hfdmrg_hf_adapter`, `build_atomic_injected_angular_hfdmrg_payload`, `build_atomic_injected_angular_small_ed_benchmark`, `build_atomic_fixed_radial_angular_sequence`, `atomic_fixed_radial_angular_level_dense_payload`, `atomic_fixed_radial_legacy_dmrgatom_payload` |
+| yes: angular gausslets | `atomic_interaction`, `build_atomic_injected_angular_hf_style_benchmark`, `build_atomic_injected_angular_hfdmrg_hf_adapter`, `build_atomic_injected_angular_hfdmrg_payload`, `build_atomic_injected_angular_small_ed_benchmark`, `build_atomic_fixed_radial_angular_sequence`, `atomic_fixed_radial_angular_level_dense_payload`, `atomic_fixed_radial_legacy_dmrgatom_payload` |
 | yes: Cartesian | `cartesian_base_hamiltonian`, `cartesian_residual_gto_mwg_system`, `cartesian_collinear_operators`, `read_cartesian_ida_hamiltonian`, `ordinary_cartesian_product_operators`, `ordinary_cartesian_qiu_white_operators`, `nested_cartesian_operators`, `apply_ordinary_cartesian_corrections`, `ordinary_cartesian_corrected_branch`; the field `pair_sum` of the older nested blocks from `one_center_atomic_full_parent_fixed_block`, `one_center_atomic_legacy_profile_fixed_block` and `bond_aligned_diatomic_nested_fixed_block` |
 | like the V that you pass in | `egoi_density_density_correction`, `egoi_stationary_hamiltonian_correction`, `ordinary_cartesian_egoi_stationary_correction` |
 | only along the chain | `sliced_vee`, `sliced_row!` |

@@ -50,11 +50,7 @@ function _primitive_derivative_sample_matrix(
     return samples
 end
 
-function _basis_derivative_matrix(
-    basis::RadialBasis,
-    points::AbstractVector{Float64};
-    order::Int = 1,
-)
+function _basis_derivative_matrix(basis, points::AbstractVector{Float64}; order::Int = 1)
     primitive_derivatives = _primitive_derivative_sample_matrix(primitives(basis), points; order = order)
     return primitive_derivatives * stencil_matrix(basis)
 end
@@ -510,16 +506,11 @@ The bundle stores:
 - `ops.kinetic`
 - `ops.nuclear`
 - `centrifugal(ops, l)` for `l = 0:lmax`
-- `multipole(ops, L)` for `L = 0:multipole_lmax`
+- `multipole(ops, L)` for any `L`
 
-`lmax` is the one-electron (centrifugal) angular-momentum range. The default
-`multipole_lmax = 2 * lmax` is the product range needed by `Y_lm` channels with
-`l <= lmax` (`atomic_ida_operators`). Shell-local angular interactions usually
-need far more multipoles than that (up to the shell interaction moment `lcap`,
-for example 46 for `NΩ = 98`). The bundle therefore also keeps the quadrature
-samples, and the angular interaction builders evaluate any missing multipoles
-on demand with the same kernel. Pass a larger `multipole_lmax` to store them
-up front.
+`lmax` is the largest angular momentum of one electron. The matrices up to `multipole_lmax` are stored. The default
+`2 * lmax` is what products of two `Y_lm` with `l <= lmax` need. Angular gausslets need many more, for example up to
+`L = 46` for 98 functions on a sphere. `multipole` computes those from the same grid when they are asked for.
 """
 function atomic_operators(
     basis::RadialBasis,
@@ -569,21 +560,14 @@ end
 """
     multipole(ops::RadialAtomicOperators, L::Int)
 
-Return the precomputed radial two-index IDA multipole matrix for multipole
-order `L`.
+The radial part of the interaction for one angular momentum `L`, between all pairs of radial functions:
+
+    R[a, b] = ∫∫ χ_a(r) r_<^L / r_>^(L+1) χ_b(r′) dr dr′ / (∫ χ_a dr ∫ χ_b dr).
+
+It is already divided by the integrals of the functions. `L` can have any value. `atomic_operators(...; multipole_lmax)` says up to
+which `L` the matrices are stored. Beyond that, each call computes the matrix from the same grid.
 """
 function multipole(ops::RadialAtomicOperators, L::Int)
-    L >= 0 || throw(ArgumentError("multipole requires L >= 0"))
-    L < length(ops.multipole_data) || throw(BoundsError(ops.multipole_data, L + 1))
-    return ops.multipole_data[L + 1]
-end
-
-_stored_multipole_lmax(ops::RadialAtomicOperators) = length(ops.multipole_data) - 1
-_radial_multipoles_extendable(ops::RadialAtomicOperators) = ops.multipole_samples !== nothing
-
-# Stored multipole when available; otherwise evaluated from the retained quadrature samples
-# with the same kernel (identical to what `atomic_operators(...; multipole_lmax = L)` stores).
-function _radial_multipole_on_demand(ops::RadialAtomicOperators, L::Int)
     L >= 0 || throw(ArgumentError("multipole requires L >= 0"))
     L <= _stored_multipole_lmax(ops) && return ops.multipole_data[L + 1]
     _radial_multipoles_extendable(ops) || throw(
@@ -595,3 +579,7 @@ function _radial_multipole_on_demand(ops::RadialAtomicOperators, L::Int)
     )
     return _radial_multipole_from_samples(ops.multipole_samples, L, ops.approximation)
 end
+
+_stored_multipole_lmax(ops::RadialAtomicOperators) = length(ops.multipole_data) - 1
+_radial_multipoles_extendable(ops::RadialAtomicOperators) = ops.multipole_samples !== nothing
+const _radial_multipole_on_demand = multipole   # programs use this older name

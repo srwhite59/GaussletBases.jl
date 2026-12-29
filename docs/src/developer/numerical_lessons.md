@@ -42,7 +42,7 @@ nobody has confirmed since. All times were measured once.
   polynomial by a tiny ratio of factorials. From l = 89 on the ratio is zero, and functions with
   large m vanish without a message. `_normalized_associated_legendre` is right up to l = 256.
 - **Keep one sign convention for real harmonics and write it into every file (rule 25).**
-  `_real_spherical_harmonic` keeps the Condon–Shortley sign, so m = 1 stands for −x and m = −1 for
+  `real_spherical_harmonic` keeps the Condon–Shortley sign, so m = 1 stands for −x and m = −1 for
   −y. `atomic_ida_operators` uses complex harmonics, which give another two-index interaction for
   m ≠ 0. The files written from it say so (`meta/manifest/interaction/harmonics`), and there the
   sign of a harmonic does not matter. Files of contact integrals name their harmonics too. When a

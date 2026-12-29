@@ -25,14 +25,11 @@ function Base.show(io::IO, provenance::SpherePointSetProvenance)
 end
 
 """
-    SpherePointSet
+    SpherePointSet(points; note = "")
 
-Read-only sphere-point-set entry for the experimental angular research track.
-
-The normal/default angular backing store is the full vendored JLD2 point-set
-collection under `data/angular/SpherePoints.jld2`. The smaller curated subset
-remains available through explicit fixture helpers, while deterministic
-Fibonacci and explicit optimization paths remain opt-in.
+Points on the unit sphere, from which `shell_local_angular_profile` makes one localized function at each. The library has sets
+of its own, see `sphere_point_set`. For your own set, `points` has a direction (x, y, z) of any length in each row, and `note`
+says where it comes from.
 """
 struct SpherePointSet
     order::Int
@@ -62,6 +59,15 @@ struct SpherePointSet
             provenance,
         )
     end
+end
+
+function SpherePointSet(points::AbstractMatrix{<:Real}; note::AbstractString = "")
+    size(points, 2) == 3 || throw(ArgumentError("points needs three columns, x, y and z"))
+    lengths = [norm(point) for point in eachrow(points)]
+    all(length -> 0 < length < Inf, lengths) || throw(ArgumentError("a direction must be finite and not zero"))
+    coordinates, count = points ./ lengths, length(lengths)
+    provenance = SpherePointSetProvenance("points_of_the_user", "", "", String(note))
+    return SpherePointSet(count, count, coordinates, _sphere_point_set_nn_ratio(coordinates), provenance)
 end
 
 """

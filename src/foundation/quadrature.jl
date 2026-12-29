@@ -337,6 +337,28 @@ function _basis_values_matrix(basis, points::AbstractVector{Float64})
     return primitive_values * stencil_matrix(basis)
 end
 
+"""
+    evaluate_basis(basis, points; derivative = 0)
+
+Values of the functions of a one-dimensional basis: one row for each point and one column for each function. With
+`derivative = 1` it returns their first derivatives. The functions of a `RadialBasis` are χ(r) = r R(r).
+
+```julia
+basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.1, s = 0.2)))
+grid = radial_quadrature(basis)
+chi = evaluate_basis(basis, quadrature_points(grid))
+overlap = chi' * (quadrature_weights(grid) .* chi)      # the unit matrix, to about 1e-8
+```
+"""
+function evaluate_basis(
+    basis::Union{UniformBasis,MappedUniformBasis,HalfLineBasis,RadialBasis},
+    points::AbstractVector{<:Real};
+    derivative::Integer = 0,
+)
+    derivative == 0 && return _basis_values_matrix(basis, Vector{Float64}(points))
+    return _basis_derivative_matrix(basis, Vector{Float64}(points); order = Int(derivative))
+end
+
 function _basis_overlap_error_from_points_weights(
     basis,
     points::AbstractVector{Float64},

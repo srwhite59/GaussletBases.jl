@@ -598,7 +598,7 @@ end
     ops = atomic_operators(rb, grid; Z = 2.0, lmax = 1)
     @test length(ops.centrifugal_data) == 2
     @test length(ops.multipole_data) == 3
-    @test_throws BoundsError multipole(ops, 3)
+    @test multipole(ops, 3) == multipole_matrix(rb, grid; L = 3)
 
     ops_wide = atomic_operators(rb, grid; Z = 2.0, lmax = 1, multipole_lmax = 24)
     @test length(ops_wide.centrifugal_data) == 2
@@ -1155,5 +1155,5 @@ end
     @test centrifugal(ops, 2) ≈ centrifugal_matrix(rb, grid; l = 2) atol = 1.0e-12 rtol = 1.0e-12
     @test multipole(ops, 1) ≈ multipole_matrix(rb, grid; L = 1) atol = 1.0e-12 rtol = 1.0e-12
     @test size(multipole(ops, 4)) == (length(rb), length(rb))
-    @test_throws BoundsError multipole(ops, 5)
+    @test multipole(ops, 5) == multipole_matrix(rb, grid; L = 5)
 end
