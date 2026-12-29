@@ -176,9 +176,16 @@ end
         path = joinpath(folder, "sets")
         read_set(text) = (write(path, text); first(GaussletBases._legacy_basis_shells("He", "test"; basisfile = path)))
         @test read_set(set) == [(0, [2.0, 1.0], [0.5, 0.5]), (0, [2.0, 1.0], [0.1, 0.2])]
-        for line in ("  0.5   0.5", "S   3   1.00", "  0.5   abc", "He    S")
+        for line in ("  0.5   0.5", "S   3   1.00", "  0.5   abc", "He    S", "  -0.5   0.5   0.5", "  0.5   0.5   NaN")
             @test_throws ArgumentError read_set(set * line * "\n")
         end
+        # The next set of the same element ends this one, whatever its name, and can be read as well.
+        for header in ("#BASIS SET: He 6-31G*", "#BASIS SET: He cc-pV(T+d)Z", "# basis set: He next", "#BASIS SET: (4s) -> [2s]")
+            @test read_set(set * header * "\nHe    S\n  0.3   1.0\n") == read_set(set)
+        end
+        @test read_set("#BASIS SET: He 6-31G*\nHe    S\n  0.3   1.0\n" * set) == read_set(set)
+        write(path, set * "#BASIS SET: He 6-31G*\n#BASIS SET: (4s) -> [1s]\nHe    S\n  0.3   1.0\n")
+        @test first(GaussletBases._legacy_basis_shells("He", "6-31g*"; basisfile = path)) == [(0, [0.3], [1.0])]
     end
 end
 
