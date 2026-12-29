@@ -376,8 +376,8 @@ function _panel_grid(extents, (lower, upper), divisions::Int)
     return points, weights
 end
 
-# Integrals on these panels, which are halved until no matrix changes by more than 1e-10. `integrals(points, weights)` returns the
-# matrices, `extents` describes the functions in them.
+# Integrals on these panels, which are halved until no matrix changes by more than 1e-10, or 1e-13 of its largest element.
+# `integrals(points, weights)` returns the matrices, `extents` describes the functions in them.
 function _converged_integrals(integrals, extents, label::AbstractString; bounds = (minimum(first, extents), maximum(e -> e[2], extents)))
     previous = integrals(_panel_grid(extents, bounds, 1)...)
     changes = [Inf]
