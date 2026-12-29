@@ -95,9 +95,8 @@ end
 
 @testset "Angular Gausslets: Hartree-Fock energies of Ne" begin
     # 46 radial functions (s = 0.2, c = s/(2Z), 30 bohr) with N angular functions on every shell. The energies are from a separate program
-    # with radial and angular integrals and a solver of its own. The values behind the paper's figure, -128.5137765, -128.5355978 and
-    # -128.5471009, are 1.4 to 2 microhartree higher, which the figure does not show: the paper's program took the radial integrals as sums
-    # over a grid, and stopped the Hartree-Fock iteration a little above the minimum.
+    # with radial and angular integrals and a solver of its own. With radial integrals as sums over a grid, and an iteration that stops a
+    # little above the minimum, they are 1.4 to 2 microhartree higher: -128.5137765, -128.5355978 and -128.5471009.
     Z, s = 10, 0.2
     radial = build_basis(radial_boundary_prototype(:paper_parity_g10_k6_x2);
         mapping = AsinhMapping(c = s / (2Z), s = s), rmax = 30.0, rmax_count_policy = :legacy_strict_trim)

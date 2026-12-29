@@ -27,7 +27,8 @@ A gausslet is a smooth function, made from a row of Gaussians of equal width. It
 
 So one function does the work of an orbital and of a grid point. This makes the repulsion between electrons simple. In a usual
 orbital basis with N functions it is a table (ij|kl) with N⁴ numbers. With gausslets a matrix `V_ij` with N² numbers is enough. `V_ij` is
-the repulsion of an electron in function i and one in function j.
+the repulsion of an electron in function i and one in function j. It is an approximation, which gets better as the functions stand closer
+together.
 
 Around a nucleus the functions must be closer together than far away. For that the row is stretched, and the gausslets stay
 orthogonal.
@@ -55,7 +56,7 @@ It prints −2.8616799956 Ha, with 36 functions. The exact Hartree–Fock energy
 
 - `c` is the step of the row at the nucleus, here 0.05 bohr. Farther out, at a distance r, neighbors are about s·r apart. `s = 0.2`
   with `c = s / (2Z)` serves every atom.
-- `rmax` is where the last function sits.
+- `rmax` is how far the row reaches. The last function sits there or up to one step beyond it.
 - `lmax` is the largest angular momentum of the harmonics.
 
 For neon take `Z = 10.0`, `lmax = 1` in both places, and five electrons of each spin. The result is −128.547098 Ha, again the exact
@@ -80,9 +81,14 @@ E_nuclei = nuclear_repulsion(molecule.hamiltonian)
 println(size(h, 1), " functions")
 ```
 
-Some calls also print how long their parts take, for example those for nuclei on a line. `set_timing_live!(false)` turns this off.
+The calls for nuclei on a line, and a few others, also print how long their parts take. `set_timing_live!(false)` turns this off.
 
-- `q` is the number of functions along an edge of a shell. It is the main setting: a larger q means more functions and a smaller error.
+Three short words stand in many names. `ida` is the integral diagonal approximation, which makes V a matrix with two indices. `gto` means
+Gaussian orbitals, such as those of cc-pVTZ. `mwg` means matched-width Gaussians, which stand for the added functions in V. `:G10`, further
+up, is the family of gausslets that the papers use.
+
+- `q` is the number of functions along an edge of a shell. It is the main setting: a larger q means more functions and,
+  in the end, a smaller error ([Which settings give which error](@ref)).
 - `core_spacing` is the distance between neighbors at a nucleus. The usual choice is 1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q.
 - `xmax_parallel` and `xmax_transverse` say how far the box reaches from the middle of the molecule, along its axis and across it.
 - `lmax = 1` takes the s and p functions of the basis set.
@@ -117,7 +123,7 @@ orbital c by half a hartree. It does not change the result, but without it the s
 
 The wave function of two electrons is a matrix: ψ[i, j] is the amplitude for one electron in function i and the other in j. Because V
 has only two indices, the Hamiltonian acts on it as `h * ψ + ψ * h + V .* ψ`. The last product is taken element by element. So the
-exact ground state in this basis takes one second:
+exact ground state of this h and V takes one second:
 
 ```julia
 function two_electrons(h, V, hf)
@@ -210,7 +216,7 @@ At q = 5 the matrices take about 5 seconds, at q = 7 about 25 seconds and 4 GB o
 
 - **The Gaussians matter most at small q.** Without them the sharp peak at a nucleus is missed.
 - **For a curve take q = 5.** With cc-pVTZ the two-electron error at distances from 1 to 6 bohr then lies between 0.2 and 0.7 mHa. At
-  q = 4 it lies between 0 and 1 mHa, and at q = 3 between −4.9 and 1.4 mHa. It can jump from one distance to the next, because the
+  q = 4 it lies between −0.5 and 1 mHa, and at q = 3 between −4.9 and 1.4 mHa. It can jump from one distance to the next, because the
   shells change: at q = 3 it is −0.3 mHa at 1.8 bohr and −4.9 mHa at 1.9 bohr.
 - **An energy can lie below the exact one,** because V is an approximation. So do not choose settings by the lowest energy. Look at how
   the energy settles as q grows.

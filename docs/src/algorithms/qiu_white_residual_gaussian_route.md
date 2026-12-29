@@ -64,8 +64,7 @@ because comments in the code name the numbers.
    8d. Use those effective Gaussian orbitals to evaluate the diagonal
    RG-gausslet and RG-RG two-electron terms, keeping the interaction in the
    same two-index integral-diagonal-approximation (IDA) form used for the
-   gausslet channel. This is the form used in the work of Qiu and White,
-   although the Qiu-White paper was unfortunately ambiguous on this point.
+   gausslet channel. This is the form used in the work of Qiu and White.
 
 9. Return the final hybrid Hamiltonian in the basis `B`.
    Code: `src/ordinary/ordinary_qw_operator_assembly.jl`

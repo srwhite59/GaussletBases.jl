@@ -401,7 +401,7 @@ function _resolve_atomic_angular_cartesian_radial_source(
 
     samples = radial_ops.multipole_samples
     samples === nothing && throw(ArgumentError(
-        "cannot verify radial moment source: no retained quadrature samples",
+        "cannot verify radial moment source: no retained quadrature samples. Make the operators again with atomic_operators",
     ))
     if radial_basis !== nothing
         points, weights = _validate_radial_operator_grid(radial_basis, radial_grid)
@@ -994,8 +994,8 @@ end
 The matrices of x, y, z, x², y², z² and r² between the functions of an atom, for example for its polarizability. `one_body` comes from
 [`build_atomic_injected_angular_one_body_benchmark`](@ref), and the result is an [`AtomicInjectedAngularCartesianMomentBundle`](@ref).
 
-The radial integrals use the points that `atomic_operators` has kept. For operators without them give the radial basis and its grid. The
-call then checks that they fit: the overlaps must agree to `overlap_tol`.
+The radial integrals use the points that [`atomic_operators`](@ref) has kept, and must give its overlaps to `overlap_tol`. Operators from
+an old file may have none, and then the call stops. If you give the radial basis and its grid, the call checks that they are the same.
 """
 function build_atomic_injected_angular_cartesian_moments(
     benchmark::AtomicInjectedAngularOneBodyBenchmark;
@@ -1249,6 +1249,11 @@ function build_atomic_injected_angular_hf_style_benchmark(
     tol::Real = 1.0e-8,
     interaction_lmax::Union{Symbol,Integer} = :auto,
 )
+    mine = one_body.radial_operators
+    same(a, b) = size(a) == size(b) && isapprox(a, b; rtol = 1.0e-12)
+    same(mine.overlap, radial_ops.overlap) && same(mine.kinetic, radial_ops.kinetic) && same(mine.nuclear, radial_ops.nuclear) &&
+        same(one_body.inverse_r2, centrifugal(radial_ops, 1)) || throw(ArgumentError(
+        "the radial operators are not those of the one-body benchmark: another nucleus, other radial functions or another grid"))
     interaction, interaction_lmax_plan = _assemble_atomic_injected_angular_interaction_with_plan(
         radial_ops,
         one_body.angular_assembly;
@@ -1361,9 +1366,9 @@ function build_atomic_injected_angular_hfdmrg_hf_adapter(
     tau::Real = 1.0e-12,
     whiten::Symbol = :svd,
     nelec::Int = 2,
-    maxiter::Int = 50,
-    damping::Real = 0.25,
-    tol::Real = 1.0e-8,
+    maxiter = nothing,
+    damping = nothing,
+    tol = nothing,
     ord_min::Int = minimum(sphere_point_set_orders()),
     ord_max::Int = maximum(sphere_point_set_orders()),
     r_lo::Real = 0.15,
@@ -1390,7 +1395,8 @@ function build_atomic_injected_angular_hfdmrg_hf_adapter(
         w_lo = w_lo,
         w_hi = w_hi,
     )
-    _ = (maxiter, damping, tol)
+    all(isnothing, (maxiter, damping, tol)) ||
+        @warn "maxiter, damping and tol have no effect here, because no Hartree-Fock iteration runs in this call"
     default_nup, default_ndn = _default_angular_hfdmrg_spin_counts_from_nelec(nelec)
     resolved_nup = something(nup, psiup0 === nothing ? default_nup : size(psiup0, 2))
     resolved_ndn = something(ndn, psidn0 === nothing ? default_ndn : size(psidn0, 2))

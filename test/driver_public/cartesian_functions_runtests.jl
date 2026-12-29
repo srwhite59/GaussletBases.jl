@@ -107,6 +107,21 @@ using Test
     @test_throws ArgumentError position_matrices((; a = 1))
 end
 
+@testset "The Hamiltonian of nuclei on a line, with Gaussians from the library's sets" begin
+    z, Z, expansion = [-0.7, 0.7], [2.0, 1.0], coulomb_gaussian_expansion()
+    row = cartesian_collinear_working_basis(z, Z; core_spacing = 0.4, transverse_spacing = 0.4, padding_parallel = 3.0,
+        padding_transverse = 3.0, core_side = 3, angular_reference_count = 3, outer_face_count = 3, tail_spacing = 2.8,
+        angular_resolution_scale = 1.4, expansion)
+    gaussians = legacy_bond_aligned_heteronuclear_gaussian_supplement("He", "cc-pVDZ", "H", "cc-pVDZ", [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)])
+    direct, wrapped = (cartesian_residual_gto_mwg_system(row, z, Z; supplement, expansion).hamiltonian
+        for supplement in (gaussians, basis_representation(gaussians)))
+    @test direct == wrapped
+    for ham in (direct, cartesian_collinear_operators(row, z, Z; expansion))
+        @test one_body_hamiltonian(ham) === ham.one_body
+        @test nuclear_repulsion(ham) == ham.nuclear_repulsion ≈ 2 / 1.4
+    end
+end
+
 @testset "A call that cannot serve a molecule names the one that can" begin
     molecule(symbols, charges, places) = (; atom_symbols = symbols, nuclear_charges = charges, atom_locations = places, nup = 2, ndn = 2)
     lithium_hydride = molecule(["Li", "H"], [3.0, 1.0], [(0.0, 0.0, -1.5), (0.0, 0.0, 1.5)])
@@ -130,6 +145,7 @@ end
     small = row(; q = 3, padding_parallel = 4.0, padding_transverse = 4.0, expansion)
     @test_throws "that the basis was made with" cartesian_collinear_operators(small, [-1.5, 1.5], [1.0, 1.0];
         expansion = coulomb_gaussian_expansion(doacc = false))
+    @test_throws "cc-pVDZ, cc-pVTZ, cc-pVQZ" legacy_atomic_gaussian_supplement("H", "cc-pVXZ")
 
     hamiltonian = CartesianIDAHamiltonian(ones(1, 1), [-ones(1, 1)], ones(1, 1), 1, 1; nuclear_charges = [2.0],
         nuclear_positions = [(0.0, 0.0, 0.0)])

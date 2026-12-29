@@ -1012,7 +1012,7 @@ electrons `nup` and `ndn`. An atom sits at (0, 0, 0). Two atoms lie on the z axi
 
 All lengths are in bohr. The page [Molecules and chains](@ref) says how to choose them. These settings are optional:
 
-- `tail_spacing = 10.0`, the distance between neighbors far from the nuclei;
+- `tail_spacing = 10.0`, the limit of the distance between neighbors very far from the nuclei;
 - `nesting = :pqs`, or `:wl` for the older White–Lindsey shells. For these q is smaller by 2 at the same size. `ns` names the size for both:
   it is q for `:pqs` and q + 2 for `:wl`;
 - `s_factor = 1.0`: smaller values make the distances grow more slowly away from the nucleus;
@@ -1503,7 +1503,7 @@ Without `q` all other settings are needed. This holds for nuclei of any charge:
 - `padding_parallel`, `padding_transverse`: how far the lattice reaches beyond the outermost nuclei, and across the axis;
 - `core_side`: the cube around each nucleus that is kept as it is has this many functions along each edge, an odd number;
 - `angular_reference_count` and `outer_face_count`: q for the shells around the nuclei, and for the flat layers at the ends;
-- `tail_spacing`: the distance between neighbors far from the nuclei. With `q` alone it is 2.8 bohr;
+- `tail_spacing`: the limit of the distance between neighbors very far from the nuclei. With `q` alone it is 2.8 bohr;
 - `angular_resolution_scale`: how coarse the functions along a long shell around several nuclei may be, compared with those around a single
   nucleus. 1.4 is the value that goes with q. A smaller number gives more functions.
 
@@ -1523,11 +1523,12 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
         all(==(1.0), Z) || throw(ArgumentError("with q this call takes hydrogen nuclei only, " *
             "with the charge 1. For others leave q out and give all settings. The manual shows this for lithium hydride."))
         isnothing(core_spacing) == isnothing(transverse_spacing) ||
-            throw(ArgumentError("fixed-parent q comparisons require both spacings"))
+            throw(ArgumentError("with q, give both core_spacing and transverse_spacing, or none of them"))
         for (value, expected) in ((core_side, isodd(q) ? q : q+1),
             (angular_reference_count, q), (angular_resolution_scale, 1.4))
             isnothing(value) || (value isa Real && value == expected) ||
-                throw(ArgumentError("core side, angular reference and scale must agree with q"))
+                throw(ArgumentError("core_side, angular_reference_count and angular_resolution_scale follow from q. To choose them, " *
+                    "leave q out and give all the other settings"))
         end
         isnothing(core_spacing) && (core_spacing = transverse_spacing = _default_core_spacing(1.0, q))
         isnothing(core_side) && (core_side = isodd(q) ? q : q+1)
@@ -1588,6 +1589,8 @@ The Hamiltonian for nuclei on the z axis in the gausslets of [`cartesian_colline
 - `electron_electron_ida`: V, [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions;
 - `nuclear_repulsion`: a number.
 
+`one_body_hamiltonian(result)` and `nuclear_repulsion(result)` give the first and the last one, as for a single atom or two equal atoms.
+
 `z` and `Z` need not be the nuclei for which the basis was made. So one basis can serve several geometries, or one atom of a molecule.
 `expansion` must be the same as for the basis.
 """
@@ -1604,7 +1607,7 @@ end
 
 The same for nuclei on the z axis, in the basis `working` of [`cartesian_collinear_working_basis`](@ref) with added Gaussians.
 `result.hamiltonian` has the fields `one_body`, `electron_electron_ida` and `nuclear_repulsion`, as [`cartesian_collinear_operators`](@ref)
-describes them.
+describes them. [`position_matrices`](@ref), [`potential_matrix`](@ref) and [`centers`](@ref) take this result too.
 
 - `supplement` holds the Gaussians, each centered at one of the nuclei `z`. [`legacy_bond_aligned_heteronuclear_gaussian_supplement`](@ref)
   makes them for two nuclei, and the section [Unlike nuclei: lithium hydride](@ref) shows how to make them for any number.
@@ -1617,6 +1620,7 @@ describes them.
 function cartesian_residual_gto_mwg_system(working::_CartesianCollinearWorkingBasis,
     z, Z; supplement, expansion::CoulombGaussianExpansion,
     residual_occupation_cutoff::Real = 1.0e-8, memory_limit_gib::Real = 16.0)
+    supplement isa LegacyBondAlignedHeteronuclearGaussianSupplement && (supplement = basis_representation(supplement))
     supplement::CartesianGaussianShellSupplementRepresentation3D
     cutoff = Float64(residual_occupation_cutoff)
     isfinite(cutoff) && cutoff >= 0 || throw(ArgumentError(
@@ -1630,6 +1634,11 @@ function cartesian_residual_gto_mwg_system(working::_CartesianCollinearWorkingBa
         cartesian_collinear_operators(working, z, Z; expansion)
     end
 end
+
+# The Hamiltonian of nuclei on a line has h and the repulsion of the nuclei as fields.
+const _CollinearHamiltonian = NamedTuple{(:one_body, :electron_electron_ida, :nuclear_repulsion)}
+one_body_hamiltonian(ham::_CollinearHamiltonian) = ham.one_body
+nuclear_repulsion(ham::_CollinearHamiltonian) = ham.nuclear_repulsion
 
 function _validate_terminal_supplement_candidates(supplement)
     isempty(supplement.orbitals) && throw(ArgumentError("supplement must not be empty"))

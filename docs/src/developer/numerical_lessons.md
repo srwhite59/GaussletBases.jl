@@ -191,7 +191,7 @@ nobody has confirmed since. All times were measured once.
 | Relative error of 1/r at (bohr) | 45 terms, `:compact` | 135 terms, `:high` |
 |:---|:---|:---|
 | 0.0001 | 0.12 | 7 × 10⁻¹⁴ |
-| 0.001 to 50 | at most 5.2 × 10⁻⁷ | at most 1 × 10⁻¹³ |
+| 0.001 to 50 | at most 5.3 × 10⁻⁷ | at most 1.3 × 10⁻¹³ |
 | 100 | 2 × 10⁻⁵ | 2 × 10⁻¹³ |
 | 200 | 0.09 | 4 × 10⁻¹³ |
 | 300 | 0.51 | 5 × 10⁻¹² |

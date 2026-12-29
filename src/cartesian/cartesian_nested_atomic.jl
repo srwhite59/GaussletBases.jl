@@ -6,7 +6,7 @@ function _nested_capture_timeg_report(
     timing === false && return build()
     throw(
         ArgumentError(
-            "nested fixed-block timing reports were removed from the demolition branch; rerun with timing=false",
+            "this call no longer reports its timing. Leave out `timing`",
         ),
     )
 end

@@ -172,13 +172,15 @@ end
 
 Unrestricted Hartree–Fock for an atom with `nalpha` electrons of one spin and `nbeta` of the other. It starts from a round atom, in which
 each shell holds its electrons evenly. In each step it fills the lowest orbitals and keeps the part `damping` of the old densities, or more
-if that gives a lower energy. It stops when the energy and the densities change by less than `tol`.
+if that gives a lower energy. It stops when the energy and the densities change by less than `tol`. From N on, rounding does not allow a
+`tol` much below 1e-8.
 
 **Look at `converged` in the result.** The call does not stop with an error if the iteration did not converge. Other fields are
 `energy`, `density_alpha`, `occupied_coefficients_alpha`, `orbital_energies_alpha`, `fock_alpha`, the same with `beta`, and `iterations`.
 
 An atom with a partly filled p shell, such as C or O, is not round and needs `lmax = 3`. With a partly filled d shell, as in Ti, the calculation
-can end in an excited state, and it prints a warning.
+can end in an excited state, and it prints a warning. For Be and Ca it keeps the closed shells, although states with different densities for
+the two spins lie 0.3 and 0.1 mHa lower.
 
 ```julia
 stretch = AsinhMapping(c = 0.1, s = 0.2)
@@ -223,10 +225,11 @@ function uhf_scf(
         fock_change_beta = fock_matrix_beta(ops, new_alpha, new_beta) - fock_beta
 
         # With the part x of the change the energy is E + slope x + curvature x^2. Take the x with the lowest energy, at most 1 - damping. So
-        # the energy does not rise, and the iteration cannot run in circles (Cances and Le Bris, 2000). Very small slopes are rounding.
+        # the energy does not rise, and the iteration cannot run in circles (Cances and Le Bris, 2000). Slopes below 1e-12 of the energy count
+        # as rounding, so a rise of that size is possible.
         slope = dot(fock_alpha, change_alpha) + dot(fock_beta, change_beta)
         curvature = (dot(fock_change_alpha, change_alpha) + dot(fock_change_beta, change_beta)) / 2
-        part = -slope > 1e-10abs(energy) && curvature > 0 ? min(-slope / 2curvature, 1 - damping) : 1 - damping
+        part = -slope > 1e-12abs(energy) && curvature > 0 ? min(-slope / 2curvature, 1 - damping) : 1 - damping
         density_alpha += part * change_alpha
         density_beta += part * change_beta
         fock_alpha += part * fock_change_alpha

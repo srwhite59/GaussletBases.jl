@@ -177,6 +177,10 @@ end
         path = joinpath(folder, "sets")
         read_set(text) = (write(path, text); first(GaussletBases._legacy_basis_shells("He", "test"; basisfile = path)))
         @test read_set(set) == [(0, [2.0, 1.0], [0.5, 0.5]), (0, [2.0, 1.0], [0.1, 0.2])]
+        # Uncontracted, a primitive counts once, also when one shell names it twice.
+        read_set("#BASIS SET: He test\nHe    S\n  2.0   0.5\n  2.0   0.1\n  1.0   0.5\nHe    S\n  1.0   1.0\n")
+        twice = legacy_atomic_gaussian_supplement("He", "test"; lmax = 0, uncontracted = true, basisfile = path)
+        @test [orbital.exponents[findall(!iszero, orbital.coefficients)] for orbital in basis_representation(twice).orbitals] == [[2.0], [1.0]]
         for line in ("  0.5   0.5", "S   3   1.00", "  0.5   abc", "He    S", "  -0.5   0.5   0.5", "  0.5   0.5   NaN")
             @test_throws ArgumentError read_set(set * line * "\n")
         end
@@ -265,6 +269,26 @@ end
     orbital = eigen(Symmetric(h_AA[2] + nuclear), Symmetric(h_AA[1])).vectors[:, 1:1]
     target = ordinary_cartesian_projected_gaussian_target(he, probes, orbital; expansion)
     @test target.occupations == [2.0]
+    # The scale of the orbital does not matter, and the sum for 1/r is that of the operators.
+    for factor in (3.0, 1.0e-160)
+        scaled = ordinary_cartesian_projected_gaussian_target(he, probes, factor .* orbital)
+        @test scaled.exact_target ≈ target.exact_target rtol = 1.0e-13
+        @test scaled.projected_orbitals ≈ target.projected_orbitals rtol = 1.0e-13
+    end
+    @test_throws "is not an orbital" ordinary_cartesian_projected_gaussian_target(he, probes, 0 .* orbital)
+    # The difference of two s functions with the exponents 1 and 1.001 would lose 4 mHa in rounding.
+    s_function(exponents, coefficients) = GaussletBases.CartesianGaussianShellOrbitalRepresentation3D("s", (0, 0, 0), (0.0, 0.0, 0.0),
+        exponents, coefficients, :axiswise_normalized_cartesian_gaussian)
+    gaussians(functions...) = GaussletBases.CartesianGaussianShellSupplementRepresentation3D(:close_pair, collect(functions), (;))
+    close_pair = gaussians(s_function([1.0], [1.0]), s_function([1.001], [1.0]))
+    @test_throws "nearly equal Gaussians" ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; -1.0;;])
+    @test_throws "nearly equal Gaussians" ordinary_cartesian_projected_gaussian_target(he, gaussians(s_function([1.0, 1.001], [1.0, -1.0])), ones(1, 1))
+    @test_throws "nearly equal Gaussians" ordinary_cartesian_projected_gaussian_target(he,
+        gaussians(s_function([5592.0], [1.0]), s_function([5512.0], [1.0])), [1.0; -1.0;;])       # narrow functions have large integrals
+    @test only(ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; 1.0;;]).exact_target) ≈ 2 / sqrt(pi) rtol = 1.0e-3
+    compact = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = coulomb_gaussian_expansion(doacc = false), Z = 2.0)
+    @test_throws "sum for 1/r" ordinary_cartesian_projected_gaussian_target(compact, probes, orbital; expansion)
+    @test 1.0e-10 < abs(only(ordinary_cartesian_projected_gaussian_target(compact, probes, orbital).exact_target) - only(target.exact_target)) < 1.0e-6
     corrected = ordinary_cartesian_egoi_stationary_correction(he; target)
     q = target.projected_orbitals[:, 1]
     exact = only(target.exact_target)
