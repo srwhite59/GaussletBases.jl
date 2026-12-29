@@ -20,7 +20,8 @@ const CRD = GaussletBases.CartesianReferenceDensity
     axes=ntuple(i->GB._nested_axis_pgdg(w.parent_axis_bundles,(:x,:y,:z)[i]),3)
     borrowed=map(a->deepcopy(a.gaussian_factor_terms),axes)
     field, correction=@test_logs min_level=Logging.Warn GB._collinear_atomic_fit_screening(system,z,atom,C,[1.])
-    @test_throws ArgumentError GB._collinear_atomic_fit_screening(system,[-60.,0.,60.],atom,C,[1.])
+    # Any wrong position gives an ArgumentError. This one must come from the length of the row.
+    @test_throws "120.0 bohr" GB._collinear_atomic_fit_screening(system,[-60.,0.,60.],atom,C,[1.])
     # V with its functions in another order: no error in the consistency of the field shows it, only the self-repulsion.
     blocks_z=[gto_overlap_matrix(system,CartesianGaussianShellSupplementRepresentation3D(:H_s,[orbital((0,0,0),x,.8)],(;))) for x in z]
     P=sum(b*b' for b in blocks_z)
