@@ -202,8 +202,8 @@ combined inverse-sqrt-density construction. In the repo that path corresponds
 to `CombinedInvsqrtMapping`, not to the one-center atomic helper above.
 
 The old one-dimensional COMX-cleaned hybrid constructor is intentionally
-omitted from the public reference. It remains only as legacy/internal
-experimental code for surrogate comparisons and historical regression checks.
+omitted from the public reference. It remains only as internal experimental
+code for examples 29 and 30.
 
 ## Expert/experimental bond-aligned geometry inspection
 
