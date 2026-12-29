@@ -8,11 +8,8 @@ end
 
 function _pqs_source_box_route_driver_validate_pgdg_expansion(pgdg, expansion)
     length(pgdg) == 3 || throw(DimensionMismatch("PQS IDA requires three PGDG axes"))
-    for (axis_name, axis) in zip((:x, :y, :z), pgdg)
-        length(axis.exponents) == length(expansion) &&
-            axis.exponents == expansion.exponents ||
-            throw(ArgumentError("PQS $(axis_name)-axis Coulomb exponent sequence mismatch"))
-    end
+    all(axis -> axis.exponents == expansion.exponents, pgdg) ||
+        throw(ArgumentError("expansion is not the sum for 1/r that the basis was made with. Use the same one in both calls"))
     return nothing
 end
 

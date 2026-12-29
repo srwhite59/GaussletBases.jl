@@ -1597,6 +1597,10 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
         isnothing(tail_spacing) && (tail_spacing = 2.8)
         isnothing(outer_face_count) && (outer_face_count = q)
     end
+    settings = (; core_spacing, transverse_spacing, padding_parallel, padding_transverse, core_side, angular_reference_count,
+        outer_face_count, tail_spacing, angular_resolution_scale)
+    any(isnothing, settings) &&
+        throw(ArgumentError("without q this call also needs $(join([k for (k, v) in pairs(settings) if isnothing(v)], ", "))"))
     for value in (core_spacing, transverse_spacing, padding_parallel,
         padding_transverse, tail_spacing, angular_resolution_scale)
         value isa Real && isfinite(Float64(value)) && Float64(value) > 0 ||

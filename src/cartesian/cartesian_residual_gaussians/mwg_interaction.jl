@@ -48,9 +48,9 @@ function _mwg_axis_pairs(bundles, expansion, residual_centers, residual_widths)
     weights = ntuple(axis -> getfield(_RG_PARENT, :_qwrg_supplement_integral_weights)(effective[axis]), 3)
     normalize = getfield(_RG_PARENT, :_qwrg_density_normalized_pair_matrices)
     return (; ga = ntuple(axis -> normalize(split[axis].pair_ga, split[axis].weight_gg,
-        weights[axis]; label = "R3-B MWG $((:x, :y, :z)[axis]) G-M"), 3),
+        weights[axis]; label = "MWG $((:x, :y, :z)[axis]) G-M"), 3),
         aa = ntuple(axis -> normalize(analytic[axis].pair_aa, weights[axis],
-        weights[axis]; label = "R3-B MWG $((:x, :y, :z)[axis]) M-M"), 3))
+        weights[axis]; label = "MWG $((:x, :y, :z)[axis]) M-M"), 3))
 end
 function _mwg_support_weights(states, bundles)
     axis_pgdg = getfield(_RG_PARENT, :_nested_axis_pgdg)
