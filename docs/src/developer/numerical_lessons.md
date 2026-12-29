@@ -78,9 +78,10 @@ nobody has confirmed since. All times were measured once.
   function where needed, and `_terminal_ida_final_weights` stops if a w is not positive. With mixed
   signs one self-repulsion came out as 18 Ha (reported).
 - **Use w when you fit polynomials.** On an orthonormal gausslet the polynomial f has the
-  coefficient ``w_i f(x_i)``. `_nested_ordinary_retained_span` uses this. As of December 2026 the
-  option `source_span = :mapped_comx` leaves out w, and in a small model it loses up to 9 percent of
-  a constant function. So the comparison for He that judged this option worse proves nothing.
+  coefficient ``w_i f(x_i)``. `_nested_ordinary_retained_span` uses this. An option of version 0.2.1,
+  Chebyshev polynomials of a mapped coordinate, left out w. In a small model it lost up to 9 percent
+  of a constant function. It is gone, but the comparison for He that judged such polynomials worse
+  proves nothing.
 - **Make a box equally deep in all directions, in bohr.** The end of the box must be as far from the
   outer nucleus as the side is from the axis. Equal numbers of grid layers are not equal distances.
   `raw_terminal_geometry` adds the missing layers as slabs, but only for a bond along z.

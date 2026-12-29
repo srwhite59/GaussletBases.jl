@@ -13,7 +13,7 @@ nup = 1
 ndn = 1
 ns = 5                         # requested cube/source/nesting size
 nesting = :pqs                  # :pqs or :wl construction family
-source_span = :ordinary         # :ordinary or :mapped_comx for PQS source spans
+source_span = :ordinary         # the only choice; older input files name it
 core_spacing = 0.3             # near-nucleus spacing / atom mapping width
 s_factor = 1.0                 # expert mapping-strength factor; 1.0 preserves standard mapping
 padding = 10.0                 # extra box padding beyond each nucleus, in bohr
@@ -76,7 +76,7 @@ function print_terminal_due_diligence(base)
     fmt_preview(values) = "[" * join((fmt(value) for value in values), ", ") * "]"
     g = report.geometry
     println("terminal due diligence:")
-    println("  normalized system: kind=$(g.kind) nesting=$(g.nesting) source_span=$(g.source_span) atoms=$(g.atom_symbols) charges=$(g.nuclear_charges) nup=$(g.nup) ndn=$(g.ndn)")
+    println("  normalized system: kind=$(g.kind) nesting=$(g.nesting) atoms=$(g.atom_symbols) charges=$(g.nuclear_charges) nup=$(g.nup) ndn=$(g.ndn)")
     println("  geometry: locations=$(g.atom_locations) bond_axis=$(g.bond_axis) bond_length=$(g.bond_length) q=$(g.q) ns=$(g.ns)")
     println("  spacing/box: core=$(g.core_spacing) reference=$(g.reference_spacing) tail=$(g.tail_spacing) radius=$(g.radius) xmax_parallel=$(g.xmax_parallel) xmax_transverse=$(g.xmax_transverse) parent_axis_counts=$(g.parent_axis_counts)")
     println("  parent physical bounds: x=$(fmt_pair(g.parent_physical_bounds.x)) y=$(fmt_pair(g.parent_physical_bounds.y)) z=$(fmt_pair(g.parent_physical_bounds.z))")
@@ -112,8 +112,6 @@ charge = Float64(vars[:Z])
 label = String(vars[:atom])
 nesting_value = Symbol(vars[:nesting])
 nesting_value in (:pqs, :wl) || throw(ArgumentError("nesting must be :pqs or :wl"))
-source_span_value = Symbol(vars[:source_span])
-source_span_value in (:ordinary, :mapped_comx) || throw(ArgumentError("source_span must be :ordinary or :mapped_comx"))
 N in (1, 2) || throw(ArgumentError("Natom must be 1 or 2"))
 system = if N == 1
     (;  atom_symbols = [label], nuclear_charges = [charge], atom_locations = [(0.0, 0.0, 0.0)], nup = vars[:nup], ndn = vars[:ndn])
@@ -124,7 +122,7 @@ end
 common_basis = (; ns = vars[:ns], core_spacing = vars[:core_spacing],
     s_factor = vars[:s_factor],
     parent_axis_family = vars[:gausslet_family], nesting = nesting_value,
-    source_span = source_span_value, coulomb_accuracy = Symbol(vars[:coulomb_accuracy]))
+    source_span = vars[:source_span], coulomb_accuracy = Symbol(vars[:coulomb_accuracy]))
 basis = N == 1 ? (; common_basis..., radius = vars[:padding]) :
     (; common_basis..., xmax_parallel = Float64(vars[:R]) / 2 + vars[:padding],
         xmax_transverse = vars[:padding])
@@ -141,7 +139,7 @@ contract_elapsed = time() - contract_start
 # Review public contract
 if vars[:print_contract]
     println("system: Natom=", N, " atom=", label, " Z=", charge, " R=", vars[:R], " nup=", vars[:nup], " ndn=", vars[:ndn])
-    println("basis: ns=", vars[:ns], " nesting=", nesting_value, " source_span=", source_span_value, " core_spacing=", vars[:core_spacing], " s_factor=", vars[:s_factor], " padding=", vars[:padding], " gausslet_family=", vars[:gausslet_family], " coulomb_accuracy=", vars[:coulomb_accuracy])
+    println("basis: ns=", vars[:ns], " nesting=", nesting_value, " core_spacing=", vars[:core_spacing], " s_factor=", vars[:s_factor], " padding=", vars[:padding], " gausslet_family=", vars[:gausslet_family], " coulomb_accuracy=", vars[:coulomb_accuracy])
     !isnothing(supplement) && println("supplement: basisname=", vars[:basisname], " lmax=", vars[:lmax], " uncontracted=", vars[:uncontracted], " supplement_width_max=", vars[:supplement_width_max], " basisfile=", vars[:basisfile])
     println("hamfile: ", hamfile_value)
     println("hooks: check_file=", vars[:check_file], " print_contract=", vars[:print_contract], " print_timing=", vars[:print_timing], " expected_dimension=", vars[:expected_dimension])

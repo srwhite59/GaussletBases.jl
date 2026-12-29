@@ -6,9 +6,8 @@
 Return a compact, stable summary of a raw product source plan.
 
 The summary is intended for reports and tests that need source shape,
-source-mode dimensions, source-mode count, ordering, axis-transform statuses,
-and materialization flags. It deliberately does not expose large source-mode
-inventories or numerical transform data.
+source-mode dimensions, source-mode count, ordering, and materialization flags.
+It deliberately does not expose large source-mode inventories.
 """
 function summary(plan::RawProductBoxPlan)
     return (;
@@ -19,9 +18,6 @@ function summary(plan::RawProductBoxPlan)
         source_mode_dims = plan.source_mode_dims,
         source_mode_count = plan.source_mode_count,
         source_mode_ordering = plan.source_mode_ordering,
-        axis_transform_statuses =
-            Tuple(fact.coefficient_status for fact in plan.axis_transform_facts),
-        materialized = plan.materialized,
         retained_rule_materialized = false,
         shell_realization_materialized = false,
         pair_blocks_materialized = false,
@@ -78,8 +74,6 @@ function unavailable_summary(status::Symbol, blocker = nothing)
         source_mode_dims = nothing,
         source_mode_count = 0,
         source_mode_ordering = nothing,
-        axis_transform_statuses = (),
-        materialized = false,
         retained_rule_materialized = false,
         shell_realization_materialized = false,
         pair_blocks_materialized = false,

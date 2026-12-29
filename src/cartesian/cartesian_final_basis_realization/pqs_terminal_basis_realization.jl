@@ -667,45 +667,14 @@ function _validate_shell_seed_contract(support, rule, raw_plan, modes, source_sh
         throw(ArgumentError("terminal PQS seed raw source-mode count mismatch"))
     return nothing
 end
-function _shell_seed_axis_facts(contract)
-    facts = get(contract.metadata, :raw_product_source_axis_transform_facts, nothing)
-    isnothing(facts) && return nothing
-    facts isa Tuple && length(facts) == 3 ||
-        throw(ArgumentError("terminal PQS seed requires exactly three source-axis transform facts"))
-    all(fact -> fact isa CRPS.AxisSourceTransformFact &&
-        fact.coefficient_status === :not_materialized, facts) && return nothing
-    return facts
-end
-function _validate_shell_seed_axis_fact(fact, axis, interval, source_dim)
-    fact isa CRPS.AxisSourceTransformFact ||
-        throw(ArgumentError("terminal PQS seed source-axis transform fact type mismatch"))
-    fact.axis == axis ||
-        throw(ArgumentError("terminal PQS seed source-axis transform fact axis mismatch"))
-    fact.coefficient_status === :materialized ||
-        throw(ArgumentError("terminal PQS seed source-axis transform fact must be materialized"))
-    fact.source_interval == interval ||
-        throw(ArgumentError("terminal PQS seed source-axis transform fact interval mismatch"))
-    fact.source_mode_dim == source_dim ||
-        throw(ArgumentError("terminal PQS seed source-axis transform fact source-mode dimension mismatch"))
-    size(fact.coefficient_matrix) == (length(interval), source_dim) ||
-        throw(ArgumentError("terminal PQS seed source-axis transform fact coefficient shape mismatch"))
-    return Matrix{Float64}(fact.coefficient_matrix)
-end
 function _shell_seed(record, contract, bundles)
     support = record.support_record
     source_shape = Tuple(Int(value) for value in support.source_mode_shape)
     modes = _nested_projected_q_shell_boundary_comx_product_modes(source_shape)
     indices = support.support_indices
     states = support.support_states
-    facts = _shell_seed_axis_facts(contract)
-    matrices::NTuple{3,Matrix{Float64}} = if isnothing(facts)
-        sides = _nested_projected_q_shell_full_sides(
-            bundles, support.outer_box, source_shape)
-        ntuple(axis -> sides[axis].local_coefficients, 3)
-    else
-        ntuple(axis -> _validate_shell_seed_axis_fact(
-            facts[axis], axis, support.outer_box[axis], source_shape[axis]), 3)
-    end
+    sides = _nested_projected_q_shell_full_sides(bundles, support.outer_box, source_shape)
+    matrices::NTuple{3,Matrix{Float64}} = ntuple(axis -> sides[axis].local_coefficients, 3)
     coefficients = zeros(Float64, length(states), length(modes.mode_indices))
     for (column, mode) in pairs(modes.mode_indices), (row, state) in pairs(states)
         lx = state[1] - first(support.outer_box[1]) + 1

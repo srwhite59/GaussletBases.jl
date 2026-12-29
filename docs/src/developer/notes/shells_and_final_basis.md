@@ -71,9 +71,6 @@ where w is the vector of the integrals w_i = ∫ G_i and x the position matrix o
 up to degree q − 1. The code makes them orthonormal, diagonalizes x, orders them by their centers, and gives each a
 positive integral (`_nested_doside_1d`, `cartesian_nested_faces.jl`).
 
-The option `source_span = :mapped_comx` (PQS only) uses 1, ξ, ξ² and Chebyshev polynomials T_k(s) instead, with
-−1 ≤ ξ ≤ 1 and s = 1.5ξ/(1 + ξ²/2). The vectors leave out w, so no combination is constant.
-
 ## 3. One atom
 
 The core box is a cube of n_s sites per side around the nucleus, or n_s + 1 if n_s is even. It is direct. Shells one
@@ -197,7 +194,7 @@ row has 1,157 functions, not 1,285. `cartesian_collinear_operators` returns the 
 [Files](file_formats.md) lists all groups of a saved Hamiltonian. About the basis it holds for each function its region
 and its center. It names the atom only for one-atom bases and residual Gaussians. For PQS cores and shells it also holds
 the outer box and the products of Section 7 that the functions come from. Slabs and White–Lindsey bases have no such
-list. The file does not hold C or `source_span`. With residual Gaussians it also lacks `tail_spacing` and
+list. The file does not hold C. With residual Gaussians it also lacks `tail_spacing` and
 `reference_spacing`. So the file does not always suffice to build the basis again.
 (`_cartesian_write_hamiltonian_manifest`, `cartesian_base_hamiltonian.jl`.)
 

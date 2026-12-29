@@ -26,10 +26,8 @@ using ..CartesianCPB
 const CPB = CartesianCPB
 
 export RawProductBoxPlan,
-       AxisSourceTransformFact,
        PQSBoundaryProductModeRetainedRule,
        raw_product_box_plan,
-       axis_source_transform_fact,
        pqs_boundary_product_mode_retained_rule,
        source_mode_indices,
        source_mode_count,
@@ -37,7 +35,6 @@ export RawProductBoxPlan,
        source_cpb,
        retained_mode_indices,
        retained_column_indices,
-       axis_transform_facts,
        summary,
        unavailable_summary
 
@@ -49,14 +46,10 @@ export RawProductBoxPlan,
 # source_mode_indices.jl
 #     Deterministic source-mode ordering helpers.
 #
-# axis_transform_facts.jl
-#     Metadata-only axis transform fact defaults.
-#
 # summaries.jl
 #     Compact summaries for tests and reports.
 include("records.jl")
 include("source_mode_indices.jl")
-include("axis_transform_facts.jl")
 include("summaries.jl")
 
 end # module CartesianRawProductSources

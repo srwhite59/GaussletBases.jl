@@ -70,9 +70,9 @@ residual Gaussians, write the same file and then add these groups. Read them wit
 - `hamiltonian_manifest/source_shells/` and two groups like it: the product functions that each shell started from,
   without coefficients.
 
-*Not recorded:* the version of the library, the option `source_span` (which polynomials build the sides of a shell),
-and, with residual Gaussians, `reference_spacing` and `tail_spacing`. Without these a basis cannot always be rebuilt from
-its file. Chains and rectangles of atoms have no file format: their calls only return matrices.
+*Not recorded:* the version of the library and, with residual Gaussians, `reference_spacing` and `tail_spacing`. Without
+these a basis cannot always be rebuilt from its file. Chains and rectangles of atoms have no file format: their calls only
+return matrices.
 
 ## Hamiltonian with protected Gaussians
 

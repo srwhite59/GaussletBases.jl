@@ -758,8 +758,7 @@ function cartesian_recipe(route_inputs)
             route_shape = route_inputs.route_shape,
             product_body_rule = route_inputs.product_body_rule,
             pqs_retained_rule = route_inputs.pqs_retained_rule,
-            product_retained_rule = route_inputs.product_retained_rule,
-            source_span = get(route_inputs, :source_span, :ordinary)) : nothing
+            product_retained_rule = route_inputs.product_retained_rule) : nothing
         white_lindsey_recipe = route_inputs.route_family == :white_lindsey_low_order ? (;
             route_shape = route_inputs.white_lindsey_route_shape,
             mapping_rule = route_inputs.white_lindsey_mapping_rule,
@@ -1296,7 +1295,6 @@ function _pqs_source_box_route_driver_terminal_lowering_plan(
     shellification_plan,
     route_lowering_family,
     retained_q,
-    source_span,
     source_mode_overrides,
 )
     normalized_overrides =
@@ -1308,8 +1306,6 @@ function _pqs_source_box_route_driver_terminal_lowering_plan(
                 "source_mode_overrides require a bond-aligned diatomic"))
         parent.bond_axis === :z || throw(ArgumentError(
             "source_mode_overrides require the z-axis diatomic path"))
-        source_span === :ordinary || throw(ArgumentError(
-            "source_mode_overrides require source_span=:ordinary"))
     end
     shellification_plan isa CartesianShellification.ShellificationPlan || return nothing
 
@@ -1611,48 +1607,6 @@ function _pqs_source_box_route_driver_terminal_lowering_contract_inventory_from_
     )
 end
 
-function _pqs_source_box_route_driver_source_span(recipe)
-    recipe.route_family === :pqs_source_box || return :ordinary
-    source_span = get(recipe.source_box, :source_span, :ordinary)
-    source_span in (:ordinary, :mapped_comx) ||
-        throw(ArgumentError("PQS source_span must be :ordinary or :mapped_comx"))
-    return source_span
-end
-
-function _pqs_source_box_route_driver_pqs_source_shape(unit)
-    shape = haskey(unit.metadata, :source_mode_shape) ?
-        unit.metadata.source_mode_shape :
-        nothing
-    if shape isa Tuple && length(shape) == 3 &&
-       all(dim -> dim isa Integer && dim > 0, shape)
-        return Tuple(Int(dim) for dim in shape)::NTuple{3,Int}
-    end
-    q = haskey(unit.metadata, :q) ? unit.metadata.q : nothing
-    q isa Integer && q > 0 && return (Int(q), Int(q), Int(q))
-    throw(ArgumentError("mapped-COMX PQS source span requires source mode dimensions"))
-end
-
-function _pqs_source_box_route_driver_mapped_comx_axis_facts(parent, unit)
-    unit.unit_kind === :pqs_shell_retained_unit || return nothing
-    length(unit.source_cpbs) == 1 ||
-        throw(ArgumentError("mapped-COMX PQS source span requires one source CPB"))
-    source_cpb = only(unit.source_cpbs)
-    source_cpb isa CartesianCPB.CoordinateProductBox ||
-        throw(ArgumentError("mapped-COMX PQS source span requires a coordinate product source box"))
-    intervals = CartesianCPB.intervals(source_cpb)
-    axis_sources = (
-        _nested_axis_pgdg(parent.parent_axis_bundle_object, :x),
-        _nested_axis_pgdg(parent.parent_axis_bundle_object, :y),
-        _nested_axis_pgdg(parent.parent_axis_bundle_object, :z),
-    )
-    return CartesianPairBlockMaterialization.pqs_source_axis_transform_facts_from_pgdg_axes(
-        axis_sources;
-        source_intervals = intervals,
-        source_mode_dims = _pqs_source_box_route_driver_pqs_source_shape(unit),
-        source_span = :mapped_comx,
-    )
-end
-
 function _pqs_source_box_route_driver_retained_unit_with_metadata(unit, metadata)
     return CartesianRetainedUnits.RetainedUnitRecord(
         unit.unit_key, unit.unit_index, unit.unit_kind, unit.source_contract_key,
@@ -1676,24 +1630,17 @@ function _pqs_source_box_route_driver_native_shell_index_by_region(shellificatio
 end
 
 function _pqs_source_box_route_driver_enriched_retained_unit_plan(
-    parent, shellification_plan, retained_unit_plan, source_span,
+    shellification_plan, retained_unit_plan,
 )
     shell_index_by_region =
         _pqs_source_box_route_driver_native_shell_index_by_region(shellification_plan)
-    isempty(shell_index_by_region) && source_span === :ordinary && return retained_unit_plan
+    isempty(shell_index_by_region) && return retained_unit_plan
     units, changed = CartesianRetainedUnits.RetainedUnitRecord[], false
     for unit in CartesianRetainedUnits.units(retained_unit_plan)
         metadata = unit.metadata
         shell_index = get(shell_index_by_region, unit.terminal_region_key, nothing)
         metadata = isnothing(shell_index) ? metadata :
             merge(metadata, (; terminal_region_shell_index = shell_index))
-        facts = source_span === :ordinary ? nothing :
-            _pqs_source_box_route_driver_mapped_comx_axis_facts(parent, unit)
-        metadata = isnothing(facts) ? metadata :
-            merge(metadata, (;
-                source_mode_shape = facts.source_mode_dims,
-                raw_product_source_axis_transform_facts = facts.axis_transform_facts,
-            ))
         unit_changed = metadata !== unit.metadata
         changed |= unit_changed
         push!(units, unit_changed ?
@@ -1710,7 +1657,7 @@ function _pqs_source_box_route_driver_enriched_retained_unit_plan(
 end
 
 function _pqs_source_box_route_driver_unit_stage_low_order_summary(
-    parent, shells, recipe; source_mode_overrides = ())
+    parent, shells; source_mode_overrides = ())
     shellification_plan = get(shells, :shellification_plan, nothing)
     shellification_scaffold = get(shells, :shellification_scaffold, nothing)
     shellification_kind = get(shells, :shellification_kind, nothing)
@@ -1724,14 +1671,12 @@ function _pqs_source_box_route_driver_unit_stage_low_order_summary(
     route_lowering_family =
         _pqs_source_box_route_driver_terminal_lowering_family(
             shells.route_family)
-    source_span = _pqs_source_box_route_driver_source_span(recipe)
     lowering_plan =
         _pqs_source_box_route_driver_terminal_lowering_plan(
             parent,
             shellification_plan,
             route_lowering_family,
             shells.spacing_inputs.q,
-            source_span,
             source_mode_overrides,
         )
     lowering_contract_inventory =
@@ -1747,10 +1692,8 @@ function _pqs_source_box_route_driver_unit_stage_low_order_summary(
         nothing
     if retained_unit_plan isa CartesianRetainedUnits.RetainedUnitPlan
         retained_unit_plan = _pqs_source_box_route_driver_enriched_retained_unit_plan(
-            parent,
             shellification_plan,
             retained_unit_plan,
-            source_span,
         )
     end
 
@@ -1764,7 +1707,7 @@ end
 function cartesian_units(parent, shells, recipe; source_mode_overrides = ())
     low_order_units =
         _pqs_source_box_route_driver_unit_stage_low_order_summary(
-            parent, shells, recipe; source_mode_overrides)
+            parent, shells; source_mode_overrides)
     retained_units = shells.retained_units
     pair_entries = shells.pair_entries
     unit_inventory = _pqs_source_box_route_driver_unit_inventory(retained_units)

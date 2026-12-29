@@ -71,6 +71,9 @@
   between electrons. For the 1s pair of He, with 11 gausslets on each axis, it was 1.14 to 1.33 Ha instead of 1.25, and
   with cc-pVQZ and the default choice millions of Ha. Use `cartesian_residual_gto_mwg_system` or
   `ordinary_cartesian_qiu_white_operators` instead. Version 0.2.1 repeats old runs.
+- The choice `source_span = :mapped_comx`, another set of polynomials for the sides of a shell. It could not reproduce a
+  constant function, because it left out the integrals of the gausslets. `source_span = :ordinary` is still accepted, and
+  version 0.2.1 repeats old runs with the other choice.
 
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.

@@ -34,7 +34,8 @@ system === :h2 && (method, padding, tail_spacing) != (:both, 10.0, 2.8) && throw
 capture_enabled = system === :h2plus && method === :both && padding == 10.0 && tail_spacing == 2.8
 output_dir = abspath(String(values[:output_dir])); isempty(output_dir) && throw(ArgumentError("output_dir must not be empty")); mkpath(output_dir)
 tsv_path, report_path = joinpath(output_dir, system === :h2 ? "h2.tsv" : "h2plus.tsv"), joinpath(output_dir, "report.txt")
-git_head, git_dirty = readchomp(`git rev-parse HEAD`), !isempty(readchomp(`git status --porcelain`))
+git(command) = try readchomp(command) catch; "unknown" end   # an installed release has no git folder
+git_head, git_dirty = git(`git rev-parse HEAD`), !isempty(git(`git status --porcelain`))
 nuclei = NTuple{3,Float64}[(0.0, 0.0, -R / 2), (0.0, 0.0, R / 2)]
 expansion = GB._cartesian_base_resolve_coulomb_expansion(:high); coulomb = GB._cartesian_coulomb_expansion_summary(:high, expansion)
 axis_data(axis) = (axis.basis.reference_center_data, axis.basis.center_data, axis.basis.integral_weight_data,
@@ -125,7 +126,7 @@ function run_method(nesting)
         system_stage = GB.cartesian_system((; atom_symbols = (:H, :H), nuclear_charges = (1.0, 1.0),
             atom_locations = Tuple(nuclei), nup = 1, ndn = system === :h2 ? 1 : 0, bond_axis = :z, bond_length = R,
             radius = R / 2 + padding, parent_axis_counts = nothing, map_backend = :pgdg_localized_experimental))
-        recipe = GB.cartesian_recipe(GB._cartesian_base_route(:h2, nesting, :ordinary))
+        recipe = GB.cartesian_recipe(GB._cartesian_base_route(:h2, nesting))
         spacing = (; q, n_s = 5, reference_spacing = 1.0, tail_spacing,
             q_to_core_spacing_rule = :standard_pqs_ns_equals_q, core_spacing = 0.30, s_factor = 1.0,
             xmax_parallel = R / 2 + padding, xmax_transverse = padding)

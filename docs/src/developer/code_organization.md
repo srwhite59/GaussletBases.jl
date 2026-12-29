@@ -22,16 +22,16 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 
 ## The folders of `src`
 
-| Folder | Files | Lines | What it holds | Open first |
-| --- | --- | --- | --- | --- |
-| `foundation` | 17 | 6,119 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
-| `radial` | 3 | 2,850 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
-| `atomic` | 11 | 2,658 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
-| `angular` | 7 | 5,373 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
-| `ordinary` | 15 | 14,462 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, older product and Qiu–White bases | `ordinary_mapped_backends.jl` |
-| `cartesian` | 76 | 40,920 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
+| Folder | Lines, in thousands | What it holds | Open first |
+| --- | --- | --- | --- |
+| `foundation` | 6 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
+| `radial` | 3 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
+| `atomic` | 3 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
+| `angular` | 5 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
+| `ordinary` | 13 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, older product and Qiu–White bases | `ordinary_mapped_backends.jl` |
+| `cartesian` | 40 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
 
-With `GaussletBases.jl` these are 130 files and 73,387 lines. Each of the 12 folders inside `cartesian` is one module.
+Each folder inside `cartesian` is one module.
 
 ## The Cartesian code, from the nuclei to the Hamiltonian
 
@@ -58,8 +58,7 @@ With `GaussletBases.jl` these are 130 files and 73,387 lines. Each of the 12 fol
 on a line, `_collinear_terminal_basis` does steps 4 to 6. Hartree screening is a separate call afterwards,
 `screened_hartree_correction`. Four modules only keep lists of what to build and compute no coefficients:
 `cartesian_route_core`, `cartesian_retained_units`, `cartesian_retained_unit_transform_contracts` and
-`cartesian_raw_product_sources`. `cartesian_pair_block_materialization` only contracts the axes for the choice
-`source_span = :mapped_comx`.
+`cartesian_raw_product_sources`.
 
 **Two generations.** The steps above are the present one. The older one makes a *fixed block*: a whole nested basis with its
 matrices. It is in `cartesian_nested_faces.jl`, `cartesian_nested_diatomic.jl`, `cartesian_nested_atomic.jl` and

@@ -1226,9 +1226,6 @@ elapsed = @elapsed @testset "R3-A H2 augmented one-body and moments" begin
     @test_throws ArgumentError GaussletBases.cartesian_base_working_basis(
         FACADE_SYSTEM; basis = merge(FACADE_BASIS, (; nesting = :wl)),
         supplemented = true, source_mode_overrides = shared_override)
-    @test_throws ArgumentError GaussletBases.cartesian_base_working_basis(
-        FACADE_SYSTEM; basis = merge(FACADE_BASIS, (; source_span = :mapped_comx)),
-        supplemented = true, source_mode_overrides = shared_override)
     atom_system = (; atom_symbols = ["H"], nuclear_charges = [1.0],
         atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
     @test_throws ArgumentError GaussletBases.cartesian_base_working_basis(
@@ -1238,9 +1235,6 @@ elapsed = @elapsed @testset "R3-A H2 augmented one-body and moments" begin
         (; source_mode_overrides = shared_override), NamedTuple[])
     @test_throws ArgumentError GaussletBases._plb_build_numerical_complete_additive_reference_member(
         (; source_mode_overrides = shared_override), NamedTuple[], Any[])
-    @test_throws ArgumentError GaussletBases._plb_build_numerical_complete_additive_reference_member(
-        (; source_mode_overrides = shared_override, source_span = :mapped_comx),
-        NamedTuple[], Any[nothing])
 
     println("source_q_override_h2_due_diligence=", (;
         shared = due_summary(shared_working.terminal_due_diligence),
