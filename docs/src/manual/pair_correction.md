@@ -176,7 +176,16 @@ With the bases of the paper the errors of the pairs in LiH are, in µHa:
 | 5 | without | 404 | 6 | 311 |
 | 5 | from the atoms | −1 | −1 | 86 |
 
-The bond is the weakest point, because neither atom has a pair like it.
+The bond is the weakest point, because neither atom has a pair like it. How well the approximation works depends on the molecule. In LiH the hydrogen is almost an ion H⁻.
+In H₂ it is not, and the strength from H⁻ is too large there. The pair energy of H₂ at 1.4 bohr has these errors, in mHa:
+
+| q | without | from H⁻ |
+| :--- | :--- | :--- |
+| 3 | 0.44 | −1.01 |
+| 4 | 0.45 | −0.36 |
+| 5 | 0.27 | −0.06 |
+
+So compare two values of q before you trust it for a new molecule.
 
 ## Two programs
 

@@ -1,6 +1,5 @@
 # The on-site pair correction: its formulas, the energies of pairs, and the fit of the strengths.
 
-using Random
 
 # A second way to the energy of a pair, without the library: the two electrons in all products of orbitals that are not frozen, and the
 # integrals (pq|rs) between these. All electrons other than the two are frozen, and the energy is that of all of them.
@@ -21,12 +20,14 @@ function _pair_energy_by_full_diagonalization(h, V, corrected, up, down, (s, a),
     return eigmin(Symmetric([element(x, y, corrected) for x in states, y in states])) - element(start, start, V)
 end
 
+# Numbers between 0 and 1 without a pattern, the same in every version of Julia.
+_numbers(seed, size...) = reshape([mod(43758.5453 * sin(12.9898 * k + 78.233 * seed), 1.0) for k in 1:prod(size)], size...)
+
 function _small_model(n; seed)
-    rng = MersenneTwister(seed)
-    place = sort(4 .* rand(rng, n))
+    place = sort(4 .* _numbers(seed, n))
     h = Matrix(Diagonal(0.3 .* (place .- 2) .^ 2)) - 0.4 .* [i != j ? exp(-abs(x - y)) : 0.0 for (i, x) in enumerate(place), (j, y) in enumerate(place)]
     V = [0.8 / (0.6 + abs(x - y)) for x in place, y in place]
-    return h, V, 0.4 .+ rand(rng, n)
+    return h, V, 0.4 .+ _numbers(seed + 1, n)
 end
 
 @testset "On-site pair correction: the shift, the symmetric sites and the fractions" begin
@@ -62,7 +63,7 @@ end
 @testset "On-site pair correction: pair energies and the fit" begin
     h, V, weights = _small_model(7; seed = 3)
     orbitals = eigen(Symmetric(h + Diagonal(vec(sum(V; dims = 2)) ./ 3))).vectors
-    up, down = orbitals[:, 1:3] * qr(randn(MersenneTwister(5), 3, 3)).Q, orbitals[:, 1:2]
+    up, down = orbitals[:, 1:3] * qr(_numbers(5, 3, 3) .- 0.5).Q, orbitals[:, 1:2]
     b = onsite_shift(V, weights; gausslets = 1:6)
     corrected = onsite_pair_correction(V, 0.05 .* b).interaction
     for W in (V, corrected)
@@ -81,11 +82,11 @@ end
 
     # The fit finds the strengths that made the reference energies. Three groups, two of which share one strength.
     groups = [(up = [1], down = [1]), [(up = [2], down = [2]), (up = [3], down = [3])]]
-    three = orbitals[:, 1:3] * qr(randn(MersenneTwister(8), 3, 3)).Q
+    three = orbitals[:, 1:3] * qr(_numbers(8, 3, 3) .- 0.5).Q
     fractions = group_fractions(hcat(2 .* three[:, 1] .^ 2, 2 .* (three[:, 2] .^ 2 + three[:, 3] .^ 2)))
     target = pair_energies(h, V, three, three; corrected = onsite_pair_correction(V, (fractions * [0.06, 0.03]) .* b).interaction).opposite
     fit = fit_onsite_pair_correction(h, V, three, three, weights; groups, references = [target[1, 1], target[2, 2] + target[3, 3]],
-        gausslets = 1:6, start = [0.02, 0.05])
+        gausslets = 1:6, start = [0.02, 0.05], tol = 1.0e-10)
     @test fit.lambdas ≈ [0.06, 0.03] atol = 1.0e-6
     @test fit.correction.shifts ≈ (fractions * [0.06, 0.03]) .* b atol = 1.0e-7
     @test 0.9 < fit.kept < 1
@@ -117,12 +118,11 @@ end
         @test products ≈ products[1, 1] .* [i == j ? 1 : -1 / p for i in 1:p+1, j in 1:p+1] atol = 1.0e-3
     end
     # The space stays, and no small rotation makes the orbitals more compact.
-    rng = MersenneTwister(4)
-    positions = [Symmetric(randn(rng, 8, 8)) for _ in 1:3]
-    start = Matrix(qr(randn(rng, 8, 4)).Q)
+    positions = [Symmetric(_numbers(k, 8, 8) .- 0.5) for k in 1:3]
+    start = Matrix(qr(_numbers(4, 8, 4) .- 0.5).Q)
     C = localize_orbitals(positions, start)
     @test C * C' ≈ start * start' atol = 1.0e-10
-    generator = randn(rng, 4, 4)
+    generator = _numbers(5, 4, 4)
     @test all(sum(abs2, centers(C * exp(t * (generator - generator')))) < sum(abs2, centers(C)) for t in (-1.0e-3, 1.0e-3))
     @test_throws "orthonormal" localize_orbitals(positions, 2 .* start)
     @test_throws DimensionMismatch localize_orbitals(positions, start[1:7, :])
