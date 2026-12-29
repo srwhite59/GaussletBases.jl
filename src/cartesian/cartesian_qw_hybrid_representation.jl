@@ -4,48 +4,6 @@ function _cartesian_hybrid_parent_basis(
     return operators.basis isa _NestedFixedBlock3D ? operators.basis.parent_basis : operators.basis
 end
 
-function _cartesian_atomic_axis_bundles(
-    operators::OrdinaryCartesianOperators3D,
-    parent_basis::MappedUniformBasis,
-)
-    gausslet_bundle = _mapped_ordinary_gausslet_1d_bundle(
-        parent_basis;
-        exponents = operators.expansion.exponents,
-        center = 0.0,
-        backend = operators.gausslet_backend,
-    )
-    return (x = gausslet_bundle, y = gausslet_bundle, z = gausslet_bundle)
-end
-
-function _cartesian_hybrid_supplement_axis_tables(
-    operators::OrdinaryCartesianOperators3D,
-    factorized_cartesian_parent_basis::_CartesianNestedFactorizedBasis3D,
-    supplement3d,
-    axis_bundles::NamedTuple{(:x, :y, :z)},
-    route_label::AbstractString,
-)
-    proxy_x = _qwrg_mapped_supplement_proxy_layer(axis_bundles.x.basis, axis_bundles.x)
-    proxy_y = _qwrg_mapped_supplement_proxy_layer(axis_bundles.y.basis, axis_bundles.y)
-    proxy_z = _qwrg_mapped_supplement_proxy_layer(axis_bundles.z.basis, axis_bundles.z)
-    norbitals = length(supplement3d.orbitals)
-    x_table = zeros(Float64, size(factorized_cartesian_parent_basis.x_functions, 2), norbitals)
-    y_table = zeros(Float64, size(factorized_cartesian_parent_basis.y_functions, 2), norbitals)
-    z_table = zeros(Float64, size(factorized_cartesian_parent_basis.z_functions, 2), norbitals)
-    for (orbital_index, orbital) in pairs(supplement3d.orbitals)
-        x_data = _qwrg_atomic_axis_cross_data(proxy_x, orbital, :x, operators.expansion)
-        y_data = _qwrg_atomic_axis_cross_data(proxy_y, orbital, :y, operators.expansion)
-        z_data = _qwrg_atomic_axis_cross_data(proxy_z, orbital, :z, operators.expansion)
-        coefficients = Vector{Float64}(orbital.coefficients)
-        x_table[:, orbital_index] .=
-            transpose(factorized_cartesian_parent_basis.x_functions) * (x_data.overlap * coefficients)
-        y_table[:, orbital_index] .=
-            transpose(factorized_cartesian_parent_basis.y_functions) * (y_data.overlap * coefficients)
-        z_table[:, orbital_index] .=
-            transpose(factorized_cartesian_parent_basis.z_functions) * (z_data.overlap * coefficients)
-    end
-    return (x = x_table, y = y_table, z = z_table)
-end
-
 function _cartesian_atomic_hybrid_overlap_sidecars(
     operators::OrdinaryCartesianOperators3D,
     cartesian_parent::CartesianBasisRepresentation3D,
@@ -92,19 +50,7 @@ function _cartesian_atomic_hybrid_overlap_sidecars(
         exact_supplement_overlap = Matrix{Float64}(raw_blocks.overlap_aa),
     )
     isnothing(factorized_cartesian_parent_basis) && return base_sidecars
-    return merge(
-        base_sidecars,
-        (
-            factorized_cartesian_parent_basis = factorized_cartesian_parent_basis,
-            cartesian_supplement_axis_tables = _cartesian_hybrid_supplement_axis_tables(
-                operators,
-                factorized_cartesian_parent_basis,
-                supplement3d,
-                _cartesian_atomic_axis_bundles(operators, parent_basis),
-                "atomic",
-            ),
-        ),
-    )
+    return (; base_sidecars..., factorized_cartesian_parent_basis)
 end
 
 function _cartesian_diatomic_hybrid_overlap_sidecars(
@@ -149,19 +95,7 @@ function _cartesian_diatomic_hybrid_overlap_sidecars(
         exact_supplement_overlap = Matrix{Float64}(overlap_blocks.overlap_aa),
     )
     isnothing(factorized_cartesian_parent_basis) && return base_sidecars
-    return merge(
-        base_sidecars,
-        (
-            factorized_cartesian_parent_basis = factorized_cartesian_parent_basis,
-            cartesian_supplement_axis_tables = _cartesian_hybrid_supplement_axis_tables(
-                operators,
-                factorized_cartesian_parent_basis,
-                supplement3d,
-                (x = bundles.bundle_x, y = bundles.bundle_y, z = bundles.bundle_z),
-                "bond-aligned diatomic",
-            ),
-        ),
-    )
+    return (; base_sidecars..., factorized_cartesian_parent_basis)
 end
 
 function _cartesian_hybrid_overlap_sidecars(

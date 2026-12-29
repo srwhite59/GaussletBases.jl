@@ -137,13 +137,6 @@ function _cartesian_exact_supplement_probe_cross(
     return Matrix{Float64}(exact_cross)
 end
 
-function _cartesian_gto_factorized_parent_basis(raw)
-    hasproperty(raw, :factorized_cartesian_parent_basis) || return nothing
-    factorized = raw.factorized_cartesian_parent_basis
-    factorized isa _CartesianNestedFactorizedBasis3D && return factorized
-    return nothing
-end
-
 function _cartesian_atomic_qw_dense_parent_probe_overlap(
     raw,
     probes::CartesianGaussianShellSupplementRepresentation3D,
@@ -192,17 +185,10 @@ function _cartesian_cartesian_probe_overlap(
         if error isa ArgumentError
             dense_parent_cross = _cartesian_atomic_qw_dense_parent_probe_overlap(raw, probes)
             dense_parent_cross !== nothing && return dense_parent_cross
-            factorized = _cartesian_gto_factorized_parent_basis(raw)
-            factorized === nothing && throw(
+            throw(
                 ArgumentError(
-                    "gto_overlap_matrix cannot build analytic Cartesian-GTO overlap for this working/probe pair: dense parent overlap failed with $(sprint(showerror, error)), and no exact factorized sidecar or dense QW parent sidecar is available",
+                    "gto_overlap_matrix cannot build analytic Cartesian-GTO overlap for this working/probe pair: dense parent overlap failed with $(sprint(showerror, error)), and no dense QW parent sidecar is available",
                 ),
-            )
-            return _cartesian_factorized_basis_supplement_cross(
-                factorized,
-                raw.cartesian_representation,
-                probes,
-                raw,
             )
         end
         rethrow()
@@ -220,7 +206,6 @@ function _gto_raw_components(
                 cartesian_representation = representation,
                 supplement_representation = _cartesian_empty_supplement_representation(),
                 raw_to_final = Matrix{Float64}(I, nraw, nraw),
-                cartesian_supplement_axis_tables = nothing,
                 exact_cartesian_supplement_overlap = nothing,
                 exact_supplement_overlap = nothing,
             ),
@@ -246,9 +231,6 @@ function _gto_raw_components(
             factorized_cartesian_parent_basis =
                 hasproperty(representation.parent_data, :factorized_cartesian_parent_basis) ?
                 representation.parent_data.factorized_cartesian_parent_basis : nothing,
-            cartesian_supplement_axis_tables =
-                hasproperty(representation.parent_data, :cartesian_supplement_axis_tables) ?
-                representation.parent_data.cartesian_supplement_axis_tables : nothing,
             exact_cartesian_supplement_overlap =
                 hasproperty(representation.parent_data, :exact_cartesian_supplement_overlap) ?
                 representation.parent_data.exact_cartesian_supplement_overlap : nothing,

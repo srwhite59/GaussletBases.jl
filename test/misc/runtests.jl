@@ -182,6 +182,37 @@ end
     end
 end
 
+@testset "Overlaps of bases with contracted Gaussians" begin
+    mapping = fit_asinh_mapping_for_strength(s = 0.5, npoints = 7, xmax = 5.0)
+    basis = build_basis(MappedUniformBasisSpec(:G10; count = 7, mapping, reference_spacing = 1.0))
+    gausslets = GaussletBases._cartesian_direct_product_representation(basis)
+    n = 7^3
+    sets = [legacy_atomic_gaussian_supplement("H", name) for name in ("STO-3G", "cc-pVDZ")]
+    bases = [basis_representation(ordinary_cartesian_qiu_white_operators(
+        basis, set; expansion = coulomb_gaussian_expansion(), Z = 1.0)) for set in sets]
+    # Each basis is the gausslets and functions that are orthogonal to all of them.
+    for hybrid in bases
+        X = cross_overlap(gausslets, hybrid)
+        @test X[:, 1:n] ≈ I atol = 1.0e-12
+        @test maximum(abs, X[:, n+1:end]) < 1.0e-12
+    end
+    # The added functions of the two bases, from the integrals of the normalized s Gaussians and their overlaps with the gausslets.
+    overlap(a, b) = sum(ca * cb * (4 * x * y / pi^2)^0.75 * (pi / (x + y))^1.5
+        for (x, ca) in zip(a.exponents, a.coefficients), (y, cb) in zip(b.exponents, b.coefficients))
+    shells = [basis_representation(set).orbitals for set in sets]
+    projected = [gto_overlap_matrix(basis, set) for set in sets]
+    outside(i, j) = [overlap(a, b) for a in shells[i], b in shells[j]] - projected[i]' * projected[j]
+    expected = inv(sqrt(Symmetric(outside(1, 1)))) * outside(1, 2) * inv(sqrt(Symmetric(outside(2, 2))))
+    X = cross_overlap(bases...)
+    @test X[1:n, 1:n] ≈ I atol = 1.0e-12
+    @test maximum(abs, X[1:n, n+1:end]) < 1.0e-12 && maximum(abs, X[n+1:end, 1:n]) < 1.0e-12
+    @test svdvals(X[n+1:end, n+1:end]) ≈ svdvals(expected) atol = 1.0e-9
+    orbital = normalize(1:size(X, 1))
+    for materialize_projector in (true, false)
+        @test transfer_orbitals(orbital, bases...; materialize_projector).coefficients ≈ X' * orbital atol = 1.0e-12
+    end
+end
+
 @testset "REPL displays" begin
     (
         family,
