@@ -1,5 +1,6 @@
 Manifest.toml
 !viz/Manifest.toml
+LocalPreferences.toml
 *.jl.cov
 *.jl.*.cov
 *.ji

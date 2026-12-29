@@ -21,6 +21,12 @@
 - The functions that return the interaction V, and the files that hold it, say whether it is already divided by the integrals
   of the functions. [One table](docs/src/reference/operators_and_diagnostics.md) lists them all.
 
+### Faster
+- The first molecule of a program takes 8 seconds instead of 32, because the installation already compiles the usual calls. The
+  installation takes a minute longer. There is a switch for people who change the source (see the pages for developers).
+  This adds a dependency, PrecompileTools. An environment that uses a working copy of the library needs `Pkg.resolve()` once.
+- A radial basis is built five times faster, in 2 seconds instead of 10. The functions are the same to the last bit.
+
 ### Numbers that change
 - Radial integrals of 1/r are taken panel by panel, up to the kink at equal radii. Version 0.2.1 summed over grid points.
   Its Hartree–Fock energies in a fine basis are too high, by 0.3 µHa for He, 0.6 for Li, 1.0 for Be and 7.9 for Ne. A
