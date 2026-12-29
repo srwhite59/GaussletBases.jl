@@ -138,7 +138,8 @@ The page [For developers](index.md) says how to run a group of tests.
 - `atomic_ida_operators` lists all radial functions of the first (l, m), then those of the next. The angular code and
   `fullida_dense_payload` list all angular functions of the first radial function, then those of the next.
 - On the parent lattice z runs fastest, then y. The final basis lists the blocks in order, then the residual Gaussians.
-- For harmonics, V holds only the interaction of the densities |Y_lm|², also in the files. `uhf_scf` uses all angular terms.
+- For harmonics, `atomic_ida_density_interaction_matrix` and the files hold only the interaction of the densities |Y_lm|².
+  `uhf_scf` and `atomic_ida_two_electron_problem` use all angular terms.
 - Every Hamiltonian file holds V already divided by w_i w_j. No public writer saves the functions of a basis. There is no
   writer for nuclei on a line, or for angular functions from `coiflet_angular_profile`.
 
