@@ -50,3 +50,13 @@ using Test
     @test_throws ArgumentError pqs_h2plus_comparison(
         independent_reference_total_energy_hartree = NaN)
 end
+
+@testset "The program for H2+ and H2 of the same paper" begin
+    mktempdir() do folder
+        program = joinpath(@__DIR__, "..", "bin", "pqs_paper_h2_driver.jl")
+        run(pipeline(`$(Base.julia_cmd()) --startup-file=no --project=$(dirname(@__DIR__)) $program method=:pqs
+            $("output_dir=" * repr(folder))`; stdout = devnull))
+        names, values = split.(readlines(joinpath(folder, "h2plus.tsv")), '\t')
+        @test parse(Float64, Dict(zip(names, values))["total_energy_Ha"]) ≈ -0.6019722712680333 atol = 1.0e-9
+    end
+end

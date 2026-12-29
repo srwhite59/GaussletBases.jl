@@ -300,9 +300,9 @@ end
         h_system(); basis = merge(H_BASIS, (; s_factor = 0.0)))
     @test_throws ArgumentError cartesian_base_hamiltonian(
         h_system(); basis = merge(H_BASIS, (; coulomb_accuracy = :medium)))
-    @test GaussletBases._cartesian_base_inputs(h_system(), merge(H_BASIS, (; source_span = :ordinary))) ==
-        GaussletBases._cartesian_base_inputs(h_system(), H_BASIS)
-    @test_throws "Version 0.2.1" cartesian_base_hamiltonian(
+    @test one_body_hamiltonian(cartesian_base_hamiltonian(h_system(); basis = merge(H_BASIS, (; source_span = :ordinary)))) ==
+        one_body_hamiltonian(cartesian_base_hamiltonian(h_system(); basis = H_BASIS))
+    @test_throws ArgumentError cartesian_base_hamiltonian(
         h_system(); basis = merge(H_BASIS, (; source_span = :mapped_comx)))
     @test_throws ArgumentError cartesian_base_hamiltonian(
         h2_system(); basis = merge(H2_BASIS, (; radius = 4.0)))

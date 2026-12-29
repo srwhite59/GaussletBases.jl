@@ -54,7 +54,8 @@
   older product grid took the kinetic energy without the overlaps along the other two axes, so energies were wrong unless the
   functions were orthonormal. `cartesian_base_hamiltonian` gives H and V of an atom or a molecule of two equal atoms.
 - The choice `source_span = :mapped_comx`, another set of polynomials for the sides of a shell. It could not reproduce a
-  constant function, because it left out the integrals of the gausslets. `source_span = :ordinary` is still accepted.
+  constant function, because it left out the integrals of the gausslets. `source_span = :ordinary` is still accepted, and
+  version 0.2.1 repeats old runs with the other choice.
 
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
