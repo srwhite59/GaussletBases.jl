@@ -1240,23 +1240,20 @@ function _nested_is_symmetric_about_zero(
     return error <= tol, error
 end
 
-function _nested_doside_retained_count(
+# An even number of functions on an interval centered at a nucleus has none at the nucleus.
+function _nested_check_doside_count(
     local_centers::AbstractVector{<:Real},
-    provisional_retained_count::Int,
-    ;
+    retained_count::Int;
     enforce_symmetric_odd::Bool = true,
 )
-    provisional_retained_count >= 1 || throw(
+    retained_count >= 1 || throw(
         ArgumentError("nested doside retained local count must be at least 1"),
     )
-    symmetric_about_zero, _ = _nested_is_symmetric_about_zero(local_centers)
-    if enforce_symmetric_odd &&
-       symmetric_about_zero &&
-       iseven(provisional_retained_count) &&
-       provisional_retained_count > 1
-        return provisional_retained_count - 1
-    end
-    return provisional_retained_count
+    enforce_symmetric_odd && iseven(retained_count) && first(_nested_is_symmetric_about_zero(local_centers)) &&
+        throw(ArgumentError("this older nested basis needs an odd number of functions on an interval centered at 0, " *
+            "but $(retained_count) were asked for. Take an odd nside. Until version 0.2.1 an even number was " *
+            "lowered by one without a message."))
+    return nothing
 end
 
 function _embed_local_side_coefficients(
@@ -1283,8 +1280,8 @@ function _embed_local_side_coefficients(
     )
 end
 
-# Alg Nested-Face step 3: Build a local 1D doside contraction on one interval,
-# forcing odd retained counts on intervals symmetric about zero before COMX.
+# Alg Nested-Face step 3: Build a local 1D doside contraction on one interval.
+# Intervals symmetric about zero need an odd number of functions.
 # See docs/src/algorithms/cartesian_nested_face_construction.md.
 function _nested_doside_1d(
     pgdg::_MappedOrdinaryPGDGIntermediate1D,
@@ -1294,11 +1291,7 @@ function _nested_doside_1d(
     enforce_symmetric_odd::Bool = true,
 )
     interval_data = _nested_interval_data(pgdg, interval)
-    retained_count = _nested_doside_retained_count(
-        interval_data.centers,
-        retained_count;
-        enforce_symmetric_odd = enforce_symmetric_odd,
-    )
+    _nested_check_doside_count(interval_data.centers, retained_count; enforce_symmetric_odd)
     raw_basis = _nested_ordinary_retained_span(
         interval_data.weights,
         interval_data.centers,

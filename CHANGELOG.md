@@ -41,6 +41,9 @@
   C, O, F and Ne kept one s function of three, and the set `cc-pVDZ-uncon` of N lost two. In cc-pV5Z of Cr the last shell
   (l = 6) was lost. The reader now stops at a line that it cannot read. With `uncontracted = true` each primitive counts
   once, also when two contracted functions share it.
+- `one_center_atomic_full_parent_fixed_block` and the other older nested bases stop at an even `nside`. Before, they built
+  the basis of `nside - 1` without a message. To repeat such a run, ask for `nside - 1`. `cartesian_base_hamiltonian`
+  takes even sizes.
 - `cross_overlap`, `basis_projector` and `transfer_orbitals` are right for the older bases with contracted residual
   Gaussians (`ordinary_cartesian_qiu_white_operators`). The overlap of these Gaussians with the gausslets came out wrong if
   the two bases had different Gaussians, or if one had none.

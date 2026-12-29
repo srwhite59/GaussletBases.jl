@@ -91,8 +91,8 @@ nobody has confirmed since. All times were measured once.
   ``n_s \times n_s \times L`` products. L follows from the angular resolution seen from the nuclei.
   PQS and WL need the same L when you compare them.
 - **Put the nucleus on a grid point.** So the edge of the core has an odd number of functions,
-  ``n_s + 1`` for even ``n_s``. As of December 2026 `cartesian_nested_atomic.jl` takes ``n_s - 1``
-  without a message. A run recorded with 1,493 functions had 1,007.
+  ``n_s + 1`` for even ``n_s``. The older atomic bases took ``n_s - 1`` without a message, and a run
+  recorded with 1,493 functions had 1,007. Since December 2026 they stop at an even ``n_s``.
 - **Measure lattice and box from the nuclei.** Until December 2026 both started at the origin. H₂ at
   R = 4 bohr had 1,253 functions when centered, but 1,221 when moved by 2 bohr along its axis, and
   its Hartree–Fock energy was 1.3 mHa higher. Set `xmax_parallel` to R/2 plus the padding. The
