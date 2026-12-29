@@ -66,6 +66,10 @@ interaction assembled from shell moment blocks, and a simple orthonormal-basis
 closed-shell SCF iteration aligned with the current HFnn / HFDMRG
 density-density model. The overlap matrix is kept only as a conditioning
 diagnostic. It is an HF-style benchmark path, not a general HF framework.
+
+`exact_scf_result` is the Hartree-Fock result in the same radial functions times the spherical harmonics up to
+`exact_common_lmax`, with the complete interaction. `exact_interaction` holds only the terms of that interaction in
+which each electron keeps its harmonic.
 """
 struct AtomicInjectedAngularHFStyleBenchmark{
     B <: AtomicInjectedAngularOneBodyBenchmark,
@@ -1363,14 +1367,17 @@ function build_atomic_injected_angular_hf_style_benchmark(
         damping = damping,
         tol = tol,
     )
-    exact_scf_result = _closed_shell_density_density_scf(
-        one_body.exact_hamiltonian,
-        one_body.exact_overlap,
-        exact_interaction;
-        nelec = nelec,
-        maxiter = maxiter,
-        damping = damping,
-        tol = tol,
+    # With occupied p functions the reference needs the exchange between different harmonics, which `exact_interaction` lacks.
+    exact = uhf_scf(exact_ida_reference; nalpha = nelec ÷ 2, nbeta = nelec ÷ 2, maxiter, damping, tol)
+    exact_scf_result = (;
+        exact.energy,
+        exact.energies,
+        exact.residuals,
+        exact.energy_change,
+        exact.iterations,
+        exact.converged,
+        orbital_energies = exact.orbital_energies_alpha,
+        electron_count_error = abs(2 * tr(exact.density_alpha) - nelec),
     )
 
     return AtomicInjectedAngularHFStyleBenchmark(

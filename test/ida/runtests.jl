@@ -48,11 +48,15 @@ end
     expected_vee = GaussletBases._ida_density_interaction_matrix(ida, orbitals(ida)[perm])
     expected_dims = fill(nchannels, radial_dim)
     expected_orders = collect(1:radial_dim)
-    payload_data = fullida_dense_payload(
+    # A file for an atom with p and d functions lacks part of the interaction, and says so. One with s functions alone is complete.
+    payload_data = @test_logs (:warn,) fullida_dense_payload(
         ida;
         nelec = 2,
         meta = (example = "test_atomic_fullida_dense_export",),
     )
+    @test !payload_data.meta_values["manifest/interaction/complete"]
+    s_functions_only = _tiny_atomic_ida_lanczos_fixture()[4]
+    @test (@test_logs fullida_dense_payload(s_functions_only)).meta_values["manifest/interaction/complete"]
 
     mktempdir() do dir
         path = joinpath(dir, "atomic_fullida_dense_test.jld2")
@@ -132,6 +136,7 @@ end
             @test String(file["meta/manifest/producer/object_type"]) == "AtomicIDAOperators"
             @test String(file["meta/manifest/interaction/model"]) == "density_density_ida"
             @test String(file["meta/manifest/interaction/detail"]) == "two_index_ida"
+            @test !file["meta/manifest/interaction/complete"]
             @test String(file["meta/manifest/source/branch"]) == "atomic_ida"
             @test String(file["meta/manifest/source/model"]) == "radial_atomic_ida"
             @test Float64(file["meta/manifest/source/atomic_charge"]) == 2.0
@@ -291,6 +296,7 @@ end
             @test String(file["meta/manifest/producer/object_type"]) == "AtomicIDAOperators"
             @test String(file["meta/manifest/interaction/model"]) == "density_density_ida"
             @test String(file["meta/manifest/interaction/detail"]) == "two_index_ida_pair_diagonal"
+            @test !file["meta/manifest/interaction/complete"]
             @test String(file["meta/manifest/source/branch"]) == "atomic_ida"
             @test String(file["meta/manifest/source/model"]) == "radial_atomic_ida"
             @test Float64(file["meta/manifest/source/atomic_charge"]) == 2.0
@@ -797,15 +803,17 @@ end
     @test norm(problem.overlap - I, Inf) ≤ 2.0e-5
     @test problem.hamiltonian ≈ transpose(problem.hamiltonian) atol = 1.0e-12 rtol = 1.0e-12
     @test problem.overlap ≈ transpose(problem.overlap) atol = 1.0e-12 rtol = 1.0e-12
-    @test problem.two_body ≈ Diagonal(diag(problem.two_body)) atol = 1.0e-12 rtol = 1.0e-12
 
     coefficients = collect(range(1.0, length = length(states)))
     @test apply_hamiltonian(problem, coefficients) ≈ problem.hamiltonian * coefficients atol = 1.0e-12 rtol = 1.0e-12
     @test apply_overlap(problem, coefficients) ≈ problem.overlap * coefficients atol = 1.0e-12 rtol = 1.0e-12
 
     E0 = ground_state_energy(problem)
-    @test isfinite(E0)
-    @test -3.2 < E0 < -2.5
+    # From a separate program with harmonics, radial integrals and an eigenvalue solver of its own. The p functions lower the energy
+    # only through terms in which both electrons change their harmonics. Without these terms it stays at the value of the s functions.
+    @test E0 ≈ -2.899144627012 atol = 1.0e-10
+    s_functions = findall(orbital -> orbital.channel.l == 0, orbitals(ida))
+    @test ground_state_energy(atomic_ida_two_electron_problem(ida; orbital_indices = s_functions)) > E0 + 0.02
 end
 
 @testset "Atomic IDA Lanczos" begin

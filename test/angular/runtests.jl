@@ -870,6 +870,10 @@ end
     @test energy15 < -128.5
     @test abs(energy10 - energy32) < 0.1
     @test abs(energy15 - energy32) < 0.05
+    # The Hartree-Fock energy of this radial basis with s and p functions, calculated from its radial integrals and the closed-shell
+    # formulas alone. Without the exchange between different harmonics it would be -126.704.
+    @test benchmark10.exact_scf_result.converged
+    @test benchmark10.exact_scf_result.energy ≈ -128.547098079851 atol = 1.0e-9
 end
 
 @testset "Atomic injected angular small-ED benchmark" begin
@@ -898,8 +902,7 @@ end
     @test diagnostics.full_converged
     @test diagnostics.full_residual ≤ 1.0e-7
     # Both energies are from separate calculations with the radial integrals of _radial_integrals and an eigenvalue solver of their own.
-    # The first leaves out the pairs of p functions, as atomic_ida_two_electron_problem does. With them it would be 12.982325201968.
-    @test diagnostics.exact_reference_energy ≈ 13.019470113303 atol = 1.0e-9
+    @test diagnostics.exact_reference_energy ≈ 12.982325201968 atol = 1.0e-9
     @test diagnostics.full_energy ≈ 12.976438248657 atol = 1.0e-9
     @test diagnostics.energy_difference_to_exact_reference < -1.0e-3
 end

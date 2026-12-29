@@ -47,9 +47,10 @@ nobody has confirmed since. All times were measured once.
 - **Functions with a fixed ``Y_{lm}`` need the full angular coupling.** A two-index interaction
   keeps only terms diagonal in the angular functions. That suits functions localized on the sphere.
   For ``Y_{lm}`` it removes s–p exchange and all angular correlation. He then has −2.87895 Ha, with
-  or without p. The full coupling gives −2.90040 Ha with p, and −2.90263 Ha with d. As of December
-  2026 the two-electron solver (`_ida_density_interaction_matrix`), `fullida_dense_export.jl` and
-  `sliced_ham_export.jl` use the reduced form.
+  or without p. The full coupling gives −2.90040 Ha with p, and −2.90263 Ha with d. In Ne the
+  Hartree–Fock energy comes out 1.84 Ha too high without the exchange between different harmonics.
+  The solvers use the full coupling (`_ida_two_body_matrix`, `exchange_matrix`). The files of
+  `fullida_dense_export.jl` and `sliced_ham_export.jl` can only hold the reduced form, and say so.
 - **Test each direction, not only the sum.** From April to November 2026 the angular matrices of x²
   and y² had one coefficient wrong by √2, while x² + y² + z² was right. A ``p_x`` orbital then had
   the shares 0.683, 0.117 and 0.200 along x, y and z instead of 3/5, 1/5 and 1/5. See

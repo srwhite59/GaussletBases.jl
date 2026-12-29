@@ -19,6 +19,16 @@
 - Residual Gaussians are kept if their eigenvalue is above 10⁻⁸, before above 10⁻⁶. So a basis can hold a few more
   functions, and its energy can move by some millihartree. C₂ at R = 2.35 bohr with `ns = 5` goes from 2,119 to 2,121
   functions, and its Hartree–Fock energy rises by 2.6 mHa.
+- `atomic_ida_two_electron_problem` now holds the complete interaction, in which both electrons can change their
+  spherical harmonics. Before, p and d functions did not lower the energy of He at all. With the same radial functions
+  it goes from −2.87895 to −2.90040 Ha with p functions, and to −2.90263 Ha with d functions. With s functions alone
+  nothing changes.
+- The Hartree–Fock reference that `build_atomic_injected_angular_hf_style_benchmark` gives for comparison now has the
+  complete exchange. For Ne it goes from −126.704 to −128.547098 Ha. The energies of the angular gausslets themselves
+  do not change.
+- `write_fullida_dense_jld2`, `write_sliced_ham_jld2` and `write_atomic_hamv6_jld2` print a warning if the atom has p,
+  d, … functions, because their files can hold only a part of the interaction. The files say so too, in
+  `meta/manifest/interaction/complete`.
 
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
