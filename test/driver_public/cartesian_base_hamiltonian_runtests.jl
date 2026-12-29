@@ -667,7 +667,7 @@ end
 end
 
 @testset "Cartesian occupied transfer rejects lost rank before QR" begin
-    diagnostics = CartesianBasisTransferDiagnostics(2, 2, :test, 0.0, NaN, NaN, nothing, nothing, nothing)
+    diagnostics = CartesianBasisTransferDiagnostics(2, 2, :test, nothing)
     occupied = Matrix{Float64}(I, 2, 2)
     projector = CartesianBasisProjector3D([1.0 0.0; 0.0 0.0], diagnostics)
     @test transfer_orbitals(occupied[:, 2], projector).coefficients == zeros(2)
@@ -680,8 +680,9 @@ end
     contraction = CartesianBasisProjector3D([1.0 0.0; 0.0 0.8], diagnostics)
     cleaned = transfer_orbitals(occupied, contraction)
     @test cleaned.coefficients == occupied
-    @test cleaned.diagnostics.source_metric_trace == cleaned.diagnostics.target_metric_trace == 2.0
-    @test isnan(cleaned.diagnostics.transferred_residual_inf)
+    @test cleaned.diagnostics.kept_norm ≈ 0.8 atol = 1.0e-14
+    @test transfer_orbitals([3.0 1.0; 4.0 -2.0], contraction).diagnostics.kept_norm ≈ 0.8 atol = 1.0e-14
+    @test transfer_orbitals([3.0, 4.0], contraction).diagnostics.kept_norm ≈ hypot(0.6, 0.64) atol = 1.0e-14
 
     axis = build_basis(MappedUniformBasisSpec(:G10; count=3,
         mapping=AsinhMapping(c=0.2, s=0.5, tail_spacing=2.8)))
@@ -709,7 +710,7 @@ end
         result = transfer_orbitals(valid, source, target; materialize_projector)
         @test result.coefficients ≈ expected atol=1e-10 rtol=0
         @test result.coefficients' * result.coefficients ≈ occupied atol=1e-10 rtol=0
-        @test result.diagnostics.target_metric_trace ≈ 2.0 atol=1e-10 rtol=0
+        @test result.diagnostics.kept_norm ≈ minimum(svdvals(raw_valid)) atol=1e-10 rtol=0
     end
 end
 

@@ -90,6 +90,10 @@
   figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
+- `transfer_orbitals` says how much of the orbitals the target basis holds: `result.diagnostics.kept_norm` is 1 if nothing
+  is lost. Before, it made orbitals orthonormal again without a word about their loss. The number replaces six entries of
+  `CartesianBasisTransferDiagnostics`, four of which were always zero or not a number.
+- With Julia 1.13 the installation no longer warns about the version of the package SHA.
 - Gaussian Coulomb references can run from threaded callers, and concurrent
   angular calls share synchronized point sets, profiles and overlaps.
 - Residual MWG rejects direct base-space injection rather than applying an

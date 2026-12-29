@@ -988,6 +988,11 @@ if _RUN_SLOW_TESTS
         @test _run_example_script("22_atomic_ida_uhf.jl")
         @test _run_example_script("17_atomic_ida_two_electron.jl")
         @test _run_example_script("18_atomic_ida_two_electron_lanczos.jl")
+        @test _run_example_script("29_hybrid_mapped_cartesian_hydrogen.jl")
+        @test _run_example_script("30_ordinary_sho_spectra.jl")
+        @test _run_example_script("31_atomic_fullida_dense_export.jl")
+        @test _run_example_script("32_atomic_sliced_export.jl")
+        @test _run_example_script("38_qiu_white_reference_vee.jl")
     end
 
     @testset "README example slice" begin

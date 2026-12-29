@@ -441,8 +441,9 @@ if _RUN_SLOW_TESTS
 
         @test length(quadrature_points(grid_medium)) <= length(quadrature_points(grid_high))
         @test length(quadrature_points(grid_high)) <= length(quadrature_points(grid_veryhigh))
-        @test err_high <= err_medium + 1.0e-12
-        @test err_veryhigh <= err_high + 1.0e-12
+        # The finer grids differ by rounding only, which depends on the number of threads: 1e-11 Ha at energies of up to 50 Ha.
+        @test err_high <= err_medium + 1.0e-10
+        @test err_veryhigh <= err_high + 1.0e-10
         @test basis_diagnostics(rb; accuracy = :veryhigh).overlap_error <=
               basis_diagnostics(rb; accuracy = :medium).overlap_error + 1.0e-9
     end

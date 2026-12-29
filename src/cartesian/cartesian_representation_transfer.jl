@@ -1,45 +1,25 @@
 """
     CartesianBasisTransferDiagnostics
 
-Small public diagnostic bundle for exact Cartesian basis-to-basis transfer on
-the supported Cartesian representation families.
+What is known about a transfer between two Cartesian bases:
 
-The diagnostics record:
-
-- the source and target basis dimensions
-- whether the exact transfer used the same-parent pure-Cartesian,
-  general pure-Cartesian, or hybrid mixed-raw path
-- the defect of the materialized transfer operator relative to the exact final
-  basis cross overlap used by the working transfer contract
-- optional self-overlap diagnostics when that data was explicitly constructed
-- optional source/target Euclidean norm traces and transfer residuals when
-  specific orbital coefficients were transferred
+- `source_dimension` and `target_dimension`,
+- `transfer_path`: how the overlap of the two bases was made,
+- `kept_norm`: the smallest norm that a normalized combination of the source orbitals still has in the target basis. It
+  is 1 if the target holds them completely, and `nothing` for a transfer matrix without orbitals.
 """
 struct CartesianBasisTransferDiagnostics
     source_dimension::Int
     target_dimension::Int
     transfer_path::Symbol
-    projector_residual_inf::Float64
-    source_self_overlap_error::Float64
-    target_self_overlap_error::Float64
-    source_metric_trace::Union{Nothing,Float64}
-    target_metric_trace::Union{Nothing,Float64}
-    transferred_residual_inf::Union{Nothing,Float64}
+    kept_norm::Union{Nothing,Float64}
 end
 
 function Base.show(io::IO, diagnostics::CartesianBasisTransferDiagnostics)
-    print(
-        io,
-        "CartesianBasisTransferDiagnostics(source_dim=",
-        diagnostics.source_dimension,
-        ", target_dim=",
-        diagnostics.target_dimension,
-        ", path=:",
-        diagnostics.transfer_path,
-        ", projector_residual_inf=",
-        diagnostics.projector_residual_inf,
-        ")",
-    )
+    print(io, "CartesianBasisTransferDiagnostics(source_dim=", diagnostics.source_dimension,
+        ", target_dim=", diagnostics.target_dimension, ", path=:", diagnostics.transfer_path)
+    isnothing(diagnostics.kept_norm) || print(io, ", kept_norm=", diagnostics.kept_norm)
+    print(io, ")")
 end
 
 """
@@ -133,10 +113,7 @@ function _cartesian_finalize_transferred_coefficients(
     source_coefficients::AbstractVector{<:Real},
     transferred_coefficients_matrix::AbstractMatrix{<:Real},
 )
-    return (
-        vec(Matrix{Float64}(transferred_coefficients_matrix)),
-        false,
-    )
+    return vec(Matrix{Float64}(transferred_coefficients_matrix))
 end
 
 function _cartesian_finalize_transferred_coefficients(
@@ -162,63 +139,18 @@ function _cartesian_finalize_transferred_coefficients(
                     "minimum Gram eigenvalue $smallest, floor $floor, raw trace $(tr(gram))",
                 ))
             end
-            return (_cartesian_euclidean_orthonormalize_columns(transferred_matrix), true)
+            return _cartesian_euclidean_orthonormalize_columns(transferred_matrix)
         end
     end
-    return (transferred_matrix, false)
+    return transferred_matrix
 end
 
-function _cartesian_transfer_diagnostics(
-    source::CartesianBasisRepresentation3D,
-    target::CartesianBasisRepresentation3D,
-    target_source_overlap::AbstractMatrix{<:Real},
-    projector::AbstractMatrix{<:Real};
-    source_coefficients::Union{Nothing,AbstractVecOrMat{<:Real}} = nothing,
-    transferred_coefficients::Union{Nothing,AbstractVecOrMat{<:Real}} = nothing,
-    orthonormalized::Bool = false,
-)
-    source_dimension = source.metadata.final_dimension
-    target_dimension = target.metadata.final_dimension
-    transfer_path = _cartesian_transfer_path(source, target)
-    projector_residual_inf = norm(projector - target_source_overlap, Inf)
-
-    if source_coefficients === nothing || transferred_coefficients === nothing
-        return CartesianBasisTransferDiagnostics(
-            source_dimension,
-            target_dimension,
-            transfer_path,
-            projector_residual_inf,
-            NaN,
-            NaN,
-            nothing,
-            nothing,
-            nothing,
-        )
-    end
-
-    source_coefficients_matrix = _cartesian_coefficients_matrix(source_coefficients)
-    transferred_coefficients_matrix = _cartesian_coefficients_matrix(transferred_coefficients)
-    source_metric =
-        Matrix{Float64}(transpose(source_coefficients_matrix) * source_coefficients_matrix)
-    target_metric =
-        Matrix{Float64}(transpose(transferred_coefficients_matrix) * transferred_coefficients_matrix)
-    transferred_residual_inf =
-        orthonormalized ? NaN : norm(
-            transferred_coefficients_matrix - projector * source_coefficients_matrix,
-            Inf,
-        )
-
-    return CartesianBasisTransferDiagnostics(
-        source_dimension,
-        target_dimension,
-        transfer_path,
-        projector_residual_inf,
-        NaN,
-        NaN,
-        tr(source_metric),
-        tr(target_metric),
-        transferred_residual_inf,
-    )
+# The smallest singular value of the overlap matrix on the space of the source orbitals C, from C and the product with them.
+function _cartesian_kept_norm(source_coefficients::AbstractVecOrMat{<:Real}, transferred::AbstractMatrix{<:Real})
+    factors = svd(_cartesian_coefficients_matrix(source_coefficients))
+    nonzero = findall(>(1.0e-12 * maximum(factors.S; init = 0.0)), factors.S)
+    isempty(nonzero) && return nothing
+    return minimum(svdvals(transferred * factors.V[:, nonzero] / Diagonal(factors.S[nonzero])))
 end
 
 function _cartesian_coefficients_matrix(source_coefficients::AbstractVector{<:Real})
@@ -229,27 +161,6 @@ function _cartesian_coefficients_matrix(source_coefficients::AbstractMatrix{<:Re
     return Matrix{Float64}(source_coefficients)
 end
 
-function _cartesian_transfer_diagnostics_without_projector(
-    source::CartesianBasisRepresentation3D,
-    target::CartesianBasisRepresentation3D,
-    source_coefficients::AbstractVecOrMat{<:Real},
-    transferred_coefficients::AbstractVecOrMat{<:Real},
-)
-    source_coefficients_matrix = _cartesian_coefficients_matrix(source_coefficients)
-    transferred_coefficients_matrix = _cartesian_coefficients_matrix(transferred_coefficients)
-    return CartesianBasisTransferDiagnostics(
-        source.metadata.final_dimension,
-        target.metadata.final_dimension,
-        _cartesian_transfer_path(source, target),
-        NaN,
-        NaN,
-        NaN,
-        tr(transpose(source_coefficients_matrix) * source_coefficients_matrix),
-        tr(transpose(transferred_coefficients_matrix) * transferred_coefficients_matrix),
-        NaN,
-    )
-end
-
 function _cartesian_basis_projector_with_stage_timings(
     source::CartesianBasisRepresentation3D,
     target::CartesianBasisRepresentation3D,
@@ -258,12 +169,8 @@ function _cartesian_basis_projector_with_stage_timings(
         _cartesian_uses_exact_mixed_raw_cross_overlap(target, source) ?
         _cartesian_mixed_raw_cross_overlap_with_stage_timings(target, source) :
         (matrix = Matrix{Float64}(cross_overlap(target, source)), stage_timings = nothing)
-    diagnostics = _cartesian_transfer_diagnostics(
-        source,
-        target,
-        overlap_result.matrix,
-        overlap_result.matrix,
-    )
+    diagnostics = CartesianBasisTransferDiagnostics(source.metadata.final_dimension, target.metadata.final_dimension,
+        _cartesian_transfer_path(source, target), nothing)
     return (
         projector = CartesianBasisProjector3D(overlap_result.matrix, diagnostics),
         stage_timings = overlap_result.stage_timings,
@@ -288,9 +195,6 @@ This first pass supports the same representation families as `cross_overlap(...)
 including hybrid residual-Gaussian final bases whose public representation
 exposes the exact mixed raw-space identity.
 
-Final-basis self-overlaps are construction/debug diagnostics only. Normal
-transfer on these orthonormal working bases uses only the exact cross overlap;
-raw/nonorthogonal generalized-overlap algebra remains outside this helper.
 """
 function basis_projector(
     source::CartesianBasisRepresentation3D,
@@ -329,34 +233,11 @@ function transfer_orbitals(
     source_coefficients::AbstractVecOrMat{<:Real},
     projector::CartesianBasisProjector3D,
 )
-    transferred_coefficients_matrix = _cartesian_transfer_coefficients(source_coefficients, projector)
-    transferred_coefficients, orthonormalized =
-        _cartesian_finalize_transferred_coefficients(
-            source_coefficients,
-            _cartesian_coefficients_matrix(transferred_coefficients_matrix),
-        )
-    source_coefficients_matrix = _cartesian_coefficients_matrix(source_coefficients)
-    transferred_coefficients_matrix = _cartesian_coefficients_matrix(transferred_coefficients)
-    diagnostics = CartesianBasisTransferDiagnostics(
-        projector.diagnostics.source_dimension,
-        projector.diagnostics.target_dimension,
-        projector.diagnostics.transfer_path,
-        projector.diagnostics.projector_residual_inf,
-        projector.diagnostics.source_self_overlap_error,
-        projector.diagnostics.target_self_overlap_error,
-        tr(transpose(source_coefficients_matrix) * source_coefficients_matrix),
-        tr(transpose(transferred_coefficients_matrix) * transferred_coefficients_matrix),
-        orthonormalized ? NaN : norm(
-            transferred_coefficients_matrix -
-            projector.matrix * source_coefficients_matrix,
-            Inf,
-        ),
-    )
-    return CartesianOrbitalTransferResult(
-        transferred_coefficients,
-        projector,
-        diagnostics,
-    )
+    transferred = _cartesian_coefficients_matrix(_cartesian_transfer_coefficients(source_coefficients, projector))
+    coefficients = _cartesian_finalize_transferred_coefficients(source_coefficients, transferred)
+    basis = projector.diagnostics
+    return CartesianOrbitalTransferResult(coefficients, projector, CartesianBasisTransferDiagnostics(basis.source_dimension,
+        basis.target_dimension, basis.transfer_path, _cartesian_kept_norm(source_coefficients, transferred)))
 end
 
 """
@@ -382,12 +263,9 @@ the same exact formula directly to the supplied coefficient block and may return
 `CartesianOrbitalTransferResult.projector === nothing`. Unsupported source/target
 pairs throw rather than silently falling back to projector materialization.
 
-Final-basis self-overlaps are diagnostic only and are not part of this normal
-transfer path. When the source columns already represent an orthonormal occupied
-block, the transferred target block may be Euclidean-orthonormalized as one
-final cleanup step. Cleanup rejects a raw projected block that loses numerical
-rank. On success, `target_metric_trace` describes the returned columns, not
-the raw projected capture before cleanup.
+If the source orbitals are orthonormal, the returned ones are made orthonormal again, and the call stops if one of them
+is lost completely. So look at `result.diagnostics.kept_norm` to see how much of them the target basis holds: 1 is
+everything.
 """
 function transfer_orbitals(
     source_coefficients::AbstractVecOrMat{<:Real},
@@ -407,21 +285,10 @@ function transfer_orbitals(
             source,
             source_coefficients_matrix,
         )
-        transferred_coefficients, _ =
-            _cartesian_finalize_transferred_coefficients(
-                source_coefficients,
-                transfer_result.coefficients,
-            )
-        return CartesianOrbitalTransferResult(
-            transferred_coefficients,
-            nothing,
-            _cartesian_transfer_diagnostics_without_projector(
-                source,
-                target,
-                source_coefficients,
-                transferred_coefficients,
-            ),
-        )
+        coefficients = _cartesian_finalize_transferred_coefficients(source_coefficients, transfer_result.coefficients)
+        return CartesianOrbitalTransferResult(coefficients, nothing, CartesianBasisTransferDiagnostics(
+            source.metadata.final_dimension, target.metadata.final_dimension, _cartesian_transfer_path(source, target),
+            _cartesian_kept_norm(source_coefficients, transfer_result.coefficients)))
     end
     projector = basis_projector(source, target)
     return transfer_orbitals(source_coefficients, projector)
