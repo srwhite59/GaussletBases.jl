@@ -1,0 +1,181 @@
+[format]
+kind = "gaussletbases.external_cartesian_gto"
+version = 2
+
+[encoding]
+scalar_type = "ieee754_float64"
+byte_order = "little_endian"
+array_order = "column_major"
+
+[units]
+length = "bohr"
+exponent = "bohr_inverse_square"
+
+[producer]
+name = "PySCF"
+version = "2.13.1"
+python_version = "3.9.6"
+numpy_version = "2.0.2"
+exporter = "export_pyscf_cartesian_gto.py"
+exporter_version = "1.0.0"
+
+[state]
+kind = "alpha_only"
+source_ao_representation = "spherical"
+exported_ao_representation = "cartesian"
+cartesian_normalization = "pyscf_libcint_sp"
+spherical_conversion = "mol.cart2sph_coeff(normalized=sp)"
+hamiltonian_kind = "all_electron_nuclear_coulomb"
+molecular_charge = 0
+spin_2s = 1
+electron_count = 1
+nalpha = 1
+nbeta = 0
+ao_count = 9
+energy_hartree = -0.4998098113018426
+
+[source]
+checkpoint_sha256 = "3e782ce396816b88ba0a81ef159b1881e40d86571376ebb2550e84eb18a9c64c"
+
+[payload]
+basename = "h_atom.f64"
+byte_count = 736
+sha256 = "2b6480c9ae143116f6fbc727c17ef71f40d4c099b91b7353ee1a1b3d81c1c1ee"
+
+[[nuclei]]
+atom_index_1based = 1
+symbol = "H"
+nuclear_charge = 1.0
+center_bohr = [0.0, 0.0, 0.0]
+
+[[aos]]
+ao_index_1based = 1
+label = "0  H 1s    "
+atom_index_1based = 1
+shell_index_1based = 1
+contraction_index_1based = 1
+angular_powers = [0, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [33.87, 5.095, 1.159]
+contraction_coefficients = [0.025494863234680084, 0.190362765892697, 0.8521620222452678]
+
+[[aos]]
+ao_index_1based = 2
+label = "0  H 2s    "
+atom_index_1based = 1
+shell_index_1based = 2
+contraction_index_1based = 1
+angular_powers = [0, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.3258]
+contraction_coefficients = [1.0]
+
+[[aos]]
+ao_index_1based = 3
+label = "0  H 3s    "
+atom_index_1based = 1
+shell_index_1based = 3
+contraction_index_1based = 1
+angular_powers = [0, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.1027]
+contraction_coefficients = [1.0]
+
+[[aos]]
+ao_index_1based = 4
+label = "0  H 2px   "
+atom_index_1based = 1
+shell_index_1based = 4
+contraction_index_1based = 1
+angular_powers = [1, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [1.407]
+contraction_coefficients = [0.9999999999999999]
+
+[[aos]]
+ao_index_1based = 5
+label = "0  H 2py   "
+atom_index_1based = 1
+shell_index_1based = 4
+contraction_index_1based = 1
+angular_powers = [0, 1, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [1.407]
+contraction_coefficients = [0.9999999999999999]
+
+[[aos]]
+ao_index_1based = 6
+label = "0  H 2pz   "
+atom_index_1based = 1
+shell_index_1based = 4
+contraction_index_1based = 1
+angular_powers = [0, 0, 1]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [1.407]
+contraction_coefficients = [0.9999999999999999]
+
+[[aos]]
+ao_index_1based = 7
+label = "0  H 3px   "
+atom_index_1based = 1
+shell_index_1based = 5
+contraction_index_1based = 1
+angular_powers = [1, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.388]
+contraction_coefficients = [1.0]
+
+[[aos]]
+ao_index_1based = 8
+label = "0  H 3py   "
+atom_index_1based = 1
+shell_index_1based = 5
+contraction_index_1based = 1
+angular_powers = [0, 1, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.388]
+contraction_coefficients = [1.0]
+
+[[aos]]
+ao_index_1based = 9
+label = "0  H 3pz   "
+atom_index_1based = 1
+shell_index_1based = 5
+contraction_index_1based = 1
+angular_powers = [0, 0, 1]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.388]
+contraction_coefficients = [1.0]
+
+[[orbital_blocks]]
+spin = "alpha"
+mo_indices_1based = [1]
+metric_error_inf = 6.661338147750939e-16
+
+[[arrays]]
+name = "source_overlap"
+shape = [9, 9]
+byte_offset = 0
+element_count = 81
+sha256 = "9016a8bbff1f26914baee1da48a4e42c7d115f596601212fe9251732383a2eda"
+
+[[arrays]]
+name = "alpha_coefficients"
+shape = [9, 1]
+byte_offset = 648
+element_count = 9
+sha256 = "ed623121d687dbb0ad6cd2dc279d87bdeb819cfc1c0a6138640aa9de7424cb27"
+
+[[arrays]]
+name = "alpha_occupations"
+shape = [1]
+byte_offset = 720
+element_count = 1
+sha256 = "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712"
+
+[[arrays]]
+name = "alpha_energies"
+shape = [1]
+byte_offset = 728
+element_count = 1
+sha256 = "e202a2ed492170cc3979c8d01dc4a922e39c13ae50af69c6fed002e829f6f278"

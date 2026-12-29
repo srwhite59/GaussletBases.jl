@@ -90,3 +90,68 @@ end
     @test_throws "orthonormal" pair_energies(h, V, 2 .* down, down)
     @test_throws DimensionMismatch pair_energies(h, V, down[1:3, :], down)
 end
+
+# Files of PySCF, see data/make.py.
+_pyscf_packet(name) = read_external_cartesian_gto_packet(joinpath(@__DIR__, "data", name * ".toml"))
+
+# Hartree-Fock without the library: many steps with a mean of the old and the new density, from the lowest orbitals of h alone.
+function _hartree_fock_from_h(h, V, nup, ndn; steps = 120)
+    spins = nup == ndn ? (nup,) : (nup, ndn)          # with equal numbers both spins have the same orbitals
+    lowest(F, n) = eigen(Symmetric(F), 1:n).vectors
+    densities = map(n -> (C = lowest(h, n); C * C'), spins)
+    for _ in 1:steps
+        mean = h + Diagonal(V * (diag(first(densities)) + diag(last(densities))))
+        densities = map((P, n) -> (C = lowest(mean - V .* P, n); (P + C * C') / 2), densities, spins)
+    end
+    up, down = first(densities), last(densities)
+    n = diag(up) + diag(down)
+    return dot(h, up + down) + (n' * V * n - dot(up, V .* up) - dot(down, V .* down)) / 2, up
+end
+
+@testset "Hartree-Fock matching and neutral atoms: LiH, and lithium alone in its basis" begin
+    distance = 3.015
+    nuclei = (; atom_symbols = ["Li", "H"], nuclear_charges = [3.0, 1.0], atom_locations = [(0.0, 0.0, -distance / 2), (0.0, 0.0, distance / 2)], nup = 2, ndn = 2)
+    system = cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 3),
+        supplement = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1))
+    h, V = one_body_hamiltonian(system.hamiltonian), system.hamiltonian.electron_electron_ida
+    lih, li, li_atom, h_atom = _pyscf_packet.(("lih", "li", "li_atom", "h_atom"))
+    @test lih.provenance.external_cartesian_gto.energy ≈ -7.986061590719936 atol = 1.0e-10
+    @test length(lih.alpha.energies) == 2 && lih.alpha.energies[1] < lih.alpha.energies[2] < 0
+
+    # The density of the atoms: its field in h, its energy in V, and a constant that joins the two.
+    screening = neutral_atom_screening(system, [li_atom, h_atom])
+    density = sum(((atom, place),) -> begin
+            moved = GaussletBases._moved(atom.probes, place)
+            C = gto_overlap_matrix(system, moved) * atom.alpha.coefficients
+            vec(C .^ 2 * atom.alpha.occupations)
+        end, zip((li_atom, h_atom), nuclei.atom_locations))
+    # Half the repulsion of this density with itself, from PySCF: 5.280533812739 Ha. The library fits the densities, and allows 1e-6 Ha for it.
+    @test screened_hartree_energy_constant(screening) ≈ dot(density, V, density) / 2 - 5.280533812739 atol = 1.0e-6
+
+    for (reference, options, electrons) in ((lih, (; atoms = [li_atom, h_atom]), (2, 2)), (lih, (;), (2, 2)),
+            (li, (; atoms = [li_atom, nothing], center_weights = [1, 0], shift = (0, 0, -distance / 2)), (2, 1)))
+        matched = match_hartree_fock(system, reference; options...)
+        @test (size(matched.up, 2), size(matched.down, 2)) == electrons && minimum(matched.captures) > 0.9999
+        @test matched.interaction == V && one_body_hamiltonian(matched) == matched.one_body && issymmetric(matched.matching)
+        # The orbitals of the reference solve the new Hamiltonian, and its energy is that of the reference.
+        energy, up = _hartree_fock_from_h(matched.one_body, V, electrons...)
+        @test energy + matched.constant ≈ reference.provenance.external_cartesian_gto.energy atol = 1.0e-8
+        @test matched.energy == reference.provenance.external_cartesian_gto.energy
+        packet = GaussletBases._moved(reference.probes, get(options, :shift, (0.0, 0.0, 0.0)))
+        projected = svd(gto_overlap_matrix(system, packet) * reference.alpha.coefficients).U
+        @test norm(up - projected * projected') < (electrons == (2, 2) ? 1.0e-6 : 1.0e-3)
+        @test rank(matched.matching; atol = 1.0e-7) <= 2 * maximum(electrons)
+    end
+    @test norm(match_hartree_fock(system, lih; atoms = [li_atom, h_atom]).matching) < norm(match_hartree_fock(system, lih).matching)
+    @test match_hartree_fock(system, lih; energy = -8.0).energy == -8.0
+
+    @test_throws "not those of the system" match_hartree_fock(system, li)
+    @test_throws "not those of the system" match_hartree_fock(system, li; center_weights = [1, 0])
+    @test_throws "2 nuclei, but 1 atoms" neutral_atom_screening(system, [li_atom])
+    @test_throws "at least one atom" neutral_atom_screening(system, [nothing, nothing])
+    @test_throws "at the origin" neutral_atom_screening(system, [lih, h_atom])
+    bare = ExternalGTOOrbitalPacket(lih.probes, lih.S_GG, ExternalGTOOrbitalSpinBlock(:restricted, lih.alpha.coefficients, lih.alpha.occupations))
+    @test_throws "no orbital energies" match_hartree_fock(system, bare; energy = -7.98)
+    @test_throws "has no energy" match_hartree_fock(system, bare)
+    @test_throws "must be full" match_hartree_fock(system, li_atom; center_weights = [1, 0], shift = (0, 0, -distance / 2))
+end
