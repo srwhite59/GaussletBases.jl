@@ -1,0 +1,69 @@
+using GaussletBases
+using LinearAlgebra
+using Test
+
+# What a Cartesian basis says about its functions, and its matrix for any potential. Each kind of basis is checked against what the
+# library computes in another way: overlaps with very narrow and very wide Gaussians, and the matrices of the Hamiltonian.
+@testset "The functions of a Cartesian basis" begin
+    orbital(powers, center, exponent) = CartesianGaussianShellOrbitalRepresentation3D("$powers $center $exponent", powers, center, [exponent], [1.0],
+        :axiswise_normalized_cartesian_gaussian)
+    gaussians(orbitals) = CartesianGaussianShellSupplementRepresentation3D(:test, orbitals, (;))
+    points = [0.0 0.0 0.0; 0.3 -0.2 0.5; 1.1 0.4 -0.9; -0.05 0.02 1.35]
+
+    # The overlap with a very narrow Gaussian is its integral times the value of the function at its center. A very wide one is constant
+    # where the functions are, so its overlaps give their integrals.
+    function values_from_overlaps(basis, exponent = 1.0e9)
+        probes = gaussians([orbital((0, 0, 0), Tuple(points[p, :]), exponent) for p in axes(points, 1)])
+        return transpose(gto_overlap_matrix(basis, probes)) / ((2exponent / pi)^0.75 * (pi / exponent)^1.5)
+    end
+    integrals_from_overlaps(basis, exponent = 1.0e-9) =
+        vec(gto_overlap_matrix(basis, gaussians([orbital((0, 0, 0), (0.0, 0.0, 0.0), exponent)]))) / (2exponent / pi)^0.75
+
+    function check(basis, count, gausslets)
+        position = position_matrices(basis)
+        @test size(position.x) == (count, count) && gausslet_range(basis) == 1:gausslets
+        @test evaluate_basis(basis, points) ≈ values_from_overlaps(basis) rtol = 1.0e-6
+        @test integral_weights(basis) ≈ integrals_from_overlaps(basis) rtol = 1.0e-6
+        @test centers(basis) == [diag(position.x) diag(position.y) diag(position.z)]
+        @test norm(potential_matrix(basis, (x, y, z) -> 1.0) - I) < 2.0e-7
+        for (axis, matrix) in enumerate(position)
+            @test norm(potential_matrix(basis, (r...) -> r[axis]) - matrix) < 2.0e-7
+        end
+    end
+
+    hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
+    basis = (; core_spacing = 0.4, radius = 6.0, q = 3)
+    atom = cartesian_base_working_basis(hydrogen; basis)
+    check(atom, 157, 157)
+    attraction = cartesian_base_hamiltonian(hydrogen; basis).nuclear_attraction_unit_by_center[1]
+    @test norm(potential_matrix(atom, (x, y, z) -> -1 / sqrt(x^2 + y^2 + z^2)) - attraction) < 1.0e-8
+
+    # Two unlike atoms, without and with Gaussians of their own. The attraction is linear in the charges.
+    z, Z, expansion = [-1.0, 2.0], [3.0, 1.0], coulomb_gaussian_expansion()
+    molecule = cartesian_collinear_working_basis(z, Z; core_spacing = 0.4, transverse_spacing = 0.4, padding_parallel = 3.0,
+        padding_transverse = 3.0, core_side = 3, angular_reference_count = 3, outer_face_count = 3, tail_spacing = 2.8,
+        angular_resolution_scale = 1.4, expansion)
+    supplement = gaussians([orbital((0, 0, 0), (0.0, 0.0, -1.0), 40.0), orbital((0, 0, 1), (0.0, 0.0, -1.0), 2.0), orbital((0, 0, 0), (0.0, 0.0, 2.0), 6.0)])
+    system, doubled = [cartesian_residual_gto_mwg_system(molecule, z, charges; supplement, expansion) for charges in (Z, 2Z)]
+    n = molecule.terminal_basis.final_dimension
+    check(molecule, n, n)
+    check(system, n + 3, n)
+    attraction = doubled.hamiltonian.one_body - system.hamiltonian.one_body
+    potential(x, y, z) = -3 / sqrt(x^2 + y^2 + (z + 1)^2) - 1 / sqrt(x^2 + y^2 + (z - 2)^2)
+    @test norm(potential_matrix(system, potential) - attraction) < 2.0e-7
+
+    # The older bases: lattice functions with residual Gaussians, a molecule, and a nested atom.
+    lattice(map) = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = map, reference_spacing = 1.0))
+    older = ordinary_cartesian_qiu_white_operators(lattice(fit_asinh_mapping_for_strength(s = 0.4, npoints = 9, xmax = 6.0)),
+        legacy_atomic_gaussian_supplement("He", "cc-pVDZ"; lmax = 1); expansion, Z = 2.0)
+    check(older, size(older.interaction_matrix, 1), 729)
+    check(bond_aligned_homonuclear_qw_basis(bond_length = 1.4, core_spacing = 0.7, xmax_parallel = 4.0, xmax_transverse = 3.0, bond_axis = :z), 441, 441)
+    nested = lattice(white_lindsey_atomic_mapping(Z = 2.0, d = 0.2, tail_spacing = 10.0))
+    check(one_center_atomic_full_parent_fixed_block(nested; nside = 5), 321, 321)
+
+    # What has no integral, or no meaning, stops.
+    @test_throws ArgumentError potential_matrix(atom, (x, y, z) -> NaN)
+    @test_throws ArgumentError potential_matrix(atom, (x, y, z) -> 1 / (x^2 + y^2 + z^2)^2)
+    @test_throws ArgumentError evaluate_basis(atom, [0.0 0.0])
+    @test_throws ArgumentError position_matrices((; a = 1))
+end

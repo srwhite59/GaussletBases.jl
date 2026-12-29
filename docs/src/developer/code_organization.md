@@ -117,7 +117,8 @@ their Hamiltonians.
 | A coordinate map | `foundation/mappings.jl`: a type with methods for `uofx`, `xofu`, `dudx`, `du2dx2`. The nested code picks its maps itself, in `_cartesian_one_center_parent_mapping`, `_cartesian_center_list_parent_axis` and `cartesian_collinear_working_basis` | `core`, `radial`, `cartesian` |
 | A set of angular points | give points and weights to `coiflet_angular_profile`, or add them to `data/angular/cubature_sphere_points.toml` | `angular_public` |
 | A one-electron operator for radial or angular gausslets | `radial/operators.jl`; `build_atomic_injected_angular_cartesian_moments` as a model | `radial`; `angular` |
-| A one-electron operator for nested gausslets | `pqs_source_box_low_order_materialization.jl`; for the residual Gaussians, `non_nuclear_blocks.jl` | `cartesian` |
+| A one-electron potential for nested gausslets | no change needed: `potential_matrix` takes any function of x, y and z (`cartesian_functions.jl`) | `cartesian` |
+| Another one-electron operator for nested gausslets | `pqs_source_box_low_order_materialization.jl`; for the residual Gaussians, `non_nuclear_blocks.jl` | `cartesian` |
 | The choice of residual Gaussians, or their part of V | `residual_basis.jl`, or `mwg_interaction.jl` | `cartesian`, `misc` |
 | The division into cores, shells and slabs | `terminal_geometry.jl` | `cartesian`, `pqs_release` |
 | The number of functions along a bond | `_nested_diatomic_choose_shell_axis_retain_count` in `cartesian_nested_diatomic.jl` | `cartesian`, `pqs_release` |

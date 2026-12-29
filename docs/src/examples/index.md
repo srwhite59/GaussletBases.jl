@@ -52,6 +52,12 @@ only. See [Projected q-shells (PQS)](../manual/projected_q_shells.md) for scope
 and the [Export layer](../reference/export.md#cartesian-base-hamiltonian) for
 the facade contract.
 
+For a problem of your own with one electron, start from:
+
+- `42_your_own_potential.jl`
+
+It takes the potential from a Julia function: a harmonic trap, a screened nucleus, and an atom in an electric field.
+
 The v0.2 public validation examples are:
 
 - `40_screened_hartree_fixed_density.jl`

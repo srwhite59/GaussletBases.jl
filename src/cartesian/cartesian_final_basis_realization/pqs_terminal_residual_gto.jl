@@ -236,7 +236,8 @@ end
 
 function _r3a_qw_orbital(orbital)
     orbital.primitive_normalization === :axiswise_normalized_cartesian_gaussian ||
-        throw(ArgumentError("R3-A QW donor requires axiswise-normalized Cartesian Gaussian primitives"))
+        throw(ArgumentError("Gaussian $(orbital.label): its primitives must be normalized Cartesian Gaussians " *
+            "(primitive_normalization = :axiswise_normalized_cartesian_gaussian)"))
     ctor = getfield(_GB_PARENT, :_AtomicCartesianShellOrbital3D)
     lx, ly, lz = orbital.angular_powers
     return ctor(orbital.label, lx, ly, lz, orbital.exponents, orbital.coefficients,

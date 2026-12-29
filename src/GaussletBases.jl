@@ -1,6 +1,7 @@
 module GaussletBases
 
-export evaluate_basis, evaluate_angular_basis, real_spherical_harmonic, angular_moments, atomic_interaction,
+export position_matrices, potential_matrix, gausslet_range,
+       evaluate_basis, evaluate_angular_basis, real_spherical_harmonic, angular_moments, atomic_interaction,
        atomic_contact_integrals,
        materialize_atomic_contact_integrals, write_atomic_contact_integrals_jld2
 
@@ -968,6 +969,7 @@ include("cartesian/cartesian_gto_probes.jl")
 include("cartesian/cartesian_external_gto_import.jl")
 include("cartesian/cartesian_external_gto_interchange.jl")
 include("cartesian/cartesian_qw_hybrid_representation.jl")
+include("cartesian/cartesian_functions.jl")
 include("cartesian/gaussian_coulomb_reference.jl")
 include("cartesian/hamiltonian_corrections.jl")
 include("cartesian/bond_aligned_diatomic_geometry.jl")

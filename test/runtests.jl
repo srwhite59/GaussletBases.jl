@@ -915,6 +915,7 @@ end
 if _test_group_enabled(:cartesian)
     include(joinpath(@__DIR__, "driver_public", "cartesian_base_hamiltonian_runtests.jl"))
     include(joinpath(@__DIR__, "driver_public", "cartesian_residual_gto_mwg_system_runtests.jl"))
+    include(joinpath(@__DIR__, "driver_public", "cartesian_functions_runtests.jl"))
 end
 
 # Each of these longer files has names of its own, so each gets a module of its own.
@@ -963,6 +964,7 @@ if _test_group_enabled(:examples)
     @test _run_example_script("15_atomic_hydrogen_ylm.jl")
     @test _run_example_script("39_pqs_h2plus.jl")
     @test _run_example_script("40_screened_hartree_fixed_density.jl")
+    @test _run_example_script("42_your_own_potential.jl")
 end
 
 if _RUN_SLOW_TESTS

@@ -115,7 +115,9 @@ end
 Return the exact overlap matrix `S_BG = <B|G>` between a supported Cartesian
 working basis `B` and a legacy Gaussian probe family `G`.
 
-`working` may be a `CartesianBasisRepresentation3D`, a supported public
+`working` may be the result of `cartesian_base_working_basis`,
+`cartesian_collinear_working_basis` or `cartesian_residual_gto_mwg_system`, a
+`CartesianBasisRepresentation3D`, a supported public
 Cartesian basis object such as a bond-aligned ordinary basis or nested fixed
 block, a `MappedUniformBasis` interpreted as its 3D Cartesian direct product, or
 an `OrdinaryCartesianOperators3D`, with or without residual Gaussians. `probes` may be a legacy Gaussian
@@ -133,6 +135,9 @@ function gto_overlap_matrix(working, probes; block_indices = nothing)
     indices === nothing && return overlap
     return Matrix{Float64}(overlap[indices, :])
 end
+
+gto_overlap_matrix(base::NamedTuple, probes; block_indices = nothing) =
+    gto_overlap_matrix(_working_basis(base), probes; block_indices)
 
 function gto_overlap_matrix(
     working::_CartesianResidualGTOMWGSystem,
