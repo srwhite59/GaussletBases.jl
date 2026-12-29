@@ -683,6 +683,9 @@ end
     @test cleaned.diagnostics.kept_norm ≈ 0.8 atol = 1.0e-14
     @test transfer_orbitals([3.0 1.0; 4.0 -2.0], contraction).diagnostics.kept_norm ≈ 0.8 atol = 1.0e-14
     @test transfer_orbitals([3.0, 4.0], contraction).diagnostics.kept_norm ≈ hypot(0.6, 0.64) atol = 1.0e-14
+    # The scale of an orbital does not matter: the target below has nothing of the second one.
+    first_only = CartesianBasisProjector3D([1.0 0.0; 0.0 0.0], diagnostics)
+    @test all(transfer_orbitals([1.0 0.0; 0.0 scale], first_only).diagnostics.kept_norm == 0 for scale in (1.0, 1.0e-8, 1.0e-13))
     # Two orbitals in a target with one function: one combination is lost, whatever the overlap.
     one_function = CartesianBasisProjector3D([0.6 0.8], CartesianBasisTransferDiagnostics(2, 1, :test, nothing))
     @test transfer_orbitals([1.0 1.0; 0.0 1.0], one_function).diagnostics.kept_norm == 0

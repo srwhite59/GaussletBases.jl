@@ -30,9 +30,9 @@ nuclei = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
 basis = (; q = 5, core_spacing = 0.3, xmax_parallel = 10.7, xmax_transverse = 10.0)
 gaussians = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1)
 
-molecule = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = gaussians).hamiltonian
-h = one_body_hamiltonian(molecule)
-V = molecule.electron_electron_ida
+molecule = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = gaussians)
+h = one_body_hamiltonian(molecule.hamiltonian)          # kinetic energy and the nuclei
+V = molecule.hamiltonian.electron_electron_ida          # repulsion between the electrons
 
 # Both electrons are in one orbital c. Each feels the density of the other, c .^ 2.
 function hartree_fock(h, V)
@@ -45,7 +45,7 @@ function hartree_fock(h, V)
     end
     error("Hartree-Fock did not converge")
 end
-println(hartree_fock(h, V) + nuclear_repulsion(molecule), " Ha")
+println(hartree_fock(h, V) + nuclear_repulsion(molecule.hamiltonian), " Ha")
 ```
 
 After about 15 seconds it prints −1.13325 Ha. The exact Hartree–Fock energy is −1.13363 Ha, and the basis has 945 functions.

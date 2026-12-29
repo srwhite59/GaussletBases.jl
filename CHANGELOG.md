@@ -34,22 +34,35 @@
 - A radial basis is built five times faster, in 2 seconds instead of 10. The functions are the same to the last bit.
 
 ### Numbers that change
+Each point says what one change does. A calculation can meet several of them.
+
 - Radial integrals of 1/r are taken panel by panel, up to the kink at equal radii. Version 0.2.1 summed over grid points.
-  Its Hartree–Fock energies in a fine basis are too high, by 0.3 µHa for He, 0.6 for Li, 1.0 for Be and 7.9 for Ne. A
-  radial grid of your own still gets the sum.
+  Its Hartree–Fock energies in a fine basis are too high, by 0.3 µHa for He, 0.6 for Li, 1.0 for Be and 7.9 for Ne. In coarse
+  bases it can be more: 48 µHa for two s electrons in the basis of example 18. A radial grid of your own still gets the sum,
+  and so does a grid that is put together again from the points and weights of another one. Keep the grid itself.
+- `radial_quadrature` gives other points, for a usual basis of He 8,240 instead of 4,417. So all radial integrals move a
+  little: the energy of hydrogen in example 4 by 3 × 10⁻⁹ Ha. The largest elements of V, between narrow functions at the
+  nucleus, move by about one percent. Matrices of 1/r² between the simple functions of which a basis is made
+  (`primitive_set`) depend strongly on the grid, because some of these functions are not zero at the nucleus. Take
+  `centrifugal_matrix(basis, grid; l)` instead, as example 14 now says.
 - Residual Gaussians are kept if their eigenvalue is above 10⁻⁸, before above 10⁻⁶. So a basis can hold a few more
   functions, and its energy can move by some millihartree. C₂ at R = 2.35 bohr with `ns = 5` goes from 2,119 to 2,121
   functions, and its Hartree–Fock energy rises by 2.6 mHa.
 - `atomic_ida_two_electron_problem` now holds the complete interaction, in which both electrons can change their
   spherical harmonics. Before, p and d functions did not lower the energy of He at all. With the same radial functions
   it goes from −2.87895 to −2.90040 Ha with p functions, and to −2.90263 Ha with d functions. With s functions alone
-  nothing changes.
+  this repair changes nothing.
 - The Hartree–Fock reference that `build_atomic_injected_angular_hf_style_benchmark` gives for comparison now has the
   complete exchange. It changes for every atom with occupied p functions: for Ne from −126.704 to −128.547, for Mg from
-  −196.982 to −199.615 Ha. The energies of the angular gausslets themselves do not change. There is a warning now if one of
+  −196.982 to −199.615 Ha. This repair does not change the energies of the angular gausslets themselves. They move a little
+  for two other reasons: the radial integrals above, by 14 µHa for Ne in a coarse basis, and the larger number of terms that
+  the last section of this version describes. There is a warning now if one of
   the two Hartree–Fock iterations does not converge, and one if a shell is partly filled, as in C or O: then the reference
   is in another state than the angular gausslets. The fields `projected_exact_interaction` and `exact_interaction` of
-  the result are gone, because they held incomplete interactions.
+  the result are gone, because they held incomplete interactions. `exact_scf_result` now has the energy, its history, the
+  convergence and the orbital energies. For the density, the Fock matrix and the orbitals of the reference, which it held too,
+  call `uhf_scf(result.exact_ida_reference; nalpha, nbeta)`. The call stops if the radial operators and the one-body
+  benchmark belong to different atoms.
 - `lanczos_ground_state` no longer fails after a few hundred steps with a message from LAPACK.
 - `write_fullida_dense_jld2`, `write_sliced_ham_jld2` and `write_atomic_hamv6_jld2` print a warning if the atom has p,
   d, … functions, because their files can hold only a part of the interaction. The files say so too, in
@@ -59,8 +72,8 @@
   `bond_aligned_diatomic_nested_fixed_block`). With `interaction_treatment = :mwg` the interaction between gausslets and
   Gaussians came out too large there, since April 30, 2026 for two atoms and since May 3 for one: several times too large,
   and until May 2 by factors of 100 and more. With `:ggt_nearest` it is copied from the nearest gausslet, which is crude.
-  `cartesian_residual_gto_mwg_system` replaces both. On the full product grid, and for nested blocks without Gaussians,
-  nothing changes. Old runs can be repeated with version 0.2.1.
+  `cartesian_residual_gto_mwg_system` replaces both. The full product grid and nested blocks without Gaussians are not
+  affected. Old runs can be repeated with version 0.2.1.
 - Gaussian basis sets are read completely. Before, a shell with several columns of coefficients was skipped: cc-pVDZ of B,
   C, O, F and Ne kept one s function of three, and the set `cc-pVDZ-uncon` of N lost two. In cc-pV5Z of Cr the last shell
   (l = 6) was lost. The reader now stops at a line that it cannot read. With `uncontracted = true` each primitive counts
@@ -106,6 +119,10 @@
   version 0.2.1 repeats old runs with the other choice.
 
 ### Changed
+- `cartesian_residual_gto_mwg_system` for nuclei on a line also takes a set from
+  `legacy_bond_aligned_heteronuclear_gaussian_supplement` as it is, and `one_body_hamiltonian` and `nuclear_repulsion` accept its
+  Hamiltonian.
+- `build_atomic_injected_angular_hfdmrg_hf_adapter` warns if it gets `maxiter`, `damping` or `tol`, which never had an effect.
 - The calls for one atom or two equal atoms say which call takes other nuclei. The keyword `supplemented` of
   `cartesian_base_working_basis` has no effect any more, because both ways check the input alike.
 
@@ -165,7 +182,8 @@
 - Files of a molecule with residual Gaussians record the family of the gausslets, `reference_spacing` and `tail_spacing`,
   the spacings of the lattice in the middle and far from the nuclei. Without them a basis with other values than 1 and 10
   bohr could not be rebuilt from its file. Files of contact integrals record the signs of the harmonics. Files of H₂ at
-  one geometry no longer hold a fixed number, `h2_self_coulomb_reference`, that was not computed.
+  one geometry no longer hold a fixed number, `h2_self_coulomb_reference`, that was not computed, nor the list
+  `validation_check_labels`. Both entries are missing in all new files, so programs that read them must look first.
 - Residual Gaussians of uncontracted sets with very narrow functions, such as cc-pV5Z of Ne, can be built. Before, the call
   stopped, because the grid on which they are made orthonormal was a little too coarse. With the finer grid, matrix
   elements of sets with narrow functions change by up to 10⁻⁶ Ha, energies by less than 10⁻⁸ Ha.
@@ -181,7 +199,8 @@
   read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 60 Ha instead of 36.
 - The numerical integrals behind `backend = :numerical_reference` missed Gaussian factors with exponents above about 10⁵:
   they gave 0 when no point of the grid met the Gaussian. Now each such Gaussian gets a fine enough grid. The reference
-  energy of H in example 29 goes from −0.4911784 to −0.4911747 Ha, and the example takes a tenth of the time.
+  energy of H in example 29 goes from −0.4911784 to −0.4911747 Ha with 135 Gaussians for 1/r, and the example takes a tenth
+  of the time. The energies of examples 24 and 25 fall by 1 µHa for the same reason.
 - `basis_representation` of a normal radial basis needs seconds and 1 GB. Before, it asked for up to 52 GB for Ne and more
   for heavier atoms, and its integrals on the half line were correct only to about 10⁻⁶.
 - Several functions stop where they used to go on without a word: numerical integrals that are not converged on the
@@ -190,10 +209,17 @@
   nothing reads. For one atom these recipes used to leave out `nesting`. So `QWRGResidualSpaceDiagnostics` no longer has
   the two fields that counted raised and dropped eigenvalues.
 - `ordinary_cartesian_projected_gaussian_target` takes two electrons for each orbital by default instead of one, because
-  the Fock matrix that uses them is that of closed shells.
+  the Fock matrix that uses them is that of closed shells. The scale of an orbital no longer matters. Before, twice the
+  coefficients gave 16 times the repulsion. The sum of Gaussians for 1/r is that of the operators.
+- Example 20 compares the exchange matrix with a direct sum that had two indices in the wrong order. If you copied it, take the
+  new order: `angular_kernels[…][left_channel, left_source, right_source, right_channel]`. `exchange_matrix` was right.
 - `transfer_orbitals` says how much of the orbitals the target basis holds: `result.diagnostics.kept_norm` is 1 if nothing
   is lost. Before, it made orbitals orthonormal again without a word about their loss. The number replaces six entries of
-  `CartesianBasisTransferDiagnostics`, four of which were always zero or not a number.
+  `CartesianBasisTransferDiagnostics`, four of which were always zero or not a number: `source_self_overlap_error`,
+  `target_self_overlap_error`, `projector_residual_inf`, `transferred_residual_inf`, `source_metric_trace` and
+  `target_metric_trace`.
+- `basis_representation` of the operators from `ordinary_cartesian_qiu_white_operators` holds only what the overlaps need. Its
+  `parent_data` lost 13 inner entries, among them stored overlaps. `cross_overlap` and `gto_overlap_matrix` give these.
 - With Julia 1.13 the installation no longer warns about the version of the package SHA.
 - `basis_representation` and `gto_overlap_matrix` also work for the operators of `ordinary_cartesian_qiu_white_operators`
   without residual Gaussians, and `cross_overlap` for their representations. Before, they stopped with an error.

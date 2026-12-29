@@ -53,8 +53,8 @@ end
 
     # The table for 21 radial functions: energy against the one with spherical harmonics, and spread of the 2p energies, in microhartree.
     # `tails` and `odd_even_kmax` are not printed. They stand in the programs of the paper.
-    # The energy with spherical harmonics is that of a separate program with accurate radial integrals. The paper's -128.5460448678 used
-    # sums over a grid and is 67 microhartree higher. The differences in the table do not change.
+    # The energy with spherical harmonics is that of a separate program with accurate radial integrals. With sums over a grid it is
+    # -128.5460448678. The differences in the table are the same in both ways.
     radial = radial_operators(0.45, 15.0; tails = 4, odd_even_kmax = 4)
     spherical = closed_shell_atom_hartree_fock(radial, (2, 1))
     @test spherical ≈ -128.5461115626 atol = 2.0e-10 rtol = 0

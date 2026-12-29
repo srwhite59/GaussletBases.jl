@@ -459,11 +459,13 @@ function egoi_stationary_hamiltonian_correction(
 end
 
 """
-    ordinary_cartesian_projected_gaussian_target(operators, gaussians, coefficients; indices = nothing, occupations, expansion, max_orbitals = 64)
+    ordinary_cartesian_projected_gaussian_target(operators, gaussians, coefficients; indices = nothing, occupations,
+                                                 expansion = operators.expansion, max_orbitals = 64)
 
 Prepares chosen orbitals for a correction in the older bases of `ordinary_cartesian_qiu_white_operators`. The orbitals are the columns of
-`coefficients` in the Gaussians, or those that `indices` picks. They are projected on the basis and normalized, and their exact repulsion
-integrals are computed, not divided by anything. `occupations` are the numbers of electrons in them, both spins together, 2 if not given.
+`coefficients` in the Gaussians, or those that `indices` picks. Each is normalized, so the scale of a column does not matter. They are
+projected on the basis and normalized there too, and their exact repulsion integrals are computed, not divided by anything. The sum for 1/r
+is that of `operators`, and the call stops at another one. `occupations` are the numbers of electrons in them, both spins together, 2 if not given.
 `diagnostics` says how much of each orbital the basis holds.
 """
 function ordinary_cartesian_projected_gaussian_target(
@@ -472,9 +474,11 @@ function ordinary_cartesian_projected_gaussian_target(
     coefficients::AbstractMatrix{<:Real};
     indices = nothing,
     occupations = nothing,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
+    expansion::CoulombGaussianExpansion = operators.expansion,
     max_orbitals = 64,
 )
+    expansion.coefficients == operators.expansion.coefficients && expansion.exponents == operators.expansion.exponents ||
+        throw(ArgumentError("expansion is not the sum for 1/r of the operators. Leave it out to take theirs"))
     coefficient_matrix = Matrix{Float64}(coefficients)
     selected_indices =
         indices === nothing ? collect(axes(coefficient_matrix, 2)) : Int[Int(index) for index in indices]
@@ -488,6 +492,13 @@ function ordinary_cartesian_projected_gaussian_target(
     size(overlap, 2) == size(target_coefficients, 1) || throw(
         DimensionMismatch("Gaussian target coefficient row count must match supplement orbital count"),
     )
+    gaussians = basis_representation(supplement)
+    gaussian_overlap = _cartesian_supplement_cross_overlap(gaussians, gaussians)
+    for column in eachcol(target_coefficients)
+        square = dot(column, gaussian_overlap, column)
+        square > 0 || throw(ArgumentError("a column of the coefficients is not an orbital: the square of its norm is $square"))
+        column ./= sqrt(square)
+    end
     raw_projected_orbitals = Matrix{Float64}(overlap * target_coefficients)
     raw_projected_gram = transpose(raw_projected_orbitals) * raw_projected_orbitals
     raw_projected_norms = Float64[

@@ -143,7 +143,12 @@ end
 
 # The smallest singular value of the overlap matrix on the space of the source orbitals C, from C and the product with them.
 function _cartesian_kept_norm(source_coefficients::AbstractVecOrMat{<:Real}, transferred::AbstractMatrix{<:Real})
-    factors = svd(_cartesian_coefficients_matrix(source_coefficients))
+    # An orbital counts whatever its scale, so each column is normalized before the rank is found.
+    norms = [norm(column) for column in eachcol(_cartesian_coefficients_matrix(source_coefficients))]
+    used = findall(>(0.0), norms)
+    isempty(used) && return nothing
+    factors = svd(_cartesian_coefficients_matrix(source_coefficients)[:, used] ./ norms[used]')
+    transferred = transferred[:, used] ./ norms[used]'
     nonzero = findall(>(1.0e-12 * maximum(factors.S; init = 0.0)), factors.S)
     isempty(nonzero) && return nothing
     # More orbitals than functions of the target: some combination of them is lost completely.

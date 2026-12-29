@@ -352,6 +352,7 @@ end
 
 """
     build_atomic_fixed_radial_angular_sequence(radial_operators, numbers; nelec, beta = 2.0, l_inject = :auto, interaction_lmax = :auto)
+    build_atomic_fixed_radial_angular_sequence(radial_basis, grid, numbers; Z, lmax = 1, kwargs...)
 
 The same atom with several numbers of points on the sphere, for example `[12, 18, 32]`. Orbitals of one can start the calculation with the
 next, because the overlaps between the angular functions are kept too. The result is an [`AtomicFixedRadialAngularSequence`](@ref).
@@ -434,7 +435,7 @@ function build_atomic_fixed_radial_angular_sequence(
     grid::RadialQuadratureGrid,
     N_sph_values::AbstractVector{<:Integer};
     Z::Real,
-    lmax::Int = 0,
+    lmax::Int = 1,
     approximation::AbstractDiagonalApproximation = IntegralDiagonal(),
     kwargs...,
 )
