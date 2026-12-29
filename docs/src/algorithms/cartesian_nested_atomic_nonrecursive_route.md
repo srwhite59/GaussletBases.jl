@@ -78,8 +78,9 @@
    - the transformed fixed-fixed packet
    Code: `src/cartesian/cartesian_nested_faces.jl`
 
-9. Stop here. Residual Gaussians are no longer added to this fixed block, because their interaction was
-   combined without the weights of step 7. So for atoms no function of the library makes a Hamiltonian from it.
+9. Stop here. Residual Gaussians are no longer added to this fixed block. With `:mwg` their interaction was
+   combined without the weights of step 7, and with `:ggt_nearest` it was copied from the nearest gausslet.
+   So for atoms no function of the library makes a Hamiltonian from it.
    The newer nested basis of projected q-shells has both: `cartesian_base_hamiltonian` without Gaussians and
    `cartesian_residual_gto_mwg_system` with them. For Gaussians on the full product grid see
    [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md)
