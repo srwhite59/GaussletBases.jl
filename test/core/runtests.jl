@@ -210,10 +210,15 @@ end
     for add_gaussians in (nested_cartesian_operators, ordinary_cartesian_qiu_white_operators)
         @test_throws "cartesian_residual_gto_mwg_system" add_gaussians(atom, supplement)
     end
-    # The block holds V, so it must get the same sum for 1/r as the attraction to the nuclei.
-    operators(expansion) = ordinary_cartesian_qiu_white_operators(result.fixed_block; expansion, nuclear_charges = [1.0, 1.0])
-    @test operators(coulomb_gaussian_expansion()).interaction_matrix ≈ result.fixed_block.pair_sum atol = 1.0e-12
-    @test_throws ArgumentError operators(coulomb_gaussian_expansion(doacc = false))
+    # The block holds V, so it must get the same sum for 1/r as the attraction to the nuclei. In a box of 25 bohr the gausslets at the
+    # corners are so wide that both sums give them the same repulsion.
+    large_box = bond_aligned_diatomic_nested_fixed_block(bond_aligned_diatomic_nested_fixed_source(bond_aligned_homonuclear_qw_basis(
+        family = :G10, bond_length = 1.4, core_spacing = 0.6, xmax_parallel = 25.0, xmax_transverse = 25.0, bond_axis = :z)))
+    for block in (result.fixed_block, large_box.fixed_block)
+        operators(expansion) = ordinary_cartesian_qiu_white_operators(block; expansion, nuclear_charges = [1.0, 1.0])
+        @test operators(coulomb_gaussian_expansion()).interaction_matrix ≈ block.pair_sum atol = 1.0e-12
+        @test_throws "another sum" operators(coulomb_gaussian_expansion(doacc = false))
+    end
 end
 
 @testset "Bond-aligned diatomic endcap diagnostics" begin
