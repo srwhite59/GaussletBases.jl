@@ -12,7 +12,7 @@
 - `atomic_contact_integrals`, `materialize_atomic_contact_integrals` and `write_atomic_contact_integrals_jld2`: the
   integrals of φ_i² φ_j² and φ_i³ φ_j for an atom in angular gausslets.
 - The pieces of an atom, for programs that build something new from them. `evaluate_basis` gives the values and slopes of
-  the functions of any one-dimensional basis, `real_spherical_harmonic` a harmonic in any direction, with its sign written
+  the functions of a one-dimensional basis, `real_spherical_harmonic` a harmonic in any direction, with its sign written
   down, `angular_moments` the integrals of localized functions on a sphere with the harmonics, and `atomic_interaction` the
   interaction between the electrons. `multipole` now accepts any L, and `SpherePointSet` points of your own.
 
