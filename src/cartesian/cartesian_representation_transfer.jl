@@ -6,7 +6,8 @@ What is known about a transfer between two Cartesian bases:
 - `source_dimension` and `target_dimension`,
 - `transfer_path`: how the overlap of the two bases was made,
 - `kept_norm`: the smallest norm that a normalized combination of the source orbitals still has in the target basis. It
-  is 1 if the target holds them completely, and `nothing` for a transfer matrix without orbitals.
+  is 1 if the target holds them completely, and `nothing` for a transfer matrix without orbitals. Normalized orbitals that
+  differ by less than 1e-12 count as one.
 """
 struct CartesianBasisTransferDiagnostics
     source_dimension::Int
@@ -157,10 +158,11 @@ function _cartesian_kept_norm(source_coefficients::AbstractVecOrMat{<:Real}, tra
 end
 
 function _cartesian_coefficients_matrix(source_coefficients::AbstractVector{<:Real})
-    return reshape(Float64[Float64(value) for value in source_coefficients], :, 1)
+    return _cartesian_coefficients_matrix(reshape(source_coefficients, :, 1))
 end
 
 function _cartesian_coefficients_matrix(source_coefficients::AbstractMatrix{<:Real})
+    all(isfinite, source_coefficients) || throw(ArgumentError("the coefficients of the orbitals must be finite numbers"))
     return Matrix{Float64}(source_coefficients)
 end
 

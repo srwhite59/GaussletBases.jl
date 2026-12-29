@@ -1250,8 +1250,9 @@ function build_atomic_injected_angular_hf_style_benchmark(
     interaction_lmax::Union{Symbol,Integer} = :auto,
 )
     mine = one_body.radial_operators
-    all(size(a) == size(b) && a ≈ b for (a, b) in ((mine.kinetic, radial_ops.kinetic), (mine.nuclear, radial_ops.nuclear))) ||
-        throw(ArgumentError("the radial operators are not those of the one-body benchmark: another nucleus or other radial functions"))
+    same(a, b) = size(a) == size(b) && isapprox(a, b; rtol = 1.0e-12)
+    same(mine.overlap, radial_ops.overlap) && same(mine.kinetic, radial_ops.kinetic) && same(mine.nuclear, radial_ops.nuclear) || throw(ArgumentError(
+        "the radial operators are not those of the one-body benchmark: another nucleus, other radial functions or another grid"))
     interaction, interaction_lmax_plan = _assemble_atomic_injected_angular_interaction_with_plan(
         radial_ops,
         one_body.angular_assembly;
