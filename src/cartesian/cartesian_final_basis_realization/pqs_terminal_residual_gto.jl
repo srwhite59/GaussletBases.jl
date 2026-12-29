@@ -189,8 +189,6 @@ function write_pqs_terminal_residual_gto_augmented_hamiltonian(
     lmax::Integer,
     uncontracted::Bool,
     width_filtering = nothing,
-    validation_check_labels = (),
-    h2_validation_self_coulomb = nothing,
 )
     Hamiltonian = getfield(_GB_PARENT, :CartesianIDAHamiltonian)
     hamiltonian isa Hamiltonian{Float64} ||
@@ -226,9 +224,6 @@ function write_pqs_terminal_residual_gto_augmented_hamiltonian(
         mwg_convention = :separable_moment_matched_density_normalized,
         one_body_source = :exact_transformed_raw_blocks,
         interaction_source = :weight_aware_residual_mwg_ida_blocks,
-        validation_check_labels = Symbol[Symbol(label) for label in validation_check_labels],
-        h2_self_coulomb_reference = isnothing(h2_validation_self_coulomb) ?
-            nothing : Float64(h2_validation_self_coulomb),
     )
     getfield(_GB_PARENT, :write_cartesian_ida_hamiltonian)(String(path), hamiltonian)
     getfield(_GB_PARENT, :jldopen)(String(path), "r+") do file

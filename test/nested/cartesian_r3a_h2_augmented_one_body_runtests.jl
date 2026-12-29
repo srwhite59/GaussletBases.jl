@@ -1307,7 +1307,6 @@ facade_elapsed = @elapsed @testset "R3 H2 supplemented Hamiltonian facade" begin
         :occupation_cutoff, :tau_neg_abs, :tau_neg_rel, :tau_merge_abs,
         :tau_merge_rel, :mwg_convention_version,
         :mwg_convention, :one_body_source, :interaction_source,
-        :validation_check_labels, :h2_self_coulomb_reference,
     )
     JLD2.jldopen(artifact, "r") do file
         @test haskey(file, "supplement_provenance")
@@ -1345,7 +1344,6 @@ facade_elapsed = @elapsed @testset "R3 H2 supplemented Hamiltonian facade" begin
         @test values[:tau_merge_abs] == 1.0e-12
         @test values[:tau_merge_rel] == 1.0e-12
         @test values[:interaction_source] === :weight_aware_residual_mwg_ida_blocks
-        @test values[:h2_self_coulomb_reference] == 0.4574161883692301
     end
 
     println("r3u_h2_facade_readback_deltas kinetic=", kinetic_delta,
@@ -1354,3 +1352,18 @@ facade_elapsed = @elapsed @testset "R3 H2 supplemented Hamiltonian facade" begin
 end
 
 println("cartesian_r3u_h2_facade_elapsed_s=", facade_elapsed)
+
+@testset "A file is enough to rebuild its basis" begin
+    supplement = (; basis_by_center = ["STO-3G", "STO-3G"], lmax = 0, uncontracted = false)
+    basis = (; ns = 4, core_spacing = 0.6, s_factor = 1.1, reference_spacing = 0.9, tail_spacing = 3.0,
+        xmax_parallel = 5.0, xmax_transverse = 3.0, coulomb_accuracy = :compact)
+    path = joinpath(mktempdir(), "h2.jld2")
+    ham = GaussletBases.cartesian_residual_gto_mwg_hamiltonian(FACADE_SYSTEM; basis, supplement, hamfile = path)
+    recipe = GaussletBases._plb_recipe_from_artifact(path)
+    @test (recipe.reference_spacing, recipe.tail_spacing) == (0.9, 3.0)
+    @test recipe.source_commit == GaussletBases._library_commit()
+    again = GaussletBases.cartesian_residual_gto_mwg_hamiltonian(GaussletBases._plb_system_spec(recipe);
+        basis = GaussletBases._plb_basis_spec(recipe), supplement)
+    @test again.kinetic == ham.kinetic
+    @test again.electron_electron_ida == ham.electron_electron_ida
+end

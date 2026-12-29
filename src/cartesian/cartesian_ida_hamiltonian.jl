@@ -411,6 +411,18 @@ function _cartesian_read_coulomb_expansion_summary(file;
 end
 
 """
+The Git commit of the library, with `-dirty` behind it if files were changed since. If the library is not a clone, or there is no
+Git, the number of its version. Files record it.
+"""
+function _library_commit()
+    folder = normpath(joinpath(@__DIR__, "..", ".."))
+    version = "version $(pkgversion(@__MODULE__))"
+    ispath(joinpath(folder, ".git")) && !isnothing(Sys.which("git")) || return version
+    command = `git --no-optional-locks -C $folder describe --always --abbrev=40 --exclude='*' --dirty`
+    return success(command) ? readchomp(command) : version
+end
+
+"""
     write_cartesian_ida_hamiltonian(path, ham::CartesianIDAHamiltonian)
 
 Write the minimal versioned Cartesian IDA Hamiltonian JLD2 artifact.
@@ -419,6 +431,7 @@ function write_cartesian_ida_hamiltonian(path, ham::CartesianIDAHamiltonian)
     jldopen(String(path), "w") do file
         file["artifact_kind"] = :cartesian_ida_hamiltonian
         file["format_version"] = 1
+        file["library_commit"] = _library_commit()
         file["kinetic"] = ham.kinetic
         file["nuclear_attraction_unit_by_center"] =
             _cartesian_ida_center_tensor(ham)
@@ -540,16 +553,16 @@ function _protected_localized_read_counts(file, dimension::Int)
     return _protected_localized_sector_counts(counts, dimension)
 end
 
+const _PROTECTED_LOCALIZED_FLOAT_DIAGNOSTICS = (:B_min, :B_median, :B_max, :F_S_F_identity_error,
+    :Z_S_M_Qperp_error, :Qperp_identity_error, :protected_span_min_sv,
+    :L_identity_error, :M_L_diag_delta_max, :M_L_offdiag_max,
+    :M_L_fro_delta, :H1_L_symmetry_error, :Vee_L_symmetry_error)
+const _PROTECTED_LOCALIZED_INT_DIAGNOSTICS = (:B_lt_0p999, :B_lt_0p99, :B_lt_0p98, :B_lt_0p95, :B_lt_0p9)
+
 function _protected_localized_read_diagnostics(file)
-    float_keys = (:B_min, :B_median, :B_max, :F_S_F_identity_error,
-        :Z_S_M_Qperp_error, :Qperp_identity_error, :protected_span_min_sv,
-        :L_identity_error, :M_L_diag_delta_max, :M_L_offdiag_max,
-        :M_L_fro_delta, :H1_L_symmetry_error, :Vee_L_symmetry_error)
-    int_keys = (:B_lt_0p999, :B_lt_0p99, :B_lt_0p98, :B_lt_0p95, :B_lt_0p9)
-    return merge(
-        NamedTuple{float_keys}(Tuple(Float64(file["diagnostics/$(key)"]) for key in float_keys)),
-        NamedTuple{int_keys}(Tuple(Int(file["diagnostics/$(key)"]) for key in int_keys)),
-    )
+    read_values(T, names) = NamedTuple{names}(Tuple(T(file["diagnostics/$(name)"]) for name in names))
+    return merge(read_values(Float64, _PROTECTED_LOCALIZED_FLOAT_DIAGNOSTICS),
+        read_values(Int, _PROTECTED_LOCALIZED_INT_DIAGNOSTICS))
 end
 
 function _protected_localized_read_ranges(file)
@@ -711,6 +724,8 @@ function write_protected_localized_ida_hamiltonian(
         _cartesian_validate_coulomb_expansion_summary(coulomb_expansion)
     locality = isnothing(row_locality) ? nothing :
         _protected_localized_validate_row_locality(row_locality, counts)
+    foreach(key -> _protected_localized_prop(diagnostics, key, "diagnostics"),
+        (_PROTECTED_LOCALIZED_FLOAT_DIAGNOSTICS..., _PROTECTED_LOCALIZED_INT_DIAGNOSTICS...))
     foreach(key -> _protected_localized_prop(provenance, key, "provenance"),
         (:source_artifact, :source_commit, :current_commit))
     foreach(key -> _protected_localized_prop(basis_controls, key, "basis_controls"),

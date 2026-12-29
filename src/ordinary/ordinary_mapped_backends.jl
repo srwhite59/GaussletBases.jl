@@ -11,8 +11,8 @@ The object stores:
 - the kinetic matrix
 - Gaussianized one-body factor matrices for the requested exponents
 
-It is the common input object for the current mapped Cartesian hydrogen,
-harmonic-oscillator, and ordinary Cartesian IDA helpers.
+It is the common input of the functions for hydrogen and the harmonic
+oscillator on a product grid.
 """
 struct MappedOrdinaryOneBody1D{B}
     basis::B

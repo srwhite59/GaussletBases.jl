@@ -901,6 +901,8 @@ function _cartesian_recipe_provenance(input, parent, base_dimension;
         mapping_s_factor = input.s_factor,
         mapping_s_standard = _cartesian_base_mapping_s_standard(input),
         mapping_s_effective = _cartesian_base_mapping_s_effective(input),
+        reference_spacing = input.reference_spacing, tail_spacing = input.tail_spacing,
+        parent_axis_family = input.parent_axis_family,
         radius = input.radius, xmax_parallel = input.xmax_parallel,
         xmax_transverse = input.xmax_transverse,
         extent_source = input.kind === :h ? :one_center_radius : :z_axis_diatomic_padding_extents,
@@ -1058,13 +1060,6 @@ end
 _cartesian_base_pgdg(base) =
     Tuple(_nested_axis_pgdg(base.parent.parent_axis_bundle_object, axis) for axis in (:x, :y, :z))
 
-function _cartesian_base_terminal_basis(base)
-    basis = base.terminal_basis
-    !isnothing(basis) && return basis
-    nesting = hasproperty(base.input, :nesting) ? base.input.nesting : :pqs
-    throw(ArgumentError("nesting=$(repr(nesting)) base Hamiltonian path is not yet wired to a terminal basis"))
-end
-
 """
     cartesian_base_working_basis(system; basis, supplemented=false, source_mode_overrides=())
 
@@ -1083,8 +1078,7 @@ The current return carries `input`, `parent`, `terminal_basis`,
 `terminal_due_diligence`. This staged result is not a stable schema: its fields,
 nested private types, source-mode records, inventory rows, report layouts, and
 the `source_mode_overrides` layout are expert/unstable compatibility details.
-The inventory and due-diligence fields may be `nothing` when no terminal basis
-is realized. PRF-specific definitions remain unexported and private.
+PRF-specific definitions remain unexported and private.
 """
 function cartesian_base_working_basis(system::NamedTuple; basis::NamedTuple,
     supplemented::Bool = false, source_mode_overrides = ())
@@ -1095,14 +1089,11 @@ function cartesian_base_working_basis(system::NamedTuple; basis::NamedTuple,
     parent, transforms = _cartesian_base_stages(
         input, coulomb_expansion; source_mode_overrides)
     source_mode_provenance = _cartesian_source_mode_provenance(transforms)
-    basis_realization = transforms.terminal_basis_realization
-    terminal_inventory = isnothing(basis_realization) ? nothing :
-        (; final_dimension = basis_realization.final_dimension,
-            rows = _cartesian_terminal_inventory_rows(transforms, parent.parent_axis_bundle_object))
-    terminal_due_diligence = isnothing(basis_realization) ? nothing :
-        _cartesian_terminal_due_diligence_report(input, parent, transforms)
-    return (; input, parent, terminal_basis = transforms.terminal_basis_realization,
-        coulomb_expansion, source_mode_provenance, terminal_inventory,
+    terminal_basis = transforms.terminal_basis_realization
+    terminal_inventory = (; final_dimension = terminal_basis.final_dimension,
+        rows = _cartesian_terminal_inventory_rows(transforms, parent.parent_axis_bundle_object))
+    terminal_due_diligence = _cartesian_terminal_due_diligence_report(input, parent, transforms)
+    return (; input, parent, terminal_basis, coulomb_expansion, source_mode_provenance, terminal_inventory,
         terminal_due_diligence)
 end
 
@@ -1218,14 +1209,14 @@ function cartesian_parent_backed_hamiltonian(base, supplement::NamedTuple,
 end
 
 cartesian_base_products(base) =
-    _pqs_source_box_route_driver_terminal_products(_cartesian_base_terminal_basis(base), _cartesian_base_pgdg(base))
+    _pqs_source_box_route_driver_terminal_products(base.terminal_basis, _cartesian_base_pgdg(base))
 
 cartesian_base_unit_nuclear(base) =
-    _pqs_source_box_route_driver_terminal_unit_nuclear(_cartesian_base_terminal_basis(base),
+    _pqs_source_box_route_driver_terminal_unit_nuclear(base.terminal_basis,
         base.coulomb_expansion, _cartesian_base_pgdg(base), base.input.locations)
 
 cartesian_base_vee(base) =
-    _pqs_source_box_route_driver_terminal_vee(_cartesian_base_terminal_basis(base),
+    _pqs_source_box_route_driver_terminal_vee(base.terminal_basis,
         base.coulomb_expansion, _cartesian_base_pgdg(base))
 
 function cartesian_base_hamiltonian_assembly(base; hamfile::Union{Nothing,AbstractString} = nothing)::CartesianIDAHamiltonian{Float64}
@@ -1302,15 +1293,6 @@ function _cartesian_r3_supplement_inputs(input, supplement::NamedTuple)
         throw(ArgumentError("supplement.basisfile must be nothing or an AbstractString"))
     return (; basis_by_center, lmax, uncontracted, width_filtering, max_width,
         basisfile = isnothing(basisfile) ? nothing : String(basisfile))
-end
-
-function _cartesian_r3_h2_validation_fixture(input, supplement_input)
-    return input.symbols == ["H", "H"] && input.locations == [(0.0, 0.0, -2.0), (0.0, 0.0, 2.0)] &&
-           input.q == 5 && input.core_spacing == 0.5 &&
-           input.xmax_parallel == 6.0 && input.xmax_transverse == 4.0 &&
-           supplement_input.basis_by_center == ["cc-pVTZ", "cc-pVTZ"] &&
-           supplement_input.lmax == 1 && !supplement_input.uncontracted &&
-           isnothing(supplement_input.width_filtering)
 end
 
 struct _CartesianResidualGTOMWGSystem{H,D,S}
@@ -1506,17 +1488,12 @@ function cartesian_residual_gto_mwg_hamiltonian_assembly(base, base_ham::Cartesi
         operators.nuclear_attraction_unit_by_center, augmented_vee, base_ham.nup,
         base_ham.ndn; nuclear_charges = base_ham.nuclear_charges,
         nuclear_positions = base_ham.nuclear_positions)
-    compact_h2_fixture = input.coulomb_accuracy === :compact &&
-        _cartesian_r3_h2_validation_fixture(input, supplement_input)
     isnothing(hamfile) || C.write_pqs_terminal_residual_gto_augmented_hamiltonian(
         String(hamfile), ham, residual;
         basis_by_center = supplement_input.basis_by_center,
         lmax = supplement_input.lmax,
         uncontracted = supplement_input.uncontracted,
-        width_filtering = supplement_input.width_filtering,
-        validation_check_labels = compact_h2_fixture ?
-            (:h2_lowest_augmented_one_body_orbital_ida_self_coulomb,) : (),
-        h2_validation_self_coulomb = compact_h2_fixture ? 0.4574161883692301 : nothing)
+        width_filtering = supplement_input.width_filtering)
     isnothing(hamfile) || _cartesian_write_hamiltonian_manifest(
         String(hamfile), base, ham; residual, augmented_products, supplement_input,
         producer = :cartesian_residual_gto_mwg_hamiltonian,
@@ -1542,6 +1519,10 @@ function _collinear_nuclei(z, Z)
     return positions, charges
 end
 
+# The spacing at a nucleus of charge Z. A core has q functions on each edge, or q + 1 at even q, because the nucleus sits
+# on one of them. So its box keeps the edge length 1.2/Z.
+_default_core_spacing(Z::Real, q::Integer) = 1.2 / (Z * (isodd(q) ? q - 1 : q))
+
 """
     cartesian_collinear_working_basis(z, Z; q=nothing, core_spacing, transverse_spacing,
         padding_parallel, padding_transverse, core_side, angular_reference_count,
@@ -1549,7 +1530,7 @@ end
 
 Construct an expert finite, open, three-dimensional PQS basis for ordered z-axis
 nuclei (positions in bohr, positive charges). Without `q`, all controls are required.
-For hydrogen, integer `q >= 3` prescribes spacing `1.2/(q-1)`, odd core width
+For hydrogen, integer `q >= 3` prescribes the spacing `1.2/(q-1)` (odd `q`) or `1.2/q` (even `q`), odd core width
 `q` or `q+1`, angular reference `q`, scale 1.4, tail spacing 2.8, both paddings
 10 bohr, and outer-face count `q`. Expansion is always required. Shell transverse
 orders are exactly `(q,q)`; the existing selector still determines longitudinal
@@ -1588,7 +1569,7 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
             isnothing(value) || (value isa Real && value == expected) ||
                 throw(ArgumentError("core side, angular reference and scale must agree with q"))
         end
-        isnothing(core_spacing) && (core_spacing = transverse_spacing = 1.2 / (q-1))
+        isnothing(core_spacing) && (core_spacing = transverse_spacing = _default_core_spacing(1.0, q))
         isnothing(core_side) && (core_side = isodd(q) ? q : q+1)
         isnothing(angular_reference_count) && (angular_reference_count = q)
         isnothing(angular_resolution_scale) && (angular_resolution_scale = 1.4)

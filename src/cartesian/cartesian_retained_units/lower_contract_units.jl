@@ -60,13 +60,6 @@ function _append_retained_units_for_contract!(
         push!(planned_units, _pqs_shell_retained_unit(contract, length(planned_units) + 1))
         return planned_units
     end
-    if kind === :distorted_product_box_comx
-        push!(
-            planned_units,
-            _distorted_product_retained_unit(contract, length(planned_units) + 1),
-        )
-        return planned_units
-    end
     if kind === :compact_thin_slab_product_cpb
         push!(planned_units, _compact_thin_slab_retained_unit(contract, length(planned_units) + 1))
         return planned_units
@@ -147,32 +140,6 @@ function _pqs_shell_retained_unit(
             shell_projection_lowdin_planned = true,
             face_edge_corner_expansion_used = false,
         ),
-    )
-end
-
-function _distorted_product_retained_unit(
-    contract::CartesianTerminalLowering.TerminalLoweringContract,
-    unit_index::Int,
-)
-    retained_metadata = (;
-        q = _metadata_value(contract.metadata, :q),
-        L = _metadata_value(contract.metadata, :L),
-        source_mode_shape = _metadata_value(contract.metadata, :source_mode_shape),
-        aspect_ratio = _metadata_value(contract.metadata, :aspect_ratio),
-        identity_like = false,
-    )
-    return _make_retained_unit(
-        contract,
-        _unit_key(contract, :retained_unit),
-        unit_index,
-        :distorted_product_box_retained_unit,
-        contract.source_cpbs,
-        nothing;
-        owned_support = contract.owned_support,
-        retained_rule = :distorted_product_comx_all_axes,
-        realization_rule = contract.realization_rule,
-        dimension_status = :planned_not_materialized,
-        metadata = retained_metadata,
     )
 end
 

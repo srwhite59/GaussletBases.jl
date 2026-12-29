@@ -13,7 +13,6 @@ exports, or artifact schemas.
 """
 module CartesianFinalBasisRealization
 
-using ..CartesianRawProductSources
 using ..CartesianResidualGaussians
 using ..CartesianCPB
 using LinearAlgebra
@@ -27,7 +26,6 @@ import ..GaussletBases: _cartesian_flat_index, _cartesian_unflat_index, _nested_
        _coulomb_expansion_fingerprint, _parent_gaussian_direct_resource,
        _parent_gaussian_direct_value
 
-const CRPS = CartesianRawProductSources
 const CRG = CartesianResidualGaussians
 
 include("terminal_face_product_blocks.jl")
