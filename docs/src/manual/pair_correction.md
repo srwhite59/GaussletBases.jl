@@ -79,6 +79,51 @@ This prints −45.74 and −46.30 mHa. The exact value is −46.52. These are th
 | 4 | 3.544 | 0.60 | −0.17 | 0.78 | 0.21 |
 | 5 | 1.982 | 0.21 | −0.12 | 0.20 | 0.00 |
 
+## Start from the right Hartree–Fock state
+
+The pairs are counted on top of a Hartree–Fock state. In a coarse basis h and V give a wrong one: at q = 3 the energy of LiH is off by some millihartree.
+[`match_hartree_fock`](@ref) repairs h, so that the orbitals of an accurate calculation with Gaussians are also the solution here, with the same energy. It takes two
+steps. The repulsion of the neutral atoms, whose densities are known, comes from their Gaussians ([Hartree screening](@ref)). For what is left, h gets a small matrix X,
+and the energy a constant.
+
+The accurate calculation comes from PySCF, and so do the atoms. An atom sits at the origin, with the Gaussian set that you add to the gausslets, and its density must be a sphere.
+Write in place of SCRIPT the path of `bin/export_pyscf_cartesian_gto.py`, as the page [Orbitals from PySCF](@ref) says:
+
+```python
+import subprocess, sys
+from pyscf import gto, scf
+
+def save(name, method, **molecule):
+    field = method(gto.M(unit="Bohr", basis="cc-pvtz", **molecule))
+    field.chkfile = name + ".chk"
+    field.kernel()
+    subprocess.run([sys.executable, SCRIPT, "--checkpoint", name + ".chk", "--output", name + ".toml"], check=True)
+
+save("lih", scf.RHF, atom="Li 0 0 -1.5075; H 0 0 1.5075")
+save("li", scf.ROHF, atom="Li 0 0 0", spin=1)
+save("h", scf.UHF, atom="H 0 0 0", spin=1)
+```
+
+```julia-repl
+julia> nuclei = (; atom_symbols = ["Li", "H"], nuclear_charges = [3.0, 1.0],
+                   atom_locations = [(0.0, 0.0, -1.5075), (0.0, 0.0, 1.5075)], nup = 2, ndn = 2);
+
+julia> system = cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 3),
+                    supplement = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1));
+
+julia> molecule, lithium, hydrogen = read_external_cartesian_gto_packet.(["lih.toml", "li.toml", "h.toml"]);
+
+julia> matched = match_hartree_fock(system, molecule; atoms = [lithium, hydrogen])
+MatchedHamiltonian(463 functions, 2 + 2 electrons, Hartree-Fock energy -7.986634146723986 Ha)
+```
+
+`matched.one_body` and `matched.interaction` are the h and V to go on with, `matched.up` and `matched.down` the occupied orbitals, and `matched.constant` belongs to
+every energy. A larger Gaussian set for the molecule gives a better reference. The papers take the uncontracted cc-pV5Z and cc-pV6Z sets with one more
+diffuse function of each kind.
+
+If a neutral atom has a partly filled p shell, as carbon has, take the average over its directions, for example with
+`scf.atom_hf.get_atm_nrhf` in PySCF. The density needs no other property, so any reasonable calculation of the atom will do.
+
 ## Several groups
 
 Localize the occupied orbitals first, with the core apart from the rest, and give each group its columns. For LiH with the Li core in the first column and
