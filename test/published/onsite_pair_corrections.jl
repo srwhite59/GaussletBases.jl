@@ -60,13 +60,30 @@ function _lithium_hydride_gausslets(q)
     return (; input, parent, terminal_basis = GB.cartesian_transforms(units, recipe).terminal_basis_realization, coulomb_expansion = expansion)
 end
 
+"The s and p functions of cc-pV5Z at Li and of cc-pV6Z at H, and the residual Gaussians made from them."
+function _lithium_hydride_gaussians(base)
+    GB = GaussletBases
+    gaussians = (; basis = GB.basis_representation(GB.legacy_bond_aligned_heteronuclear_gaussian_supplement(
+        "Li", "cc-pV5Z", "H", "cc-pV6Z", base.input.locations; lmax = 1)))
+    return gaussians, GB.cartesian_residual_gto_augmentation(base, gaussians)
+end
+
+@testset "On-site pair corrections: sizes of the LiH bases at q = 4 and 5" begin
+    GB = GaussletBases
+    for (q, published) in ((4, 927), (5, 1589))
+        base = _lithium_hydride_gausslets(q)
+        gaussians, residual = _lithium_hydride_gaussians(base)
+        products = GB.cartesian_residual_gto_augmented_products(base, gaussians, residual; base_kinetic = GB.cartesian_base_products(base).kinetic)
+        @test residual.residual_dimension == 42
+        @test length(_kept_functions(products, base.input.locations, residual.base_dimension)) == published
+    end
+end
+
 @testset "On-site pair corrections: LiH at q = 3" begin
     GB = GaussletBases
     base = _lithium_hydride_gausslets(3)
     nuclei = base.input.locations
-    gaussians = (; basis = GB.basis_representation(GB.legacy_bond_aligned_heteronuclear_gaussian_supplement(
-        "Li", "cc-pV5Z", "H", "cc-pV6Z", nuclei; lmax = 1)))
-    residual = GB.cartesian_residual_gto_augmentation(base, gaussians)
+    gaussians, residual = _lithium_hydride_gaussians(base)
     products = GB.cartesian_base_products(base)
     nuclear = GB.cartesian_base_unit_nuclear(base)
     gausslets = GB.cartesian_base_hamiltonian_assembly(base, products, nuclear, GB.cartesian_base_vee(base))

@@ -88,7 +88,8 @@ end
     @test maximum(abs, _chain_interaction(centers, C, gausslet) - Matrix(sliced_vee(chain))) < 1.0e-9
 end
 
-# From 20 bohr on the library takes 1/d + q2/d^3 + q4/d^5, as the paper does. The next term is below 1e-7 hartree.
+# From 20 bohr on the library takes 1/d + q2/d^3 + q4/d^5. The next term is below 1e-7 hartree. The paper does not mention this formula, but
+# its Hamiltonians were made with it.
 @testset "HF-DMRG chains: V over long distances" begin
     chain, centers, nuclei, gausslet = _paper_chain(8)
     some = [1, 10, 19, 25, 110, 116, 123, 131, 139, 147]
