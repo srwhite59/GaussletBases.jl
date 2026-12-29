@@ -22,7 +22,7 @@ Today the nuclei must lie on a line, the z axis:
    ordinary basis set are added. From each one the part that the gausslets already describe is taken away, and what remains is called a
    residual Gaussian.
 4. **The repulsion V.** Between two gausslets it is the integral over both functions, divided by their integrals. A residual Gaussian
-   takes part in V as a simple Gaussian with the same center and the same widths.
+   takes part in V as a simple Gaussian. The squares of the two have the same center and the same widths.
 
 Step 2 is the method of *Projected q-Shells for Nested Gausslet Bases* ([arXiv](https://arxiv.org/abs/2608.28005)). Step 3 goes back to
 *Hybrid gausslet/Gaussian basis sets* ([paper](https://doi.org/10.1063/5.0068887)). The page
@@ -205,7 +205,8 @@ gausslets along the chain times one function across it, taken from the STO-6G or
 Renormalization Group for Very Long Chains* ([arXiv](https://arxiv.org/abs/2609.16587)) uses it:
 
 ```julia
-long = sliced_hydrogen_chain(100; R = 3.6, spacing = 0.2, left_padding = 2.0, transverse_mode = :periodic_template)
+long = sliced_hydrogen_chain(100; R = 3.6, spacing = 0.2, left_padding = 2.0,
+                             transverse_mode = :periodic_template)
 H, V = sliced_h1(long), sliced_vee(long)
 println(size(H, 1), " functions")
 ```

@@ -90,5 +90,8 @@ on each following line, and ends with `@`:
 
     # dataset 1 role=point group_kind=gausslet_product label=gausslets
 
+The picture calls the nuclei H if their groups have the labels A, or A and B. With another label it calls them "nuclei".
+
 The line `# projection_axes = z x` names the axes, the horizontal one first. The picture also shows how many of all functions lie in the
-plane, if the lines `# selected_count = …` and `# total_count = …` say so.
+plane, if the lines `# selected_count = …` and `# total_count = …` say so. Under the title stands `bond=z, plane: y=0.0`. For another
+plane write the lines `# bond_axis = …`, `# plane_axis = …` and `# plane_value = …`.

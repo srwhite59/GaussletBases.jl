@@ -26,11 +26,15 @@ positions, their integrals, and the matrices of x, y, z and of any potential U(x
 needs no new code in the library:
 
 ```julia
-system = (; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
+using GaussletBases, LinearAlgebra
+
+system = (; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)],
+            nup = 1, ndn = 0)
 basis = (; core_spacing = 0.3, radius = 10.0, q = 5)
 functions = cartesian_base_working_basis(system; basis)
 kinetic = cartesian_base_hamiltonian(system; basis).kinetic
 H = kinetic + potential_matrix(functions, (x, y, z) -> (x^2 + y^2 + z^2) / 2)
+println(eigmin(Symmetric(H)), " Ha")
 ```
 
 The lowest eigenvalue of this H is 1.5010 Ha. The exact energy is 1.5 Ha.

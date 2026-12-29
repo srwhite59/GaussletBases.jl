@@ -24,7 +24,7 @@
 - A manual for people who are new to gausslets. [First steps](docs/src/first_steps.md) leads from the installation to the energies of
   helium and H₂, and on to a calculation of your own. It also says which settings give which error, and what the library cannot do yet.
   Further pages treat atoms, angular gausslets, molecules and chains, Hartree screening, orbitals from PySCF, and the papers. All
-  public functions are described anew, in plain words. The tests run every program in these documents.
+  public functions are described anew, in plain words. The tests run the programs in these documents, except those that need PySCF.
 
 ### Faster
 - The first molecule of a program takes 8 seconds instead of 32, because the installation already compiles the usual calls. The

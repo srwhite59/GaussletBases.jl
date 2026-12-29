@@ -63,7 +63,8 @@ It must stand next to the `Project.toml` of the environment that you start Julia
 ## Working on the pages and descriptions
 
 - Every program in the README, on a page of the manual and in a description must run, by itself or after the pages before it in the menu.
-  The group `docs` runs them all. If a program prints a number, the text gives it, and the test compares the two.
+  The group `docs` runs them all, except those on the page about PySCF. If a program on a page prints a number, the text gives it, and
+  the test compares the two.
 - Julia's Markdown reads underscores in running text as italics, and GitHub does not. So names and formulas stand in backticks, or have a
   backslash before each underscore.
 - In a table write `:---` under the heads. With `---` Julia moves the columns to the right.

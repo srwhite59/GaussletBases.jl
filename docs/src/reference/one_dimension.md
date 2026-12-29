@@ -5,7 +5,9 @@ The functions of one variable, from which all bases are made. The page [How a Ca
 ```jldoctest one_dimension
 julia> using GaussletBases
 
-julia> row = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = AsinhMapping(c = 0.1, s = 0.2)));
+julia> stretch = AsinhMapping(c = 0.1, s = 0.2);
+
+julia> row = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = stretch));
 
 julia> length(row)
 5
