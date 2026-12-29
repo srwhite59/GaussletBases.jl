@@ -1147,6 +1147,7 @@ end
     @test rep.basis_matrices.position ≈ contract_primitive_matrix(ub, position_public) atol = 1.0e-12 rtol = 1.0e-12
     @test rep.basis_matrices.kinetic ≈ contract_primitive_matrix(ub, kinetic_public) atol = 1.0e-12 rtol = 1.0e-12
     @test rep.basis_matrices.position ≈ _midpoint_reference_position_matrix(ub) atol = 1.0e-12 rtol = 1.0e-12
+    @test GaussletBases._basis_sample_matrix(rep, [0.3, 1.2]) == GaussletBases._basis_sample_matrix(ub, [0.3, 1.2])   # used by programs
 end
 
 @testset "Basis partitions" begin

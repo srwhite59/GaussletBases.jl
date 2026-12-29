@@ -614,9 +614,12 @@ end
         @test repulsion ≈ 4pi / (2l + 1) .* multipole(operators, l) rtol = 1.0e-10
     end
     # One angular basis for each radial function, and points that are spread evenly.
-    @test_throws ArgumentError atomic_interaction(operators, build_atomic_shell_local_angular_assembly(centers(rb)[2:end], fill(profile, length(rb) - 1)))
+    too_few = build_atomic_shell_local_angular_assembly(centers(rb)[2:end], fill(profile, length(rb) - 1))
+    @test_throws ArgumentError atomic_interaction(operators, too_few)
+    @test_throws ArgumentError build_atomic_injected_angular_one_body_benchmark(operators, too_few)
     crowded = shell_local_angular_profile(SpherePointSet([1 0 0; -1 0 0; 0 1 0; 0 -1 0; 0 0 1; 0 0 -1; 0.1 0 1]))
     @test_logs (:warn, r"integral") angular_moments(crowded, 1; divide_by_integrals = true)
+    @test_logs angular_moments(profile, 1; divide_by_integrals = true)          # no warning for the sets of the library
 
     # Only L = 0 to 2 are stored here. Larger L come from the same grid.
     @test multipole(operators, 3) == multipole(atomic_operators(rb, grid; Z = 2.0, lmax = 1, multipole_lmax = 3), 3)
