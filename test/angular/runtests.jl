@@ -504,13 +504,13 @@ end
     @test abs(diagnostics.energy_difference_to_exact_reference) ≤ 1.0e-8
     @test diagnostics.ground_orbital_energy_error ≤ 1.0e-8
 
-    # Two steps are too few, for the angular gausslets and for the reference. Both must say so.
+    # One step is too few, for the angular gausslets and for the reference. Both must say so.
     stopped = @test_logs (:warn,) (:warn,) build_atomic_injected_angular_hf_style_benchmark(
-        benchmark.one_body.radial_operators, benchmark.one_body; maxiter = 2)
+        benchmark.one_body.radial_operators, benchmark.one_body; maxiter = 1)
     @test !stopped.scf_result.converged && !stopped.exact_scf_result.converged
     # Six electrons fill the p shell only partly, so the comparison means nothing. That is a third warning.
     @test_logs (:warn,) (:warn,) (:warn,) build_atomic_injected_angular_hf_style_benchmark(
-        benchmark.one_body.radial_operators, benchmark.one_body; nelec = 6, maxiter = 2)
+        benchmark.one_body.radial_operators, benchmark.one_body; nelec = 6, maxiter = 1)
 
     hfdmrg = _local_hfdmrg_module()
     if hfdmrg !== nothing

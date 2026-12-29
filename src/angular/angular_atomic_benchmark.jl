@@ -57,8 +57,8 @@ Hartree–Fock for an atom with closed shells, made by [`build_atomic_injected_a
 - `exact_scf_result` has the energy, the orbital energies and `converged` of the same calculation in the same radial functions times the
   spherical harmonics up to `one_body.exact_common_lmax`, with the complete interaction.
 
-Compare the two results only for closed shells. The harmonics are complex and the angular gausslets real, so with a partly filled shell, as
-in C or O, the two can end in different states. Then the call prints a warning too.
+Compare the two results only for closed shells. In a partly filled shell, as in C or O, the calculation in angular gausslets puts two
+electrons into each orbital, and the one in spherical harmonics does not. Then the call prints a warning too.
 """
 struct AtomicInjectedAngularHFStyleBenchmark{
     B <: AtomicInjectedAngularOneBodyBenchmark,
@@ -1277,15 +1277,15 @@ function build_atomic_injected_angular_hf_style_benchmark(
         orbital_energies = exact.orbital_energies_alpha,
         electron_count_error = abs(2 * tr(exact.density_alpha) - nelec),
     )
-    # The harmonics of the reference are complex, the angular gausslets real. So with a partly filled shell the two can end in
-    # different states. In a closed shell every m holds as many electrons as m = 0.
+    # In a partly filled shell the reference puts electrons of different spin into different orbitals, and the angular gausslets do not. In a
+    # closed shell every m holds as many electrons as m = 0.
     held = Dict{Tuple{Int,Int},Float64}()
     for (i, orbital) in enumerate(orbitals(exact_ida_reference))
         lm = (orbital.channel.l, orbital.channel.m)
         held[lm] = get(held, lm, 0.0) + exact.density_alpha[i, i]
     end
     maximum(abs(n - held[(l, 0)]) for ((l, m), n) in held) < 1.0e-3 || @warn "The reference in spherical harmonics has a partly " *
-        "filled shell. It can be in another state than the angular gausslets, so do not compare the two energies." nelec
+        "filled shell. There it is in another state than the angular gausslets, so do not compare the two energies." nelec
     for (result, functions) in ((scf_result, "angular gausslets"), (exact_scf_result, "spherical harmonics"))
         result.converged || @warn "The Hartree–Fock energy in the $functions is not converged. Use more steps (`maxiter`) or " *
             "keep a larger part of the old density in each step (`damping`, below 1)." energy = result.energy last_change =

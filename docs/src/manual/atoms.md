@@ -97,13 +97,22 @@ each spin gets orbitals of its own (unrestricted Hartree–Fock). The result als
 | He | 1, 1 | 0 | −2.86167999564 |
 | Li | 2, 1 | 0 | −7.43275092 |
 | Be | 2, 2 | 0 | −14.57302317 |
+| B | 3, 2 | 3 | −24.53315766 |
+| C | 4, 2 | 3 | −37.69373985 |
 | N | 5, 2 | 1 | −54.40454829 |
+| O | 5, 3 | 3 | −74.81897993 |
+| F | 5, 4 | 3 | −99.41630582 |
 | Ne | 5, 5 | 1 | −128.54709808 |
 
-**Take care with open shells.** The call starts from the orbitals of the bare nucleus and fills the lowest ones at each step. So it can end
-in an excited state. Lithium with `lmax = 1` ends with a 2p electron in place of the 2s one, at −7.36508 Ha. In B, C, O and F the p shell
-is partly filled, and the density is not round. With `lmax = 1` their energies are 4 to 5 mHa too high, for carbon with 4 and 2 electrons
-−37.68999 instead of −37.69374 Ha. [Angular gausslets](angular_gausslets.md) do these atoms better.
+The paper has the atoms from Li to Ne in its Table I. All these energies agree with it to 0.001 mHa.
+
+**A partly filled p shell needs `lmax = 3`.** In B, C, O and F the density is not round. With `lmax = 1` their energies are 4 to 5 mHa too
+high, and with `lmax = 2` those of O and F still 1.4 mHa.
+
+**The call can miss the lowest state.** It starts from a round atom, and the energy never rises from one step to the next. For the atoms up
+to Ca this leads to the known ground state. With a partly filled d shell, as in Ti, the call can end in an excited state, and it prints a
+warning. For Be there is a state 0.3 mHa lower, in which the two spins have different densities. The call keeps the closed shells, as the
+paper does.
 
 ## Two electrons exactly
 
