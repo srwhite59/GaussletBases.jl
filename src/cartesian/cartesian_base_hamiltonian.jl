@@ -1012,7 +1012,7 @@ electrons `nup` and `ndn`. An atom sits at (0, 0, 0). Two atoms lie on the z axi
 
 All lengths are in bohr. The page [Molecules and chains](@ref) says how to choose them. These settings are optional:
 
-- `tail_spacing = 10.0`, the distance between neighbors far from the nuclei;
+- `tail_spacing = 10.0`, the limit of the distance between neighbors very far from the nuclei;
 - `nesting = :pqs`, or `:wl` for the older White–Lindsey shells. For these q is smaller by 2 at the same size. `ns` names the size for both:
   it is q for `:pqs` and q + 2 for `:wl`;
 - `s_factor = 1.0`: smaller values make the distances grow more slowly away from the nucleus;
@@ -1503,7 +1503,7 @@ Without `q` all other settings are needed. This holds for nuclei of any charge:
 - `padding_parallel`, `padding_transverse`: how far the lattice reaches beyond the outermost nuclei, and across the axis;
 - `core_side`: the cube around each nucleus that is kept as it is has this many functions along each edge, an odd number;
 - `angular_reference_count` and `outer_face_count`: q for the shells around the nuclei, and for the flat layers at the ends;
-- `tail_spacing`: the distance between neighbors far from the nuclei. With `q` alone it is 2.8 bohr;
+- `tail_spacing`: the limit of the distance between neighbors very far from the nuclei. With `q` alone it is 2.8 bohr;
 - `angular_resolution_scale`: how coarse the functions along a long shell around several nuclei may be, compared with those around a single
   nucleus. 1.4 is the value that goes with q. A smaller number gives more functions.
 
@@ -1523,11 +1523,12 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
         all(==(1.0), Z) || throw(ArgumentError("with q this call takes hydrogen nuclei only, " *
             "with the charge 1. For others leave q out and give all settings. The manual shows this for lithium hydride."))
         isnothing(core_spacing) == isnothing(transverse_spacing) ||
-            throw(ArgumentError("fixed-parent q comparisons require both spacings"))
+            throw(ArgumentError("with q, give both core_spacing and transverse_spacing, or none of them"))
         for (value, expected) in ((core_side, isodd(q) ? q : q+1),
             (angular_reference_count, q), (angular_resolution_scale, 1.4))
             isnothing(value) || (value isa Real && value == expected) ||
-                throw(ArgumentError("core side, angular reference and scale must agree with q"))
+                throw(ArgumentError("core_side, angular_reference_count and angular_resolution_scale follow from q. To choose them, " *
+                    "leave q out and give all the other settings"))
         end
         isnothing(core_spacing) && (core_spacing = transverse_spacing = _default_core_spacing(1.0, q))
         isnothing(core_side) && (core_side = isodd(q) ? q : q+1)

@@ -785,11 +785,12 @@ end
 
 @testset "Hartree-Fock of atoms finds the lowest state" begin
     # The limits of lithium and of helium with two electrons of the same spin. With an electron in 2p they would be -7.365 and -2.131 Ha.
-    # The last one is carbon with three electrons of each spin, in 2pz and 2px, from PySCF with 24 s and 15 p Gaussians. With both electrons in
-    # 2pz it would be -37.6035 Ha.
-    for (Z, up, down, limit) in ((3.0, 2, 1, -7.432750921), (2.0, 2, 0, -2.174250778), (6.0, 3, 3, -37.6596966))
+    # Then carbon with three electrons of each spin, in 2pz and 2px, from PySCF with 24 s and 15 p Gaussians. With both electrons in 2pz it
+    # would be -37.6035 Ha. The last one is beryllium with three electrons of one spin, from PySCF too. It ends 1.7 mHa higher if the electrons
+    # of the round atom feel their own field at the start.
+    for (Z, up, down, lmax, limit) in ((3.0, 2, 1, 1, -7.432750921), (2.0, 2, 0, 1, -2.174250778), (6.0, 3, 3, 1, -37.6596966), (4.0, 3, 1, 2, -14.5137200))
         radial = build_basis(RadialBasisSpec(:G10; rmax = 15.0, mapping = AsinhMapping(c = 0.3 / 2Z, s = 0.3)))
-        atom = atomic_ida_operators(atomic_operators(radial, radial_quadrature(radial); Z, lmax = 1); lmax = 1)
+        atom = atomic_ida_operators(atomic_operators(radial, radial_quadrature(radial); Z, lmax); lmax)
         result = uhf_scf(atom; nalpha = up, nbeta = down)
         @test result.converged
         @test result.energy ≈ limit atol = 4e-6 rtol = 0
