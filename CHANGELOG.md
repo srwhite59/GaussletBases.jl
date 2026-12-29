@@ -41,6 +41,8 @@
   C, O, F and Ne kept one s function of three, and the set `cc-pVDZ-uncon` of N lost two. In cc-pV5Z of Cr the last shell
   (l = 6) was lost. The reader now stops at a line that it cannot read. With `uncontracted = true` each primitive counts
   once, also when two contracted functions share it.
+- The set cc-pVTZ of Be has its primitive with exponent 0.1101 again. It was missing in both contracted s functions. The
+  Hartree–Fock energy of Be falls by 0.7 mHa at q = 5 and a spacing of 0.15 bohr, and by 17.7 mHa in the Gaussians alone.
 - `one_center_atomic_full_parent_fixed_block` and the other older nested bases stop at an even `nside`. Before, they built
   the basis of `nside - 1` without a message. To repeat such a run, ask for `nside - 1`. `cartesian_base_hamiltonian`
   takes even sizes.
