@@ -26,7 +26,7 @@ A gausslet is a smooth function, made from a row of Gaussians of equal width. It
   gausslet times a number w, the integral of the gausslet.
 
 So one function does the work of an orbital and of a grid point. This makes the repulsion between electrons simple. In a usual
-orbital basis with N functions it is a table (ij|kl) with N⁴ numbers. With gausslets a matrix V_ij with N² numbers is enough. V_ij is
+orbital basis with N functions it is a table (ij|kl) with N⁴ numbers. With gausslets a matrix `V_ij` with N² numbers is enough. `V_ij` is
 the repulsion of an electron in function i and one in function j.
 
 Around a nucleus the functions must be closer together than far away. For that the row is stretched, and the gausslets stay
@@ -43,10 +43,12 @@ using GaussletBases, LinearAlgebra
 
 Z = 2.0
 s = 0.2
-radial = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = AsinhMapping(c = s / (2Z), s = s)))
+stretch = AsinhMapping(c = s / (2Z), s = s)
+radial = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = stretch))
 matrices = atomic_operators(radial, radial_quadrature(radial); Z = Z, lmax = 0)
 helium = uhf_scf(atomic_ida_operators(matrices; lmax = 0); nalpha = 1, nbeta = 1)
-println(length(radial), " radial functions, energy ", helium.energy, " Ha, converged: ", helium.converged)
+println(length(radial), " radial functions, energy ", helium.energy, " Ha, converged: ",
+        helium.converged)
 ```
 
 It prints −2.8616799956 Ha, with 36 functions. The exact Hartree–Fock energy is the same to all these digits.
@@ -72,11 +74,13 @@ basis = (; q = 5, core_spacing = 0.3, xmax_parallel = 10.7, xmax_transverse = 10
 gaussians = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1)
 
 molecule = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = gaussians)
-h = one_body_hamiltonian(molecule.hamiltonian)          # kinetic energy and the attraction to the nuclei
-V = molecule.hamiltonian.electron_electron_ida          # the repulsion between the electrons
+h = one_body_hamiltonian(molecule.hamiltonian)          # kinetic energy and the nuclei
+V = molecule.hamiltonian.electron_electron_ida          # repulsion between the electrons
 E_nuclei = nuclear_repulsion(molecule.hamiltonian)
 println(size(h, 1), " functions")
 ```
+
+The library also prints how long its longer parts take. `set_timing_live!(false)` turns this off.
 
 - `q` is the number of functions along an edge of a shell. It is the main setting: a larger q means more functions and a smaller error.
 - `core_spacing` is the distance between neighbors at a nucleus. The usual choice is 1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q.
@@ -118,7 +122,7 @@ exact ground state in this basis takes one second:
 function two_electrons(h, V, hf)
     e, U = eigen(Symmetric(hf.F))
     u = V * hf.c .^ 2
-    W = V .- u .- u'                       # the part of the repulsion that Hartree-Fock leaves out
+    W = V .- u .- u'                # the part of the repulsion that Hartree-Fock leaves out
     ψ, E = hf.c * hf.c', hf.energy
     for step in 1:100
         ψ = -U * ((U' * (W .* ψ) * U) ./ (e .+ e' .- E)) * U'
@@ -159,7 +163,7 @@ This gives 6.41 bohr³. A full configuration interaction calculation in a large 
 These are the pieces that a basis gives you. The first five work for `molecule` as they stand.
 
 | What you want | Function |
-| --- | --- |
+| :--- | :--- |
 | the positions of the functions | `centers(molecule)` |
 | their integrals w | `integral_weights(molecule)` |
 | their values at the rows of a matrix of points | `evaluate_basis(molecule, points)` |
@@ -170,8 +174,8 @@ These are the pieces that a basis gives you. The first five work for `molecule` 
 | the overlaps with Gaussian orbitals | [`gto_overlap_matrix`](@ref) |
 | a file for another program | [`write_cartesian_ida_hamiltonian`](@ref) |
 
-If you make new functions from the old ones, h changes like any matrix, but V does not. The page
-["Is V divided by the integrals?"](@ref) has the rule.
+If you make new functions from the old ones, h changes like any matrix, but V does not. The section [V between new functions](@ref)
+has the rule.
 
 [`examples/42_your_own_potential.jl`](https://github.com/srwhite59/GaussletBases.jl/blob/main/examples/42_your_own_potential.jl) puts one
 electron into a harmonic trap, near a screened nucleus, and into an electric field.
@@ -184,7 +188,7 @@ nuclei. An error is the energy minus the exact one, in mHa.
 Without Gaussians:
 
 | q | Spacing | Functions | Hartree–Fock error | Two-electron error |
-| --- | --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- | :--- |
 | 3 | 0.6 | 299 | 15.4 | 16.4 |
 | 4 | 0.3 | 695 | 8.8 | 9.9 |
 | 5 | 0.3 | 927 | 1.4 | 1.9 |
@@ -194,7 +198,7 @@ Without Gaussians:
 With Gaussians, the s and p functions of cc-pVTZ or the s, p and d functions of cc-pVQZ (`lmax = 2`):
 
 | q | cc-pVTZ: functions | Hartree–Fock error | Two-electron error | cc-pVQZ: functions | Hartree–Fock error | Two-electron error |
-| --- | --- | --- | --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 3 | 317 | −0.7 | −0.1 | 349 | −1.1 | −0.6 |
 | 4 | 713 | −0.2 | 0.5 | 745 | −0.4 | 0.1 |
 | 5 | 945 | 0.4 | 0.7 | 977 | 0.1 | 0.4 |
@@ -217,8 +221,8 @@ At q = 5 the matrices take about 5 seconds, at q = 7 about 25 seconds and 4 GB o
 ## What it cannot do yet
 
 - **Nuclei at any place.** Today a basis has one atom, or several nuclei on a line. Water, for example, is not possible.
-- **Unlike nuclei in one simple call.** The call of this page takes one atom or two equal ones. For LiH there is
-  [`cartesian_collinear_working_basis`](@ref), but you must choose all its settings yourself.
+- **Unlike nuclei in one simple call.** The call of this page takes one atom or two equal ones. For LiH you must choose all settings
+  yourself. The section [Unlike nuclei: lithium hydride](@ref) shows how.
 - **Solvers for many electrons.** The library gives h and V. It has Hartree–Fock for atoms and small solvers for two electrons. For
   more, hand h and V to another program.
 - **Pseudopotentials, forces and periodic systems.**

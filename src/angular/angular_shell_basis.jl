@@ -45,11 +45,11 @@ end
 """
     ShellLocalAngularProfile
 
-Localized functions φ_α(Ω) on the sphere, one for each point of a point set. [`shell_local_angular_profile`](@ref) and
+Localized functions `φ_α(Ω)` on the sphere, one for each point of a point set. [`shell_local_angular_profile`](@ref) and
 [`coiflet_angular_profile`](@ref) make them. They are orthonormal, and together they describe every spherical harmonic up to l =
 `basis.l_inject` exactly.
 
-`basis.injected_overlap[a, α]` is the integral of φ_α times the harmonic `basis.injected_channels[a]`. The entries of `labels` only count
+`basis.injected_overlap[a, α]` is the integral of `φ_α` times the harmonic `basis.injected_channels[a]`. The entries of `labels` only count
 the functions: no single function is a harmonic, also not the one with the label `exact_l1_m0`. `profile_id` is a checksum.
 """
 struct ShellLocalAngularProfile
@@ -827,7 +827,7 @@ end
     adjacent_shell_local_angular_profile_overlap(first, second)
     adjacent_shell_local_angular_profile_overlap(n₁, n₂; beta = 2.0, l_inject = :auto)
 
-The overlaps ∫ φ_α ψ_β dΩ between the functions φ of one angular basis and ψ of another. With them orbitals can be taken from one to the
+The overlaps `∫ φ_α ψ_β dΩ` between the functions φ of one angular basis and ψ of another. With them orbitals can be taken from one to the
 other. The result is a [`ShellLocalAngularProfileOverlap`](@ref). Two numbers stand for the bases that [`shell_local_angular_profile`](@ref)
 makes from them.
 """

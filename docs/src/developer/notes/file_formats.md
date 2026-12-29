@@ -21,7 +21,7 @@ in the group `bridge`. A star (*) marks a function that is not exported: call it
   then writes the file, the file does not say so.
 
 | File | How it names itself | Writer | Reader |
-| --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- |
 | Cartesian Hamiltonian | `artifact_kind = :cartesian_ida_hamiltonian` | `write_cartesian_ida_hamiltonian` | `read_cartesian_ida_hamiltonian` |
 | Hamiltonian with protected Gaussians | `:protected_localized_inherited_site_ida_hamiltonian` | `write_protected_localized_ida_hamiltonian`* | `read_protected_localized_ida_hamiltonian`* |
 | Series of such Hamiltonians | `:protected_localized_ladder_bundle` | `build_protected_localized_ladder_bundle`* | `read_protected_localized_ladder_bundle`* |
@@ -44,8 +44,8 @@ The last section describes the data files that come with the library.
 `src/cartesian/cartesian_ida_hamiltonian.jl`. The file holds the matrices of one basis with n functions:
 
 - `kinetic`, n × n, and `electron_electron_ida`, n × n: V, divided by w.
-- `nuclear_attraction_unit_by_center`, n × n × (number of nuclei): U_A = −1/|r − R_A|, the attraction by a unit
-  charge, sign included. The one-electron matrix is `kinetic` + Σ_A Z_A U_A.
+- `nuclear_attraction_unit_by_center`, n × n × (number of nuclei): U\_A = −1/|r − R\_A|, the attraction by a unit
+  charge, sign included. The one-electron matrix is `kinetic` + Σ\_A Z\_A U\_A.
 - `nuclear_charges`, `nuclear_positions` (one row per nucleus), `nup`, `ndn`.
 - `library_commit`: the Git commit of the library that wrote the file, or its version number.
 - `artifact_kind` and `format_version = 1`.
@@ -100,7 +100,7 @@ Orbitals that were imported into such a basis have their own file. It holds the 
 the final basis, columns the outside Gaussians), the coefficients `imported/alpha/coefficients`, the occupations, and
 SHA-256 sums of the matrices they belong to.
 
-## Orbitals from PySCF
+## Files with orbitals from PySCF
 
 Two files with the same stem: `name.toml` describes, `name.f64` holds the numbers (Float64, little-endian, by columns).
 Run `python bin/export_pyscf_cartesian_gto.py --checkpoint in.chk --output name.toml`.
@@ -132,9 +132,9 @@ The file holds a closed-shell Hartree–Fock atom in a Gaussian basis, a fit of 
 
 - `system/`: element, Z, number of electrons. `supplement_basis/`: the Gaussians and their overlap; `basis/` repeats it.
 - `hf/`: `occupied_coefficients_AA`, `occupations`, `density_matrix_AA`, `rhf_energy`.
-- `density_fit/`: ρ(r) = Σ_k `weights`[k] (β_k/π)^{3/2} exp(−β_k r²), with β = `betas` = 1/`widths`². The sum of the
+- `density_fit/`: ρ(r) = Σ\_k `weights`[k] (β\_k/π)^{3/2} exp(−β\_k r²), with β = `betas` = 1/`widths`². The sum of the
   weights is the charge. `exact_self_energy` and `fit_self_energy` are (ρ|ρ) without the factor ½.
-- `potential_fit/`: J(r) = Σ_k `total_coefficients`[k] exp(−`total_exponents`[k] r²), the repulsion of an electron by ρ.
+- `potential_fit/`: J(r) = Σ\_k `total_coefficients`[k] exp(−`total_exponents`[k] r²), the repulsion of an electron by ρ.
 
 The file has no version. The reader checks its kind. It drops the exponents and coefficients of the
 Gaussians and returns some data under other names (`C_occ`, `density_AA`). The check `potential_fit_matrix_*` in
@@ -153,7 +153,7 @@ the folder in which Julia ran.
 
 *Order.* Radial function by radial function, from the nucleus outward. Within each, l rises, and m runs from −l to l.
 
-*Harmonics.* V belongs to complex harmonics Y_lm, and keeps only the terms diagonal in the channels.
+*Harmonics.* V belongs to complex harmonics Y\_lm, and keeps only the terms diagonal in the channels.
 `meta/manifest/interaction/harmonics` and `…/complete` say so. Files of version 0.2.1 and before lack these two entries.
 `complete` is true only for s functions alone. Real harmonics give other numbers for m ≠ 0. The sign of a harmonic does not
 matter here.
@@ -186,8 +186,8 @@ The overlap file holds one matrix `overlap`: rows are the functions of the `sour
 adds `basis_centers`, the radius times the direction of the point that dominates the function. They only serve to order
 the orbitals and are not mean positions.
 
-The file of contact integrals holds `U`_ij = ∫ φ_i² φ_j², `T`_ij = ∫ φ_i³ φ_j, and **`w`_i = (∫ φ_i)², the square of
-the integral**. T is not symmetric and changes sign with φ_i or φ_j. `harmonics` gives the signs of the added functions
+The file of contact integrals holds `U`\_ij = ∫ φ\_i² φ\_j², `T`\_ij = ∫ φ\_i³ φ\_j, and **`w`\_i = (∫ φ\_i)², the square of
+the integral**. T is not symmetric and changes sign with φ\_i or φ\_j. `harmonics` gives the signs of the added functions
 that belong to one spherical harmonic. The file has neither a name nor a version.
 
 ## Data files of the library

@@ -2,7 +2,7 @@
 
 Changes of h and V that remove errors of the approximation.
 
-## Hartree screening
+## A known density, treated exactly
 
 The manual page [Hartree screening](../manual/reference_density_hartree_screening.md) explains the method.
 

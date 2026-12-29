@@ -47,9 +47,9 @@ end
 
 Integrals over products of four functions at one point, for an atom in angular gausslets:
 
-- U_ij = ∫ φ_i² φ_j² d³r,
-- T_ij = ∫ φ_i³ φ_j d³r,
-- w_i = (∫ φ_i d³r)².
+- `U_ij = ∫ φ_i² φ_j² d³r`,
+- `T_ij = ∫ φ_i³ φ_j d³r`,
+- `w_i = (∫ φ_i d³r)²`.
 
 They are what a correction needs that acts when two electrons meet. The result holds their radial and angular factors.
 [`materialize_atomic_contact_integrals`](@ref) makes the matrices, and [`write_atomic_contact_integrals_jld2`](@ref) a file.
@@ -58,9 +58,9 @@ They are what a correction needs that acts when two electrons meet. The result h
 - `radial_grid` and `angular_quadrature = (; directions, weights)` are the points for the integrals. The products of four functions need a
   finer grid than the overlaps. `diagnostics.overlap` of the result only says how well the grid does the overlaps, so repeat the calculation
   with more points.
-- `supplements = (; grid, reduced_values, channels)` adds functions u(r)/r · Y_lm, with a column of u on the points of the same radial grid
-  and a [`YlmChannel`](@ref) for each. The harmonics are those of [`real_spherical_harmonic`](@ref). `supplement_labels` names them. They
-  must be orthonormal, among each other and to the other functions, before.
+- `supplements = (; grid, reduced_values, channels)` adds functions `u(r)/r · Y_lm`, with a column of u on the points of the same radial
+  grid and a [`YlmChannel`](@ref) for each. The harmonics are those of [`real_spherical_harmonic`](@ref). `supplement_labels` names them.
+  They must be orthonormal, among each other and to the other functions, before.
 
 In place of `assembly` the call takes a list of angular bases and one with the ranges of their functions. Then `labels` must name the
 functions.
@@ -618,9 +618,10 @@ The same with angular bases of your choice, such as the aligned ones. `profiles`
 function, and the same one can occur many times.
 
 ```julia
-basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.05, s = 0.2)))
+stretch = AsinhMapping(c = 0.05, s = 0.2)
+basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = stretch))
 sphere = coiflet_angular_profile("Ih_32")
-assembly = build_atomic_shell_local_angular_assembly(centers(basis), fill(sphere, length(basis)))
+shells = build_atomic_shell_local_angular_assembly(centers(basis), fill(sphere, length(basis)))
 ```
 """
 function build_atomic_shell_local_angular_assembly(

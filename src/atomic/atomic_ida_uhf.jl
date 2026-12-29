@@ -141,7 +141,8 @@ densities change by less than `tol`.
 An open shell, as in C or O, can end in different states, because the harmonics are complex and m is conserved.
 
 ```julia
-radial = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = AsinhMapping(c = 0.1, s = 0.2)))
+stretch = AsinhMapping(c = 0.1, s = 0.2)
+radial = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = stretch))
 matrices = atomic_operators(radial, radial_quadrature(radial); Z = 2.0, lmax = 0)
 helium = uhf_scf(atomic_ida_operators(matrices; lmax = 0); nalpha = 1, nbeta = 1)
 helium.converged, helium.energy                       # true, -2.86168 Ha

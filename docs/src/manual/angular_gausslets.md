@@ -2,7 +2,7 @@
 
 In spherical harmonics the repulsion between the electrons of an atom has four angular indices. Angular gausslets reduce them to two.
 On the sphere around the nucleus N points are chosen, and one function sits at each. Like a gausslet it is orthogonal to its neighbors,
-and acts as if it were a point. So all methods that take a one-electron matrix h and a repulsion V_ij work for atoms too.
+and acts as if it were a point. So all methods that take a one-electron matrix h and a repulsion `V_ij` work for atoms too.
 
 The papers are *Angular Gausslets* ([paper](https://doi.org/10.1063/5.0352621)) and *Angular Gausslets Revisited: Exact Moments and
 Quadrature* ([arXiv](https://arxiv.org/abs/2611.36981)).
@@ -12,11 +12,13 @@ Quadrature* ([arXiv](https://arxiv.org/abs/2611.36981)).
 ```julia
 using GaussletBases, LinearAlgebra
 
-radial = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.075, s = 0.3)))
+stretch = AsinhMapping(c = 0.075, s = 0.3)
+radial = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = stretch))
 operators = atomic_operators(radial, radial_quadrature(radial); Z = 2.0, lmax = 1)
 
 sphere = coiflet_angular_profile("Ih_32")                       # 32 functions on the sphere
-shells = build_atomic_shell_local_angular_assembly(centers(radial), fill(sphere, length(radial)))
+shells = build_atomic_shell_local_angular_assembly(centers(radial),
+                                                   fill(sphere, length(radial)))
 atom = build_atomic_injected_angular_one_body_benchmark(operators, shells)
 h = atom.hamiltonian
 V = atomic_interaction(atom)
@@ -40,7 +42,7 @@ The Hartree–Fock energy needs few of them, the correlation of the electrons ma
 from above:
 
 | Points | Name | Functions | Two-electron error in mHa |
-| --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- |
 | 12 | `Ih_12` | 288 | 0.83 |
 | 26 | `Oh_26` | 624 | 0.30 |
 | 32 | `Ih_32` | 768 | 0.21 |
@@ -54,7 +56,8 @@ The error falls about as N to the power −1.5.
 
 ```julia
 names = [0.2 < r < 3.0 ? "McLaren_72" : "Ih_12" for r in centers(radial)]
-shells = build_atomic_shell_local_angular_assembly(centers(radial), coiflet_angular_profile.(names))
+shells = build_atomic_shell_local_angular_assembly(centers(radial),
+                                                   coiflet_angular_profile.(names))
 ```
 
 It has 828 functions instead of 1,728, and the error is 0.07 mHa.
@@ -63,11 +66,11 @@ It has 828 functions instead of 1,728, and the error is 0.07 mHa.
 
 **Aligned sets,** from the second paper. `coiflet_angular_profile(name)` makes them for the names that `cubature_sphere_point_set_names()`
 lists. The functions are rotated among each other so that each one acts exactly like a point of an integration rule, for all harmonics
-up to a degree L_m. **Use these.** For Hartree–Fock of the atoms from H to Ne L_m = 2 is all that is needed, so already 12 points give
+up to a degree `L_m`. **Use these.** For Hartree–Fock of the atoms from H to Ne `L_m = 2` is all that is needed, so already 12 points give
 the energy of the spherical harmonics:
 
 | Neon, 32 radial functions | 12 points | 18 | 24 | 32 | 50 |
-| --- | --- | --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- | :--- | :--- |
 | not aligned, error in mHa | 10.5 | 0.10 | 0.14 | −0.005 | 0.008 |
 | aligned | 0.000 | | 0.000 | 0.000 | 0.000 |
 
@@ -77,16 +80,16 @@ N (`sphere_point_set_orders()`). Their points are spread as evenly as possible.
 With `SpherePointSet(points)` you can use points of your own.
 
 | In the papers | In the library |
-| --- | --- |
+| :--- | :--- |
 | quadrature alignment | `coiflet_angular_profile` |
-| L_m, the degree up to which the moments are exact | `l_flat` |
-| L_inj, the harmonics that the functions contain exactly | `l_inject` |
+| `L_m`, the degree up to which the moments are exact | `l_flat` |
+| `L_inj`, the harmonics that the functions contain exactly | `l_inject` |
 | β, the narrowness of the Gaussians on the sphere | `beta` |
 | the point set Ω₃₂ | `cubature_sphere_point_set("Ih_32")` |
 
-`cubature_sphere_point_set(name)` holds the points, the weights and the default values of L_m, L_inj and β.
+`cubature_sphere_point_set(name)` holds the points, the weights and the default values of `L_m`, `L_inj` and β.
 
-## Something of your own
+## An atom in an electric field
 
 `build_atomic_injected_angular_cartesian_moments(atom)` gives the matrices of x, y, z, x², y², z² and r² as `X`, `Y`, `Z`, `X2`, `Y2`, `Z2` and
 `R2`. So an atom in an electric field, with both electrons exact, is as short as the molecule of the first page:
@@ -100,10 +103,10 @@ println("Polarizability: ", -(field(F) + field(-F) - 2 * exact.energy) / F^2, " 
 
 This gives 1.384 bohr³, and the exact value is 1.383.
 
-- The function with the radial part a and the angular part α is χ_a(r)/r · φ_α(Ω). Its number in h and V is `atom.shell_ranges[a][α]`.
+- The function with the radial part a and the angular part α is `χ_a(r)/r · φ_α(Ω)`. Its number in h and V is `atom.shell_ranges[a][α]`.
 - `evaluate_angular_basis(sphere, directions)` gives the values of the angular functions in any directions, `angular_moments(sphere, l)`
   their integrals with the harmonics, and `real_spherical_harmonic(l, m, directions)` the harmonics themselves.
-- `atomic_contact_integrals` gives the integrals over products of densities, ∫ φ_i² φ_j². They say how likely two electrons are at the same
+- `atomic_contact_integrals` gives the integrals over products of densities, `∫ φ_i² φ_j²`. They say how likely two electrons are at the same
   place.
 
 ## For other programs

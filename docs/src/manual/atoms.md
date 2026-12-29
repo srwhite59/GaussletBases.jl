@@ -13,7 +13,8 @@ using GaussletBases, LinearAlgebra
 
 Z = 10.0
 s = 0.2
-radial = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = AsinhMapping(c = s / (2Z), s = s)))
+stretch = AsinhMapping(c = s / (2Z), s = s)
+radial = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = stretch))
 ```
 
 An orbital is R(r) times a harmonic. The basis describes χ(r) = r·R(r), which is zero at the nucleus. Its functions are orthogonal, and
@@ -24,7 +25,7 @@ s serves all atoms. This is the error of the Hartree–Fock energy in millionths
 number of radial functions in parentheses:
 
 | s | He | Be | Ne |
-| --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- |
 | 0.4 | 1.2 (23) | 20 (27) | 240 (27) |
 | 0.3 | 0.04 (27) | 0.6 (32) | 7 (33) |
 | 0.25 | 0.003 (31) | 0.05 (36) | 0.5 (37) |
@@ -33,7 +34,7 @@ number of radial functions in parentheses:
 **`rmax` is where the basis ends.** It must reach beyond the outermost electrons. With s = 0.2 the errors in µHa are:
 
 | `rmax` in bohr | 6 | 8 | 10 | 15 | 20 |
-| --- | --- | --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- | :--- | :--- |
 | He | 1.9 | 0.001 | below 0.001 | below 0.001 | below 0.001 |
 | Be | 2,480 | 47 | 4 | 0.008 | 0.002 |
 
@@ -58,7 +59,7 @@ The grid serves only to do the integrals. It is much finer than the basis, and t
 momentum of an electron.
 
 | Matrix | Together | One at a time |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | kinetic energy −½ d²/dr² | `matrices.kinetic` | `kinetic_matrix(radial, grid)` |
 | nucleus −Z/r | `matrices.nuclear` | `nuclear_matrix(radial, grid; Z)` |
 | angular momentum l(l+1)/(2r²) | `centrifugal(matrices, l)` | `centrifugal_matrix(radial, grid; l)` |
@@ -92,7 +93,7 @@ each spin gets orbitals of its own (unrestricted Hartree–Fock). The result als
 `converged`. If it is `false`, allow more steps with `maxiter`.
 
 | Atom | `nalpha`, `nbeta` | `lmax` | Energy in Ha |
-| --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- |
 | He | 1, 1 | 0 | −2.86167999564 |
 | Li | 2, 1 | 0 | −7.43275092 |
 | Be | 2, 2 | 0 | −14.57302317 |
@@ -108,8 +109,10 @@ that are lowest at each step. The harmonics here are the complex ones, each with
 For two electrons in functions of the radius alone there is a ready solver:
 
 ```julia
-helium = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = AsinhMapping(c = 0.05, s = 0.2)))
-s_functions = atomic_ida_operators(atomic_operators(helium, radial_quadrature(helium); Z = 2.0, lmax = 0); lmax = 0)
+stretch = AsinhMapping(c = 0.05, s = 0.2)
+helium = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = stretch))
+matrices = atomic_operators(helium, radial_quadrature(helium); Z = 2.0, lmax = 0)
+s_functions = atomic_ida_operators(matrices; lmax = 0)
 println(ground_state_energy(atomic_ida_two_electron_problem(s_functions)), " Ha")
 ```
 
@@ -118,13 +121,13 @@ The difference needs functions of the direction, see [Angular gausslets](angular
 
 ## The repulsion between the electrons
 
-In a radial gausslet an electron acts as if it sat at the center. So the radial part of the repulsion needs only two indices, a matrix R_L
+In a radial gausslet an electron acts as if it sat at the center. So the radial part of the repulsion needs only two indices, a matrix `R_L`
 for each multipole L. The angular part keeps its four:
 
     ⟨aα, bβ| 1/r₁₂ |aα′, bβ′⟩ = Σ_L R_L[a, b] Q_L(α, α′, β, β′)
 
-Here a and b are radial functions, and α, α′, β and β′ are harmonics. `multipole` gives R_L and `angular_kernel` gives Q_L. For
-Hartree–Fock and small calculations this is no burden. For a method that wants a repulsion V_ij with two indices it is, and that is
+Here a and b are radial functions, and α, α′, β and β′ are harmonics. `multipole` gives `R_L` and `angular_kernel` gives `Q_L`. For
+Hartree–Fock and small calculations this is no burden. For a method that wants a repulsion `V_ij` with two indices it is, and that is
 what the angular gausslets are for.
 
 **The files with a two-index V are not complete for p and d functions.** `write_fullida_dense_jld2`, `write_sliced_ham_jld2` and
@@ -137,7 +140,8 @@ With p and d functions, part of the exchange and all correlation in the angles a
 at the nucleus and at the outer end:
 
 ```julia
-paper = build_paper_parity_radial_basis(; rmax = 20.0, mapping = AsinhMapping(c = 0.01, s = 0.2))
+stretch = AsinhMapping(c = 0.01, s = 0.2)
+paper = build_paper_parity_radial_basis(; rmax = 20.0, mapping = stretch)
 ```
 
 In the paper all centers lie below `rmax`. This call does the same, so it gives one function fewer than the one at the top of the page.

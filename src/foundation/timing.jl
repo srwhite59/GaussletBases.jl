@@ -7,8 +7,9 @@ Measures how long named parts of the library take. [`@timeg`](@ref) marks a part
 ```julia
 reset_timing_report!()
 set_timing_thresholds!(expand = 0.0)
-cartesian_base_hamiltonian((; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0);
-    basis = (; q = 3, core_spacing = 0.6, radius = 8.0))
+hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0],
+            atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
+cartesian_base_hamiltonian(hydrogen; basis = (; q = 3, core_spacing = 0.6, radius = 8.0))
 println(timing_report())
 ```
 

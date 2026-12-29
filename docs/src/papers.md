@@ -3,7 +3,7 @@
 Each paper added one piece to the method. This page says what the piece is, and which functions of the library belong to it.
 
 | Paper | What it added | In the library |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | S. R. White, *Hybrid grid/basis set discretizations of the Schrödinger equation*, [J. Chem. Phys. **147**, 244102](https://doi.org/10.1063/1.5007066) (2017) | gausslets | [`Gausslet`](@ref), [`UniformBasisSpec`](@ref), [`MappedUniformBasisSpec`](@ref) |
 | S. R. White and E. M. Stoudenmire, *Multisliced gausslet basis sets for electronic structure*, [Phys. Rev. B **99**, 081110](https://doi.org/10.1103/PhysRevB.99.081110) (2019) | bases that are finer near the nuclei, and V with two indices | [`AsinhMapping`](@ref) and the other maps |
 | Y. Qiu and S. R. White, *Hybrid gausslet/Gaussian basis sets*, [J. Chem. Phys. **155**, 184107](https://doi.org/10.1063/5.0068887) (2021) | residual Gaussians | [`cartesian_residual_gto_mwg_system`](@ref); on a full lattice, as in the paper: [`ordinary_cartesian_qiu_white_operators`](@ref) |
@@ -19,7 +19,7 @@ Each paper added one piece to the method. This page says what the piece is, and 
 ## What you can repeat
 
 | Paper | With the public functions | Not yet |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | Radial gausslets | the bases, and the Hartree–Fock energies of He, Li, Be, N and Ne | the atoms with a partly filled p shell need a Hartree–Fock program that fixes the occupation |
 | Angular gausslets | the bases and Hamiltonians, and the energy of Ne | the atoms with open shells need HFDMRG.jl |
 | Projected q-Shells | the bases, the energies of H₂⁺ ([`pqs_h2plus_comparison`](@ref)) and H₂ | C₂, because the choice of the residual Gaussians has changed since |

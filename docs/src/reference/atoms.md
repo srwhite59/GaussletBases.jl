@@ -56,7 +56,7 @@ channel_hamiltonian
 channel_overlap
 ```
 
-## The repulsion between the electrons
+## Matrices with spherical harmonics
 
 ```@docs
 atomic_ida_operators

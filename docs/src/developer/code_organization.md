@@ -8,7 +8,7 @@ Call it as `GaussletBases.name`, or as `GaussletBases.Module.name` if a module h
 
 A calculation starts with coordinate maps and one-dimensional functions, computes their integrals, and ends with two
 matrices. H holds the kinetic energy and the attraction of the nuclei. V is the electron–electron interaction in the
-integral-diagonal approximation (IDA): V_ij = ∬ φ_i(r) φ_j(r′) / |r − r′| dr dr′ / (w_i w_j), where w_i = ∫ φ_i(r) dr.
+integral-diagonal approximation (IDA): V\_ij = ∬ φ\_i(r) φ\_j(r′) / |r − r′| dr dr′ / (w\_i w\_j), where w\_i = ∫ φ\_i(r) dr.
 **Radial atom:** `AsinhMapping`, `RadialBasisSpec` and `build_basis` make the radial gausslets, and `radial_quadrature`
 makes their grid. `atomic_operators` gives the radial matrices, and `atomic_ida_operators` adds the spherical harmonics.
 `uhf_scf` solves the Hartree–Fock equations, and `write_fullida_dense_jld2` saves H and V. **Atom with angular gausslets:**
@@ -23,7 +23,7 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 ## The folders of `src`
 
 | Folder | Lines, in thousands | What it holds | Open first |
-| --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- |
 | `foundation` | 6 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
 | `radial` | 3 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
 | `atomic` | 3 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
@@ -36,7 +36,7 @@ Each folder inside `cartesian` is one module.
 ## The Cartesian code, from the nuclei to the Hamiltonian
 
 | Step, for one atom or two equal atoms | File in `src/cartesian` | Main function |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | 1. Check the input | `cartesian_base_hamiltonian.jl` | `_cartesian_base_inputs` |
 | 2. Map the axes and lay out the parent lattice | `pqs_source_box_route_driver_helpers.jl` | `cartesian_parent` |
 | 3. Compute all integrals along each axis | `../ordinary/ordinary_mapped_backends.jl` | `_mapped_ordinary_gausslet_1d_bundle` |
@@ -67,7 +67,7 @@ matrices. It is in `cartesian_nested_faces.jl`, `cartesian_nested_diatomic.jl`, 
 not build anything new on it. The present one still uses about 2,000 lines of these older files:
 
 | File | Lines used | What they do | How they are called |
-| --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- |
 | `cartesian_nested_faces.jl` | 980 | number the lattice points, contract one axis (`_nested_doside_1d`), combine the axes on faces and edges (`_nested_face_product`) | mostly directly |
 | `cartesian_nested_diatomic.jl` | 520 | choose the number of functions along a bond | directly |
 | `ordinary/ordinary_qw_*.jl` | 420 | integrals of added Gaussians, V of matched-width Gaussians (`_qwrg_split_block_matrices`) | mostly by name, looked up while the code runs |
@@ -86,7 +86,7 @@ their Hamiltonians.
 ## Words that the papers do not use
 
 | Word in the code | Meaning |
-| --- | --- |
+| :--- | :--- |
 | parent | the parent lattice of the PQS paper: all products of the mapped gausslets of x, y and z. One axis is a backbone of White and Lindsey |
 | axis bundle, PGDG | all matrices of one axis, with the integrals w. PGDG is White and Lindsey's replacement of distorted Gaussians by plain ones |
 | `ns`, `q` | `ns` is the number of functions along the side of a shell. `q` is `ns` for PQS and `ns` − 2 for White–Lindsey |
@@ -102,8 +102,8 @@ their Hamiltonians.
 | CPB | coordinate product box: one range of indices for each axis |
 | supplement | the Gaussians that you offer to the basis. The part that the gausslets lack becomes the residual Gaussians |
 | MWG | matched-width Gaussian of Qiu and White. It stands for a residual Gaussian in V |
-| injection, protected | a change of the basis so that it contains given functions exactly: harmonics up to `l_inject` (L_inj), or Gaussians |
-| coiflet | in names of angular functions: made by quadrature alignment, with exact moments up to `l_flat` (L_m) |
+| injection, protected | a change of the basis so that it contains given functions exactly: harmonics up to `l_inject` (L\_inj), or Gaussians |
+| coiflet | in names of angular functions: made by quadrature alignment, with exact moments up to `l_flat` (L\_m) |
 | EGOI | exact Gaussian orbital integrals: a change of V that gives chosen orbitals their exact Coulomb integrals |
 | shell | three things: a layer around a core; one radial function with its angular functions; contracted Gaussians of one l |
 | packet, payload | a packet is a set of arrays, such as imported orbitals or an atom's reference density. A payload is the content of a file, in memory |
@@ -113,7 +113,7 @@ their Hamiltonians.
 ## Where to change what
 
 | Change | Start in | Tests |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | A coordinate map | `foundation/mappings.jl`: a type with methods for `uofx`, `xofu`, `dudx`, `du2dx2`. The nested code picks its maps itself, in `_cartesian_one_center_parent_mapping`, `_cartesian_center_list_parent_axis` and `cartesian_collinear_working_basis` | `core`, `radial`, `cartesian` |
 | A set of angular points | give points and weights to `coiflet_angular_profile`, or add them to `data/angular/cubature_sphere_points.toml` | `angular_public` |
 | A one-electron operator for radial or angular gausslets | `radial/operators.jl`; `build_atomic_injected_angular_cartesian_moments` as a model | `radial`; `angular` |
@@ -138,7 +138,7 @@ The page [For developers](index.md) says how to run a group of tests.
 - `atomic_ida_operators` lists all radial functions of the first (l, m), then those of the next. The angular code and
   `fullida_dense_payload` list all angular functions of the first radial function, then those of the next.
 - On the parent lattice z runs fastest, then y. The final basis lists the blocks in order, then the residual Gaussians.
-- For harmonics, `atomic_ida_density_interaction_matrix` and the files hold only the interaction of the densities |Y_lm|².
+- For harmonics, `atomic_ida_density_interaction_matrix` and the files hold only the interaction of the densities |Y\_lm|².
   `uhf_scf` and `atomic_ida_two_electron_problem` use all angular terms.
 - [Is V divided by the integrals?](../reference/interaction.md#Is-V-divided-by-the-integrals?) lists every
   public function that returns V. A new one says so in its docstring and joins that list.
@@ -146,7 +146,7 @@ The page [For developers](index.md) says how to run a group of tests.
   `coiflet_angular_profile`.
 
 | Writer | What the file holds |
-| --- | --- |
+| :--- | :--- |
 | `write_cartesian_ida_hamiltonian` | the kinetic matrix; for each nucleus, the attraction to a unit charge there; V; charges, positions and numbers of electrons. `read_cartesian_ida_hamiltonian` computes the nuclear repulsion. With the keyword `hamfile`, `cartesian_base_hamiltonian` writes this file and adds the input and a center for each function |
 | `write_fullida_dense_jld2` | H, V and the number of harmonics for each radial function |
 | `write_sliced_ham_jld2`, `write_atomic_hamv6_jld2` | H, its kinetic and nuclear parts, and V, in blocks, one for each pair of radial functions, with l and m. The two list the harmonics in different orders |
@@ -154,7 +154,7 @@ The page [For developers](index.md) says how to run a group of tests.
 | `write_atomic_fixed_radial_angular_level_jld2` | H, V and orbitals to start from |
 | `write_atomic_fixed_radial_legacy_dmrgatom_jld2` | for the program `dmrgatom.jl`: H, V and a center for each function |
 | `write_atomic_fixed_radial_angular_overlap_sidecar_jld2` | the overlap of two angular bases |
-| `write_atomic_contact_integrals_jld2` | ∫ φ_i² φ_j², ∫ φ_i³ φ_j and w_i² |
+| `write_atomic_contact_integrals_jld2` | ∫ φ\_i² φ\_j², ∫ φ\_i³ φ\_j and w\_i² |
 
 ## Habits in the code
 

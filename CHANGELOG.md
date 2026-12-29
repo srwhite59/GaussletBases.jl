@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- A manual for people who are new to gausslets. [First steps](docs/src/first_steps.md) leads from the installation to the energies of
+  helium and H₂, and on to a calculation of your own. It also says which settings give which error, and what the library cannot do yet.
+  Further pages treat atoms, angular gausslets, molecules and chains, Hartree screening, orbitals from PySCF, and the papers. All
+  public functions are described anew, in plain words. The tests run every program in these documents.
 - `cartesian_collinear_working_basis` and `cartesian_collinear_operators`: a nested basis and its matrices for any
   number of nuclei on the z axis, such as a row of hydrogen atoms.
 - `coiflet_angular_profile`: another choice of localized functions on a sphere, which integrate low polynomials like a

@@ -52,7 +52,7 @@ orthonormal. See [Residual Gaussians](residual_gaussian_extension.md).
 V_{fg} = \frac{1}{w_f\,w_g} \iint \frac{\chi_f(\mathbf r)\,\chi_g(\mathbf r')}{|\mathbf r-\mathbf r'|}\, d^3r\, d^3r' .
 ```
 
-This is the *integral diagonal approximation*. It uses that χ_f acts like a point: the density ``\chi_f\chi_g`` counts as ``\delta_{fg}\,\chi_f/w_f``.
+This is the *integral diagonal approximation*. It uses that ``\chi_f`` acts like a point: the density ``\chi_f\chi_g`` counts as ``\delta_{fg}\,\chi_f/w_f``.
 [The Hamiltonian](ida_hamiltonian_and_counterpoise.md) shows how V is used.
 
 ## Rules for new constructions
@@ -75,7 +75,7 @@ At the end all functions together are orthonormal, to better than 1e-7. The code
 ## Where it is in the code
 
 | Step | File in `src` |
-| --- | --- |
+| :--- | :--- |
 | rows and maps | `foundation/bases.jl`, `foundation/mappings.jl`, `ordinary/ordinary_pgdg.jl` |
 | cubes, shells and slabs | `cartesian/cartesian_shellification/terminal_geometry.jl` |
 | the functions of the shells | `cartesian/cartesian_final_basis_realization/` |

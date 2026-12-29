@@ -252,7 +252,7 @@ Saves an atom from [`atomic_ida_operators`](@ref) in a JLD2 file, with full matr
 - `dims_per_shell` and `orders`: which functions belong to which radial function;
 - `bridge/…` and `meta/…`: how the file was made. `nelec` is the number of electrons, and `meta` can hold notes of your own.
 
-**For s functions alone the file is complete.** `Vee` holds only the terms in which each electron keeps its complex harmonic Y_lm. With p,
+**For s functions alone the file is complete.** `Vee` holds only the terms in which each electron keeps its complex harmonic `Y_lm`. With p,
 d, … functions it lacks part of the exchange and all angular correlation. The call then prints a warning, and
 `meta/manifest/interaction/complete` in the file is `false`.
 """

@@ -513,7 +513,7 @@ end
 """
     overlap_matrix(set::PrimitiveSet1D)
 
-The overlaps ∫ p_μ p_ν dx of simple functions.
+The overlaps `∫ p_μ p_ν dx` of simple functions.
 """
 function overlap_matrix(set::PrimitiveSet1D)
     return _primitive_overlap_matrix(set, _select_primitive_matrix_backend(set))
@@ -522,7 +522,7 @@ end
 """
     position_matrix(set::PrimitiveSet1D)
 
-The matrix ∫ p_μ x p_ν dx between simple functions.
+The matrix `∫ p_μ x p_ν dx` between simple functions.
 """
 function position_matrix(set::PrimitiveSet1D)
     return _primitive_position_matrix(set, _select_primitive_matrix_backend(set))
@@ -531,7 +531,7 @@ end
 """
     kinetic_matrix(set::PrimitiveSet1D)
 
-The matrix ½ ∫ p_μ′ p_ν′ dx of the kinetic energy between simple functions.
+The matrix `½ ∫ p_μ′ p_ν′ dx` of the kinetic energy between simple functions.
 """
 function kinetic_matrix(set::PrimitiveSet1D)
     return _primitive_kinetic_matrix(set, _select_primitive_matrix_backend(set))

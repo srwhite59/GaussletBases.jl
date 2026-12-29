@@ -76,7 +76,7 @@ end
 """
     overlap_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
 
-The matrix ∫ χ_a χ_b dr, integrated on `grid`. It is the unit matrix to about 1e-8.
+The matrix `∫ χ_a χ_b dr`, integrated on `grid`. It is the unit matrix to about 1e-8.
 """
 function overlap_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
     points, weights = _validate_radial_operator_grid(basis, grid)
@@ -98,7 +98,7 @@ end
 """
     kinetic_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
 
-The matrix ½ ∫ χ_a′ χ_b′ dr of the radial kinetic energy, integrated on `grid`.
+The matrix `½ ∫ χ_a′ χ_b′ dr` of the radial kinetic energy, integrated on `grid`.
 """
 function kinetic_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
     points, weights = _validate_radial_operator_grid(basis, grid)
@@ -120,7 +120,7 @@ end
 """
     nuclear_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; Z)
 
-The matrix −Z ∫ χ_a χ_b / r dr of the attraction to the nucleus, integrated on `grid`.
+The matrix `−Z ∫ χ_a χ_b / r dr` of the attraction to the nucleus, integrated on `grid`.
 """
 function nuclear_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; Z::Real)
     points, weights = _validate_radial_operator_grid(basis, grid)
@@ -146,7 +146,7 @@ end
 """
     centrifugal_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; l)
 
-The matrix ½ l(l + 1) ∫ χ_a χ_b / r² dr, integrated on `grid`.
+The matrix `½ l(l + 1) ∫ χ_a χ_b / r² dr`, integrated on `grid`.
 """
 function centrifugal_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; l::Int)
     l >= 0 || throw(ArgumentError("centrifugal_matrix requires l >= 0"))
@@ -479,7 +479,7 @@ end
 """
     centrifugal(operators::RadialAtomicOperators, l::Int)
 
-The matrix ½ l(l + 1) ∫ χ_a χ_b / r² dr.
+The matrix `½ l(l + 1) ∫ χ_a χ_b / r² dr`.
 """
 function centrifugal(ops::RadialAtomicOperators, l::Int)
     l >= 0 || throw(ArgumentError("centrifugal requires l >= 0"))
@@ -499,7 +499,8 @@ which `L` the matrices are stored. Beyond that, each call computes the matrix fr
 `radial_quadrature`: with points of your own the matrix is too large near the nucleus, and more so for larger `L`.
 
 ```julia
-basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.05, s = 0.2)))
+stretch = AsinhMapping(c = 0.05, s = 0.2)
+basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = stretch))
 operators = atomic_operators(basis, radial_quadrature(basis); Z = 2.0, lmax = 1)
 R = multipole(operators, 5)
 ```

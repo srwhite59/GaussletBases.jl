@@ -1024,8 +1024,10 @@ All lengths are in bohr. The page [Molecules and chains](@ref) says how to choos
 A name that the call does not know stops it. `hamfile` is a path under which the result is saved too.
 
 ```julia
-hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
-ham = cartesian_base_hamiltonian(hydrogen; basis = (; q = 3, core_spacing = 0.6, radius = 8.0))
+hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0],
+            atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
+basis = (; q = 3, core_spacing = 0.6, radius = 8.0)
+ham = cartesian_base_hamiltonian(hydrogen; basis)
 ```
 """
 function cartesian_base_hamiltonian(
@@ -1363,7 +1365,8 @@ The Hamiltonian of an atom, or of two equal atoms, in gausslets and added Gaussi
 - `basisfile`: a file with basis sets to read in place of the library's own.
 
 ```julia
-beryllium = (; atom_symbols = ["Be"], nuclear_charges = [4.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 2, ndn = 2)
+beryllium = (; atom_symbols = ["Be"], nuclear_charges = [4.0],
+             atom_locations = [(0.0, 0.0, 0.0)], nup = 2, ndn = 2)
 result = cartesian_residual_gto_mwg_system(beryllium;
     basis = (; q = 4, core_spacing = 0.1, radius = 10.0),
     supplement = (; basis_by_center = ["cc-pVTZ"], lmax = 1))

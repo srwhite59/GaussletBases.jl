@@ -11,7 +11,7 @@ K_{a\alpha,\,b\beta} = \sum_{L\alpha'\beta'} R^L_{ab}\; Q_L(\alpha,\alpha',\beta
 
 Unlike the Coulomb matrix J, which needs only the parts of D with a = b, K needs D for all pairs a, b.
 
-**Which terms are not zero.** Q_L is zero unless
+**Which terms are not zero.** `Q_L` is zero unless
 
 ```math
 m_\alpha - m_{\alpha'} = m_\beta - m_{\beta'} , \qquad\text{that is}\qquad m_\alpha - m_\beta = m_{\alpha'} - m_{\beta'} .

@@ -93,8 +93,8 @@ For every harmonic with l up to `l_flat`,
 
     ∫ φ_a Y_lm dΩ = √w_a Y_lm(n_a),
 
-with the point n_a and its weight w_a. The space of the functions stays the same, and so do the energies of one electron. But V between the
-electrons becomes much more accurate (paper *Angular Gausslets Revisited*).
+with the point `n_a` and its weight `w_a`. The space of the functions stays the same, and so do the energies of one electron. But V between
+the electrons becomes much more accurate (paper *Angular Gausslets Revisited*).
 
 `name` is one of [`cubature_sphere_point_set_names`](@ref). Good values of the keywords belong to each name.
 

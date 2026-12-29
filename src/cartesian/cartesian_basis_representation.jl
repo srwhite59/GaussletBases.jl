@@ -77,8 +77,8 @@ basis_representation(representation::CartesianBasisRepresentation3D) = represent
 """
     CartesianGaussianShellOrbitalRepresentation3D(label, angular_powers, center, exponents, coefficients, primitive_normalization)
 
-A sum of Gaussians on one center A: Σ_k `coefficients[k]` N_k (x − A_x)^i (y − A_y)^j (z − A_z)^l exp(−`exponents[k]` |r − A|²), with
-`angular_powers` = (i, j, l). The factor N_k normalizes each Gaussian for itself. The sum need not be normalized. `label` is a name, and
+A sum of Gaussians on one center A: `Σ_k coefficients[k] N_k (x − A_x)^i (y − A_y)^j (z − A_z)^l exp(−exponents[k] |r − A|²)`, with
+`angular_powers` = (i, j, l). The factor `N_k` normalizes each Gaussian for itself. The sum need not be normalized. `label` is a name, and
 `primitive_normalization` always `:axiswise_normalized_cartesian_gaussian`.
 """
 struct CartesianGaussianShellOrbitalRepresentation3D

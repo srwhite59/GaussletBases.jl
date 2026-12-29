@@ -940,7 +940,7 @@ end
     RadialBasis
 
 The radial functions χ(r) = r R(r) of an atom, made by `build_basis` from a [`RadialBasisSpec`](@ref). `basis[i]` is the function i, and
-`basis[i](r)` its value. The functions are orthonormal: ∫ χ_a(r) χ_b(r) dr = δ_ab.
+`basis[i](r)` its value. The functions are orthonormal: `∫ χ_a(r) χ_b(r) dr = δ_ab`.
 """
 struct RadialBasis{M <: AbstractCoordinateMapping}
     spec::RadialBasisSpec{M}
@@ -1191,7 +1191,7 @@ primitives(basis::RadialBasis) = basis.primitive_data
 """
     stencil_matrix(basis)
 
-The coefficients S of the basis functions in the simple functions of [`primitives`](@ref): φ_i(x) = Σ_μ S[μ, i] p_μ(x).
+The coefficients S of the basis functions in the simple functions of [`primitives`](@ref): `φ_i(x) = Σ_μ S[μ, i] p_μ(x)`.
 """
 stencil_matrix(basis::UniformBasis) = basis.coefficient_matrix
 stencil_matrix(basis::MappedUniformBasis) = basis.coefficient_matrix
@@ -1275,14 +1275,15 @@ end
 Makes the functions that a recipe describes:
 
 | Recipe | Result |
-| --- | --- |
+| :--- | :--- |
 | [`RadialBasisSpec`](@ref) | [`RadialBasis`](@ref), the radial functions of an atom |
 | [`UniformBasisSpec`](@ref) | [`UniformBasis`](@ref), a row of equal gausslets |
 | [`MappedUniformBasisSpec`](@ref) | [`MappedUniformBasis`](@ref), a stretched row |
 | [`HalfLineBasisSpec`](@ref) | [`HalfLineBasis`](@ref), gausslets on a half line |
 
 ```julia
-radial = build_basis(RadialBasisSpec(:G10; rmax = 30.0, mapping = AsinhMapping(c = 0.1, s = 0.2)))
+stretch = AsinhMapping(c = 0.1, s = 0.2)
+radial = build_basis(RadialBasisSpec(:G10; rmax = 30.0, mapping = stretch))
 length(radial), centers(radial)
 ```
 """

@@ -416,7 +416,7 @@ end
     write_atomic_hamv6_jld2(path, ops; nelec = nothing, meta = nothing, threshold = 0.0)
 
 Saves an atom like [`write_sliced_ham_jld2`](@ref), with the harmonics of each radial function in the order that the program `HamV6`
-expects: by m, in the order 0, 1, −1, 2, −2, …, and by l for the same m. With p, d, … functions the file lacks part of the interaction, as
+expects: by m, in the order 0, −1, 1, −2, 2, …, and by l for the same m. With p, d, … functions the file lacks part of the interaction, as
 [`write_fullida_dense_jld2`](@ref) explains.
 """
 function write_atomic_hamv6_jld2(

@@ -3,7 +3,7 @@
 The description of every public function and type. In Julia, type `?` and the name to read it there.
 
 | Page | Content |
-| --- | --- |
+| :--- | :--- |
 | [Atoms in spherical harmonics](atoms.md) | radial functions, their matrices, Hartree–Fock, two electrons |
 | [Angular gausslets](angular_gausslets.md) | functions and points on the sphere, h and V of an atom |
 | [Atoms and molecules in Cartesian gausslets](molecules.md) | Hamiltonians, potentials of your own, Gaussian basis sets, chains |

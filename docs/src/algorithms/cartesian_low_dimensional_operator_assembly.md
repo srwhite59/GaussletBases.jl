@@ -20,7 +20,7 @@ U_A = -\sum_\mu c_\mu\; F^x_\mu \otimes F^y_\mu \otimes F^z_\mu, \qquad
 ```
 
 `coulomb_gaussian_expansion()` gives the 135 terms that the library uses. Its relative error is below 4e-13 up to 200 bohr. With `doacc = false` it gives
-45 terms, which are faster and less exact. U_A is always for a charge of 1.
+45 terms, which are faster and less exact. `U_A` is always for a charge of 1.
 
 ## Two electrons
 

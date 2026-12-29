@@ -1,7 +1,7 @@
 """
     CoulombGaussianExpansion(coefficients, exponents; del, s, c, maxu)
 
-1/r as a sum of Gaussians, Σ_k coefficients[k] exp(−exponents[k] r²). [`coulomb_gaussian_expansion`](@ref) makes it. `expansion(r)` is its
+1/r as a sum of Gaussians, `Σ_k coefficients[k] exp(−exponents[k] r²)`. [`coulomb_gaussian_expansion`](@ref) makes it. `expansion(r)` is its
 value.
 """
 struct CoulombGaussianExpansion
@@ -149,14 +149,14 @@ end
 """
     coulomb_gaussian_expansion(; doacc = true)
 
-1/r as a sum of Gaussians, Σ_k coefficients[k] exp(−exponents[k] r²). In a product of three rows every Gaussian of r is a product of three
+1/r as a sum of Gaussians, `Σ_k coefficients[k] exp(−exponents[k] r²)`. In a product of three rows every Gaussian of r is a product of three
 factors, and that makes the integrals of Cartesian bases easy.
 
 The sum has 135 terms, and 45 with `doacc = false`. At a nucleus it does not follow 1/r all the way. So the attraction of a 1s-like Gaussian
 to the nucleus is too weak, by this much for each unit of charge:
 
 | Exponent of the Gaussian | 135 terms | 45 terms |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | 4,000 | 3e-9 Ha | 0.003 Ha |
 | 100,000 | 3.5e-7 Ha | 0.41 Ha |
 | 1,000,000 | 1.1e-5 Ha | |
@@ -353,7 +353,7 @@ end
 """
     gaussian_factor_matrices(basis; exponents, center = 0.0)
 
-For each exponent ζ the matrix ∫ φ_i exp(−ζ (x − center)²) φ_j dx. `basis` is a one-dimensional basis or a list of simple functions.
+For each exponent ζ the matrix `∫ φ_i exp(−ζ (x − center)²) φ_j dx`. `basis` is a one-dimensional basis or a list of simple functions.
 """
 function gaussian_factor_matrices(
     set::PrimitiveSet1D;
@@ -382,8 +382,8 @@ end
 """
     gaussian_factor_matrix(basis; exponent, center = 0.0)
 
-The matrix ∫ φ_i exp(−exponent (x − center)²) φ_j dx. `basis` is a one-dimensional basis or a list of simple functions. For plain Gaussians
-this is an exact formula. Otherwise it is integrated numerically until the matrix no longer changes.
+The matrix `∫ φ_i exp(−exponent (x − center)²) φ_j dx`. `basis` is a one-dimensional basis or a list of simple functions. For plain
+Gaussians this is an exact formula. Otherwise it is integrated numerically until the matrix no longer changes.
 """
 function gaussian_factor_matrix(
     set::PrimitiveSet1D;

@@ -736,10 +736,12 @@ last L that `atomic_operators` has stored. The angular benchmark of an atom (`bu
 can take the place of the first two arguments.
 
 ```julia
-basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.05, s = 0.2)))
+stretch = AsinhMapping(c = 0.05, s = 0.2)
+basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = stretch))
 operators = atomic_operators(basis, radial_quadrature(basis); Z = 2.0, lmax = 1)
 sphere = shell_local_angular_profile(32)
-V = atomic_interaction(operators, build_atomic_shell_local_angular_assembly(centers(basis), fill(sphere, length(basis))))
+shells = build_atomic_shell_local_angular_assembly(centers(basis), fill(sphere, length(basis)))
+V = atomic_interaction(operators, shells)
 ```
 """
 function atomic_interaction(

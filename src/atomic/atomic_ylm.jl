@@ -150,10 +150,11 @@ h for one electron in an atom, in radial functions times all harmonics up to `lm
 does not connect different harmonics.
 
 ```julia
-radial = build_basis(RadialBasisSpec(:G10; rmax = 30.0, mapping = AsinhMapping(c = 0.1, s = 0.2)))
+stretch = AsinhMapping(c = 0.1, s = 0.2)
+radial = build_basis(RadialBasisSpec(:G10; rmax = 30.0, mapping = stretch))
 matrices = atomic_operators(radial, radial_quadrature(radial); Z = 1.0, lmax = 1)
 hydrogen = atomic_one_body_operators(matrices; lmax = 1)
-hydrogen.hamiltonian                                  # its lowest eigenvalue is -0.5 Ha, to about 1e-9
+hydrogen.hamiltonian                 # its lowest eigenvalue is -0.5 Ha, to about 1e-9
 ```
 """
 function atomic_one_body_operators(radial_ops::RadialAtomicOperators, channels::YlmChannelSet)

@@ -204,7 +204,7 @@ quadrature_points(grid::RadialQuadratureGrid) = grid.point_data
 """
     quadrature_weights(grid)
 
-The weights of a grid: ∫ f(r) dr ≈ Σ_k weights[k] f(points[k]).
+The weights of a grid: `∫ f(r) dr ≈ Σ_k weights[k] f(points[k])`.
 """
 quadrature_weights(grid::RadialQuadratureGrid) = grid.weight_data
 
@@ -215,7 +215,7 @@ A grid for the integrals of a radial basis. Pass it on to `atomic_operators`. Th
 points each. It ends where the last function has died out, beyond `rmax`. The intervals are made shorter until the overlaps no longer
 change.
 
-- `accuracy = :high` also checks the integrals over 1/r, the centers and the integrals of the functions. `:veryhigh` asks for more, and
+- `accuracy = :high` also checks the integrals of 1/r between the functions and their mean positions. `:veryhigh` asks for more, and
   `:medium` checks only the overlaps. If a check fails to the end, the call warns, says what is missing, and returns its best grid.
 - `refine` is the number to start with, for example 128 for a finer grid. It is still doubled if the checks ask for it.
 - `quadrature_rmax` sets the end of the grid. If it cuts off a function, the call warns.
@@ -318,11 +318,12 @@ const _basis_sample_matrix = _basis_values_matrix   # programs use this older na
     evaluate_basis(basis, points; derivative = 0)
 
 Values of the functions of a one-dimensional basis: one row for each point and one column for each function. With
-`derivative = 1` it returns their first derivatives. Higher ones exist only for a `UniformBasis`. The functions of a
+`derivative = 1` it returns their first derivatives. Higher ones exist only for a basis without a map. The functions of a
 `RadialBasis` are χ(r) = r R(r).
 
 ```julia
-basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.1, s = 0.2)))
+stretch = AsinhMapping(c = 0.1, s = 0.2)
+basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = stretch))
 grid = radial_quadrature(basis)
 chi = evaluate_basis(basis, quadrature_points(grid))
 overlap = chi' * (quadrature_weights(grid) .* chi)      # the unit matrix, to about 1e-8

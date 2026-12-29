@@ -3,7 +3,7 @@
 These pages are for people and agents who change the library. The [manual](../index.md) is for those who use it.
 
 | Document | What it says |
-| --- | --- |
+| :--- | :--- |
 | [Goals](https://github.com/srwhite59/GaussletBases.jl/blob/main/GOALS.md) | what the library is for, and what belongs in it |
 | [Rules](https://github.com/srwhite59/GaussletBases.jl/blob/main/AGENTS.md) | how a change is made, checked and released |
 | [How the code is organized](code_organization.md) | a map of the source, the words it uses, and where to change what |
@@ -29,14 +29,14 @@ Without the first variable, the longer cases of `core`, `misc`, `ida`, `radial`,
     GAUSSLETBASES_TEST_GROUPS=core,radial julia --project=. -e 'using Pkg; Pkg.test()'
 
 | Group | What it tests | Seconds |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | `core` | functions of one variable, maps, integrals of Gaussians, the Gaussian sum for 1/r | 52 |
 | `radial` | radial gausslets and their matrices | 115 |
 | `ida` | atoms in spherical harmonics, Hartree–Fock, files, hydrogen chains | 89 |
 | `angular_public` | the public calls for angular gausslets | 46 |
 | `cartesian` | nested bases, their Hamiltonians, residual Gaussians, orbitals from PySCF | 276 |
 | `misc` | the choice of residual Gaussians, the Gaussian basis sets, how objects print | 22 |
-| `docs` | the reference lists every public name, and the first program of the manual runs | 30 |
+| `docs` | the reference lists every public name. The programs in the README, the manual and the descriptions run and print the numbers in the text | 190 |
 | `examples` | the example programs run | 227 |
 | `pqs_release` | energies of H₂⁺ from the paper on projected q-shells | 66 |
 | `screening_release` | the correction of Hartree screening, for a made-up density | 10 |
@@ -57,6 +57,16 @@ changes often this minute comes back after every change. Switch it off there, wi
 
     [GaussletBases]
     precompile_workload = false
+
+## Working on the pages and descriptions
+
+- Every program in the README, on a page of the manual and in a description must run, by itself or after the pages before it in the menu.
+  The group `docs` runs them all. If a program prints a number, the text gives it, and the test compares the two.
+- Julia's Markdown reads underscores in running text as italics, and GitHub does not. So names and formulas stand in backticks, or have a
+  backslash before each underscore.
+- In a table write `:---` under the heads. With `---` Julia moves the columns to the right.
+- The lines of a list item after the first one must be indented as far as its text.
+- Program lines of more than 95 characters do not fit on the website.
 
 ## Older documents
 

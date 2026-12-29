@@ -6,7 +6,7 @@ beginning to end, with errors for many settings, is on the page [First steps](..
 Today the nuclei must lie on a line, the z axis:
 
 | System | Call |
-| --- | --- |
+| :--- | :--- |
 | one atom, or two equal atoms | [`cartesian_residual_gto_mwg_system`](@ref) with Gaussians, [`cartesian_base_hamiltonian`](@ref) without |
 | any nuclei on a line | [`cartesian_collinear_working_basis`](@ref) for the basis, then [`cartesian_residual_gto_mwg_system`](@ref) or [`cartesian_collinear_operators`](@ref) |
 | long chains of hydrogen atoms, one function per plane | [`sliced_hydrogen_chain`](@ref) |
@@ -14,14 +14,15 @@ Today the nuclei must lie on a line, the z axis:
 ## How the basis is made
 
 1. **A lattice.** Rows of gausslets along x, y and z are stretched so that the functions are close together near the nuclei and far
-apart    elsewhere. Their products φ(x)φ(y)φ(z) form a lattice in space. 2. **Shells.** A lattice has far too many functions in the
-outer regions. So only a small cube around each nucleus is kept as it is. The    space around it is divided into shells, one around the
-other, and in each shell the many lattice functions are combined into a few. Each    edge of a shell keeps q functions. The new
-functions are orthogonal and localized again. 3. **Gaussians.** The density has a sharp peak at a nucleus, and the lattice does not
-resolve it completely. A few Gaussians from an ordinary    basis set are added. From each one the part that the gausslets already
-describe is taken away, and what remains is called a residual    Gaussian. 4. **The repulsion V.** Between two gausslets it is the
-integral over both functions, divided by their integrals. A residual Gaussian takes    part in V as a simple Gaussian with the same
-center and the same widths.
+   apart elsewhere. Their products φ(x)φ(y)φ(z) form a lattice in space.
+2. **Shells.** A lattice has far too many functions in the outer regions. So only a small cube around each nucleus is kept as it is. The
+   space around it is divided into shells, one around the other, and in each shell the many lattice functions are combined into a few.
+   Each edge of a shell keeps q functions. The new functions are orthogonal and localized again.
+3. **Gaussians.** The density has a sharp peak at a nucleus, and the lattice does not resolve it completely. A few Gaussians from an
+   ordinary basis set are added. From each one the part that the gausslets already describe is taken away, and what remains is called a
+   residual Gaussian.
+4. **The repulsion V.** Between two gausslets it is the integral over both functions, divided by their integrals. A residual Gaussian
+   takes part in V as a simple Gaussian with the same center and the same widths.
 
 Step 2 is the method of *Projected q-Shells for Nested Gausslet Bases* ([arXiv](https://arxiv.org/abs/2608.28005)). Step 3 goes back to
 *Hybrid gausslet/Gaussian basis sets* ([paper](https://doi.org/10.1063/5.0068887)). The page
@@ -42,7 +43,7 @@ molecule = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = gaussia
 A single atom sits at (0, 0, 0). For an atom, `radius` takes the place of the two lengths `xmax_parallel` and `xmax_transverse`.
 
 | Setting | Meaning | Advice |
-| --- | --- | --- |
+| :--- | :--- | :--- |
 | `q` | functions along each edge of a shell, and across the cube at a nucleus (one more for even q) | 4 or 5 to start with. Then compare with q + 1. |
 | `core_spacing` | distance between neighbors at a nucleus, in bohr | 1.2/(Z(q − 1)) for odd q, 1.2/(Zq) for even q |
 | `xmax_parallel` | from the middle of the molecule to the end of the lattice, along the axis | half the bond length plus 6 to 10 bohr |
@@ -56,7 +57,7 @@ error a little more. `uncontracted = true` takes every Gaussian of the set as a 
 sets of your own. The library has these sets:
 
 | Atom | Sets |
-| --- | --- |
+| :--- | :--- |
 | H | cc-pVDZ, cc-pVTZ, cc-pVQZ, cc-pV5Z, cc-pV6Z, cc-pV8Z, aug-cc-pVDZ, aug-cc-pVTZ, d-aug-cc-pVDZ, STO-3G, STO-6G |
 | He | cc-pVDZ, cc-pVTZ, cc-pVQZ, cc-pV5Z, cc-pV6Z, STO-3G |
 | Li | cc-pVDZ, cc-pVTZ, cc-pV5Z |
@@ -75,7 +76,7 @@ q-shells and 2.3 with White–Lindsey shells.
 `molecule.hamiltonian` is a [`CartesianIDAHamiltonian`](@ref):
 
 | Field or function | Content |
-| --- | --- |
+| :--- | :--- |
 | `kinetic` | kinetic energy |
 | `nuclear_attraction_unit_by_center` | for each nucleus the matrix of −1/r, without its charge |
 | `electron_electron_ida` | V, [already divided by the integrals](@ref "Is V divided by the integrals?") |
@@ -95,13 +96,14 @@ For unlike nuclei there is no single call yet. You choose the settings of the la
 then call the same function as above. These settings follow the ones that the library takes for hydrogen:
 
 ```julia
-z, Z = [-1.5075, 1.5075], [3.0, 1.0]                      # Li and H, 3.015 bohr apart
+z, Z = [-1.5075, 1.5075], [3.0, 1.0]              # Li and H, 3.015 bohr apart
 q = 3
-spacing = 1.2 / (maximum(Z) * (q - 1))                    # for even q: 1.2 / (maximum(Z) * q)
-expansion = coulomb_gaussian_expansion()                  # 1/r as a sum of Gaussians
+spacing = 1.2 / (maximum(Z) * (q - 1))            # for even q: 1.2 / (maximum(Z) * q)
+expansion = coulomb_gaussian_expansion()          # 1/r as a sum of Gaussians
 
 working = cartesian_collinear_working_basis(z, Z; expansion,
-    core_spacing = spacing, transverse_spacing = spacing, padding_parallel = 10.0, padding_transverse = 10.0,
+    core_spacing = spacing, transverse_spacing = spacing,
+    padding_parallel = 10.0, padding_transverse = 10.0,
     core_side = isodd(q) ? q : q + 1, angular_reference_count = q, outer_face_count = q,
     tail_spacing = 10.0, angular_resolution_scale = 1.4)
 ```
@@ -110,10 +112,15 @@ This function puts Gaussians from the library's sets on any number of nuclei on 
 
 ```julia
 function gaussians_at(sets, z; lmax = 1)
-    moved = [CartesianGaussianShellOrbitalRepresentation3D("$i $(o.label)", o.angular_powers, (0.0, 0.0, a),
-                                                           o.exponents, o.coefficients, o.primitive_normalization)
-             for (i, ((atom, set), a)) in enumerate(zip(sets, z))
-             for o in basis_representation(legacy_atomic_gaussian_supplement(atom, set; lmax)).orbitals]
+    moved = CartesianGaussianShellOrbitalRepresentation3D[]
+    for ((atom, set), a) in zip(sets, z)
+        gaussians = legacy_atomic_gaussian_supplement(atom, set; lmax)
+        for f in basis_representation(gaussians).orbitals
+            push!(moved, CartesianGaussianShellOrbitalRepresentation3D("$atom $a $(f.label)",
+                f.angular_powers, (0.0, 0.0, a), f.exponents, f.coefficients,
+                f.primitive_normalization))
+        end
+    end
     return CartesianGaussianShellSupplementRepresentation3D(:nuclei_on_a_line, moved, (;))
 end
 supplement = gaussians_at([("Li", "cc-pVTZ"), ("H", "cc-pVTZ")], z)
@@ -123,16 +130,16 @@ With more than one orbital for each spin, Hartree–Fock also has exchange. The 
 [First steps](../first_steps.md):
 
 ```julia
-function hartree_fock(h, V, up, down)                     # the numbers of electrons with spin up and down
+function hartree_fock(h, V, up, down)             # electrons with spin up and down
     occupy(F, k) = k == 0 ? zero(F) : (C = eigen(Symmetric(F), 1:k).vectors; C * C')
     A, B, before = occupy(h, up), occupy(h, down), Inf
     for step in 1:500
         n = diag(A) + diag(B)
         J = Diagonal(V * n)
-        energy = dot(h, A) + dot(h, B) + (dot(n, V, n) - dot(A, V .* A) - dot(B, V .* B)) / 2
+        energy = dot(h, A + B) + (dot(n, V, n) - dot(A, V .* A) - dot(B, V .* B)) / 2
         abs(energy - before) < 1e-9 && return energy
         before = energy
-        A = (A + occupy(h + J - V .* A, up)) / 2          # half of the old matrix keeps the iteration steady
+        A = (A + occupy(h + J - V .* A, up)) / 2  # half of the old matrix keeps it steady
         B = (B + occupy(h + J - V .* B, down)) / 2
     end
     error("Hartree-Fock did not converge")
@@ -146,14 +153,17 @@ function energy(Z, up, down)
     m = cartesian_residual_gto_mwg_system(working, z, Z; supplement, expansion).hamiltonian
     return hartree_fock(m.one_body, m.electron_electron_ida, up, down) + m.nuclear_repulsion
 end
-hydride, lithium, hydrogen = energy([3.0, 1.0], 2, 2), energy([3.0, 1e-12], 2, 1), energy([1e-12, 1.0], 1, 0)
+hydride = energy([3.0, 1.0], 2, 2)
+lithium = energy([3.0, 1e-12], 2, 1)
+hydrogen = energy([1e-12, 1.0], 1, 0)
 println("LiH ", hydride, " Ha, binding energy ", lithium + hydrogen - hydride, " Ha")
 ```
 
-The exact Hartree–Fock energies are −7.98735 Ha for LiH and 0.05460 Ha for its binding. These are the errors in mHa:
+This gives −8.01678 Ha and 0.05760 Ha. The exact Hartree–Fock values are −7.98735 Ha and 0.05460 Ha. These are the errors in mHa for
+other q:
 
 | q | Spacing | Functions | LiH without Gaussians | LiH | Li | H | Binding energy |
-| --- | --- | --- | --- | --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 3 | 0.2 | 643 | 211.7 | −29.4 | −26.6 | 0.2 | 3.0 |
 | 4 | 0.1 | 1,404 | 118.0 | −7.1 | −4.4 | 0.1 | 2.7 |
 | 5 | 0.1 | 1,805 | 32.9 | −2.2 | 0.6 | 0.1 | 2.8 |
@@ -172,16 +182,19 @@ For hydrogen atoms on a line q alone is enough. It sets the spacing, and the box
 ```julia
 z, Z = [-2.7, -0.9, 0.9, 2.7], ones(4)
 working = cartesian_collinear_working_basis(z, Z; q = 4, expansion)
-chain = cartesian_residual_gto_mwg_system(working, z, Z; supplement = gaussians_at(fill(("H", "cc-pVTZ"), 4), z), expansion).hamiltonian
-println(size(chain.one_body, 1), " functions, ",
-        hartree_fock(chain.one_body, chain.electron_electron_ida, 2, 2) + chain.nuclear_repulsion, " Ha")
+supplement = gaussians_at(fill(("H", "cc-pVTZ"), 4), z)
+chain = cartesian_residual_gto_mwg_system(working, z, Z; supplement, expansion).hamiltonian
+h, V = chain.one_body, chain.electron_electron_ida
+println(size(h, 1), " functions, ",
+        hartree_fock(h, V, 2, 2) + chain.nuclear_repulsion, " Ha")
 ```
 
-`cartesian_collinear_operators(working, z, Z; expansion)` gives the same without Gaussians. These are the errors of the Hartree–Fock
-energy in mHa, compared with large Gaussian basis sets (−2.17993 Ha for four atoms, −5.39746 Ha for ten):
+This gives 1,205 functions and −2.18305 Ha. `cartesian_collinear_operators(working, z, Z; expansion)` leaves the Gaussians out. These
+are the errors of the Hartree–Fock energy in mHa, compared with large Gaussian basis sets (−2.17993 Ha for four atoms, −5.39746 Ha for
+ten):
 
 | Atoms, 1.8 bohr apart | q | Functions | Error | Functions with cc-pVTZ | Error |
-| --- | --- | --- | --- | --- | --- |
+| :--- | :--- | :--- | :--- | :--- | :--- |
 | 4 | 4 | 1,169 | 23.2 | 1,205 | −3.1 |
 | 4 | 5 | 1,585 | 3.1 | 1,621 | 0.6 |
 | 4 | 6 | 3,463 | 1.0 | | |
@@ -197,16 +210,17 @@ H, V = sliced_h1(long), sliced_vee(long)
 println(size(H, 1), " functions")
 ```
 
-H and V are not stored as full matrices. `H[i, j]`, `mul!` and `sliced_row!(row, V, i)` compute what is asked for, and `Matrix(H)` gives the
-matrix if it is small enough.
+This gives 1,803 functions for 100 atoms. H and V are not stored as full matrices. `H[i, j]`, `mul!` and `sliced_row!(row, V, i)`
+compute what is asked for, and `Matrix(H)` gives the matrix if it is small enough.
 
 ## Which methods can use h and V
 
-Every method for a Hamiltonian of the form Σ h_ij c†_i c_j + ½ Σ V_ij n_i n_j. Many programs for the density-matrix renormalization
+Every method for a Hamiltonian of the form `Σ h_ij c†_i c_j + ½ Σ V_ij n_i n_j`. Many programs for the density-matrix renormalization
 group take it directly. [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) does Hartree–Fock for large bases: `solve_hfdmrg(h, V,
 start)`, where `start` holds one starting orbital in each column.
 
 ## Better energies from the same basis
 
-- [Hartree screening](reference_density_hartree_screening.md) removes a large part of the error that V makes for the core electrons of heavier atoms.
+- [Hartree screening](reference_density_hartree_screening.md) removes a large part of the error that V makes for the core electrons of
+  heavier atoms.
 - [Orbitals from PySCF](external_cartesian_gto_transfer.md) can be read into the basis, as a start for another method.

@@ -1,8 +1,9 @@
 """
     RadialYlmSolidHarmonicGTOFit
 
-Radial orbitals as sums of Gaussians, made by [`fit_radial_ylm_to_solid_harmonic_gto`](@ref): u(r) = r R(r) ≈ Σ_k C_k r^(l+1) exp(−ζ_k r²),
-with the ζ_k in `exponents` and a column of `coefficients` for each orbital. `diagnostics` has the errors of the fit.
+Radial orbitals as sums of Gaussians, made by [`fit_radial_ylm_to_solid_harmonic_gto`](@ref):
+`u(r) = r R(r) ≈ Σ_k C_k r^(l+1) exp(−ζ_k r²)`, with the `ζ_k` in `exponents` and a column of `coefficients` for each orbital. `diagnostics`
+has the errors of the fit.
 """
 struct RadialYlmSolidHarmonicGTOFit
     radial_convention::Symbol
@@ -321,7 +322,7 @@ end
 """
     fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l, m = 0)
 
-Fits radial orbitals with Gaussians: u(r) = r R(r) ≈ Σ_k C_k r^(l+1) exp(−ζ_k r²) for the given `exponents` ζ_k. `u` holds the values at
+Fits radial orbitals with Gaussians: `u(r) = r R(r) ≈ Σ_k C_k r^(l+1) exp(−ζ_k r²)` for the given `exponents` `ζ_k`. `u` holds the values at
 `quadrature_points(grid)`, a column for each orbital. The fit makes ∫ (u − fit)² dr as small as possible. l and m say which spherical
 harmonic the orbitals belong to. The result is a [`RadialYlmSolidHarmonicGTOFit`](@ref).
 """

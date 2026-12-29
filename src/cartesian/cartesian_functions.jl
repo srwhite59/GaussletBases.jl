@@ -401,9 +401,14 @@ And a feature that is a hundred times narrower than the distance between the lat
 The functions reach beyond the box in which their centers lie. So U must have a value there too, up to 16 lattice steps beyond
 the last centers, which can be 150 bohr or more from the nuclei.
 
+U is evaluated at tens of millions of points. So write it as a function that uses only its arguments and constants. With global
+variables that can change it takes many times longer.
+
 ```julia
-hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
-base = cartesian_base_working_basis(hydrogen; basis = (; core_spacing = 0.4, radius = 6.0, q = 3))
+hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0],
+            atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
+basis = (; q = 3, core_spacing = 0.4, radius = 6.0)
+base = cartesian_base_working_basis(hydrogen; basis)
 trap = potential_matrix(base, (x, y, z) -> (x^2 + y^2 + z^2) / 2)
 ```
 """

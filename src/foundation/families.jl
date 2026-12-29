@@ -343,7 +343,7 @@ One gausslet. `g(x)` is its value. It is a fixed sum of Gaussians, see [`stencil
 
 ```julia
 g = Gausslet(:G10; center = 1.0, spacing = 0.5)
-g(1.0), derivative(g, 1.2), integral_weight(g)        # the integral is the square root of the spacing
+g(1.0), derivative(g, 1.2), integral_weight(g)   # the integral is the root of the spacing
 ```
 """
 struct Gausslet <: AbstractBasisFunction1D

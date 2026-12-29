@@ -302,7 +302,7 @@ end
     fit_asinh_mapping_for_extent(; npoints, xmax, reference_spacing=1.0, tail_spacing=10.0)
 
 The map `AsinhMapping(c = s, s = s, tail_spacing)` for which the first and the last of `npoints` functions lie at −`xmax` and `xmax`.
-`npoints` must be odd. The formula is s = asinh(xmax) / ((npoints − 1)/2 * reference_spacing − xmax/tail_spacing).
+`npoints` must be odd. The formula is `s = asinh(xmax) / ((npoints − 1)/2 * reference_spacing − xmax/tail_spacing)`.
 """
 function fit_asinh_mapping_for_extent(;
     npoints::Int,

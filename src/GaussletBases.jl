@@ -374,81 +374,78 @@ export AbstractFunction1D,
 """
     AbstractFunction1D
 
-Abstract supertype for callable one-dimensional function objects.
+Any function of one variable that this library makes. `f(x)` gives its value.
 """
 abstract type AbstractFunction1D end
 
 """
     AbstractPrimitiveFunction1D <: AbstractFunction1D
 
-Abstract supertype for lowest-level primitive function objects.
+The simple functions, such as [`Gaussian`](@ref), of which all others are sums.
 """
 abstract type AbstractPrimitiveFunction1D <: AbstractFunction1D end
 
 """
     AbstractBasisFunction1D <: AbstractFunction1D
 
-Abstract supertype for higher-level callable basis functions.
+The functions of a basis, such as `basis[3]`.
 """
 abstract type AbstractBasisFunction1D <: AbstractFunction1D end
 
 """
     AbstractCoordinateMapping
 
-Abstract supertype for coordinate maps between physical `x` and reference `u`.
+Any map u(x), such as [`AsinhMapping`](@ref). For a map of your own write methods for [`uofx`](@ref), [`xofu`](@ref), [`dudx`](@ref) and
+[`du2dx2`](@ref).
 """
 abstract type AbstractCoordinateMapping end
 
 """
     AbstractBasisSpec
 
-Abstract supertype for public basis-construction recipes.
+Any recipe for a one-dimensional basis, such as [`RadialBasisSpec`](@ref). [`build_basis`](@ref) makes the basis.
 """
 abstract type AbstractBasisSpec end
 
 """
     AbstractDiagonalApproximation
 
-Abstract supertype for supported diagonal-approximation choices in the radial
-electron-electron operator layer.
+Any choice for the radial part of the repulsion, such as [`IntegralDiagonal`](@ref).
 """
 abstract type AbstractDiagonalApproximation end
 
 """
     value(f, x)
 
-Evaluate `f` at physical coordinate `x` through its normal evaluation route.
-Calling an `AbstractFunction1D` as `f(x)` delegates here.
+The value of the function f at x, the same as `f(x)`.
 """
 function value end
 
 """
     direct_value(f, x)
 
-Evaluate `f` at physical `x` directly from `stencil(f)`. This is exact for
-that representation, not an independent analytic oracle.
+The value of f at x from the sum of its simple functions, [`stencil`](@ref)`(f)`. It agrees with `f(x)` and serves as a check.
 """
 function direct_value end
 
 """
-    derivative(f, x; order=1)
+    derivative(f, x; order = 1)
 
-Evaluate the requested nonnegative derivative order of `f` with respect to
-physical coordinate `x`.
+A derivative of the function f at x. A stretched function has only the first one.
 """
 function derivative end
 
 """
     center(f)
 
-Return the physical-coordinate center of `f`.
+The place x of the function f.
 """
 function center end
 
 """
     reference_center(f)
 
-Return the pre-mapping, reference-coordinate center corresponding to `f`.
+The place of the function f in the even row, u(x) of its center.
 """
 function reference_center end
 function moment_center end
@@ -456,15 +453,14 @@ function moment_center end
 """
     integral_weight(f)
 
-Return the integral of one function `f`. This is distinct from basis-level
-`integral_weights` and from quadrature weights.
+The integral w = ∫ f dx. A gausslet integrates smooth functions like a point with this weight.
 """
 function integral_weight end
 
 """
     stencil(f)
 
-Return the ordered primitive expansion representing `f` as a `FunctionStencil`.
+The function f as a sum of simple functions, a `FunctionStencil`.
 """
 function stencil end
 function stencil_matrix end
@@ -473,9 +469,8 @@ function build_basis end
 """
     basis_metadata(object)
 
-Return metadata associated with a supported basis, layer, representation, or
-supplement. Its concrete type, fields, ownership, and copy behavior are defined
-by the owning object; no universal metadata schema is promised.
+What is stored about a basis or its matrices, such as the kind of the gausslets, the map and the centers. Which fields there are depends
+on the object.
 """
 function basis_metadata end
 function basis_representation end
@@ -588,42 +583,42 @@ function box_coupling end
 """
     basis_spec(object)
 
-Return the construction specification associated with a supported basis-like object.
+The recipe from which a basis was made.
 """
 function basis_spec end
 
 """
     family(object)
 
-Identify the gausslet family associated with a supported basis-like object.
+The kind of the gausslets, for example `:G10`, as a [`GaussletFamily`](@ref).
 """
 function family end
 
 """
     mapping(object)
 
-Return the map connecting the object's reference and physical coordinates.
+The map u(x) of a basis.
 """
 function mapping end
 
 """
     centers(object)
 
-Return the object's basis centers in physical coordinates.
+The centers of the functions of a basis.
 """
 function centers end
 
 """
     reference_centers(object)
 
-Return the object's basis centers in reference coordinates.
+The places of the functions in the even row, u(x) of their centers.
 """
 function reference_centers end
 
 """
     integral_weights(object)
 
-Return the integrals of the object's basis functions. These are not quadrature weights.
+The integral `w_i` of each function of a basis. V is divided by them. They are not the weights of a grid.
 """
 function integral_weights end
 function contract_primitive_vector end
@@ -775,8 +770,8 @@ function gaunt_coefficient end
 """
     angular_kernel(operators::AtomicIDAOperators, L)
 
-The angular part Q_L of the repulsion for one L, with four indices for the harmonics. It is made anew at each call and grows with the fourth
-power of the number of harmonics.
+The angular part `Q_L` of the repulsion for one L, with four indices for the harmonics. It is made anew at each call and grows with the
+fourth power of the number of harmonics.
 """
 function angular_kernel end
 
@@ -816,8 +811,7 @@ function multipole end
 """
     coefficients(object)
 
-Return stored coefficient data. For a `FunctionStencil`, its order matches
-`primitives(stencil)`.
+The stored coefficients of a sum of functions, in the order of `primitives(object)`.
 """
 function coefficients end
 function primitives end
@@ -825,35 +819,35 @@ function primitives end
 """
     terms(stencil)
 
-Materialize the ordered coefficient/primitive pairs as `StencilTerm` values.
+The parts of a sum of functions, each a `StencilTerm` with a coefficient and a simple function.
 """
 function terms end
 
 """
     uofx(mapping, x)
 
-Map physical coordinate `x` to reference coordinate `u`.
+u(x), the place in the even row that belongs to x.
 """
 function uofx end
 
 """
     xofu(mapping, u)
 
-Map reference coordinate `u` to physical coordinate `x`, the inverse of `uofx`.
+The point x with u(x) = u.
 """
 function xofu end
 
 """
     dudx(mapping, x)
 
-Evaluate the first derivative `du/dx` of the reference map `u(x)` at physical `x`.
+The derivative u′(x). Its inverse is the distance between neighboring functions at x.
 """
 function dudx end
 
 """
     du2dx2(mapping, x)
 
-Evaluate the second derivative `d^2u/dx^2` of the reference map `u(x)` at physical `x`.
+The second derivative u″(x).
 """
 function du2dx2 end
 function fit_asinh_mapping_for_extent end

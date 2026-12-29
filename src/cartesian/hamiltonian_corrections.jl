@@ -271,7 +271,7 @@ end
 """
     projected_orbital_density(Q, occupations)
 
-The density matrix Σ_a n_a q_a q_aᵀ of orbitals with n_a electrons each. The orbitals are the columns of Q in an orthonormal basis.
+The density matrix `Σ_a n_a q_a q_aᵀ` of orbitals with `n_a` electrons each. The orbitals are the columns of Q in an orthonormal basis.
 """
 function projected_orbital_density(
     Qtarget::AbstractMatrix{<:Real},
@@ -544,7 +544,8 @@ end
         regularization = 1e-18, overlap_tol = 1e-8)
 
 [`egoi_stationary_hamiltonian_correction`](@ref) for the older bases of `ordinary_cartesian_qiu_white_operators`, with the orbitals from
-[`ordinary_cartesian_projected_gaussian_target`](@ref).
+[`ordinary_cartesian_projected_gaussian_target`](@ref). V of the result is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions, like the one of `operators`.
 """
 function ordinary_cartesian_egoi_stationary_correction(
     operators::OrdinaryCartesianOperators3D;

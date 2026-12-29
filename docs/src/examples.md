@@ -16,7 +16,7 @@ julia --project=. examples/04_hydrogen_ground_state.jl
 ## Good ones to start with
 
 | Program | What it shows |
-| --- | --- |
+| :--- | :--- |
 | `01_first_gausslet.jl` | one gausslet: its value, its center, its integral, and the Gaussians it is made of |
 | `02_radial_basis.jl` | a small radial basis, and how good it is |
 | `03_radial_operators.jl` | the matrices of an atom |
@@ -26,7 +26,7 @@ julia --project=. examples/04_hydrogen_ground_state.jl
 ## Atoms in spherical harmonics
 
 | Program | What it shows |
-| --- | --- |
+| :--- | :--- |
 | `15_atomic_hydrogen_ylm.jl` | the levels of hydrogen with s, p and d functions |
 | `16_atomic_ida_ingredients.jl` | the parts of the repulsion between the electrons |
 | `19_atomic_ida_direct.jl`, `20_atomic_ida_exchange.jl`, `21_atomic_ida_fock.jl` | the Coulomb, exchange and Fock matrix of a density. The first two compare with the plain sum over all terms. |
@@ -37,7 +37,7 @@ julia --project=. examples/04_hydrogen_ground_state.jl
 ## Molecules
 
 | Program | What it shows |
-| --- | --- |
+| :--- | :--- |
 | `39_pqs_h2plus.jl` | H₂⁺ in the two kinds of shells |
 | `41_pqs_h2plus_table1.jl` | the table of H₂⁺ from *Projected q-Shells for Nested Gausslet Bases*. It takes about a minute. |
 | `40_screened_hartree_fixed_density.jl` | the correction of [Hartree screening](manual/reference_density_hartree_screening.md) for two Gaussian orbitals |
@@ -48,7 +48,7 @@ julia --project=. examples/04_hydrogen_ground_state.jl
 Every gausslet is a sum of Gaussians, and all integrals are done with these. This matters if you want to build a new kind of basis.
 
 | Program | What it shows |
-| --- | --- |
+| :--- | :--- |
 | `05_primitive_sets.jl` | the Gaussians of a gausslet and their matrices, also in stretched coordinates |
 | `06_basis_contraction.jl`, `07_position_contraction.jl` | how the matrices of the gausslets follow from those of the Gaussians |
 | `08_basis_representation.jl` | functions, coefficients and matrices together in one object |

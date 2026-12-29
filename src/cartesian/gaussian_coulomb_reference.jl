@@ -63,9 +63,9 @@ end
 """
     gaussian_coulomb_pair_matrix(orbitals; expansion = coulomb_gaussian_expansion(), max_orbitals = 64)
 
-The repulsion integrals between Gaussian orbitals, G[pq, rs] = ∫∫ φ_p(r) φ_q(r) φ_r(r′) φ_s(r′) / |r − r′| d³r d³r′. The pair (p, q) stands
-in row `gaussian_coulomb_pair_index(p, q, n)`. These are the integrals themselves, not divided by anything. They are exact except for the
-sum of Gaussians for 1/r.
+The repulsion integrals between Gaussian orbitals, `G[pq, rs] = ∫∫ φ_p(r) φ_q(r) φ_r(r′) φ_s(r′) / |r − r′| d³r d³r′`. The pair (p, q)
+stands in row `gaussian_coulomb_pair_index(p, q, n)`. These are the integrals themselves, not divided by anything. They are exact except for
+the sum of Gaussians for 1/r.
 
 `orbitals` is a list of `CartesianGaussianShellOrbitalRepresentation3D` or a set of Gaussians. The table has N⁴ numbers, so it is for small
 sets. Above `max_orbitals` the call stops.

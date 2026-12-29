@@ -30,8 +30,9 @@ says where it comes from. Spread the points evenly, so that every function has a
 interaction is divided by these integrals, and with a small one it becomes useless.
 
 ```julia
-corners = SpherePointSet(reduce(vcat, [[x y z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]); note = "a cube")
-cube = shell_local_angular_profile(corners)        # eight functions
+corners = reduce(vcat, [[x y z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])
+points = SpherePointSet(corners; note = "a cube")
+cube = shell_local_angular_profile(points)        # eight functions
 ```
 """
 struct SpherePointSet
