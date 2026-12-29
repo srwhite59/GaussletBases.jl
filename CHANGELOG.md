@@ -129,8 +129,8 @@
   normalization `(r_q / r_p)^L` recursion. Independent extended-precision regressions cover
   the same discrete quadrature through L = 132 at a 1e-12 relative limit. This does not certify
   continuum quadrature accuracy or remove all Float64 range and cancellation limitations.
-- The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
-  read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 63 Ha instead of 36.
+- The builder of reference densities stops if `lmax` is too small for the number of electrons, its reader stops at a file of
+  another kind, and the screening of a row of H atoms stops if the row is longer than 100 bohr.
 - `cartesian_base_hamiltonian` and the calls like it say what is wrong if a box does not suit the molecule: it is too
   small, too long in one direction, or the nuclei are too far apart for it. Before, the message was that a "path" is "not
   yet wired to a terminal basis".
@@ -149,6 +149,11 @@
   `cartesian_residual_gto_mwg_system`, `memory_limit_gib`, with the value 16 unless you choose another. A call that needs
   more says how much.
 - An unknown or missing entry of `system`, `basis` or `supplement` is named in the error message.
+- `screened_hartree_correction` prints a warning if V gives the reference density a self-repulsion that is more than 10
+  percent from the exact one, as a V does with its functions in another order. Before, nothing looked at V. Two checks
+  that could never fail are gone, and with them the entry `derivative_anchor_error`, which was always zero.
+- The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
+  read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 60 Ha instead of 36.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,

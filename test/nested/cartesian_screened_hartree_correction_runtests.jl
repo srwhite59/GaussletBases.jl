@@ -1,4 +1,5 @@
 using LinearAlgebra
+using Logging
 using Test
 
 using GaussletBases
@@ -18,7 +19,17 @@ const CRD = GaussletBases.CartesianReferenceDensity
     system=cartesian_residual_gto_mwg_system(w,z,ones(3);supplement=probes,expansion=e)
     axes=ntuple(i->GB._nested_axis_pgdg(w.parent_axis_bundles,(:x,:y,:z)[i]),3)
     borrowed=map(a->deepcopy(a.gaussian_factor_terms),axes)
-    field, correction=GB._collinear_atomic_fit_screening(system,z,atom,C,[1.])
+    field, correction=@test_logs min_level=Logging.Warn GB._collinear_atomic_fit_screening(system,z,atom,C,[1.])
+    # Any wrong position gives an ArgumentError. This one must come from the length of the row.
+    @test_throws "120.0 bohr" GB._collinear_atomic_fit_screening(system,[-60.,0.,60.],atom,C,[1.])
+    # V with its functions in another order: no error in the consistency of the field shows it, only the self-repulsion.
+    blocks_z=[gto_overlap_matrix(system,CartesianGaussianShellSupplementRepresentation3D(:H_s,[orbital((0,0,0),x,.8)],(;))) for x in z]
+    P=sum(b*b' for b in blocks_z)
+    fitted=FittedReferenceHartreeField(field.matrix,field.density_coulomb_self_integral;provenance="the same field")
+    one_density=(eigvecs(Symmetric(P))[:,end-2:end],eigvals(Symmetric(P))[end-2:end])
+    V_right=system.hamiltonian.electron_electron_ida
+    @test_logs min_level=Logging.Warn screened_hartree_correction(V_right,fitted,one_density...)
+    @test_logs (:warn,) screened_hartree_correction(reverse(V_right),fitted,one_density...)
     @test all(axes[i].gaussian_factor_terms == borrowed[i] for i in 1:3)
     fit,pot=CRD._one_electron_h_reference_fits(atom,C,[1.])
     pe=CoulombGaussianExpansion(pot.coefficients,pot.exponents;del=e.del,s=e.s,c=e.c,maxu=e.maxu)
@@ -168,7 +179,9 @@ function _orthonormal_packet_reference(packet)
     J_fit_AA = raw._mixed_hartree_aa_block(donor, inventory, potential_terms)
     V = Matrix{Float64}(I, size(J_final, 1), size(J_final, 2)) .+
         0.01 .* abs.(0.5 .* (J_final .+ transpose(J_final)))
-    V = 0.5 .* (V .+ transpose(V))
+    # With the self-repulsion of the exact integrals, as in a real basis.
+    q0 = vec(sum(abs2.(C_final) .* transpose(packet.occupations); dims = 2))
+    V = (0.5 * E0 / dot(q0, V, q0)) .* (V .+ transpose(V))
     return (; C_final, occupations = packet.occupations, J_final, V, E0,
         J_density_final = Sinvsqrt' * J_density_AA * Sinvsqrt,
         J_fit_final = Sinvsqrt' * J_fit_AA * Sinvsqrt,
@@ -208,7 +221,6 @@ end
     @test correction.diagnostics.represented_orthogonality_error < 1.0e-10
     @test correction.diagnostics.direct_hartree_energy_anchor_error ≈
         0.0 atol = 1.0e-10
-    @test correction.diagnostics.derivative_anchor_error ≈ 0.0 atol = 1.0e-12
     @test correction.energy_accounting ==
         "Delta_J0 + C is accounted as screened direct electron-electron/Hartree interaction, not as a physical kinetic/nuclear one-body change."
     @test correction.packet_summary.atom == "Be"
@@ -348,8 +360,9 @@ end
     additive_reference = CRD.represented_additive_reference_p0_q0(
         [C_A, C_B], occupations)
     additive_J = [1.2 0.1 0.0; 0.1 0.9 0.2; 0.0 0.2 0.7]
-    additive_V = [1.0 0.2 0.1; 0.2 1.1 0.3; 0.1 0.3 0.8]
     additive_E0 = sum(additive_reference.P0 .* additive_J)
+    additive_V = [1.0 0.2 0.1; 0.2 1.1 0.3; 0.1 0.3 0.8]
+    additive_V .*= additive_E0 / dot(additive_reference.q0, additive_V, additive_reference.q0)
     V_before, J_before = copy(additive_V), copy(additive_J)
     additive = CRD.build_additive_screened_hartree_correction(
         additive_V, additive_J, additive_E0, [C_A, C_B], occupations)
@@ -359,7 +372,6 @@ end
     @test additive.diagnostics.additive_reference.interpacket_occupied_overlap_max ≈ 0.6
     @test additive.diagnostics.direct_hartree_energy_anchor_error ≈ 0.0 atol = 1.0e-12
     @test isnan(additive.diagnostics.potential_fit_consistency_error)
-    @test additive.diagnostics.derivative_anchor_error ≈ 0.0 atol = 1.0e-12
     @test additive_V == V_before
     @test additive_J == J_before
     @test_throws ArgumentError CRD.build_additive_screened_hartree_correction(

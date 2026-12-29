@@ -96,7 +96,10 @@ function atomic_hf_reference_packet_spec(;
     electron_count > 0 || throw(ArgumentError("electron_count must be positive"))
     iseven(electron_count) ||
         throw(ArgumentError("initial atomic reference packets are closed-shell RHF only"))
-    lmax >= 0 || throw(ArgumentError("lmax must be nonnegative"))
+    # Closed shells: He and Be have s electrons only, atoms up to Ca also p, up to Ba also d. Without its shells an atom would
+    # fill others, C with lmax = 0 for example 1s, 2s and 3s.
+    needed_lmax = electron_count <= 4 ? 0 : electron_count <= 20 ? 1 : electron_count <= 56 ? 2 : 3
+    lmax >= needed_lmax || throw(ArgumentError("$electron_count electrons need lmax = $needed_lmax or more, not $lmax"))
     ns > 0 || throw(ArgumentError("ns must be positive"))
     core_spacing > 0 || throw(ArgumentError("core_spacing must be positive"))
     s_factor > 0 || throw(ArgumentError("s_factor must be positive"))
@@ -1160,6 +1163,8 @@ end
 
 function read_atomic_hf_reference_packet(path::AbstractString)
     return jldopen(path, "r") do f
+        haskey(f, "artifact_kind") && f["artifact_kind"] === :atomic_hf_reference_density_fit ||
+            throw(ArgumentError("$path does not hold the reference density of an atom"))
         potential_group = f["potential_fit"]
         "moment_polish" in String.(collect(keys(potential_group))) &&
             throw(ArgumentError(

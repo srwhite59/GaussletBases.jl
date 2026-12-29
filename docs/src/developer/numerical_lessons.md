@@ -211,7 +211,7 @@ nobody has confirmed since. All times were measured once.
   error, but the energy error is quadratic. Be₂ has −1.5 mHa and an energy error of 0.011 mHa. It
   comes from 7 broad widths that `AtomicDensityFitOptions` drops. Do not tune the fit to hide it.
 - **A reference density must be spherical.** The fit reads the density along the x axis. Until December
-  2026 nothing checked the other directions, and C got a self-repulsion of 63.2 Ha instead of 35.9 Ha.
+  2026 nothing checked the other directions, and C got a self-repulsion of 60 Ha instead of 36 Ha.
   `_require_spherical_density` now stops for an open shell. Spread its electrons evenly over the
   orbitals of the shell, as the screening paper does.
 - **A small residual does not prove a fit.** EGOI (exact Gaussian orbital integrals) changes V so

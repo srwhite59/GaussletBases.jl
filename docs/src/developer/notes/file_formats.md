@@ -132,7 +132,7 @@ The file holds a closed-shell Hartree–Fock atom in a Gaussian basis, a fit of 
   weights is the charge. `exact_self_energy` and `fit_self_energy` are (ρ|ρ) without the factor ½.
 - `potential_fit/`: J(r) = Σ_k `total_coefficients`[k] exp(−`total_exponents`[k] r²), the repulsion of an electron by ρ.
 
-The file has no version, and the reader does not check its kind. It drops the exponents and coefficients of the
+The file has no version. The reader checks its kind. It drops the exponents and coefficients of the
 Gaussians and returns some data under other names (`C_occ`, `density_AA`). The check `potential_fit_matrix_*` in
 `validation/` is always "not run". `provenance/git_commit` is the commit of the library. Until version 0.2.1 it was that of
 the folder in which Julia ran.
