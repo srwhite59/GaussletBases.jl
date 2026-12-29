@@ -386,6 +386,12 @@ end
     @test center(g) == 0.23
 end
 
+@testset "The check of gausslets on a half line" begin
+    # With too coarse a grid every such basis seemed to have an overlap error of 0.0086.
+    basis = build_basis(HalfLineBasisSpec(:G10; xmax = 5.0, mapping = AsinhMapping(c = 0.2, s = 0.2)))
+    @test basis_diagnostics(basis).overlap_error < 1.0e-6
+end
+
 if _RUN_SLOW_TESTS
     @testset "Half-line basis" begin
         spec = HalfLineBasisSpec(:G10;

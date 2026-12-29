@@ -68,6 +68,10 @@ using Test
     attraction = doubled.hamiltonian.one_body - system.hamiltonian.one_body
     potential(x, y, z) = -3 / sqrt(x^2 + y^2 + (z + 1)^2) - 1 / sqrt(x^2 + y^2 + (z - 2)^2)
     @test norm(potential_matrix(system, potential) - attraction) < 2.0e-7
+    # A Gaussian that is far narrower than the lattice, and one that reaches far beyond it.
+    far_apart = gaussians([orbital((0, 0, 0), (0.0, 0.0, -1.0), 100000.0), orbital((0, 0, 0), (0.0, 0.0, 2.0), 0.01)])
+    wide = cartesian_residual_gto_mwg_system(molecule, z, Z; supplement = far_apart, expansion)
+    @test norm(potential_matrix(wide, (x, y, z) -> 1.0) - I) < 2.0e-7
 
     # The older bases: lattice functions with residual Gaussians, a molecule, and a nested atom.
     lattice(map) = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = map, reference_spacing = 1.0))

@@ -198,6 +198,8 @@
   without residual Gaussians, and `cross_overlap` for their representations. Before, they stopped with an error.
 - The potential of a reference density keeps its digits for atoms away from the origin. For the sharpest Gaussians its
   integrals were off by 1e-6 of their value at 10 bohr, and by 0.3 percent at 1000 bohr.
+- `basis_diagnostics` of gausslets on a half line uses a finer grid. Before, it gave an `overlap_error` of 0.0086 for every such
+  basis, because its own integrals were too coarse. The right number is 4e-7.
 - `build_protected_localized_ladder_bundle` warns if the stored file that it continues has another number of Gaussians than
   the same set gives now. It cannot notice a set that changed and kept its number, such as cc-pVTZ of Be.
 
