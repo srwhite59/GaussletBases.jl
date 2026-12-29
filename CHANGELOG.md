@@ -105,6 +105,10 @@
   constant function, because it left out the integrals of the gausslets. `source_span = :ordinary` is still accepted, and
   version 0.2.1 repeats old runs with the other choice.
 
+### Changed
+- The calls for one atom or two equal atoms say which call takes other nuclei. The keyword `supplemented` of
+  `cartesian_base_working_basis` has no effect any more, because both ways check the input alike.
+
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
   They replace the earlier rules, permits, roles and logs.
@@ -112,7 +116,7 @@
   1,300 lines in all. Git keeps the older design notes, plans and logs: the last commit that has them
   is `ca45967b2`.
 - GitHub now tests every branch before it is merged, and a longer set of tests runs once a week.
-- `test/published/` compares the library with printed numbers of eight papers, and with some stored ones behind their
+- `test/published/` compares the library with printed numbers of seven papers, and with some stored ones behind their
   figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
@@ -197,6 +201,8 @@
   integrals were off by 1e-6 of their value at 10 bohr, and by 0.3 percent at 1000 bohr.
 - `build_protected_localized_ladder_bundle` warns if the stored file that it continues has another number of Gaussians than
   the same set gives now. It cannot notice a set that changed and kept its number, such as cc-pVTZ of Be.
+- `basis_diagnostics` of gausslets on a half line uses a finer grid. Before, it gave an `overlap_error` of about 0.01 for every such
+  basis, because its own integrals were too coarse. The right number is below 1e-6.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,

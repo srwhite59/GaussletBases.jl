@@ -179,7 +179,7 @@ end
 function build_atomic_reference_supplement(spec::AtomicHFReferencePacketSpec)
     parent = _GB_PARENT
     base = getfield(parent, :cartesian_base_working_basis)(
-        _system_spec(spec); basis = _basis_spec(spec), supplemented = true)
+        _system_spec(spec); basis = _basis_spec(spec))
     supplement = getfield(parent, :cartesian_residual_gto_supplement_basis)(
         base, _supplement_spec(spec))
     return supplement.basis

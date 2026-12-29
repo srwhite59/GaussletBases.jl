@@ -10,6 +10,10 @@ struct _CartesianFunctions
     residual::Matrix{Float64}       # a column for each residual Gaussian: first the blocks, then the Gaussians
 end
 
+# What the functions of this file take. A Hamiltonian is refused with a hint.
+const _CartesianBasis = Union{_CartesianResidualGTOMWGSystem,_CartesianCollinearWorkingBasis,CartesianBasisRepresentation3D,
+    OrdinaryCartesianOperators3D,_NestedFixedBlock3D,AbstractBondAlignedOrdinaryQWBasis3D,CartesianIDAHamiltonian,NamedTuple}
+
 # The mapping makes the lattice even. This is the distance between its functions there.
 _lattice_step(mapping, centers) = (uofx(mapping, last(centers)) - uofx(mapping, first(centers))) / (length(centers) - 1)
 
@@ -40,6 +44,9 @@ function _working_basis(base::NamedTuple)
     return _CartesianCollinearWorkingBasis(base.terminal_basis, base.parent.parent_axis_bundle_object)
 end
 
+_cartesian_functions(::CartesianIDAHamiltonian) = throw(ArgumentError("a Hamiltonian does not know its functions. Pass the " *
+    "basis, the result of cartesian_base_working_basis, cartesian_residual_gto_mwg_system or cartesian_collinear_working_basis"))
+
 function _cartesian_functions(basis)
     raw = _cartesian_raw_components(_gto_working_representation(basis))
     axes = map([:x, :y, :z]) do axis
@@ -67,13 +74,29 @@ end
 """
     evaluate_basis(basis, points)
 
-Values of the functions of a Cartesian basis at any `points`, a matrix with x, y and z in each row. The result has one row for
-each point and one column for each function.
+Values of the functions of a Cartesian basis at any `points`, a matrix with x, y and z in each row, in bohr. The result has one row
+for each point and one column for each function. The functions are orthonormal and stand in the same order as in the Hamiltonian.
 
 `basis` comes from `cartesian_base_working_basis`, `cartesian_residual_gto_mwg_system` or `cartesian_collinear_working_basis`,
 or from an older call that `basis_representation` accepts. The same holds for [`position_matrices`](@ref),
-[`potential_matrix`](@ref), [`gausslet_range`](@ref), `centers` and `integral_weights`.
+[`potential_matrix`](@ref), [`gausslet_range`](@ref), `centers` and `integral_weights`. (A one-dimensional `MappedUniformBasis` stands
+here for all products of three of its functions, but `centers` and `integral_weights` give the numbers of its own functions.)
+
+```julia
+hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0],
+            atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
+atom = cartesian_residual_gto_mwg_system(hydrogen; basis = (; q = 5, core_spacing = 0.3, radius = 6.0),
+                                         supplement = (; basis_by_center = ["cc-pVTZ"], lmax = 1))
+values = evaluate_basis(atom, [0.0 0.0 0.0; 0.0 0.0 1.0])      # at the nucleus, and 1 bohr from it
+gausslets = gausslet_range(atom)                               # the functions after these are residual Gaussians
+places, integrals = centers(atom)[gausslets, :], integral_weights(atom)[gausslets]
+# Each gausslet acts like a point of a grid. This is the integral of exp(-r²): 5.571, and exactly it is π^1.5 = 5.568.
+sum(integrals[i]^2 * exp(-sum(abs2, places[i, :])) for i in gausslets)
+```
 """
+evaluate_basis(basis::_CartesianBasis, point::AbstractVector{<:Real}) =
+    throw(ArgumentError("points is a matrix with x, y and z in each row. For one point write [x y z], without commas"))
+
 function evaluate_basis(basis, points::AbstractMatrix{<:Real})
     size(points, 2) == 3 || throw(ArgumentError("points needs three columns, x, y and z"))
     functions = _cartesian_functions(basis)
@@ -219,9 +242,6 @@ function position_matrices(basis)
     end
 end
 
-const _CartesianBasis = Union{_CartesianResidualGTOMWGSystem,_CartesianCollinearWorkingBasis,CartesianBasisRepresentation3D,
-    OrdinaryCartesianOperators3D,_NestedFixedBlock3D,AbstractBondAlignedOrdinaryQWBasis3D,NamedTuple}
-
 """
     centers(basis)
 
@@ -329,7 +349,7 @@ function _steps_beyond(functions, potential, tolerance)
     left_out = _left_out(potential, cells...)
     beyond = findfirst(steps -> sum(left_out[steps:end]) <= tolerance / 10, 8:15)
     beyond === nothing && throw(ArgumentError("the potential grows too fast: 15 lattice steps beyond the last centers it is " *
-        "still felt by the functions"))
+        "still felt by the functions. If the potential is large everywhere, a larger tolerance helps"))
     return beyond + 7
 end
 
@@ -390,20 +410,21 @@ end
     potential_matrix(basis, potential; tolerance = 1.0e-7)
 
 The matrix `∫ φ_f(r) U(r) φ_g(r) d³r` of a potential U between the functions of a Cartesian basis, where `potential(x, y, z)`
-returns U.
+returns U in hartree at a point in bohr. The functions stand in the same order as in the Hamiltonian, so you can add the two matrices.
 
 The integrals are done numerically in boxes. A box is halved until the estimated error of the whole matrix (the root of the sum
 of its squares) is below `tolerance`, or below 1e-11 of the matrix if that is more. So U can be singular at a point, like −1/r at
 a nucleus. If U changes too fast, the call stops and says where.
 
 Two things can go wrong without a message. Where U jumps, the error can be ten times `tolerance` or more, so make the jump smooth.
-And a feature that is a hundred times narrower than the distance between the lattice functions around it can be missed.
+And a feature that is fifty times narrower than the distance between the lattice functions around it can be missed.
 
 The functions reach beyond the box in which their centers lie. So U must have a value there too, up to 16 lattice steps beyond
 the last centers, which can be 150 bohr or more from the nuclei.
 
 U is evaluated at tens of millions of points. So write it as a function that uses only its arguments and constants. With global
-variables that can change it takes many times longer.
+variables that can change it takes many times longer. Each point where U is singular needs boxes of its own. For many point charges make
+one matrix for every ten or twenty of them, and add these matrices.
 
 ```julia
 hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0],

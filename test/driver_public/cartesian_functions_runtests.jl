@@ -68,6 +68,10 @@ using Test
     attraction = doubled.hamiltonian.one_body - system.hamiltonian.one_body
     potential(x, y, z) = -3 / sqrt(x^2 + y^2 + (z + 1)^2) - 1 / sqrt(x^2 + y^2 + (z - 2)^2)
     @test norm(potential_matrix(system, potential) - attraction) < 2.0e-7
+    # A Gaussian that is far narrower than the lattice, and one that reaches far beyond it.
+    far_apart = gaussians([orbital((0, 0, 0), (0.0, 0.0, -1.0), 100000.0), orbital((0, 0, 0), (0.0, 0.0, 2.0), 0.01)])
+    wide = cartesian_residual_gto_mwg_system(molecule, z, Z; supplement = far_apart, expansion)
+    @test norm(potential_matrix(wide, (x, y, z) -> 1.0) - I) < 2.0e-7
 
     # The older bases: lattice functions with residual Gaussians, a molecule, and a nested atom.
     lattice(map) = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = map, reference_spacing = 1.0))
@@ -99,5 +103,29 @@ using Test
     @test_throws ArgumentError potential_matrix(atom, (x, y, z) -> NaN)
     @test_throws ArgumentError potential_matrix(atom, (x, y, z) -> 1 / (x^2 + y^2 + z^2)^2)
     @test_throws ArgumentError evaluate_basis(atom, [0.0 0.0])
+    @test_throws "[x y z]" evaluate_basis(atom, [0.0, 0.0, 0.0])
     @test_throws ArgumentError position_matrices((; a = 1))
+end
+
+@testset "A call that cannot serve a molecule names the one that can" begin
+    molecule(symbols, charges, places) = (; atom_symbols = symbols, nuclear_charges = charges, atom_locations = places, nup = 2, ndn = 2)
+    lithium_hydride = molecule(["Li", "H"], [3.0, 1.0], [(0.0, 0.0, -1.5), (0.0, 0.0, 1.5)])
+    water = molecule(["O", "H", "H"], [8.0, 1.0, 1.0], [(0.0, 0.0, 0.0), (0.0, 1.4, 1.1), (0.0, -1.4, 1.1)])
+    basis = (; q = 3, core_spacing = 0.6, xmax_parallel = 5.0, xmax_transverse = 4.0)
+    supplement(names...) = (; basis_by_center = collect(names), lmax = 0)
+    for system in (lithium_hydride, water)
+        @test_throws "cartesian_collinear_working_basis" cartesian_base_hamiltonian(system; basis)
+        @test_throws "cartesian_collinear_working_basis" cartesian_residual_gto_mwg_system(system; basis,
+            supplement = supplement(fill("cc-pVDZ", length(system.atom_symbols))...))
+    end
+    hydrogen = molecule(["H", "H"], [1.0, 1.0], [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)])
+    @test_throws "same Gaussian set" cartesian_residual_gto_mwg_system(hydrogen; basis, supplement = supplement("cc-pVDZ", "cc-pVTZ"))
+    @test_throws "leave q out" cartesian_collinear_working_basis([-1.5, 1.5], [3.0, 1.0]; q = 3, expansion = coulomb_gaussian_expansion())
+
+    hamiltonian = CartesianIDAHamiltonian(ones(1, 1), [-ones(1, 1)], ones(1, 1), 1, 1; nuclear_charges = [2.0],
+        nuclear_positions = [(0.0, 0.0, 0.0)])
+    for call in (centers, integral_weights, gausslet_range, position_matrices, x -> evaluate_basis(x, [0.0 0.0 0.0]),
+            x -> potential_matrix(x, (x, y, z) -> 1.0))
+        @test_throws "Pass the basis" call(hamiltonian)
+    end
 end

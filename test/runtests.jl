@@ -938,7 +938,7 @@ if _test_group_enabled(:published_atoms)
     end
 end
 if _test_group_enabled(:published_molecules)
-    for paper in ("projected_q_shells", "hartree_screening", "hfdmrg_chains", "onsite_pair_corrections")
+    for paper in ("projected_q_shells", "hartree_screening", "hfdmrg_chains", "lithium_hydride_and_beryllium_bases")
         include(joinpath(@__DIR__, "published", paper * ".jl"))
     end
 end

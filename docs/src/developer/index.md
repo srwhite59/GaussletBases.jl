@@ -42,7 +42,7 @@ Without the first variable, the longer cases of `core`, `misc`, `ida`, `radial`,
 | `screening_release` | the correction of Hartree screening, for a made-up density | 10 |
 | `angular` | everything about angular gausslets | 250 |
 | `published_atoms` | the numbers of the four papers on atoms | 112 |
-| `published_molecules` | the numbers of the four papers on molecules and chains. C₂ and Be₂ are longer cases | 660 |
+| `published_molecules` | the numbers of the three papers on molecules and chains, and bases for LiH and Be₂. C₂ and Be₂ are longer cases | 660 |
 
 The times are for a Mac Studio with Julia 1.13.6, with the longer cases and with compilation. GitHub needs two to five times as
 long. It runs every group for each branch, without the longer cases. Once a week it runs everything, with the newest Julia

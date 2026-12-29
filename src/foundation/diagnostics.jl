@@ -31,8 +31,8 @@ end
 Checks a one-dimensional or radial basis with numerical integrals. Without `grid` it makes its own, except for a stretched row along the
 whole axis (`MappedUniformBasis`), which needs one. The result has the fields
 
-- `overlap_error`: how far the overlap matrix is from the unit matrix (its largest element). About 1e-8 is normal. For a half-line basis the
-  call shows about 0.01, because its own grid is too coarse there. The real error is below 1e-6.
+- `overlap_error`: how far the overlap matrix is from the unit matrix (its largest element). About 1e-8 is normal, and up to 1e-6 on a half
+  line.
 - `moment_centers`: the mean positions `∫ x φ_i dx / ∫ φ_i dx`.
 - `center_mismatches`: `centers(basis)` minus these.
 - `D`: the sum of the squares of these differences. A gausslet acts like a point if its two centers agree, so `D` should be small.
@@ -47,7 +47,7 @@ function basis_diagnostics(basis::UniformBasis)
     return _basis_diagnostics_from_points_weights(basis, points, weights)
 end
 
-function _halfline_diagnostics_grid(basis::HalfLineBasis; refine::Int = 8)
+function _halfline_diagnostics_grid(basis::HalfLineBasis; refine::Int = 16)
     _, cutoff = _basis_support_bounds(basis)
     points, weights = _make_physical_erf_grid(mapping(basis), basis.spec.reference_spacing, cutoff; refine = refine)
     return RadialQuadratureGrid(points, weights; mapping = mapping(basis))

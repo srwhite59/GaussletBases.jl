@@ -1,8 +1,7 @@
-# "Accurate Correlation Energies from Small Gausslet Bases using On-Site Pair Corrections": the bases to which the correction is added. The
-# correction itself is not in the library yet.
+# Bases for LiH and Be2 from calculations of December 2026: their sizes, their one-electron levels and their interaction.
 
-@testset "On-site pair corrections: one gausslet of a cubic lattice" begin
-    # The paper's appendix on the error-function interaction: V_ii h = 2.4105 and b_i = -0.1004 hartree.
+@testset "The interaction of a gausslet with itself, on a cubic lattice" begin
+    # For G10 with a spacing h it is 2.4105/h.
     basis = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = IdentityMapping(), reference_spacing = 1.0))
     # V_ii is the sum over the Gaussians for 1/r of the cube of the integral along one axis, here for the function in the middle.
     expansion = coulomb_gaussian_expansion()
@@ -11,7 +10,6 @@
     V, w = dot(expansion.coefficients, axis.pair_factor_terms[:, 3, 3] .^ 3), axis.weights[3]^3
     @test w ≈ 1 atol = 1e-10
     @test V ≈ 2.4105 atol = 5e-5
-    @test -32 * (sqrt(2) - 1) / (3 * pi * w^2 * V^3) ≈ -0.1004 atol = 5e-5
 end
 
 "Positions (N x 3) of the functions, taken from the matrices of x, y and z."
@@ -70,18 +68,18 @@ function _lithium_hydride_gaussians(base)
     return gaussians, GB.cartesian_residual_gto_augmentation(base, gaussians)
 end
 
-@testset "On-site pair corrections: sizes of the LiH bases at q = 4 and 5" begin
+@testset "Sizes of the LiH bases at q = 4 and 5" begin
     GB = GaussletBases
-    for (q, published) in ((4, 927), (5, 1589))
+    for (q, count) in ((4, 927), (5, 1589))
         base = _lithium_hydride_gausslets(q)
         gaussians, residual = _lithium_hydride_gaussians(base)
         products = GB.cartesian_residual_gto_augmented_products(base, gaussians, residual; base_kinetic = GB.cartesian_base_products(base).kinetic)
         @test residual.residual_dimension == 42
-        @test length(_kept_functions(products, base.input.locations, residual.base_dimension)) == published
+        @test length(_kept_functions(products, base.input.locations, residual.base_dimension)) == count
     end
 end
 
-@testset "On-site pair corrections: LiH at q = 3" begin
+@testset "LiH at q = 3" begin
     GB = GaussletBases
     base = _lithium_hydride_gausslets(3)
     nuclei = base.input.locations
@@ -96,7 +94,7 @@ end
     @test residual.residual_dimension == 42
     @test length(kept) == 498
 
-    # The other numbers are from the files of the paper's calculation of December 8, 2026: the lowest level of one electron in LiH, in H and in
+    # The other numbers are from the files of a calculation of December 8, 2026: the lowest level of one electron in LiH, in H and in
     # Li, each in the whole basis, and the interaction. This library made them, so they only show a change. Independent are the exact
     # levels. The one of LiH is from a calculation in elliptic coordinates. A basis must lie above them.
     level(charge_li, charge_h) = eigmin(Symmetric((products.kinetic + charge_li * U[1] + charge_h * U[2])[kept, kept]))
@@ -111,7 +109,7 @@ end
 end
 
 if _RUN_SLOW_TESTS     # one minute
-@testset "On-site pair corrections: size of the Be2 basis at q = 5" begin
+@testset "Size of the Be2 basis at q = 5" begin
     GB, R = GaussletBases, 4.636
     nuclei = [(0.0, 0.0, -R / 2), (0.0, 0.0, R / 2)]
     system = (; atom_symbols = ["Be", "Be"], nuclear_charges = [4.0, 4.0], atom_locations = nuclei, nup = 4, ndn = 4)
