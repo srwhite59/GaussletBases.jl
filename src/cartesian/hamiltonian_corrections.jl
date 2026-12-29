@@ -494,13 +494,14 @@ function ordinary_cartesian_projected_gaussian_target(
     )
     gaussians = basis_representation(supplement)
     gaussian_overlap = _cartesian_supplement_cross_overlap(gaussians, gaussians)
+    primitives = [sum(abs, orbital.coefficients) for orbital in gaussians.orbitals]     # each primitive is normalized
     for column in eachcol(target_coefficients)
         column ./= maximum(abs, column)
         square = dot(column, gaussian_overlap, column)
         square > 0 || throw(ArgumentError("a column of the coefficients is not an orbital: the square of its norm is $square"))
         column ./= sqrt(square)
         # The repulsion holds four coefficients, so the rounding error grows with their fourth power.
-        sum(abs.(column) .* sqrt.(diag(gaussian_overlap)))^4 * eps() < 1.0e-6 || throw(ArgumentError(
+        dot(abs.(column), primitives)^4 * eps() < 1.0e-6 || throw(ArgumentError(
             "an orbital is a small difference of nearly equal Gaussians, so its repulsion would be lost in rounding. Leave out one of the Gaussians"))
     end
     raw_projected_orbitals = Matrix{Float64}(overlap * target_coefficients)

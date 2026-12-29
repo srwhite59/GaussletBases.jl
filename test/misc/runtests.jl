@@ -277,10 +277,12 @@ end
     end
     @test_throws "is not an orbital" ordinary_cartesian_projected_gaussian_target(he, probes, 0 .* orbital)
     # The difference of two s functions with the exponents 1 and 1.001 would lose 4 mHa in rounding.
-    s_function(exponent) = GaussletBases.CartesianGaussianShellOrbitalRepresentation3D("s", (0, 0, 0), (0.0, 0.0, 0.0), [exponent], [1.0],
-        :axiswise_normalized_cartesian_gaussian)
-    close_pair = GaussletBases.CartesianGaussianShellSupplementRepresentation3D(:close_pair, [s_function(1.0), s_function(1.001)], (;))
+    s_function(exponents, coefficients) = GaussletBases.CartesianGaussianShellOrbitalRepresentation3D("s", (0, 0, 0), (0.0, 0.0, 0.0),
+        exponents, coefficients, :axiswise_normalized_cartesian_gaussian)
+    gaussians(functions...) = GaussletBases.CartesianGaussianShellSupplementRepresentation3D(:close_pair, collect(functions), (;))
+    close_pair = gaussians(s_function([1.0], [1.0]), s_function([1.001], [1.0]))
     @test_throws "nearly equal Gaussians" ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; -1.0;;])
+    @test_throws "nearly equal Gaussians" ordinary_cartesian_projected_gaussian_target(he, gaussians(s_function([1.0, 1.001], [1.0, -1.0])), ones(1, 1))
     @test only(ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; 1.0;;]).exact_target) ≈ 2 / sqrt(pi) rtol = 1.0e-3
     compact = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = coulomb_gaussian_expansion(doacc = false), Z = 2.0)
     @test_throws "sum for 1/r" ordinary_cartesian_projected_gaussian_target(compact, probes, orbital; expansion)
