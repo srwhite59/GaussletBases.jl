@@ -228,16 +228,20 @@ function _cartesian_center_list_parent_axis(
             standard_setup.core_spacing,
             standard_setup.s_factor,
         )
+    # Lattice and box belong to the nuclei: both are measured from the middle between the outer ones.
+    middle = (first(coordinates) + last(coordinates)) / 2
     mapping = fit_combined_invsqrt_mapping(
         centers = coordinates,
         core_ranges = core_ranges,
         target_spacings = target_spacings,
         tail_spacing = standard_setup.tail_spacing,
+        origin = middle,
     )
     extent = _cartesian_center_list_axis_extent(center_table, axis_index, standard_setup)
-    count = _qwrg_mapped_odd_count_for_extent(
+    count = _qwrg_mapped_odd_count_for_interval(
         mapping,
-        extent;
+        middle - extent,
+        middle + extent;
         reference_spacing = standard_setup.reference_spacing,
     )
     family = get(parent_inputs, :parent_axis_family,

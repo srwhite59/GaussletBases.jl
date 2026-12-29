@@ -44,6 +44,10 @@
 - `cross_overlap`, `basis_projector` and `transfer_orbitals` are right for the older bases with contracted residual
   Gaussians (`ordinary_cartesian_qiu_white_operators`). The overlap of these Gaussians with the gausslets came out wrong if
   the two bases had different Gaussians, or if one had none.
+- The lattice and the box of a molecule are measured from the middle between its outer nuclei, no longer from the origin. A
+  molecule with its middle at the origin keeps every number. One that was moved along its axis had a box too short on one
+  side: H₂ at R = 4 bohr lost 32 of 1,253 functions when moved by 2 bohr, and 1.3 mHa of its Hartree–Fock energy. For
+  nuclei on a line the lattice alone moves, by a small part of its spacing.
 
 ### Removed
 - `ordinary_cartesian_ida_operators`, its result `OrdinaryCartesianIDAOperators` and the examples 26 to 28 and 33 to 37. This

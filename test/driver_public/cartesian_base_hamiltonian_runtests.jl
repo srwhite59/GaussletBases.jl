@@ -696,3 +696,25 @@ end
         @test result.diagnostics.target_metric_trace ≈ 2.0 atol=1e-10 rtol=0
     end
 end
+
+@testset "A molecule gives the same matrices wherever it sits" begin
+    distance(a, b) = maximum(abs, a - b)
+    h2(z) = cartesian_base_hamiltonian((; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
+        atom_locations = [(0.0, 0.0, z - 2.0), (0.0, 0.0, z + 2.0)], nup = 1, ndn = 1);
+        basis = (; ns = 3, core_spacing = 0.6, xmax_parallel = 6.0, xmax_transverse = 4.0))
+    centered = h2(0.0)
+    for z in (2.0, -31.7)
+        moved = h2(z)
+        @test size(moved.kinetic) == size(centered.kinetic)
+        @test distance(one_body_hamiltonian(moved), one_body_hamiltonian(centered)) < 1.0e-9
+        @test distance(moved.electron_electron_ida, centered.electron_electron_ida) < 1.0e-9
+    end
+
+    expansion = coulomb_gaussian_expansion()
+    row(z) = cartesian_collinear_operators(cartesian_collinear_working_basis(z, ones(3); q = 3, padding_parallel = 4.0,
+        padding_transverse = 4.0, expansion), z, ones(3); expansion)
+    centered, moved = row([-1.8, 0.0, 1.8]), row([-1.8, 0.0, 1.8] .+ 5.3)
+    @test size(moved.one_body) == size(centered.one_body)
+    @test distance(moved.one_body, centered.one_body) < 1.0e-9
+    @test distance(moved.electron_electron_ida, centered.electron_electron_ida) < 1.0e-9
+end

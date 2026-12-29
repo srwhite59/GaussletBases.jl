@@ -92,11 +92,10 @@ nobody has confirmed since. All times were measured once.
 - **Put the nucleus on a grid point.** So the edge of the core has an odd number of functions,
   ``n_s + 1`` for even ``n_s``. As of December 2026 `cartesian_nested_atomic.jl` takes ``n_s - 1``
   without a message. A run recorded with 1,493 functions had 1,007.
-- **Center the molecule at the origin.** As of December 2026 `xmax_parallel` is a coordinate, not a
-  distance from the last nucleus (`_cartesian_center_list_axis_extent`). H₂ at R = 4 bohr has
-  1,253 functions when centered. Moved by 2 bohr along its axis it has 1,221, and its Hartree–Fock
-  energy is 1.3 mHa higher. Set `xmax_parallel` to R/2 plus the padding. The driver script pads by
-  10 bohr. Diffuse atoms such as Be may need 20 (reported).
+- **Measure lattice and box from the nuclei.** Until December 2026 both started at the origin. H₂ at
+  R = 4 bohr had 1,253 functions when centered, but 1,221 when moved by 2 bohr along its axis, and
+  its Hartree–Fock energy was 1.3 mHa higher. Set `xmax_parallel` to R/2 plus the padding. The
+  driver script pads by 10 bohr. Diffuse atoms such as Be may need 20 (reported).
 - **Give each nucleus its own spacing (rule 24).** The papers use ``d = 1.2/[Z(n_s-1)]`` bohr, which
   at ``n_s = 5`` is 0.30 for H, 0.075 for Be and 0.030 for Ne. LiH at q = 3 needs 0.2 at Li and 0.6
   at H. A larger ``n_s`` at the same d belongs to a different series. New series use ``1.2/(Z n_s)``
