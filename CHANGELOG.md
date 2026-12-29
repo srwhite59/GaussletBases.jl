@@ -46,6 +46,10 @@
   once, also when two contracted functions share it. This changes 28 sets: the seven above, which get back what they had
   lost, and 21 others. Those 21 span the same space as before, but the centers and widths of their residual Gaussians
   change, and so do energies: for Be with cc-pVTZ and q = 4 by −0.6 mHa.
+- `cross_overlap`, `basis_projector` and `transfer_orbitals` are right for the older bases with contracted residual
+  Gaussians (`ordinary_cartesian_qiu_white_operators`). Between two bases with the same gausslets, the overlap of these
+  Gaussians with the gausslets came out wrong if the Gaussians differed, or if one basis had none. Two bases that differ in
+  both stopped with an error, and now work.
 
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.

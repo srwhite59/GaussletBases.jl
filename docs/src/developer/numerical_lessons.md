@@ -163,10 +163,10 @@ nobody has confirmed since. All times were measured once.
   ``D = T_G + X T_A`` and keeps ``D^T D``. Do not multiply it out.
 - **The list of Gaussians matters, not only its span.** Two files for He span the same space, with
   ten and five primitives in the contracted s function. The energies at q = 4 differ by 0.29 mHa.
-- **A Gaussian sum in three dimensions is a sum of products (rule 20).** As of December 2026 one
-  function in `cartesian_cross_overlap.jl` multiplies three sums. The overlap of the STO-3G function
-  of H with a normalized Gaussian of exponent 0.5 then becomes 1.24 instead of 0.97. The check of
-  the transfer between bases misses this, because it compares the overlap with itself.
+- **A Gaussian sum in three dimensions is a sum of products (rule 20).** Until December 2026 the
+  overlap between two bases multiplied three sums for a contracted Gaussian. Functions orthogonal to
+  all gausslets then had overlaps of up to 11.6 with them. The check of the transfer between bases
+  missed this, because it compared the overlap with itself. The orthogonality is the better check.
 - **Read every line of a file or stop.** Until December 2026 the reader of Gaussian basis sets skipped
   lines that it did not expect. So cc-pVDZ of B, C, O, F and Ne kept one s function of three, and
   the last shell of the file was lost. `_legacy_basis_shells` now stops at such a line. An energy in
