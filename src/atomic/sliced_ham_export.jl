@@ -272,7 +272,7 @@ end
     sliced_ham_payload(ops::AtomicIDAOperators; nelec=nothing, meta=nothing, threshold=0.0)
 
 Build the current sliced/block atomic Hamiltonian export payload in memory
-without writing a JLD2 file.
+without writing a JLD2 file. The interaction in it is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 
 The returned named tuple contains:
 
@@ -315,7 +315,8 @@ Build the current atomic IDA sliced/block payload in the explicit HamV6 /
 `HamIO.jl` compatibility ordering used by the present downstream bridge stack.
 
 This keeps the current atomic density-density IDA model and grouped COO block
-storage, but adapts the within-slice orbital order to `mzigzag_then_l`.
+storage, but adapts the within-slice orbital order to `mzigzag_then_l`. The interaction is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 """
 function atomic_hamv6_payload(
     ops::AtomicIDAOperators;
@@ -388,7 +389,8 @@ end
     )
 
 Build an explicit HamV6 / `HamIO.jl` compatibility payload for the exact common
-low-`l` reference embedded in the angular benchmark line.
+low-`l` reference embedded in the angular benchmark line. The interaction is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 
 This is intentionally narrow. It does **not** export the full mixed shell-local
 angular basis, because that basis is not yet representable in the current

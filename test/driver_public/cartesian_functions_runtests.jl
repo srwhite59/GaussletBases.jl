@@ -71,7 +71,8 @@ using Test
     older = ordinary_cartesian_qiu_white_operators(lattice(fit_asinh_mapping_for_strength(s = 0.4, npoints = 9, xmax = 6.0)),
         legacy_atomic_gaussian_supplement("He", "cc-pVDZ"; lmax = 1); expansion, Z = 2.0)
     check(older, size(older.interaction_matrix, 1), 729)
-    check_division(older.interaction_matrix, older)
+    check_division(older.interaction_matrix, older)       # a Gaussian
+    check_division(older.interaction_matrix, older, 1)
     check(bond_aligned_homonuclear_qw_basis(bond_length = 1.4, core_spacing = 0.7, xmax_parallel = 4.0, xmax_transverse = 3.0, bond_axis = :z), 441, 441)
     nested = lattice(white_lindsey_atomic_mapping(Z = 2.0, d = 0.2, tail_spacing = 10.0))
     block = one_center_atomic_full_parent_fixed_block(nested; nside = 5)

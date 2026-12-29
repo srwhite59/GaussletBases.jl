@@ -68,6 +68,8 @@ end
             @test !haskey(file, "nuclear_repulsion")
         end
         reloaded = read_cartesian_ida_hamiltonian(path)
+        jldopen(file -> (delete!(file, "interaction_divided_by_integrals"); file["interaction_divided_by_integrals"] = false), path, "r+")
+        @test_throws ArgumentError read_cartesian_ida_hamiltonian(path)
         @test reloaded.kinetic ≈ ham.kinetic
         @test length(reloaded.nuclear_attraction_unit_by_center) ==
               length(ham.nuclear_attraction_unit_by_center)

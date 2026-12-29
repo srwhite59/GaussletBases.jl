@@ -1850,7 +1850,8 @@ end
                                                      w_hi=0.7)
 
 Build the first narrow interacting small-ED angular benchmark on top of the
-existing one-electron and HF-style benchmark layer.
+existing one-electron and HF-style benchmark layer. The interaction is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function build_atomic_injected_angular_small_ed_benchmark(
     radial_ops::RadialAtomicOperators;

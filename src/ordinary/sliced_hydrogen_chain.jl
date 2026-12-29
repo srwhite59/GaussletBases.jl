@@ -859,7 +859,8 @@ end
 Validate `destination` length and `row`, completely overwrite the
 caller-owned destination, and return it. A compatible buffer follows the
 zero-allocation path. H1 extraction evaluates only its represented band and
-writes zeros elsewhere; Vee extraction evaluates every column.
+writes zeros elsewhere; Vee extraction evaluates every column. Vee is
+[already divided by the integrals](@ref "Is V divided by the integrals?") along the chain, see [`sliced_vee`](@ref).
 
 Obtain supported views from `sliced_h1` or `sliced_vee`; their concrete types
 are private.
