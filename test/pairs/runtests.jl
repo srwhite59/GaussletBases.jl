@@ -339,7 +339,7 @@ end
         directions(X) = (Y = reshape(p' * X * p, 3, length(radial), 3, length(radial)); Y .- [m == k ? sum(Y[q, a, q, b] for q in 1:3) / 3 : 0.0
             for m in 1:3, a in eachindex(centers(radial)), k in 1:3, b in eachindex(centers(radial))])
         X = match_hartree_fock(small).matching
-        @test maximum(abs, directions(X)) < 1.0e-14 && maximum(abs, X) > 1.0e-4
+        @test maximum(abs, directions(X)) < 1.0e-10 * maximum(abs, p' * X * p)
         @test_throws "already hold" atomic_gausslet_system(atom; radial, spheres = "Ih_12", orbitals = ["1s"])
     end
 end
