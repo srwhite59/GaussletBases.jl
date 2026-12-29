@@ -2096,42 +2096,12 @@ function _qwrg_diatomic_cartesian_shell_blocks_3d(
     )
 end
 
-function _qwrg_contract_parent_ga_matrix(
-    contraction::AbstractMatrix{<:Real},
-    parent_ga::AbstractMatrix{<:Real},
-)
-    size(contraction, 1) == size(parent_ga, 1) || throw(
-        DimensionMismatch("nested fixed-block contraction requires parent fixed rows to match the parent raw fixed-Gaussian block"),
-    )
-    return Matrix{Float64}(transpose(contraction) * parent_ga)
-end
-
 function _qwrg_contract_parent_symmetric_matrix(
     contraction::AbstractMatrix{<:Real},
     parent_matrix::AbstractMatrix{<:Real},
 )
     contracted = Matrix{Float64}(transpose(contraction) * parent_matrix * contraction)
     return Matrix{Float64}(0.5 .* (contracted .+ transpose(contracted)))
-end
-
-function _qwrg_contract_parent_ga_terms(
-    contraction::AbstractMatrix{<:Real},
-    parent_terms::AbstractVector{<:AbstractMatrix{<:Real}},
-)
-    return [_qwrg_contract_parent_ga_matrix(contraction, term) for term in parent_terms]
-end
-
-function _qwrg_fixed_block_one_body_matrix(
-    fixed_block::_NestedFixedBlock3D,
-    expansion::CoulombGaussianExpansion;
-    Z::Real,
-)
-    hamiltonian = Matrix{Float64}(fixed_block.kinetic)
-    isnothing(fixed_block.gaussian_sum) && throw(
-        ArgumentError("nested fixed-block QW one-body assembly requires gaussian_sum"),
-    )
-    hamiltonian .-= Float64(Z) .* fixed_block.gaussian_sum
-    return Matrix{Float64}(0.5 .* (hamiltonian .+ transpose(hamiltonian)))
 end
 
 function _qwrg_fixed_block_interaction_matrix(

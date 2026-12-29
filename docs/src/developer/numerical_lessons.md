@@ -114,9 +114,9 @@ nobody has confirmed since. All times were measured once.
   on orbital coefficients. For contracted functions f, multiply V on each side by
   ``C_{if} w_i/w_f``. A constant V then stays constant. A rotation of two functions by 45 degrees
   would turn the constant 1 into 2 and 0 on the diagonal. `assemble_terminal_ida_interaction!` and
-  `_terminal_mwg_fixed_residual` do this right. As of December 2026 the older nested route
-  (`ordinary_qw_operator_assembly.jl`) omits w between gausslets and residual Gaussians. The
-  coupling is up to 9 times too large, and the energy of C changes by 2.7 mHa.
+  `_terminal_mwg_fixed_residual` do this right. Until December 2026 an older nested basis omitted w
+  between gausslets and residual Gaussians. The coupling was up to 9 times too large, and the energy
+  of C changed by 2.7 mHa. `ordinary_cartesian_qiu_white_operators` now refuses this case.
 - **Know whether a matrix is already divided by w.** Mistakes with w entered the code three times
   in 2026. Of the one-dimensional tables, `pair_factor_terms_raw` is not divided and
   `pair_factor_terms` is. As of December 2026 a finished matrix carries no label.

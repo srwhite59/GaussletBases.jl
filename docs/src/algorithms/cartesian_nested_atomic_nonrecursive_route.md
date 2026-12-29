@@ -81,10 +81,9 @@
    Code: `src/cartesian/cartesian_nested_faces.jl`, `src/ordinary/ordinary_qw_raw_blocks.jl`,
    `src/ordinary/ordinary_qw_operator_assembly.jl`
 
-9. Hand the adapted fixed block to the existing QW residual-Gaussian route.
-   This page stops at the nested fixed-block / transferred-packet stage. The
-   residual-Gaussian complement, orthogonalization, and final hybrid completion
-   remain the responsibility of:
+9. Stop here. Residual Gaussians are no longer added to this fixed block, because their interaction was
+   combined without the weights of step 7. The newer nested basis of projected q-shells takes them:
+   `cartesian_residual_gto_mwg_system`. For Gaussians on the full product grid see
    [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md)
 
 10. Judge the nonrecursive atomic route by fixed-block fidelity and reduced
@@ -176,11 +175,7 @@ The current landed implementation is concentrated in
 - `_nested_fixed_block(...)`
   fixed-block adapter construction for step `8`
 
-The downstream handoff point lives in `src/ordinary/ordinary_qw_operator_assembly.jl`:
-
-- `ordinary_cartesian_qiu_white_operators(fixed_block::_NestedFixedBlock3D, ...)`
-  consumes the adapted fixed block and then follows the QW residual-Gaussian
-  route from step `9` onward
+The Hamiltonian of a fixed block without Gaussians is assembled in `src/ordinary/ordinary_qw_operator_assembly.jl`.
 
 The code comments on this line are present but still a bit uneven; this page is
 the place to tighten that mapping over time.

@@ -144,7 +144,7 @@ The current code is concentrated in:
 
 - `src/ordinary/ordinary_qw_operator_assembly.jl`
   - `ordinary_cartesian_qiu_white_operators(...)`
-    public entry points for the ordinary and nested QW routes
+    the public functions: full product grid with Gaussians, and nested blocks without them
   - `_qwrg_interaction_matrix_nearest(...)`
     step `8a`, nearest-center / GGT residual interaction
   - `_qwrg_interaction_matrix_mwg(...)`

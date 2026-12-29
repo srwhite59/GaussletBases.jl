@@ -201,6 +201,9 @@ end
     @test result.source === source
     @test result.fixed_block.shell === source.sequence
     @test result.fixed_block.coefficient_matrix === source.sequence.coefficient_matrix
+    # Residual Gaussians are refused on these blocks, because their coupling was combined without the integrals of the gausslets.
+    supplement = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", basis.nuclei; lmax = 0)
+    @test_throws ArgumentError nested_cartesian_operators(result.fixed_block, supplement)
 end
 
 @testset "Bond-aligned diatomic endcap diagnostics" begin
