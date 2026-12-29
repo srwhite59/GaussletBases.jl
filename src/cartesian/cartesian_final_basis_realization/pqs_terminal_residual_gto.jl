@@ -627,6 +627,8 @@ function _terminal_residual_finalizer(basis, bundles, supplement, memory_limit_g
         # One array with all functions on the grid, and the work arrays of one function at a time.
         E = big(512)*1024^2+8*(big(N)*nR+40big(m)+4sum(big.(nodes).*cd)+6big(nG)*nR+12big(nR)^2)
         needed,used = Float64(E)/2^30,Base.gc_live_bytes()/2^30
+        # What nothing uses any more counts too, until Julia collects it.
+        needed+used<=memory_limit_gib || (GC.gc(); used = Base.gc_live_bytes()/2^30)
         needed+used<=memory_limit_gib || throw(ArgumentError("the residual Gaussians need about $(round(needed;digits=1)) GiB of " *
             "memory, and Julia holds $(round(used;digits=1)) GiB already. The limit is $memory_limit_gib GiB. If your computer " *
             "has enough, pass memory_limit_gib = $(ceil(Int,needed+used))"))

@@ -1375,6 +1375,7 @@ println("cartesian_r3u_h2_facade_elapsed_s=", facade_elapsed)
     atom = (; atom_symbols = ["He"], nuclear_charges = [2.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 1)
     GaussletBases.cartesian_residual_gto_mwg_hamiltonian(atom; basis = (; ns = 4, core_spacing = 0.3, radius = 4.0),
         supplement = (; basis_by_center = ["STO-3G"], lmax = 0, uncontracted = false), hamfile = path)
-    @test_throws ArgumentError GaussletBases.build_protected_localized_ladder_bundle(path; ns_values = [4], output_dir = mktempdir())
-    @test_throws ArgumentError GaussletBases.build_protected_localized_ladder_bundle(atom; ns_values = [4], output_dir = mktempdir())
+    for one_atom in (path, atom)
+        @test_throws "two atoms" GaussletBases.build_protected_localized_ladder_bundle(one_atom; ns_values = [4], output_dir = mktempdir())
+    end
 end

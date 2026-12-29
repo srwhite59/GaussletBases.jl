@@ -49,7 +49,7 @@
   (l = 6) was lost. The reader now stops at a line that it cannot read. With `uncontracted = true` each primitive counts
   once, also when two contracted functions share it. This changes 28 sets: the seven above, which get back what they had
   lost, and 21 others. Those 21 span the same space as before, but the centers and widths of their residual Gaussians
-  change, and so do energies: for Be with cc-pVTZ and q = 4 by −0.6 mHa.
+  change, and so do energies: for Be with cc-pVTZ and q = 4 by −0.6 mHa. The completed set, see below, adds −1.9 mHa.
 - `cross_overlap`, `basis_projector` and `transfer_orbitals` are right for the older bases with contracted residual
   Gaussians (`ordinary_cartesian_qiu_white_operators`). Between two bases with the same gausslets, the overlap of these
   Gaussians with the gausslets came out wrong if the Gaussians differed, or if one basis had none. Two bases that differ in
@@ -154,7 +154,7 @@
   more says how much.
 - An unknown or missing entry of `system`, `basis` or `supplement` is named in the error message.
 - `screened_hartree_correction` prints a warning if V gives the reference density a self-repulsion that is more than 10
-  percent from the exact one, as a V does with its functions in another order. Before, nothing looked at V. Two checks
+  percent from the exact one, as a V does with its functions in reversed order. Before, nothing looked at V. Two checks
   that could never fail are gone, and with them the entry `derivative_anchor_error`, which was always zero.
 - The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
   read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 60 Ha instead of 36.
