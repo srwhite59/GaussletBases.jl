@@ -10,11 +10,12 @@ in the group `bridge`. A star (*) marks a function that is not exported: call it
 - Lengths are in bohr and energies in hartree. Only the PySCF file names its units.
 - Every basis of gausslets is orthonormal, and no file holds its overlap matrix.
 - Every two-electron matrix V is already divided by the integrals of the functions, so do not divide it again
-  ([formula](../../reference/interaction.md#Is-V-divided-by-the-integrals?)). No file holds the integrals. The entry
-  `interaction_divided_by_integrals`, for atoms `meta/manifest/interaction/divided_by_integrals`, says so. Files of the versions
-  0.2.0 and 0.2.1 lack it, but are divided too.
+  ([formula](../../reference/interaction.md#Is-V-divided-by-the-integrals?)). No Hamiltonian file holds the integrals.
+  The entry `interaction_divided_by_integrals`, for atoms `meta/manifest/interaction/divided_by_integrals`, says so. Files of the
+  versions 0.2.0 and 0.2.1 lack it, but are divided too.
 - There is one exception among older files: `*basis_bundle.jld2` with `ham/interaction_treatment = "mwg"`, written by development
-  versions from April 30 to May 5, 2026. In them V is divided for the gausslets, but not for the residual Gaussians. Do not use them.
+  versions from April 30 to May 5, 2026. In them V is wrong for the residual Gaussians: until May 2 it is not divided, and after that it
+  is combined without the integrals. Do not use them.
 - No file holds a Cartesian basis itself, and no Hamiltonian file holds its functions. So nobody can draw an orbital, or
   carry it to another basis, from a Hamiltonian file alone.
 - The library writes uncorrected Hamiltonians. If a program adds a correction (Hartree screening, pair correction) and
@@ -43,7 +44,7 @@ The last section describes the data files that come with the library.
 
 `src/cartesian/cartesian_ida_hamiltonian.jl`. The file holds the matrices of one basis with n functions:
 
-- `kinetic`, n × n, and `electron_electron_ida`, n × n: V, divided by w.
+- `kinetic`, n × n, and `electron_electron_ida`, n × n: V, divided by the integrals.
 - `nuclear_attraction_unit_by_center`, n × n × (number of nuclei): U\_A = −1/|r − R\_A|, the attraction by a unit
   charge, sign included. The one-electron matrix is `kinetic` + Σ\_A Z\_A U\_A.
 - `nuclear_charges`, `nuclear_positions` (one row per nucleus), `nup`, `ndn`.
