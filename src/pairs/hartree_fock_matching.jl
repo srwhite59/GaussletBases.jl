@@ -2,11 +2,26 @@
 # repulsion of the neutral atoms, whose densities are known, is taken from their Gaussians instead of V. Then h gets a small change X, so that the
 # Hartree-Fock orbitals of an accurate calculation with Gaussians are also the solution here, and the energy a constant.
 
+_moved(gaussians, shift) = CartesianGaussianShellSupplementRepresentation3D(gaussians.supplement_kind,
+    [CartesianGaussianShellOrbitalRepresentation3D(g.label, g.angular_powers, g.center .+ shift, g.exponents, g.coefficients, g.primitive_normalization)
+        for g in gaussians.orbitals], gaussians.metadata)
+
+# The nuclei of the reference must be those of the system that count.
+function _check_nuclei(hamiltonian, center_weights, packet, shift)
+    identity = get(packet.provenance, :external_cartesian_gto, nothing)
+    isnothing(identity) && return
+    nuclei(charges, places) = sort([(place..., Z) for (Z, place) in zip(charges, places) if Z != 0])
+    ours = nuclei(center_weights .* hamiltonian.nuclear_charges, Tuple.(eachrow(hamiltonian.nuclear_positions)))
+    theirs = nuclei(identity.nuclear_charges, [Tuple(place) .+ shift for place in eachrow(identity.nuclear_positions)])
+    length(ours) == length(theirs) && all(maximum(abs, a .- b) < 1.0e-8 for (a, b) in zip(ours, theirs)) || throw(ArgumentError(
+        "the nuclei of the reference are not those of the system: (x, y, z, charge) are $theirs and $ours"))
+end
+
 # The orbitals of a packet as they come out of the projection, one matrix for each spin, and their energies.
-function _reference_orbitals(system, packet::ExternalGTOOrbitalPacket)
+function _reference_orbitals(system, packet::ExternalGTOOrbitalPacket, shift)
     isnothing(packet.alpha.energies) && throw(ArgumentError(
         "the file of the reference has no orbital energies. Write it again with this version of bin/export_pyscf_cartesian_gto.py"))
-    overlap = gto_overlap_matrix(system, packet.probes)
+    overlap = gto_overlap_matrix(system, _moved(packet.probes, shift))
     blocks = (packet.alpha, isnothing(packet.beta) && packet.alpha.spin === :restricted ? packet.alpha : packet.beta)
     return map(blocks) do block
         isnothing(block) && return (zeros(size(overlap, 1), 0), Float64[])
@@ -96,7 +111,7 @@ Base.show(io::IO, m::MatchedHamiltonian) = print(io, "MatchedHamiltonian(", size
 one_body_hamiltonian(m::MatchedHamiltonian) = m.one_body
 
 """
-    match_hartree_fock(system, reference; atoms = nothing, energy = reference energy)
+    match_hartree_fock(system, reference; atoms = nothing, energy = reference energy, center_weights = ones, shift = (0, 0, 0))
 
 Changes h so that the Hartree–Fock state of `reference` is also the solution in the basis of `system`, with the same energy. The result is a
 [`MatchedHamiltonian`](@ref). The pair correction starts from it, see [`fit_onsite_pair_correction`](@ref).
@@ -107,17 +122,21 @@ Changes h so that the Hartree–Fock state of `reference` is also the solution i
 - `atoms` lists for each nucleus the calculation of its neutral atom, with the atom at the origin and a density that is a sphere. Their repulsion is then taken from
   the Gaussians before the rest is matched ([Hartree screening](@ref)). `nothing` in the list stands for a nucleus without electrons.
 - `energy` replaces the energy of the reference, for example by a value for a complete basis.
+- `center_weights` is 0 for a nucleus whose charge is left out. So `center_weights = [1, 0]` with `atoms = [lithium, nothing]` is the lithium atom alone in
+  the basis of LiH. `shift` moves the reference, here from the origin to the place of the nucleus.
 """
 function match_hartree_fock(system::_CartesianResidualGTOMWGSystem, reference::ExternalGTOOrbitalPacket; atoms = nothing,
-        energy::Real = _reference_energy(reference))
-    h, V = Matrix(one_body_hamiltonian(system.hamiltonian)), Matrix(system.hamiltonian.electron_electron_ida)
-    constant = Float64(nuclear_repulsion(system.hamiltonian))
+        energy::Real = _reference_energy(reference), center_weights = ones(length(system.hamiltonian.nuclear_charges)), shift = (0.0, 0.0, 0.0))
+    shift = Float64.(Tuple(shift))
+    _check_nuclei(system.hamiltonian, center_weights, reference, shift)
+    h, V = one_body_hamiltonian(system.hamiltonian; center_weights), Matrix(system.hamiltonian.electron_electron_ida)
+    constant = Float64(nuclear_repulsion(system.hamiltonian; center_weights))
     if !isnothing(atoms)
         screening = neutral_atom_screening(system, atoms)
         h += screened_hartree_delta_one_body(screening)
         constant += screened_hartree_energy_constant(screening)
     end
-    projected = _reference_orbitals(system, reference)
+    projected = _reference_orbitals(system, reference, shift)
     captures = map(((C, _),) -> size(C, 2) == 0 ? 1.0 : minimum(svdvals(C)), projected)
     minimum(captures) > 0.9 || throw(ArgumentError("the basis holds only $(minimum(captures)) of an orbital of the reference: are the nuclei at the same places?"))
     # The closest orthonormal orbitals, and what the Fock matrix of the reference makes of them.
@@ -190,10 +209,8 @@ function _neutral_atom(packet::ExternalGTOOrbitalPacket, place)
     consistency = R._ordinary_potential_fit_consistency(packet.probes, orbitals * Diagonal(occupations) * orbitals', density, fit, (0.0, 0.0, 0.0))
     potential = R.AtomicReferencePotentialFit(fit.coefficients, fit.exponents, fit.radial_grid, fit.radial_exact, fit.radial_fit, fit.radial_error,
         merge(fit.row, consistency))
-    moved = [CartesianGaussianShellOrbitalRepresentation3D(g.label, g.angular_powers, place, g.exponents, g.coefficients, g.primitive_normalization)
-        for g in packet.probes.orbitals]
     return (; spec, density_fit = density, potential_fit = potential, rhf_diagnostics = (; converged = true), orbitals, occupations,
-        gaussians = CartesianGaussianShellSupplementRepresentation3D(:neutral_atom, moved, packet.probes.metadata))
+        gaussians = _moved(packet.probes, place))
 end
 
 _system_nuclei(system) = [Tuple(place) for place in eachrow(system.hamiltonian.nuclear_positions)]
