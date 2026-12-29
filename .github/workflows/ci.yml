@@ -37,6 +37,15 @@ jobs:
           - name: Paper on Hartree screening
             julia: "1.13"
             groups: screening_release
+          - name: Published numbers of atoms
+            julia: "1.13"
+            groups: published_atoms
+          - name: Published numbers of molecules
+            julia: "1.13"
+            groups: published_molecules
+          - name: Angular gausslets
+            julia: "1.13"
+            groups: angular
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
@@ -48,7 +57,14 @@ jobs:
       - name: Run the tests
         env:
           GAUSSLETBASES_TEST_GROUPS: ${{ matrix.groups }}
-        run: julia --project=. -e 'using Pkg; Pkg.test()'
+        shell: bash
+        run: julia --project=. -e 'using Pkg; Pkg.test()' 2>&1 | tee test.log
+      - name: Show the failed tests on the page of the run, where no login is needed
+        if: failure()
+        run: |
+          failures=$(grep -E -A 8 "Test Failed at|Error During Test at|^ERROR" test.log | head -c 6000)
+          failures="${failures//'%'/%25}"
+          echo "::error title=Failed tests::${failures//$'\n'/%0A}"
 
   release:
     if: ${{ startsWith(github.ref, 'refs/tags/v') }}

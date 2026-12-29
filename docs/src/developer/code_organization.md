@@ -178,13 +178,14 @@ Rules 26 to 33 of `AGENTS.md` come first. These habits make the code easy to rea
 ## Parts that nothing uses at present
 
 1. `cartesian_nested_experimental_geometries.jl`, and about 1,500 lines of `cartesian_nested_faces.jl`: the methods that take one
-   set of matrices for all three axes. Four functions beside them stay, because every shell needs them: `_nested_doside_1d`,
-   `_nested_interval_data`, `_cartesian_source_box_axis_transform` and `_nested_fixed_block(sequence, bundle)`.
+   set of matrices for all three axes. Four functions beside them stay. Every shell needs `_nested_doside_1d`,
+   `_nested_interval_data` and `_cartesian_source_box_axis_transform`. The older blocks for one atom need
+   `_nested_fixed_block(sequence, bundle)`.
 2. `foundation/partitions.jl`, `hierarchical_partitions.jl`, `leaf_pgdg.jl` and `global_leaf_contraction.jl`. Only tests and
    examples 9 to 13 use them. Their 28 names are public, so they go only at a release that the changelog names (rule 26).
-3. Records that are made in every run and that no result reads: `pqs_source_box_route_driver_skeletons.jl`, `cartesian_pair_terms`,
-   `cartesian_assembly`, `cartesian_report`, and the mask from `ordinary/ordinary_pgdg_refinement_masks.jl`. Remove a record
-   together with the lines that make it.
+3. Records that no result reads. `pqs_source_box_route_driver_skeletons.jl` and the mask from
+   `ordinary/ordinary_pgdg_refinement_masks.jl` are made in every run, so remove them together with the lines that make
+   them. The functions `cartesian_pair_terms`, `cartesian_assembly` and `cartesian_report` have no caller in the library.
 
 Search the programs outside the library before you remove any of these (rule 9). `represented_molecular_hartree.jl` also has no
 caller in the library, but it stays: its test is the only independent check of the fitted field of an atom.

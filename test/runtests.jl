@@ -21,6 +21,8 @@ const _AVAILABLE_TEST_GROUPS = (
     :examples,
     :pqs_release,
     :screening_release,
+    :published_atoms,
+    :published_molecules,
     :misc,
 )
 const _FAST_TEST_GROUPS = Set((
@@ -323,8 +325,8 @@ end
 function _atomic_injected_angular_small_ed_benchmark_fixture()
     return _cached_fixture(:atomic_injected_angular_small_ed_benchmark_fixture, () -> begin
         _, _, radial_ops, _, _, _ = _quick_radial_atomic_fixture()
-        # Pinned legacy anchor: keep the pre-2026-10 interaction cap (L <= 2 lmax = 4) so the
-        # recorded small-ED energy stays a regression check of the ED machinery itself.
+        # The interaction stops at L = 4, as in the separate calculation that the test compares with. With all terms up to L = 8 the
+        # energy is 12.976151032, 0.29 mHa lower.
         build_atomic_injected_angular_small_ed_benchmark(radial_ops; interaction_lmax = :stored)
     end)
 end
@@ -915,6 +917,35 @@ if _test_group_enabled(:cartesian)
     include(joinpath(@__DIR__, "driver_public", "cartesian_residual_gto_mwg_system_runtests.jl"))
 end
 
+# Each of these longer files has names of its own, so each gets a module of its own.
+if _test_group_enabled(:cartesian) && _RUN_SLOW_TESTS
+    for file in (
+        "cartesian_atomic_hf_reference_packet",
+        "cartesian_external_gto_import",
+        "cartesian_occupied_first_injection",
+        "cartesian_r3a_h2_augmented_one_body",
+        "cartesian_represented_molecular_hartree",
+        "cartesian_screened_hartree_correction",
+    )
+        Base.include(Module(Symbol(file)), joinpath(@__DIR__, "nested", file * "_runtests.jl"))
+    end
+end
+
+# The numbers of the published papers, one file for each paper.
+if _test_group_enabled(:published_atoms) || _test_group_enabled(:published_molecules)
+    include(joinpath(@__DIR__, "published", "hartree_fock.jl"))
+end
+if _test_group_enabled(:published_atoms)
+    for paper in ("radial_gausslets", "angular_gausslets", "angular_gausslets_revisited", "beyond_ccsdt")
+        include(joinpath(@__DIR__, "published", paper * ".jl"))
+    end
+end
+if _test_group_enabled(:published_molecules)
+    for paper in ("projected_q_shells", "hartree_screening", "hfdmrg_chains", "onsite_pair_corrections")
+        include(joinpath(@__DIR__, "published", paper * ".jl"))
+    end
+end
+
 if _test_group_enabled(:misc)
     include(joinpath(@__DIR__, "misc", "runtests.jl"))
 end
@@ -985,4 +1016,8 @@ if _RUN_SLOW_TESTS
     end
 end
 
+end
+
+if !_RUN_SLOW_TESTS && any(_test_group_enabled, (:core, :radial, :ida, :cartesian, :misc, :examples, :published_molecules))
+    @info "The longer tests of these groups were left out. GAUSSLETBASES_SLOW_TESTS=1 runs them too."
 end

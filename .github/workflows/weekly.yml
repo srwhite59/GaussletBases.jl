@@ -1,4 +1,5 @@
-# Longer tests of the molecular bases, once a week.
+# Runs every test once a week, also the longer ones, with the newest version of Julia. The published numbers of atoms run with the oldest
+# version that the library supports, because the tests of each branch run them with a new one.
 name: Weekly tests
 
 on:
@@ -11,23 +12,43 @@ permissions:
 
 jobs:
   weekly:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Functions, atoms and documents
+            groups: core,ida,radial,misc,angular_public,docs
+          - name: Angular gausslets
+            groups: angular
+          - name: Molecular bases
+            groups: cartesian
+          - name: Examples
+            groups: examples
+          - name: Published numbers of atoms
+            groups: published_atoms
+            julia: "1.10"
+          - name: Published numbers of molecules
+            groups: published_molecules,pqs_release,screening_release
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2
         with:
-          version: "1.13"
+          version: ${{ matrix.julia || '1' }}
       - uses: julia-actions/cache@v2
       - name: Install the packages
         run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
-      - name: Reference density of an atom
-        run: julia --project=. test/nested/cartesian_atomic_hf_reference_packet_runtests.jl
-      - name: Occupied orbitals added to the basis first
-        run: julia --project=. test/nested/cartesian_occupied_first_injection_runtests.jl
-      - name: Orbitals from a Gaussian program
-        run: julia --project=. test/nested/cartesian_external_gto_import_runtests.jl
-      - name: One-electron matrices with residual Gaussians
-        run: julia --project=. test/nested/cartesian_r3a_h2_augmented_one_body_runtests.jl
-      - name: Screened Hartree correction
-        run: julia --project=. test/nested/cartesian_screened_hartree_correction_runtests.jl
+      - name: Run the tests
+        env:
+          GAUSSLETBASES_TEST_GROUPS: ${{ matrix.groups }}
+          GAUSSLETBASES_SLOW_TESTS: "1"
+        shell: bash
+        run: julia --project=. -e 'using Pkg; Pkg.test()' 2>&1 | tee test.log
+      - name: Show the failed tests on the page of the run, where no login is needed
+        if: failure()
+        run: |
+          failures=$(grep -E -A 8 "Test Failed at|Error During Test at|^ERROR" test.log | head -c 6000)
+          failures="${failures//'%'/%25}"
+          echo "::error title=Failed tests::${failures//$'\n'/%0A}"

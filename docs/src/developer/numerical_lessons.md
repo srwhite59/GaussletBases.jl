@@ -271,8 +271,9 @@ nobody has confirmed since. All times were measured once.
   A constant V stays constant under contraction. V between two shells has ``(L+1)^2`` nonzero
   singular values if the sum stops at L. A shift by part of a grid spacing hardly changes an energy.
   The number of functions is the one you expected, and no matrix depends on the number of electrons.
-  V has no negative eigenvalue. An error in June 2026 gave −6.79. The largest eigenvalues of the
-  kinetic matrix fit the finest spacing. The density of the 1s orbital of He⁺ repels itself with
-  5Z/8 = 1.25 Ha. This check found an error that gave He −2.046 instead of −2.394 Ha in a small
-  basis (reported). For two equal atoms the basis must go into itself when the atoms are exchanged.
-  An H₂ basis of March 2026 did not, and only a picture showed it.
+  Before a correction such as EGOI, V has no negative eigenvalue beyond rounding. An error in June
+  2026 gave −6.79. One electron in an atom has the energy −Z²/2 once and −Z²/8 four times. In March
+  2026 a kinetic matrix that was cut at low l gave extra states close to 1s. The density of the 1s
+  orbital of He⁺ repels itself with 5Z/8 = 1.25 Ha. This check found an error that gave He −2.046
+  instead of −2.394 Ha in a small basis (reported). For two equal atoms the basis must go into itself
+  when the atoms are exchanged. An H₂ basis of March 2026 did not, and only a picture showed it.

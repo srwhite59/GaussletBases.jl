@@ -8,7 +8,7 @@
 - `coiflet_angular_profile`: another choice of localized functions on a sphere, which integrate low polynomials like a
   point. `evaluate_angular_basis` gives the values of the functions on a sphere in any direction.
 - `cubature_sphere_point_set` and `cubature_sphere_point_set_names`: 15 sets of points on the sphere with positive
-  weights that integrate all harmonics up to a stated degree exactly.
+  weights that integrate all harmonics up to a stated degree exactly. A set is a `CubatureSpherePointSet`.
 - `atomic_contact_integrals`, `materialize_atomic_contact_integrals` and `write_atomic_contact_integrals_jld2`: the
   integrals of φ_i² φ_j² and φ_i³ φ_j for an atom in angular gausslets.
 
@@ -27,6 +27,8 @@
   1,300 lines in all. Git keeps the older design notes, plans and logs: the last commit that has them
   is `ca45967b2`.
 - GitHub now tests every branch before it is merged, and a longer set of tests runs once a week.
+- `test/published/` compares the library with printed numbers of eight papers, and with some stored ones behind their
+  figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
 - Gaussian Coulomb references can run from threaded callers, and concurrent

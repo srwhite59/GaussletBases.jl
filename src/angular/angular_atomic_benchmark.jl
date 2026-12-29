@@ -1924,8 +1924,8 @@ function build_atomic_injected_angular_small_ed_benchmark(
             hf_style.interaction,
         ),
         size(one_body.overlap, 1)^2;
-        krylovdim = 220,
-        maxiter = 220,
+        krylovdim = 500,
+        maxiter = 500,
         tol = 1.0e-8,
         v0 = initial_product,
     )
