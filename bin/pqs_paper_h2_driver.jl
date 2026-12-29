@@ -34,8 +34,9 @@ system === :h2 && (method, padding, tail_spacing) != (:both, 10.0, 2.8) && throw
 capture_enabled = system === :h2plus && method === :both && padding == 10.0 && tail_spacing == 2.8
 output_dir = abspath(String(values[:output_dir])); isempty(output_dir) && throw(ArgumentError("output_dir must not be empty")); mkpath(output_dir)
 tsv_path, report_path = joinpath(output_dir, system === :h2 ? "h2.tsv" : "h2plus.tsv"), joinpath(output_dir, "report.txt")
-git(command) = try readchomp(command) catch; "unknown" end   # an installed release has no git folder
-git_head, git_dirty = git(`git rev-parse HEAD`), !isempty(git(`git status --porcelain`))
+git(command) = try readchomp(`git -C $(pkgdir(GB)) $command`) catch; "unknown" end   # an installed release has no git folder
+git_head, git_changes = git(`rev-parse HEAD`), git(`status --porcelain`)
+git_dirty = git_changes == "unknown" ? git_changes : !isempty(git_changes)
 nuclei = NTuple{3,Float64}[(0.0, 0.0, -R / 2), (0.0, 0.0, R / 2)]
 expansion = GB._cartesian_base_resolve_coulomb_expansion(:high); coulomb = GB._cartesian_coulomb_expansion_summary(:high, expansion)
 axis_data(axis) = (axis.basis.reference_center_data, axis.basis.center_data, axis.basis.integral_weight_data,

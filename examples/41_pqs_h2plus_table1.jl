@@ -4,7 +4,9 @@ comparison = pqs_h2plus_comparison(
     independent_reference_total_energy_hartree = -0.6026342144949465,
 )
 fields = fieldnames(PQSH2PlusRow)
-output_path = isempty(ARGS) ? "/tmp/pqs_h2plus_table1.tsv" : abspath(only(ARGS))
+# A test that includes this file has arguments of its own.
+started_directly = abspath(PROGRAM_FILE) == @__FILE__
+output_path = started_directly && !isempty(ARGS) ? abspath(only(ARGS)) : joinpath(tempdir(), "pqs_h2plus_table1.tsv")
 open(output_path, "w") do io
     println(io, join(string.(fields), '\t'))
     for row in comparison.rows
