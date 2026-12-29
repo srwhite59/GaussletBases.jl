@@ -2036,7 +2036,7 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
     atoms = [(location = p, nuclear_charge = 1.0) for p in basis.nuclei]
     axes, bundles = @timeg "rectangle parent" begin
         parent_axes = ntuple(j -> first(_cartesian_center_list_parent_axis(atoms,
-            (core_spacing=1.2/(ns-1), s_factor=1.0, reference_spacing=1.0, tail_spacing=2.8,
+            (core_spacing=_default_core_spacing(1.0, ns), s_factor=1.0, reference_spacing=1.0, tail_spacing=2.8,
                 radius=(ax, by, 0.0)[j]+padding), (;), j)), 3)
         parts = map(axis -> _mapped_ordinary_gausslet_1d_bundle(axis;
             exponents=expansion.exponents, backend=:pgdg_localized_experimental), parent_axes)

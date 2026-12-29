@@ -300,9 +300,9 @@ end
         h_system(); basis = merge(H_BASIS, (; s_factor = 0.0)))
     @test_throws ArgumentError cartesian_base_hamiltonian(
         h_system(); basis = merge(H_BASIS, (; coulomb_accuracy = :medium)))
-    @test GaussletBases._cartesian_base_inputs(h_system(), merge(H_BASIS, (; source_span = :ordinary))) ==
-        GaussletBases._cartesian_base_inputs(h_system(), H_BASIS)
-    @test_throws "Version 0.2.1" cartesian_base_hamiltonian(
+    @test one_body_hamiltonian(cartesian_base_hamiltonian(h_system(); basis = merge(H_BASIS, (; source_span = :ordinary)))) ==
+        one_body_hamiltonian(cartesian_base_hamiltonian(h_system(); basis = H_BASIS))
+    @test_throws ArgumentError cartesian_base_hamiltonian(
         h_system(); basis = merge(H_BASIS, (; source_span = :mapped_comx)))
     @test_throws ArgumentError cartesian_base_hamiltonian(
         h2_system(); basis = merge(H2_BASIS, (; radius = 4.0)))
@@ -351,7 +351,9 @@ end
     z = [-1.8, 0., 1.8]; expansion = coulomb_gaussian_expansion(doacc=false)
     frozen_L = ([5,5,5,5,4,4,4], [9,7,6,5,5,5,5,5], [9,8,7,7,7,7,6,6])
     for q in 4:6
-        w = cartesian_collinear_working_basis(z, ones(3); q, expansion)
+        # The spacing is the default of version 0.2.1, for which the numbers of functions are known.
+        d = 1.2 / (q - 1)
+        w = cartesian_collinear_working_basis(z, ones(3); q, core_spacing = d, transverse_spacing = d, expansion)
         pg = ntuple(a -> G._nested_axis_pgdg(w.parent_axis_bundles, (:x,:y,:z)[a]), 3)
         dims = length.(getproperty.(pg, :weights)); S = getproperty.(pg, :overlap)
         @test dims == ((19,19,29), (21,21,35), (23,23,41))[q-3]
@@ -381,8 +383,8 @@ end
         @test selected == frozen_L[q-3]
         @test shell_counts == [q*q*L - (q-2)^2*(L-2) for L in selected]
         if q == 5
-            fixed = cartesian_collinear_working_basis(z, ones(3); q=4,
-                core_spacing=.3, transverse_spacing=.3, expansion)
+            # At even q the core has q + 1 functions on an edge, so q = 4 has the same spacing as q = 5.
+            fixed = cartesian_collinear_working_basis(z, ones(3); q=4, expansion)
             @test all(G._nested_axis_pgdg(fixed.parent_axis_bundles, a).centers == pg[i].centers
                 for (i,a) in enumerate((:x,:y,:z)))
         end
@@ -731,4 +733,11 @@ end
     @test size(moved.one_body) == size(centered.one_body)
     @test distance(moved.one_body, centered.one_body) < 1.0e-9
     @test distance(moved.electron_electron_ida, centered.electron_electron_ida) < 1.0e-9
+
+    # The older rows and squares of equal atoms
+    older_row(shift) = bond_aligned_homonuclear_chain_qw_basis(chain_coordinates = [-1.8, 0.0, 1.8] .+ shift)
+    square(shift) = axis_aligned_homonuclear_square_lattice_qw_basis(x_coordinates = [-0.9, 0.9] .+ shift, y_coordinates = [-0.9, 0.9] .- shift)
+    @test centers(older_row(5.3).basis_z) .- 5.3 ≈ centers(older_row(0.0).basis_z) atol = 1.0e-12
+    @test centers(square(5.3).basis_x) .- 5.3 ≈ centers(square(0.0).basis_x) atol = 1.0e-12
+    @test centers(square(5.3).basis_y) .+ 5.3 ≈ centers(square(0.0).basis_y) atol = 1.0e-12
 end

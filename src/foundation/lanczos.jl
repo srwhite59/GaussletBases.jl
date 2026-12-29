@@ -50,12 +50,17 @@ function _lanczos_ground_state_apply(
 
         b = norm(w)
         breakdown = b <= eps(Float64) * norm(scratch)
-        small_eig = eigen(SymTridiagonal(alpha, beta))
-        best_value = real(small_eig.values[1])
-        small_vector = Vector{Float64}(small_eig.vectors[:, 1])
-        estimate = abs(b * small_vector[end])
+        # After the first 20 steps look at the result only at every tenth, because this takes longer with every step.
+        if breakdown || step == maxsteps || step <= 20 || step % 10 == 0
+            # `eigen` fails for some tridiagonal matrices of a few hundred rows.
+            small_values, small_vectors = LinearAlgebra.LAPACK.stev!('V', copy(alpha), copy(beta))
+            best_value = small_values[1]
+            small_vector = small_vectors[:, 1]
+        else
+            small_vector = nothing
+        end
 
-        if estimate <= tol || breakdown || step == maxsteps
+        if !isnothing(small_vector) && (abs(b * small_vector[end]) <= tol || breakdown || step == maxsteps)
             fill!(lanczos_vector, 0.0)
             for j in eachindex(small_vector)
                 lanczos_vector .+= small_vector[j] .* vectors[j]

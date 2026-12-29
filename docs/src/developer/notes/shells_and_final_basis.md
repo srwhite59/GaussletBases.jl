@@ -185,7 +185,7 @@ positive charges. It makes only PQS shells (`_collinear_terminal_geometry`, `ter
 - The angle rule sets L for every shell, also around a single atom.
 
 One spacing holds along the row (`core_spacing`) and one across it (`transverse_spacing`). With the option `q`, only for
-hydrogen, the code sets d = 1.2/(q − 1), core boxes of q or q + 1 sites per side, q × q × L products for a shell,
+hydrogen, the code sets d = 1.2/(q − 1) for odd q and 1.2/q for even q, core boxes of q or q + 1 sites per side, q × q × L products for a shell,
 T = 2.8, and a lattice that reaches 10 bohr beyond the outer nuclei. For the nuclei and settings of the example above, a
 row has 1,157 functions, not 1,285. `cartesian_collinear_operators` returns the matrices. Rows have no file format.
 
