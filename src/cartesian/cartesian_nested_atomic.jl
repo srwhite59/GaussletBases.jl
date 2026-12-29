@@ -75,7 +75,8 @@ function _one_center_atomic_term_coefficients(
     expansion::CoulombGaussianExpansion,
 )
     _nested_same_term_exponents(bundle.exponents, expansion.exponents) || throw(
-        ArgumentError("compact one-center atomic fixed-block storage requires bundle Gaussian exponents to match the supplied CoulombGaussianExpansion"),
+        ArgumentError("the one-dimensional bundle was made with $(length(bundle.exponents)) Gaussians for 1/r, but the `expansion` " *
+            "given here has $(length(expansion.exponents)) or other exponents. Give the `expansion` of the bundle here too"),
     )
     return Float64[Float64(value) for value in expansion.coefficients]
 end
@@ -277,6 +278,10 @@ cube of the supplied mapped 1D gausslet bundle.
 This is a thin convenience wrapper around
 [`build_one_center_atomic_full_parent_shell_sequence`](@ref) followed by
 `_nested_fixed_block(...)`.
+
+The block holds the functions of the basis and their matrices. Since residual Gaussians are no longer added to it, no function of
+the library makes a Hamiltonian from it. For a new calculation use [`cartesian_base_hamiltonian`](@ref) or
+[`cartesian_residual_gto_mwg_system`](@ref).
 """
 function one_center_atomic_full_parent_fixed_block(
     bundle::_MappedOrdinaryGausslet1DBundle;
@@ -353,6 +358,10 @@ inner working box of the supplied parent lattice.
 This is a thin convenience wrapper around
 [`build_one_center_atomic_legacy_profile_shell_sequence`](@ref) followed by
 `_nested_fixed_block(...)`.
+
+The block holds the functions of the basis and their matrices. Since residual Gaussians are no longer added to it, no function of
+the library makes a Hamiltonian from it. For a new calculation use [`cartesian_base_hamiltonian`](@ref) or
+[`cartesian_residual_gto_mwg_system`](@ref).
 """
 function one_center_atomic_legacy_profile_fixed_block(
     bundle::_MappedOrdinaryGausslet1DBundle;

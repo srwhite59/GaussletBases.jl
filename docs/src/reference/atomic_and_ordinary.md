@@ -160,7 +160,7 @@ placing the supplement on each nucleus. A contracted shell disappears only when
 no primitive remains after this filtering.
 
 Atomic and bond-aligned diatomic legacy Gaussian supplements can expose
-explicit Cartesian shell content through `lmax = 6` for ordinary-QW/nested-QW
+explicit Cartesian shell content through `lmax = 6` for ordinary-QW
 paths and the public `gto_overlap_matrix` / `gto_occupancy_matrix` probe
 helpers. The diatomic route remains a two-center bond-aligned placement
 contract, but it uses the same deterministic Cartesian shell generator as the
@@ -168,12 +168,10 @@ atomic route. For molecular residual-Gaussian interaction construction,
 `:mwg` is the preferred treatment and `:ggt_nearest` remains the fallback/debug
 path.
 
-For the one-center atomic full-parent nested fixed-block and atomic
-supplement-bearing Qiu-White routes, omitted `gausslet_backend` is an explicit
-`:auto` policy that resolves to `:pgdg_localized_experimental` on current
-frontends. The nested atomic operator overload reuses the backend recorded on
-the fixed block; if that provenance is `:unknown`, callers must pass an
-explicit backend rather than silently falling into PGDG. The
+For the one-center atomic full-parent nested fixed block and the atomic
+supplement-bearing Qiu-White route on the full product grid, omitted
+`gausslet_backend` is an explicit `:auto` policy that resolves to
+`:pgdg_localized_experimental` on current frontends. The
 `:numerical_reference` backend is still available as an explicit
 validation/debug route.
 
@@ -328,7 +326,7 @@ those stored basis charges, and branch correction requires either explicit
 branch charges or stored operator charges. For molecular Gaussian supplements,
 use a finite `max_width` when the supplement is meant to remain a local/core
 correction rather than a wide diffuse completion. For atomic QW residual
-routes, including nested fixed-block atomic payloads, `:mwg` is the preferred
+routes on the full product grid, `:mwg` is the preferred
 matched-width residual interaction treatment; `:ggt_nearest` is retained as
 fallback/debug. On the bond-aligned diatomic
 molecular path, residual directions are constructed by supplement-owner group
@@ -396,7 +394,8 @@ axis_aligned_homonuclear_square_lattice_qw_basis
 ## Expert atomic nesting and legacy profile
 
 Full-parent and legacy-profile construction are separate expert routes,
-not replacements for the standard PQS base facade.
+not replacements for the standard PQS base facade. They give a nested basis
+with its matrices, but no function of the library makes a Hamiltonian from it.
 
 ```@docs
 build_one_center_atomic_full_parent_shell_sequence

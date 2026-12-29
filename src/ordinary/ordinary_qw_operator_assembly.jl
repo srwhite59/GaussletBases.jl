@@ -919,24 +919,6 @@ function _qwrg_nearest_indices(
     ]
 end
 
-function _qwrg_nearest_indices(
-    fixed_centers::AbstractMatrix{<:Real},
-    residual_centers::AbstractMatrix{<:Real},
-)
-    size(fixed_centers, 2) == 3 || throw(
-        ArgumentError("nearest-center selection for a nested fixed block requires centers as an n×3 matrix"),
-    )
-    return Int[
-        argmin(
-            [
-                (fixed_centers[fixed, 1] - residual_centers[index, 1])^2 +
-                (fixed_centers[fixed, 2] - residual_centers[index, 2])^2 +
-                (fixed_centers[fixed, 3] - residual_centers[index, 3])^2 for fixed in axes(fixed_centers, 1)
-            ],
-        ) for index in axes(residual_centers, 1)
-    ]
-end
-
 function _qwrg_effective_gaussians(
     residual_centers::AbstractMatrix{<:Real},
     residual_widths::AbstractMatrix{<:Real},
@@ -981,29 +963,6 @@ function _qwrg_interaction_matrix_nearest(
         value = gausslet_interaction[nearest[i], nearest[j]]
         interaction[ngausslet + i, ngausslet + j] = value
         interaction[ngausslet + j, ngausslet + i] = value
-    end
-    return interaction
-end
-
-function _qwrg_interaction_matrix_nearest(
-    fixed_interaction::AbstractMatrix{<:Real},
-    fixed_centers::AbstractMatrix{<:Real},
-    residual_centers::AbstractMatrix{<:Real},
-)
-    nfixed = size(fixed_interaction, 1)
-    nresidual = size(residual_centers, 1)
-    interaction = zeros(Float64, nfixed + nresidual, nfixed + nresidual)
-    interaction[1:nfixed, 1:nfixed] .= Matrix{Float64}(fixed_interaction)
-    nearest = _qwrg_nearest_indices(fixed_centers, residual_centers)
-    for residual in 1:nresidual
-        index = nearest[residual]
-        interaction[1:nfixed, nfixed + residual] .= fixed_interaction[:, index]
-        interaction[nfixed + residual, 1:nfixed] .= fixed_interaction[:, index]
-    end
-    for i in 1:nresidual, j in i:nresidual
-        value = fixed_interaction[nearest[i], nearest[j]]
-        interaction[nfixed + i, nfixed + j] = value
-        interaction[nfixed + j, nfixed + i] = value
     end
     return interaction
 end
@@ -2140,7 +2099,7 @@ function _ordinary_cartesian_qiu_white_operators_pure_bond_aligned_nested(
         one_body_hamiltonian = Matrix{Float64}(transpose(contraction) * one_body_hamiltonian * contraction)
         one_body_hamiltonian = 0.5 .* (one_body_hamiltonian .+ transpose(one_body_hamiltonian))
     end
-    interaction_matrix = _qwrg_fixed_block_interaction_matrix(fixed_block, expansion)
+    interaction_matrix = _qwrg_fixed_block_interaction_matrix(fixed_block, bundles, expansion)
 
     fixed_count = size(fixed_block.overlap, 1)
     zero_residual_centers = zeros(Float64, 0, 3)
@@ -2725,9 +2684,11 @@ end
 """
     ordinary_cartesian_qiu_white_operators(fixed_block::_NestedFixedBlock3D, gaussian_data; kwargs...)
 
-Stop with an error. Until version 0.2.1 this call added residual Gaussians to an older kind of nested basis. It combined their
-interaction with the nested gausslets without the integrals w of the gausslets, so that it came out up to nine times too large.
-Use [`cartesian_residual_gto_mwg_system`](@ref), whose nested basis follows the paper on projected q-shells.
+Stop with an error. Until version 0.2.1 this call added residual Gaussians to an older kind of nested basis. With
+`interaction_treatment = :mwg` it left out the integrals w of the gausslets, so that the interaction between gausslets and
+Gaussians came out several times too large. With `:ggt_nearest` it copied this interaction from the nearest gausslet, which is
+crude. Use [`cartesian_residual_gto_mwg_system`](@ref), whose nested basis follows the paper on projected q-shells. It takes
+other arguments: `cartesian_residual_gto_mwg_system(system; basis, supplement)`, three named tuples.
 """
 function ordinary_cartesian_qiu_white_operators(
     ::_NestedFixedBlock3D,
@@ -2739,8 +2700,10 @@ function ordinary_cartesian_qiu_white_operators(
     kwargs...,
 )
     throw(ArgumentError(
-        "residual Gaussians can no longer be added to this older kind of nested basis, because their interaction with the " *
-        "gausslets came out up to nine times too large. Use cartesian_residual_gto_mwg_system. Version 0.2.1 repeats old runs."))
+        "residual Gaussians can no longer be added to this older kind of nested basis. With interaction_treatment = :mwg " *
+        "their interaction with the gausslets came out several times too large, and :ggt_nearest is a crude approximation. " *
+        "Use cartesian_residual_gto_mwg_system(system; basis, supplement). Its documentation shows the three arguments. " *
+        "Version 0.2.1 repeats old runs."))
 end
 
 """
@@ -2779,9 +2742,9 @@ end
 """
     nested_cartesian_operators(...)
 
-Compatibility-preserving clearer name for the nested fixed-block Cartesian
-routes within the ordinary Cartesian operator family. This includes both pure
-nested fixed-block routes and nested residual-Gaussian hybrid routes.
+Hamiltonian of an older nested basis for two atoms, a chain or a square lattice of hydrogen atoms, without Gaussians: the
+same as [`ordinary_cartesian_qiu_white_operators`](@ref) of the block. With Gaussians it stops with an error that names the
+function to use.
 """
 function nested_cartesian_operators(
     fixed_block::Union{

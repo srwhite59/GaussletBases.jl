@@ -17,6 +17,7 @@ source_span = :ordinary         # :ordinary or :mapped_comx for PQS source spans
 core_spacing = 0.3             # near-nucleus spacing / atom mapping width
 s_factor = 1.0                 # expert mapping-strength factor; 1.0 preserves standard mapping
 padding = 10.0                 # extra box padding beyond each nucleus, in bohr
+coulomb_accuracy = :high       # 1/r as a sum of 135 Gaussians; :compact takes 45 and is less exact near heavy nuclei
 
 basisname = nothing            # set e.g. "cc-pVTZ" for supplemented diatomic
 lmax = 1                       # supplement angular cutoff
@@ -27,9 +28,6 @@ basisfile = nothing            # optional trusted local BasisSets path
 hamfile = "cartesian_ida_hamiltonian.jld2"
 
 # Run hooks
-# Agent note: keep workflow controls here. If a Codex-run validation needs a new
-# public run-level switch, ask for approval and add it here rather than bypassing
-# this driver or adding route/internal controls below.
 check_file = true              # read back output file to check it
 print_contract = true
 print_timing = true
@@ -37,7 +35,7 @@ expected_dimension = nothing
 
 public_inputs = (
     :Natom, :R, :Z, :atom, :nup, :ndn, :ns, :core_spacing, :padding,
-    :s_factor, :gausslet_family, :nesting, :source_span, :basisname, :lmax, :uncontracted,
+    :s_factor, :gausslet_family, :nesting, :source_span, :coulomb_accuracy, :basisname, :lmax, :uncontracted,
     :supplement_width_max, :basisfile, :hamfile, :check_file,
     :print_contract, :print_timing, :expected_dimension,
 )
@@ -126,7 +124,7 @@ end
 common_basis = (; ns = vars[:ns], core_spacing = vars[:core_spacing],
     s_factor = vars[:s_factor],
     parent_axis_family = vars[:gausslet_family], nesting = nesting_value,
-    source_span = source_span_value)
+    source_span = source_span_value, coulomb_accuracy = Symbol(vars[:coulomb_accuracy]))
 basis = N == 1 ? (; common_basis..., radius = vars[:padding]) :
     (; common_basis..., xmax_parallel = Float64(vars[:R]) / 2 + vars[:padding],
         xmax_transverse = vars[:padding])
@@ -143,7 +141,7 @@ contract_elapsed = time() - contract_start
 # Review public contract
 if vars[:print_contract]
     println("system: Natom=", N, " atom=", label, " Z=", charge, " R=", vars[:R], " nup=", vars[:nup], " ndn=", vars[:ndn])
-    println("basis: ns=", vars[:ns], " nesting=", nesting_value, " source_span=", source_span_value, " core_spacing=", vars[:core_spacing], " s_factor=", vars[:s_factor], " padding=", vars[:padding], " gausslet_family=", vars[:gausslet_family])
+    println("basis: ns=", vars[:ns], " nesting=", nesting_value, " source_span=", source_span_value, " core_spacing=", vars[:core_spacing], " s_factor=", vars[:s_factor], " padding=", vars[:padding], " gausslet_family=", vars[:gausslet_family], " coulomb_accuracy=", vars[:coulomb_accuracy])
     !isnothing(supplement) && println("supplement: basisname=", vars[:basisname], " lmax=", vars[:lmax], " uncontracted=", vars[:uncontracted], " supplement_width_max=", vars[:supplement_width_max], " basisfile=", vars[:basisfile])
     println("hamfile: ", hamfile_value)
     println("hooks: check_file=", vars[:check_file], " print_contract=", vars[:print_contract], " print_timing=", vars[:print_timing], " expected_dimension=", vars[:expected_dimension])

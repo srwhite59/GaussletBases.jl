@@ -41,9 +41,9 @@ nobody has confirmed since. All times were measured once.
 - **Keep one sign convention for real harmonics and write it into every file (rule 25).**
   `_real_spherical_harmonic` keeps the Condon–Shortley sign, so m = 1 stands for −x and m = −1 for
   −y. `atomic_ida_operators` uses complex harmonics, which give another two-index interaction for
-  m ≠ 0. As of December 2026 the exported files give the order of the functions
-  (`channel_convention`), but neither the sign nor the choice between real and complex. When a file
-  changes its meaning, rename the format, or older programs misread it.
+  m ≠ 0. The files written from it say so (`meta/manifest/interaction/harmonics`), and there the
+  sign of a harmonic does not matter. As of December 2026 no other file names its harmonics. When a
+  file changes its meaning, rename the format, or older programs misread it.
 - **Functions with a fixed ``Y_{lm}`` need the full angular coupling.** A two-index interaction
   keeps only terms diagonal in the angular functions. That suits functions localized on the sphere.
   For ``Y_{lm}`` it removes s–p exchange and all angular correlation. He then has −2.87895 Ha, with
@@ -105,7 +105,7 @@ nobody has confirmed since. All times were measured once.
 - **Keep the overlaps in the kinetic energy.** In a product basis ``T_x`` comes with ``S_y`` and
   ``S_z``. A function that is gone since December 2026 replaced S by the identity, although its
   functions were not orthonormal. For He⁺ with 9 functions on each axis, three ways that should
-  agree gave −1.818, −1.832 and −1.866 Ha.
+  agree gave −1.818, −1.832 and −1.866 Ha. The first is right.
 
 ## The interaction
 
@@ -114,8 +114,8 @@ nobody has confirmed since. All times were measured once.
   ``C_{if} w_i/w_f``. A constant V then stays constant. A rotation of two functions by 45 degrees
   would turn the constant 1 into 2 and 0 on the diagonal. `assemble_terminal_ida_interaction!` and
   `_terminal_mwg_fixed_residual` do this right. Until December 2026 an older nested basis omitted w
-  between gausslets and residual Gaussians. The coupling was up to 9 times too large, and the energy
-  of C changed by 2.7 mHa. `ordinary_cartesian_qiu_white_operators` now refuses this case.
+  between gausslets and residual Gaussians (with `:mwg`). The coupling was several times too large, and
+  the energy of C changed by 2.7 mHa. `ordinary_cartesian_qiu_white_operators` now refuses this case.
 - **Know whether a matrix is already divided by w.** Mistakes with w entered the code three times
   in 2026. Of the one-dimensional tables, `pair_factor_terms_raw` is not divided and
   `pair_factor_terms` is. As of December 2026 a finished matrix carries no label.
@@ -270,8 +270,9 @@ nobody has confirmed since. All times were measured once.
   A constant V stays constant under contraction. V between two shells has ``(L+1)^2`` nonzero
   singular values if the sum stops at L. A shift by part of a grid spacing hardly changes an energy.
   The number of functions is the one you expected, and no matrix depends on the number of electrons.
-  V has no negative eigenvalue. An error in June 2026 gave −6.79. The largest eigenvalues of the
-  kinetic matrix fit the finest spacing. The density of the 1s orbital of He⁺ repels itself with
-  5Z/8 = 1.25 Ha. This check found an error that gave He −2.046 instead of −2.394 Ha in a small
-  basis (reported). For two equal atoms the basis must go into itself when the atoms are exchanged.
-  An H₂ basis of March 2026 did not, and only a picture showed it.
+  Before a correction such as EGOI, V has no negative eigenvalue beyond rounding. An error in June
+  2026 gave −6.79. One electron in an atom has the energy −Z²/2 once and −Z²/8 four times. In March
+  2026 a kinetic matrix that was cut at low l gave extra states close to 1s. The density of the 1s
+  orbital of He⁺ repels itself with 5Z/8 = 1.25 Ha. This check found an error that gave He −2.046
+  instead of −2.394 Ha in a small basis (reported). For two equal atoms the basis must go into itself
+  when the atoms are exchanged. An H₂ basis of March 2026 did not, and only a picture showed it.

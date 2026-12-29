@@ -110,7 +110,7 @@ corrected complete-shell source, and fixed-block adapter, use:
   records the landed nonrecursive atomic fixed-block route built from these
   primitives.
 - [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md)
-  records the later hybrid completion once a fixed block is already in hand.
+  records how residual Gaussians are added on the full product grid.
 
 ## Implementation Notes
 
