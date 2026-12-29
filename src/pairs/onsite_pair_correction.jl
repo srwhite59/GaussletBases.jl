@@ -1,0 +1,332 @@
+# The on-site pair correction. Two electrons on one gausslet cannot avoid each other within it, so a pair of electrons comes out too high.
+# The correction lowers V_ii by λ_i |b_i|. The shape b_i follows from V and the integrals of the gausslets, and the few strengths λ from
+# the energies of a few pairs. A pair energy is what two electrons gain when they may move freely while all others stay in their orbitals.
+
+const _ONSITE_CONSTANT = 32 * (sqrt(2.0) - 1) / (3pi)
+
+"""
+    onsite_shift(V, weights; gausslets = eachindex(weights))
+
+The change of V_ii for the strength λ = 1, in hartree: `b_i = -κ / (w_i² V_ii³)` with `κ = 32(√2 - 1)/(3π)`. `weights` holds the integrals
+w_i of the functions, from [`integral_weights`](@ref), and V is [already divided by them](@ref "Is V divided by the integrals?").
+`gausslets` are the numbers of the gausslets, from [`gausslet_range`](@ref). The other functions get 0.
+"""
+function onsite_shift(V::AbstractMatrix{<:Real}, weights::AbstractVector{<:Real}; gausslets = eachindex(weights))
+    size(V) == (length(weights), length(weights)) || throw(DimensionMismatch("V is $(size(V)), but there are $(length(weights)) weights"))
+    b = zeros(length(weights))
+    for i in gausslets
+        V[i, i] > 0 && isfinite(V[i, i]) && isfinite(weights[i]) && weights[i] != 0 ||
+            throw(ArgumentError("function $i has V_ii = $(V[i, i]) and the integral $(weights[i]), so it is no gausslet with a repulsion"))
+        b[i] = -_ONSITE_CONSTANT / (weights[i]^2 * V[i, i]^3)
+    end
+    return b
+end
+
+"""
+    symmetric_sites(centers; mirror = false, tol = 1e-6)
+
+A number for each function, equal for functions that the symmetry of a linear molecule takes into each other: the rotations by 90° about the
+z axis and the reflections that keep it. `mirror = true` adds the reflection of z, for two equal atoms at −R/2 and R/2. `centers` has a row
+(x, y, z) for each function, as [`centers`](@ref) gives them. Coordinates count as equal if they differ by less than `tol`.
+"""
+function symmetric_sites(centers::AbstractMatrix{<:Real}; mirror::Bool = false, tol::Real = 1.0e-6)
+    size(centers, 2) == 3 || throw(DimensionMismatch("centers needs three columns: x, y and z"))
+    across = sort(abs.(centers[:, 1:2]); dims = 2)
+    keys = hcat(across, mirror ? abs.(centers[:, 3]) : centers[:, 3])
+    numbers = mapslices(column -> _clusters(column, tol), keys; dims = 1)
+    seen = Dict{NTuple{3,Int},Int}()
+    return [get!(seen, Tuple(row), length(seen) + 1) for row in eachrow(numbers)]
+end
+
+# Equal numbers for values that a chain of steps below tol connects.
+function _clusters(values, tol)
+    order = sortperm(values)
+    numbers = similar(order)
+    numbers[order[1]] = 1
+    for (before, i) in zip(order, order[2:end])
+        numbers[i] = numbers[before] + (values[i] - values[before] > tol)
+    end
+    return numbers
+end
+
+"""
+    group_fractions(occupations; sites = nothing)
+
+How much each group of electrons counts on each function, a matrix with a row for each function and a column for each group. Its rows add
+up to 1. `occupations` has the same shape: the number of electrons, both spins together, that a group has on a function. With `sites` it is first
+averaged over the functions with the same number, as [`symmetric_sites`](@ref) gives them. For an atom take the number of the radial shell.
+
+The strength on function i is then `λ_i = Σ_a f[i, a] λ_a`, or `f * λ`.
+"""
+function group_fractions(occupations::AbstractMatrix{<:Real}; sites = nothing)
+    all(x -> isfinite(x) && x >= 0, occupations) || throw(ArgumentError("occupations must be numbers of electrons, 0 or more"))
+    averaged = Matrix{Float64}(occupations)
+    if sites !== nothing
+        length(sites) == size(occupations, 1) || throw(DimensionMismatch("sites needs one number for each function"))
+        for members in values(_members(sites))
+            averaged[members, :] .= sum(occupations[members, :]; dims = 1) ./ length(members)
+        end
+    end
+    total = sum(averaged; dims = 2)
+    return averaged ./ ifelse.(total .> 0, total, 1.0)      # where no electron is, there is nothing to correct
+end
+
+function _members(sites)
+    members = Dict{eltype(sites),Vector{Int}}()
+    for (i, site) in pairs(sites)
+        push!(get!(members, site, Int[]), i)
+    end
+    return members
+end
+
+"""
+    OnsitePairCorrection
+
+The result of [`onsite_pair_correction`](@ref):
+
+- `interaction`: V with the corrected diagonal;
+- `shifts`: what was added to V_ii;
+- `set_to_zero`: the functions whose corrected V_ii would be negative. It is 0 there.
+"""
+struct OnsitePairCorrection
+    interaction::Matrix{Float64}
+    shifts::Vector{Float64}
+    set_to_zero::Vector{Int}
+end
+
+Base.show(io::IO, c::OnsitePairCorrection) = print(io, "OnsitePairCorrection(", length(c.shifts), " functions, ",
+    count(!iszero, c.shifts), " corrected, ", length(c.set_to_zero), " of them set to zero)")
+
+"""
+    onsite_pair_correction(V, shifts)
+
+V with `V_ii + d_i` on the diagonal, as an [`OnsitePairCorrection`](@ref). `shifts` holds the d_i, usually `(f * λ) .* b` with f from
+[`group_fractions`](@ref) and b from [`onsite_shift`](@ref).
+
+Far from the nuclei the gausslets are wide and V_ii is small. There `V_ii + d_i` can come out negative, and two electrons would be bound
+where there is no nucleus. So it is set to 0 there.
+"""
+function onsite_pair_correction(V::AbstractMatrix{<:Real}, shifts::AbstractVector{<:Real})
+    size(V) == (length(shifts), length(shifts)) || throw(DimensionMismatch("V is $(size(V)), but there are $(length(shifts)) shifts"))
+    all(isfinite, shifts) || throw(ArgumentError("the shifts must be finite numbers"))
+    corrected, added = Matrix{Float64}(V), Vector{Float64}(shifts)
+    negative = [i for i in eachindex(added) if added[i] < 0 && V[i, i] + added[i] < 0]
+    for i in negative
+        added[i] = -V[i, i]
+    end
+    for i in eachindex(added)
+        corrected[i, i] = i in negative ? 0.0 : V[i, i] + added[i]
+    end
+    return OnsitePairCorrection(corrected, added, negative)
+end
+
+# Two electrons that move freely while the others stay in their orbitals. The amplitude x[i, j] says that the first electron is on function i
+# and the second on j. H x = f₁x + x f₂ + P₁(V .* x)P₂, where f holds the field of the frozen electrons and P keeps the two out of their
+# orbitals. For equal orbitals of both spins x stays symmetric (parity 1), and for two electrons of one spin it is antisymmetric (-1).
+struct _Pair
+    parity::Int
+    frozen::NTuple{2,Matrix{Float64}}
+    fields::NTuple{2,Matrix{Float64}}
+    levels::NTuple{2,Vector{Float64}}
+    states::NTuple{2,Matrix{Float64}}
+    start::Matrix{Float64}
+    start_energy::Float64
+end
+
+function _pair(h, V, orbitals, (s, a), (t, c))
+    others(spin) = orbitals[spin][:, [k for k in axes(orbitals[spin], 2) if (spin, k) != (s, a) && (spin, k) != (t, c)]]
+    remaining = (others(1), others(2))
+    field = V * vec(sum(abs2, remaining[1]; dims = 2) + sum(abs2, remaining[2]; dims = 2))
+    function leg(spin)
+        C = remaining[spin]
+        f = h + Diagonal(field) - V .* (C * C')
+        f -= C * (C' * f)
+        f -= (f * C) * C'
+        f += 1.0e3 .* (C * C')                      # far above everything that the pair needs
+        states = eigen!(Symmetric((f + f') / 2))
+        return (f + f') / 2, states.values, states.vectors
+    end
+    one = leg(s)
+    same_orbitals = s != t && a == c && size(orbitals[1]) == size(orbitals[2]) && orbitals[1] ≈ orbitals[2]
+    two = s == t || same_orbitals ? one : leg(t)
+    p, q = orbitals[s][:, a], orbitals[t][:, c]
+    start = s == t ? (p * q' - q * p') / sqrt(2) : p * q'
+    pair = _Pair(s == t ? -1 : same_orbitals ? 1 : 0, (remaining[s], remaining[t]), (one[1], two[1]), (one[2], two[2]), (one[3], two[3]), start, 0.0)
+    energy = dot(start, _apply(pair, V, start))
+    return _Pair(pair.parity, pair.frozen, pair.fields, pair.levels, pair.states, start, energy)
+end
+
+function _project(pair, x)
+    A, B = pair.frozen
+    x = x - A * (A' * x)
+    return x - (x * B) * B'
+end
+
+_keep_parity(pair, x) = pair.parity == 0 ? x : (x + pair.parity * x') / 2
+
+function _apply(pair, V, x)
+    y = pair.fields[1] * x
+    y = pair.parity == 0 ? y + x * pair.fields[2] : y + pair.parity * y'
+    return y + _project(pair, V .* x)
+end
+
+# The lowest state of the pair with Davidson's method. It is exact in the given functions.
+function _solve(pair, V; start = pair.start, tol, maxiter)
+    x = _keep_parity(pair, _project(pair, start))
+    x /= norm(x)
+    space, images = [x], [_apply(pair, V, x)]
+    residual = Inf
+    for _ in 1:maxiter
+        small = [dot(p, q) for p in space, q in images]
+        values, vectors = eigen(Symmetric((small + small') / 2))
+        energy, mix = values[1], vectors[:, 1]
+        x, image = sum(mix .* space), sum(mix .* images)
+        r = image - energy * x
+        residual = norm(r)
+        residual < tol && return (; energy, amplitude = x)
+        gaps = pair.levels[1] .+ pair.levels[2]' .- energy
+        gaps = ifelse.(abs.(gaps) .< 0.02, 0.02, gaps)
+        U, W = pair.states
+        next = _keep_parity(pair, _project(pair, U * ((U' * r * W) ./ gaps) * W'))
+        length(space) < 12 || ((space, images) = ([x], [image]))
+        for _ in 1:2, p in space
+            next -= dot(p, next) * p
+        end
+        next /= norm(next)
+        push!(space, next)
+        push!(images, _apply(pair, V, next))
+    end
+    throw(ErrorException("a pair of electrons is not converged after $maxiter steps: the residual is $residual, and tol = $tol"))
+end
+
+_double_occupancy(pair, x) = pair.parity == -1 ? zeros(size(x, 1)) : abs2.(diag(x))
+
+"""
+    PairEnergies
+
+The result of [`pair_energies`](@ref), in hartree:
+
+- `opposite[a, c]`: the pair of the a-th orbital with spin up and the c-th with spin down;
+- `up[a, c]` and `down[a, c]` with a < c: the pairs with parallel spins. The other entries are 0.
+"""
+struct PairEnergies
+    opposite::Matrix{Float64}
+    up::Matrix{Float64}
+    down::Matrix{Float64}
+end
+
+Base.show(io::IO, p::PairEnergies) = print(io, "PairEnergies(opposite spins ", sum(p.opposite), " Ha, parallel spins ",
+    sum(p.up) + sum(p.down), " Ha)")
+
+function _check_pair_input(h, V, up, down)
+    n = size(h, 1)
+    size(h) == (n, n) == size(V) || throw(DimensionMismatch("h is $(size(h)) and V is $(size(V))"))
+    issymmetric(h) || h ≈ h' || throw(ArgumentError("h must be symmetric"))
+    issymmetric(V) || V ≈ V' || throw(ArgumentError("V must be symmetric"))
+    for C in (up, down)
+        size(C, 1) == n || throw(DimensionMismatch("the orbitals have $(size(C, 1)) coefficients, but there are $n functions"))
+        norm(C' * C - I) < 1.0e-6 || throw(ArgumentError("the orbitals of one spin must be orthonormal"))
+    end
+    return (Matrix{Float64}(up), Matrix{Float64}(down))
+end
+
+"""
+    pair_energies(h, V, up, down; corrected = V, tol = 1e-7, maxiter = 100)
+
+The energy that each pair of electrons gains when the two may move freely in all functions of the basis while the others stay in their orbitals
+(independent electron pairs, IEPA). `up` and `down` hold the occupied Hartree–Fock orbitals of the two spins, one in each column. They may be localized. The
+result is a [`PairEnergies`](@ref).
+
+`corrected` is the V of an [`onsite_pair_correction`](@ref). It acts between the two electrons of the pair only. The field of the others
+and the energy from which the gain is counted keep V.
+"""
+function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-7, maxiter::Integer = 100)
+    orbitals = _check_pair_input(h, V, up, down)
+    size(corrected) == size(V) || throw(DimensionMismatch("corrected is $(size(corrected)) and V is $(size(V))"))
+    energy(one, two) = (pair = _pair(h, V, orbitals, one, two); _solve(pair, corrected; tol, maxiter).energy - pair.start_energy)
+    nup, ndn = size(up, 2), size(down, 2)
+    mirror = nup == ndn && orbitals[1] ≈ orbitals[2]
+    opposite, parallel = zeros(nup, ndn), (zeros(nup, nup), zeros(ndn, ndn))
+    for a in 1:nup, c in 1:ndn
+        opposite[a, c] = mirror && c < a ? opposite[c, a] : energy((1, a), (2, c))
+    end
+    for spin in 1:2, c in axes(parallel[spin], 1), a in 1:(c - 1)
+        parallel[spin][a, c] = mirror && spin == 2 ? parallel[1][a, c] : energy((spin, a), (spin, c))
+    end
+    return PairEnergies(opposite, parallel...)
+end
+
+"""
+    missing_pair_energy(reference, energies)
+
+What the pairs of `energies` still lack in all, compared with those of `reference`: the constant C that is added to the total energy. Both are
+[`PairEnergies`](@ref) with the orbitals in the same order.
+"""
+missing_pair_energy(reference::PairEnergies, energies::PairEnergies) =
+    sum(sum(getfield(reference, name) - getfield(energies, name)) for name in fieldnames(PairEnergies))
+
+"""
+    fit_onsite_pair_correction(h, V, up, down, weights; groups, references, gausslets = eachindex(weights), sites = nothing,
+                               start = ones(length(groups)), tol = 1e-8)
+
+The strengths λ for which chosen pairs have given energies.
+
+- h, V and the occupied orbitals `up` and `down` are those of [`pair_energies`](@ref), and `weights` and `gausslets` those of
+  [`onsite_shift`](@ref).
+- `groups` lists the groups of electrons, for example `[(up = [1], down = [1]), (up = [2], down = [2])]` for a core and a bond. The numbers are columns
+  of `up` and `down`, and each orbital belongs to one group. Groups that the symmetry makes equal get one λ: put them together in a list, such as the two cores
+  of Be₂.
+- `references` holds for each group the sum of the energies, in hartree, that its pairs with opposite spins should have. For equal groups it is the sum over all of them.
+- `sites` is explained at [`group_fractions`](@ref).
+- `tol` is the largest error of a sum in hartree at which the fit stops.
+
+The result has the fields `lambdas`, `correction` (an [`OnsitePairCorrection`](@ref)), `energies` (the sums that the fit reached), and `kept`:
+how much of the uncorrected pair the corrected one still holds, the smallest value over all pairs. If it is below 0.9 the correction
+is too strong for this basis, and the call stops.
+"""
+function fit_onsite_pair_correction(h, V, up, down, weights; groups, references, gausslets = eachindex(weights), sites = nothing,
+        start = ones(length(groups)), tol::Real = 1.0e-8, maxiter::Integer = 20)
+    orbitals = _check_pair_input(h, V, up, down)
+    sets = [group isa AbstractVector ? collect(group) : [group] for group in groups]
+    length(sets) == length(references) == length(start) ||
+        throw(DimensionMismatch("groups, references and start need one entry for each λ"))
+    for (spin, name) in ((1, :up), (2, :down))
+        used = [k for set in sets for group in set for k in getfield(group, name)]
+        sort(used) == collect(axes(orbitals[spin], 2)) ||
+            throw(ArgumentError("the groups name the orbitals $used of spin $name, but each of the $(size(orbitals[spin], 2)) must stand in one group"))
+    end
+    all(set -> any(group -> !isempty(group.up) && !isempty(group.down), set), sets) || throw(ArgumentError(
+        "a group has no pair with opposite spins, so its λ cannot be found. Put its electrons in another group"))
+
+    b = onsite_shift(V, weights; gausslets)
+    occupation(set) = sum(sum(abs2, orbitals[spin][:, getfield(group, name)]; dims = 2) for group in set for (spin, name) in ((1, :up), (2, :down)))
+    fractions = group_fractions(reduce(hcat, vec.(occupation.(sets))); sites)
+    problems = [[_pair(h, V, orbitals, (1, a), (2, c)) for group in set for a in group.up for c in group.down] for set in sets]
+    solve(pair, corrected, x) = _solve(pair, corrected; start = x, tol = 1.0e-7, maxiter = 100)
+    plain = [[solve(pair, V, pair.start).amplitude for pair in set] for set in problems]
+    amplitudes = deepcopy(plain)
+
+    lambdas = Vector{Float64}(start)
+    for _ in 1:maxiter
+        correction = onsite_pair_correction(V, (fractions * lambdas) .* b)
+        moving = b .* fractions
+        moving[correction.set_to_zero, :] .= 0
+        sums, slopes = zeros(length(sets)), zeros(length(sets), length(sets))
+        for (a, set) in pairs(problems), (k, pair) in pairs(set)
+            result = solve(pair, correction.interaction, amplitudes[a][k])
+            amplitudes[a][k] = result.amplitude
+            sums[a] += result.energy - pair.start_energy
+            slopes[a, :] += moving' * _double_occupancy(pair, result.amplitude)
+        end
+        errors = sums - references
+        if maximum(abs, errors) < tol
+            kept = minimum(dot(x, y)^2 for (one, two) in zip(plain, amplitudes) for (x, y) in zip(one, two))
+            kept > 0.9 || throw(ErrorException("with λ = $lambdas a corrected pair holds only $kept of the uncorrected one. " *
+                "The correction is too strong for this basis, or a reference energy is wrong"))
+            return (; lambdas, correction, energies = sums, kept)
+        end
+        lambdas -= slopes \ errors
+        all(isfinite, lambdas) || break
+    end
+    throw(ErrorException("the fit of λ did not come within $tol Ha of the reference energies. The last values were $lambdas"))
+end
