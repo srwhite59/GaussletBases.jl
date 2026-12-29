@@ -755,7 +755,7 @@ end
     # Translating all centers of a fitted map translates its row of gausslets.
     function mapped_row(sites, shift)
         m = fit_combined_invsqrt_mapping(centers = sites .+ shift, core_ranges = fill(sqrt(0.5), length(sites)),
-            target_spacings = fill(0.5, length(sites)), tail_spacing = 10.0)
+            target_spacings = fill(0.5, length(sites)), tail_spacing = 10.0, origin = shift)
         n = GaussletBases._qwrg_mapped_odd_count_for_interval(m, first(sites) + shift - 4, last(sites) + shift + 4)
         return centers(build_basis(MappedUniformBasisSpec(:G10; count = n, mapping = m)))
     end
