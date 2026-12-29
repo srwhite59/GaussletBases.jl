@@ -108,23 +108,30 @@ The screening example is a quick supplied-field algebra gate. The matched H2+
 comparison reconstructs the larger fixed parent and is intended for explicit
 release validation rather than every local edit.
 
+For a problem of your own with one electron in three dimensions, start from:
+
+22. `42_your_own_potential.jl`
+
+It takes the kinetic energy from the library and the potential from a Julia function: a harmonic trap, a screened
+nucleus, and an atom in an electric field.
+
 ## Primitive and hierarchy sequence
 
 If your focus is the primitive/contraction architecture, continue with:
 
-22. `05_primitive_sets.jl`
-23. `06_basis_contraction.jl`
-24. `07_position_contraction.jl`
-25. `08_basis_representation.jl`
-26. `14_radial_primitive_operators.jl`
-27. `09_basis_partition.jl`
-28. `10_hierarchical_partition.jl`
-29. `13_global_leaf_contraction.jl`
+23. `05_primitive_sets.jl`
+24. `06_basis_contraction.jl`
+25. `07_position_contraction.jl`
+26. `08_basis_representation.jl`
+27. `14_radial_primitive_operators.jl`
+28. `09_basis_partition.jl`
+29. `10_hierarchical_partition.jl`
+30. `13_global_leaf_contraction.jl`
 
 The prototype side branch remains:
 
-30. `11_leaf_pgdg.jl`
-31. `12_leaf_pgdg_augmentation.jl`
+31. `11_leaf_pgdg.jl`
+32. `12_leaf_pgdg_augmentation.jl`
 
 ## Read these pages alongside the examples
 

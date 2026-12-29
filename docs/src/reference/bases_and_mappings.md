@@ -121,6 +121,8 @@ fit_asinh_mapping_for_strength
 Mapping functions distinguish physical `x` from reference `u`; basis
 introspection likewise separates physical and reference centers.
 `integral_weights` returns basis-function integrals, not quadrature weights.
+For Cartesian bases in three dimensions see also
+[The functions of a Cartesian basis](atomic_and_ordinary.md#The-functions-of-a-Cartesian-basis,-and-your-own-potential).
 `basis_metadata` is owner-specific; it promises no universal field schema,
 concrete type, ownership, or copy behavior.
 

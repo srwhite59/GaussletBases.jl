@@ -81,6 +81,33 @@ ground_state_energy
 lanczos_ground_state
 ```
 
+## The functions of a Cartesian basis, and your own potential
+
+A Cartesian basis, with or without residual Gaussians, gives the values of its functions at any points, their mean
+positions, their integrals, and the matrices of x, y, z and of any potential U(x, y, z). So a new problem with one electron
+needs no new code in the library:
+
+```julia
+system = (; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
+basis = (; core_spacing = 0.3, radius = 10.0, q = 5)
+functions = cartesian_base_working_basis(system; basis)
+kinetic = cartesian_base_hamiltonian(system; basis).kinetic
+H = kinetic + potential_matrix(functions, (x, y, z) -> (x^2 + y^2 + z^2) / 2)
+```
+
+The lowest eigenvalue of this H is 1.5010 Ha. The exact energy is 1.5 Ha.
+[`42_your_own_potential.jl`](https://github.com/srwhite59/GaussletBases.jl/blob/main/examples/42_your_own_potential.jl)
+also has a screened nucleus and an atom in an electric field.
+
+`evaluate_basis`, `centers` and `integral_weights` work for these bases too. They are described with
+[the one-dimensional bases](bases_and_mappings.md#Evaluation-and-introspection).
+
+```@docs
+position_matrices
+potential_matrix
+gausslet_range
+```
+
 ## Expert Cartesian representation and transfer
 
 Transfer is restricted to the representation families documented below.
