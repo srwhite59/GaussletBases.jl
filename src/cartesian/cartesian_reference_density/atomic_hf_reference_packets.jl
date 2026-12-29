@@ -620,10 +620,8 @@ function _trapz_weights(r)
     return w
 end
 
-function _orbital_value_axis(orbital, x::Float64)
-    dx = x - orbital.center[1]
-    dy = -orbital.center[2]
-    dz = -orbital.center[3]
+function _orbital_value(orbital, point::NTuple{3,Float64})
+    dx, dy, dz = point .- orbital.center
     powers = orbital.angular_powers
     value = 0.0
     for primitive in eachindex(orbital.exponents)
@@ -638,14 +636,32 @@ function _orbital_value_axis(orbital, x::Float64)
     return value
 end
 
-function _reference_radial_density(supplement, C_occ, occupations, r::Float64)
-    vals = [_orbital_value_axis(orbital, r) for orbital in supplement.orbitals]
+function _reference_radial_density(supplement, C_occ, occupations, r::Float64, direction = (1.0, 0.0, 0.0))
+    vals = [_orbital_value(orbital, r .* direction) for orbital in supplement.orbitals]
     density = 0.0
     for col in axes(C_occ, 2)
         amplitude = dot(vals, view(C_occ, :, col))
         density += occupations[col] * amplitude^2
     end
     return density
+end
+
+# The fit reads the density along the x axis, so the density must be spherical. These 86 directions see every
+# harmonic up to degree 7, that is, any partly filled shell up to f.
+function _require_spherical_density(supplement, C_occ, occupations, radii)
+    points = _GB_PARENT.cubature_sphere_point_set("Oh_86_Leb").point_set.coordinates
+    along_x = Float64[_reference_radial_density(supplement, C_occ, occupations, r) for r in radii]
+    change = maximum(eachrow(points)) do direction
+        maximum(eachindex(radii)) do i
+            r = radii[i]
+            r^2 * abs(_reference_radial_density(supplement, C_occ, occupations, r, Tuple(direction)) - along_x[i])
+        end
+    end
+    change <= 1.0e-6 * maximum(radii .^ 2 .* along_x) || throw(ArgumentError(
+        "a reference density must be spherical around the origin, but this one depends on the direction. Either the atom is not " *
+        "at the origin, or a shell is only partly filled. Then take the closed shells alone, for example 2 electrons for C, or " *
+        "give all orbitals of that shell the same fractional occupation."))
+    return nothing
 end
 
 _normalized_s_density(beta, r) = (beta / pi)^1.5 * exp(-beta * r^2)
@@ -703,6 +719,7 @@ function _fit_atomic_reference_density(supplement, coefficients, occupations, de
     widths = _fit_widths(options)
     betas = 1.0 ./ (widths .^ 2)
     r = _radial_grid(options)
+    _require_spherical_density(supplement, coefficients, occupations, r[1:50:end])
     target = Float64[_reference_radial_density(
         supplement, coefficients, occupations, radius) for radius in r]
     target_charge = sum(occupations)

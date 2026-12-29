@@ -123,6 +123,8 @@
   normalization `(r_q / r_p)^L` recursion. Independent extended-precision regressions cover
   the same discrete quadrature through L = 132 at a 1e-12 relative limit. This does not certify
   continuum quadrature accuracy or remove all Float64 range and cancellation limitations.
+- The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
+  read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 63 Ha instead of 36.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,

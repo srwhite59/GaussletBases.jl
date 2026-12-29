@@ -54,7 +54,8 @@ or two fits. The packet stores the value from the orbitals too (`exact_self_ener
 `fit_atomic_reference_density` writes ρ(r) = Σ_k c_k (β_k/π)^{3/2} exp(−β_k r²).
 
 - The widths 1/√β_k are fixed: 56 values from 0.002 to 2.7 bohr, each 1.14 times the one before.
-- The code takes ρ from the orbitals **on the x axis only**, from 0 to 30 bohr. It assumes a spherical atom.
+- The code takes ρ from the orbitals **on the x axis only**, from 0 to 30 bohr. It first compares 86 directions and
+  stops if the density is not spherical.
 - It finds the c_k by least squares. One extra equation with a large weight keeps Σ c_k at the number of electrons.
 - The full list has 63 widths, up to 6 bohr. The default drops the 7 largest (`drop_high = 7`).
 - E0 is (ρ|ρ) of this fit, with 45 Gaussians for 1/r. With 135 it would be 4.4 µHa larger for Ne. The potential
@@ -114,11 +115,11 @@ combinations of parent gausslets, which nothing uses.
 
 ## Atoms with an open shell
 
-- The packet builder accepts any even number of electrons and fills the lowest orbitals with 2 each. **It does not test
-  for a closed shell.** For C or O it puts pairs into some of the p orbitals, and the x axis sees a full lobe, a part of
-  one, or none. For C this gives a (ρ|ρ) between 26 and 63 Ha instead of 36 Ha, and the charge still comes out right.
-- The fits themselves accept any occupations. Give the orbitals of a partly filled shell equal, fractional occupations.
-  Then the density is spherical and the fit is right. The library has no solver that produces such an atom.
+- The packet builder fills the lowest orbitals with 2 electrons each. For C or O that puts pairs into some of the p
+  orbitals, so it stops with a message. Until December 2026 it went on. The x axis then saw a full lobe, a part of one,
+  or none, and C got a (ρ|ρ) between 26 and 63 Ha instead of 36 Ha, although the charge came out right.
+- `_fit_atomic_reference_density` accepts any occupations. Give the orbitals of a partly filled shell equal, fractional
+  occupations, as the screening paper does. Then the density is spherical. The library has no solver for such an atom yet.
 - Only the total density enters, so the spins do not matter here.
 
 ## A field without fits

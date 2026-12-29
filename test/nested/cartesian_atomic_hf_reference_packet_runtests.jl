@@ -234,3 +234,19 @@ end
     _packet_roundtrip_smoke(
         CRD.ne_all_electron_reference_packet_spec(), "ne_all_electron")
 end
+
+@testset "A reference density must be spherical" begin
+    carbon(electron_count) = CRD.atomic_hf_reference_packet_spec(; atom = "C", nuclear_charge = 6.0,
+        electron_count, basis_name = "cc-pVDZ", lmax = 1, core_spacing = 0.05, fill_shell_convention = "test")
+    @test_throws ArgumentError CRD.build_atomic_hf_reference_packet(carbon(6))
+    # The two p electrons spread evenly over x, y and z. The orbitals come from the ion with a full p shell.
+    supplement = CRD.build_atomic_reference_supplement(carbon(6))
+    C = CRD.solve_atomic_supplement_rhf(supplement, carbon(10)).occupied_orbitals
+    occupations = [2, 2, 2 / 3, 2 / 3, 2 / 3]
+    fit = CRD._fit_atomic_reference_density(
+        supplement, C, occupations, C * Diagonal(occupations) * C', carbon(6))
+    @test fit.row.charge ≈ 6 atol = 1.0e-10
+    @test fit.row.self_energy_relative_error < 1.0e-6
+    @test_throws ArgumentError CRD._fit_atomic_reference_density(
+        supplement, C, [2, 2, 2, 0, 0], C * Diagonal([2, 2, 2, 0, 0]) * C', carbon(6))
+end
