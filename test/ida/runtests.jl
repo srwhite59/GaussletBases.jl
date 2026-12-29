@@ -795,10 +795,11 @@ end
         @test result.energy ≈ limit atol = 4e-6 rtol = 0
         @test maximum(diff(result.energies)) < 1e-8
     end
-    # Scandium has one d electron.
-    radial = build_basis(RadialBasisSpec(:G10; rmax = 8.0, mapping = AsinhMapping(c = 0.5 / 42, s = 0.5)))
-    scandium = atomic_ida_operators(atomic_operators(radial, radial_quadrature(radial); Z = 21.0, lmax = 2); lmax = 2)
-    @test_logs (:warn, r"d or f shell is partly filled") uhf_scf(scandium; nalpha = 11, nbeta = 10, maxiter = 2)
+    # Titanium has two d electrons. If every step went the same part of the way, the energy would rise by 0.3 Ha within these 12 steps.
+    radial = build_basis(RadialBasisSpec(:G10; rmax = 8.0, mapping = AsinhMapping(c = 0.5 / 44, s = 0.5)))
+    titanium = atomic_ida_operators(atomic_operators(radial, radial_quadrature(radial); Z = 22.0, lmax = 2); lmax = 2)
+    result = @test_logs (:warn, r"d or f shell is partly filled") uhf_scf(titanium; nalpha = 12, nbeta = 10, maxiter = 12)
+    @test maximum(diff(result.energies)) < 1e-8
 end
 
 @testset "Atomic IDA two-electron problem" begin
