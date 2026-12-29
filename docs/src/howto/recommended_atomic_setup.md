@@ -43,7 +43,10 @@ deeper construction controls at their standard defaults.
 - `s` controls the overall radial spacing.
 - `c = s / (2Z)` sets the near-origin scale in a way that naturally tightens
   as `Z` grows.
-- `rmax` is the center of the last retained radial gausslet.
+- `rmax` sets the outer end. By default the last radial function has its center at `rmax` or up to one
+  spacing beyond it. In *Radial Gausslets* all centers lie below `rmax`. To repeat the paper, add
+  `rmax_count_policy = :legacy_strict_trim`. For Ne with `s = 0.2` and `rmax = 30.0` the default gives 47
+  functions, the last at 32.1 bohr. The rule of the paper gives 46, the last at 28.3 bohr.
 
 ## What about x-gaussians?
 

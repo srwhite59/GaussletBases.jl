@@ -5434,9 +5434,9 @@ function _nested_rectangular_shell(
     return _nested_rectangular_shell(bundle.pgdg_intermediate, x_interval, y_interval, z_interval; kwargs...)
 end
 
-# Alg Nested-Face completeness step: Build one complete nonrecursive shell
-# layer with disjoint face, edge, and corner pieces.
-# See docs/cartesian_nested_representation_completeness.md.
+# Build one complete shell. Its 6 faces, 12 edges and 8 corners together hold every
+# gausslet between the outer and the inner box exactly once.
+# Example: 13^3 - 11^3 = 866 = 726 + 132 + 8.
 function _nested_complete_rectangular_shell(
     pgdg::_MappedOrdinaryPGDGIntermediate1D,
     x_interval::UnitRange{Int},

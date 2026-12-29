@@ -56,18 +56,14 @@ Within the rendered docs, the best entry path is:
 - [Atomic and ordinary workflows reference](../reference/atomic_and_ordinary.md)
 - [Atomic IDA exchange angular-sector rule](../algorithms/atomic_ida_exchange_angular_sectors.md)
 
-## Documentation authority for this branch
+## Where to read more
 
 For the current atomic story, use these pages in this order:
 
 - this page for branch status and scope
 - [Manual](../manual/index.md) for workflow reading order
 - [Reference](../reference/index.md) for exported API surface
-- [Developer Notes](../developer/index.md) for lower-priority architecture and
-  supporting material
-
-Older flat `docs/*.md` notes remain available as supporting history, but they
-should not override this page as the current atomic branch summary.
+- [For developers](../developer/index.md) for how the code is organized
 
 ## Current interpretation
 

@@ -100,12 +100,6 @@
 
 ## References
 
-- Supporting notes:
-  - `docs/cartesian_nested_shell_plus_core.md`
-  - `docs/cartesian_nested_complete_shell_layer.md`
-  - `docs/cartesian_nested_sequence_coverage_fix.md`
-  - `docs/cartesian_nested_ida_weight_transfer_fix.md`
-  - `docs/atomic_hybrid_anchor_comparison.md`
 - Primitive algorithm page:
   [Cartesian nested face construction](cartesian_nested_face_construction.md)
 - Fixed-block consumer handoff:

@@ -1,78 +1,9 @@
 # Cartesian Nested Diatomic Box Policy
 
-## Exported Front-Door Maintenance Contract
-
-The root-exported ordinary-QW entry points remain supported experimental
-workflows:
-
-```julia
-bond_aligned_diatomic_nested_fixed_source
-bond_aligned_diatomic_nested_fixed_block
-bond_aligned_diatomic_nested_geometry_diagnostics
-```
-
-`HP-QW-NESTED-DIAT-FN-01` is implemented and maintained, and
-`HP-QW-NESTED-DIAT-TEST-01` owns the completed regression contract. Commit
-`6a3656991` repaired the three bounded defects below. This is not a promotion
-of the route to PQS/WL production policy. The exports, signatures, defaults,
-coefficients, dimensions, shell policy, geometry, and numerical operators
-remain unchanged outside the repaired cases.
-
-The baseline defects at `754c6dd10` are:
-
-1. A legal unsplit H2 source with no shared-shell layers may return its child
-   sequence without the packet required by fixed-block construction.
-2. Endcap/panel provenance is a structured record distinct from
-   `_CartesianNestedShellLayerProvenance3D`; forcing it into that concrete
-   vector type raises a `MethodError` and discards the route's real provenance
-   contract.
-3. The basis-level geometry-diagnostics overload omits the existing
-   `shared_shell_layer_policy`, `shared_shell_endcap_panel_q`, and
-   `shared_shell_endcap_panel_L` controls accepted by the source and fixed-block
-   front doors.
-
-Maintenance must preserve the landed behavior:
-
-- assemble the existing sequence packet on the no-shared-layer path before a
-  fixed block consumes it, without changing a working shared-shell path;
-- carry each shell layer's actual provenance through the common diagnostics
-  result without coercing endcap/panel provenance into the rectangular-shell
-  type;
-- forward the three existing shared-shell policy/order keywords through the
-  basis-level diagnostics overload using the same normalized frontend context
-  as source and fixed-block construction;
-- preserve source reuse: diagnostics and fixed-block construction from an
-  already built source must describe that exact source rather than rebuilding
-  it; and
-- fail normally on malformed existing inputs without adding a compatibility
-  adapter, status vocabulary, metadata field, or fallback geometry.
-
-Exact implementation ownership is limited to:
-
-```text
-src/cartesian/cartesian_nested_diatomic.jl
-src/ordinary/ordinary_qw_nested_frontends.jl
-```
-
-The accepted repair used `12` added and `8` deleted source lines, within its
-`30/60` preferred/hard budget. No root wiring, export, type family, helper
-file, or new public keyword was added; maintenance does not authorize one.
-
-Validation belongs only in `test/core/runtests.jl`. Its bounded legal unsplit
-H2 regression proves packet availability and successful source/fixed-block
-reuse. Its endcap/panel regression proves actual provenance and nondefault
-policy/`q`/`L` forwarding through diagnostics. The accepted `57` test lines
-exceed the preferred `45` but remain below the hard limit of `70`; they add no
-test file or historical nested-suite wiring. The baseline shared-shell
-construction remains `539 x 347`, with unchanged geometry, coefficients,
-overlap, and kinetic fingerprints.
-
-This authority does not permit changes to current PQS/WL source-box production,
-ordinary-QW correction or residual policy, shell thresholds/defaults,
-chain/square routes, represented Hartree, artifacts, drivers, or solvers. If a
-repair requires a signature/default change, a new persistent object, more than
-the hard line budget, or reconstruction of a deleted PQS fallback, stop without
-committing and return the exact blocker for a new design decision.
+This page describes an older nested basis for two atoms. Its public functions are
+`bond_aligned_diatomic_nested_fixed_source`, `bond_aligned_diatomic_nested_fixed_block` and
+`bond_aligned_diatomic_nested_geometry_diagnostics`. For new work use the shells of
+[PQS shell construction](pqs_shell_construction.md) and `cartesian_base_hamiltonian`.
 
 ## Pseudocode
 

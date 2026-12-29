@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+### Added
+- `cartesian_collinear_working_basis` and `cartesian_collinear_operators`: a nested basis and its matrices for any
+  number of nuclei on the z axis, such as a row of hydrogen atoms.
+- `coiflet_angular_profile`: another choice of localized functions on a sphere, which integrate low polynomials like a
+  point. `evaluate_angular_basis` gives the values of the functions on a sphere in any direction.
+- `cubature_sphere_point_set` and `cubature_sphere_point_set_names`: 15 sets of points on the sphere with positive
+  weights that integrate all harmonics up to a stated degree exactly.
+- `atomic_contact_integrals`, `materialize_atomic_contact_integrals` and `write_atomic_contact_integrals_jld2`: the
+  integrals of φ_i² φ_j² and φ_i³ φ_j for an atom in angular gausslets.
+
+### Numbers that change
+- Radial integrals of 1/r are taken panel by panel, up to the kink at equal radii. Version 0.2.1 summed over grid points.
+  Its Hartree–Fock energies in a fine basis are too high, by 0.3 µHa for He, 0.6 for Li, 1.0 for Be and 7.9 for Ne. A
+  radial grid of your own still gets the sum.
+- Residual Gaussians are kept if their eigenvalue is above 10⁻⁸, before above 10⁻⁶. So a basis can hold a few more
+  functions, and its energy can move by some millihartree. C₂ at R = 2.35 bohr with `ns = 5` goes from 2,119 to 2,121
+  functions, and its Hartree–Fock energy rises by 2.6 mHa.
+
+### Changed (work on the library)
+- `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
+  They replace the earlier rules, permits, roles and logs.
+- The documents for developers are now a map of the code, a page of numerical lessons and four notes,
+  1,300 lines in all. Git keeps the older design notes, plans and logs: the last commit that has them
+  is `ca45967b2`.
+- GitHub now tests every branch before it is merged, and a longer set of tests runs once a week.
+
 ### Fixed
 - Gaussian Coulomb references can run from threaded callers, and concurrent
   angular calls share synchronized point sets, profiles and overlaps.
@@ -42,8 +68,8 @@
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,
   `..._hfdmrg_hf_adapter`, `..._hf_style_benchmark`, `..._small_ed_benchmark`,
   `build_atomic_fixed_radial_angular_sequence`) now sums multipoles through the shell interaction
-  moment `lcap` (new keyword `interaction_lmax = :auto`), as documented in
-  `docs/angular_interaction_moment_span_note.md`. Previously the sum silently stopped at the
+  moment `lcap` (new keyword `interaction_lmax = :auto`), as described in
+  `docs/src/explanations/angular_research_track.md`. Previously the sum silently stopped at the
   multipoles stored by `atomic_operators`, `L <= 2 * lmax`, e.g. L <= 12 for the common
   `lmax = 6`, while the moment tables reach L = 34 / 46 / 52 / 66 for NΩ = 50 / 98 / 130 / 200.
   Reviewed packet cases: the Be2+ pair energy at s = 0.25 and NΩ = 98 drops by 0.41 µHa, and

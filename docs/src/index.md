@@ -75,8 +75,8 @@ primary clickable documents rather than a large visible page tree:
   The curated runnable-example entry point.
 - [Reference](reference/index.md)  
   Curated API reference built from real docstrings.
-- [Developer Notes](developer/index.md)  
-  Lower-priority architecture, supporting-note, and development material.
+- [For developers](developer/index.md)  
+  How the code is organized, and the numerical lessons behind its rules.
 
 If you only want the practical reading order, go straight to the
 [Manual](manual/index.md). If you already know what object or function you want
@@ -94,11 +94,8 @@ standard Julia-package way:
 - the [Examples](examples/index.md) show which scripts to run and in what order
 - the [Reference](reference/index.md) answers API questions about the main
   exported entry points
-- the [Developer Notes](developer/index.md) preserve lower-priority design and
-  history material without competing with the user docs
-
-That keeps the visible surface small while still preserving the full
-development record underneath.
+- the [developer pages](developer/index.md) say how the code is organized and
+  which numerical lessons it rests on
 
 ## Current scope
 

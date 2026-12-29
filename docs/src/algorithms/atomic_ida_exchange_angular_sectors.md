@@ -90,7 +90,3 @@ The Fock helpers build on this convention as:
 ```math
 F = h + J - K.
 ```
-
-## References
-
-- Supporting historical note: `docs/atomic_ida_exchange.md`

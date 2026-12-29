@@ -120,9 +120,6 @@ The screening example is a quick supplied-field algebra gate. The matched H2+
 comparison reconstructs the larger fixed parent and is intended for explicit
 release validation rather than every local edit.
 
-For the current milestone/status framing, see
-`docs/ordinary_homonuclear_chain_experimental_note.md`.
-
 ## Primitive and hierarchy sequence
 
 If your focus is the primitive/contraction architecture, continue with:
@@ -152,4 +149,4 @@ Use these pages to keep the examples in context:
 - [Current ordinary branch](../explanations/current_ordinary_branch.md)
 - [Projected q-shells (PQS)](../manual/projected_q_shells.md)
 - [Reference-density Hartree screening](../manual/reference_density_hartree_screening.md)
-- [Developer Notes](../developer/index.md)
+- [For developers](../developer/index.md)

@@ -69,6 +69,17 @@ directions survive the cutoff, the residual block `R` has `k` columns.
    R = A_\perp L_R.
    ```
 
+   Use a fixed threshold for these eigenvalues, not a fraction of the largest one. Beside a good
+   gausslet basis all of them are small. In a test of 2026 for Ne, with 25 s and p functions beside 2,523 gausslets the
+   largest was 0.0019. A threshold at a tenth of it removed 17 of the 25, and none of the 17 was a
+   rounding error.
+
+   Take all blocks of a matrix from the same one-dimensional tables. A residual Gaussian with a small
+   eigenvalue λ multiplies the errors of the integrals by up to 1/λ. In one test the blocks between
+   gausslets and Gaussians came from a grid and the other blocks from sums of plain Gaussians. One
+   electron in He had an energy of −2.53 Ha, far below the exact −2 Ha. This mismatch was the most
+   likely cause.
+
 6. Append `R` to the fixed basis without reorthogonalizing `[G, R]`.
 
 ## Linear Algebra
@@ -133,15 +144,17 @@ documents GGT and MWG variants.
 
 ## Code Map
 
-- `src/ordinary/ordinary_qw_residuals.jl` contains the Qiu-White donor/reference
-  residual-space construction.
-- `src/ordinary/ordinary_qw_operator_assembly.jl` contains donor/reference GGT and MWG
-  residual interaction logic.
-- [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md)
-  remains the paper-faithful reference description for the old QW line.
+- `src/cartesian/cartesian_residual_gaussians/` chooses the residual Gaussians,
+  makes them orthonormal and adds their operators. The public function is
+  `cartesian_residual_gto_mwg_system`. The note
+  [Residual Gaussians](../developer/notes/residual_gaussians.md) follows the
+  code step by step.
+- `src/ordinary/ordinary_qw_residuals.jl` and
+  `src/ordinary/ordinary_qw_operator_assembly.jl` contain the older Qiu-White
+  construction. See [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md).
 
-## Current Implementation Deviations
+## Where the Code Differs
 
-The former private H2 residual-GTO handoff helper has been retired. A public
-residual-Gaussian producer still needs to be rebuilt on the generic terminal
-PQS route before this algorithm is available as a promoted construction path.
+The code carries out steps 3 to 5 for the Gaussians of each atom separately. Then
+it makes the functions that were kept on all atoms orthonormal together. The
+functions of one atom can therefore depend a little on the other atoms.

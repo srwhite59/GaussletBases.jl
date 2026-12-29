@@ -75,6 +75,15 @@ build_basis
 
 ## Expert radial paper-parity prototype
 
+`:paper_parity_g10_k6_x2` is the radial basis of *Radial Gausslets*, stored in
+`data/radial/paper_parity_g10_k6_x2.jld2`. It is made from G10 gausslets at spacing 1: the odd
+combinations for k = 1 to 24, the even ones for k = 0 to 6 and two x-Gaussians. One combination of the
+even functions does not vanish at r = 0 and is taken out. That leaves 24 + 6 + 2 = 32 functions. They
+were made orthonormal and localized with 77 digits, and none was left out.
+
+With `rmax`, the plain gausslets for k = 25, 26, … follow, as in the paper. They do not reach r = 0, so
+nothing is made orthogonal again. If `rmax` is small, the outermost of the 32 functions are left out.
+
 The artifact-backed `RadialBoundaryPrototype` preserves one frozen boundary
 construction for controlled comparisons. Its sole supported name is
 `:paper_parity_g10_k6_x2`; `radial_boundary_prototype(name)` rejects any other

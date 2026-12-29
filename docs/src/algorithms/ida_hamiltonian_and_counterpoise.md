@@ -179,9 +179,6 @@ matrix readback path ignores those extra keys.
   Hamiltonian object and minimal artifact reader/writer.
 - `src/cartesian/cartesian_base_hamiltonian.jl` contains the bounded public facade.
 
-The obsolete contracted-parent/multilayer complete-core-shell route was
-[retired](../developer/designs/cartesian_hamiltonian_producer/contracted_parent_multilayer_retirement.md).
-
 ## Current Implementation Deviations
 
 The public base producer is intentionally limited to origin-centered

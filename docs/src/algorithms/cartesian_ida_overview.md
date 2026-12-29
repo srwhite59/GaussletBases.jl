@@ -121,10 +121,6 @@ Current implementation surfaces are:
 - `src/cartesian/cartesian_gaussian_axis_integrals.jl` for shared Cartesian Gaussian axis
   integral kernels where present.
 
-The older contracted-parent/multilayer complete-core-shell oracle was
-[retired](../developer/designs/cartesian_hamiltonian_producer/contracted_parent_multilayer_retirement.md)
-and is no longer an implementation surface.
-
 ## Current Implementation Deviations
 
 The active PQS route no longer applies the forbidden global core/shell Lowdin

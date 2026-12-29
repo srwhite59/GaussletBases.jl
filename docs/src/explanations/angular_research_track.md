@@ -141,10 +141,7 @@ interaction moment span are now treated as distinct contracts. In particular,
 the interaction assembly no longer truncates at `L <= l_inject`. Following the
 legacy `sphgatomps.jl` principle, it now grows a separate per-shell expanded
 interaction Y-moment span beyond the injected cutoff, because `2*l_inject` is
-only a lower bound for the full mixed shell-local basis. The durable repo note
-for that policy is:
-
-- `docs/angular_interaction_moment_span_note.md`
+only a lower bound for the full mixed shell-local basis.
 
 Angular interaction builders now default to `interaction_lmax=:auto`, using
 the complete expanded moment span, with missing radial multipoles evaluated
@@ -337,10 +334,6 @@ meaningful generalized-overlap model. The internal angular HF-style benchmark
 therefore uses the same conventional orthonormal-basis density-density SCF
 model as the current HFnn / HFDMRG references, rather than a generalized
 overlap reinterpretation.
-
-The durable repo-local boundary note for this state is:
-
-- `docs/angular_consumer_contract_boundary.md`
 
 The vendored full collection currently lives in:
 

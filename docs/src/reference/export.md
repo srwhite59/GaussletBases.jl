@@ -166,10 +166,6 @@ That payload builder hands dense `H`, `V`, seeds, and occupations directly to
 `HFDMRG.solve_hfdmrg(...)` without claiming full mixed-basis HamV6
 compatibility.
 
-The current branch-point note for that boundary is:
-
-- `docs/angular_consumer_contract_boundary.md`
-
 The same angular line now also exposes one native fixed-radial sequence export
 surface for increasing-`N_sph` ladders:
 

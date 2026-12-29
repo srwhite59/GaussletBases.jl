@@ -88,11 +88,7 @@ After the main workflow pages are clear, the next useful documents are:
 - [Algorithms](../algorithms/index.md)
 - [Examples](../examples/index.md)
 - [Reference](../reference/index.md)
-- [Developer Notes](../developer/index.md)
-
-The Developer Notes section is where the design history, architecture
-background, and narrower supporting notes live. It is there when you want more
-depth, without crowding the main manual.
+- [For developers](../developer/index.md)
 
 ## Pages in this manual
 
