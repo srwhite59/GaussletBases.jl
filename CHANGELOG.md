@@ -50,10 +50,10 @@
   both stopped with an error, and now work.
 - 1/r is a sum of 135 Gaussians everywhere unless you choose another. Before, the functions for atoms and molecules on
   Cartesian products took 45. With 45 the lowest pair of electrons comes out too high, by 0.02 mHa in C, 0.16 mHa in Ne and
-  5.4 mHa in Cr. To repeat an older run, set `coulomb_accuracy = :compact` in `basis`, or pass
-  `expansion = coulomb_gaussian_expansion(doacc = false)` to every call that takes `expansion`. The older functions for atoms
-  and for two atoms stop if the calls differ. A whole build takes 1.7 to 1.9 times as long. The energies of reference
-  densities keep 45.
+  5.4 mHa in Cr. To repeat an older run, set `coulomb_accuracy = :compact` in `basis` or for
+  `bin/cartesian_ham_builder.jl`, which has this new input, or pass `expansion = coulomb_gaussian_expansion(doacc = false)` to
+  every call that takes `expansion`. The older functions for atoms and for two atoms stop if the calls differ. A whole build
+  takes 1.7 to 1.9 times as long. The energies of reference densities keep 45.
 - The lattice and the box of a molecule are measured from the middle between its outer nuclei, no longer from the origin. A
   molecule with its middle at the origin keeps every number. One that was moved along its axis had a box too short on one
   side: H₂ at R = 4 bohr lost 32 of 1,253 functions when moved by 2 bohr, and 1.3 mHa of its Hartree–Fock energy. A row
@@ -73,8 +73,10 @@
 - `ordinary_cartesian_ida_operators`, its result `OrdinaryCartesianIDAOperators` and the examples 26 to 28 and 33 to 37. This
   older product grid took the kinetic energy without the overlaps along the other two axes, so energies were wrong unless the
   functions were orthonormal. `cartesian_base_hamiltonian` gives H and V of an atom or a molecule of two equal atoms. With
-  Gaussians on each axis (`hybrid_mapped_ordinary_basis`) the energies were right. Use `cartesian_residual_gto_mwg_system`
-  or `ordinary_cartesian_qiu_white_operators` instead. Version 0.2.1 repeats old runs.
+  Gaussians on each axis (`hybrid_mapped_ordinary_basis`) the energy of one electron was right, but not the repulsion
+  between electrons. For the 1s pair of He, with 11 gausslets on each axis, it was 1.14 to 1.33 Ha instead of 1.25, and
+  with cc-pVQZ and the default choice millions of Ha. Use `cartesian_residual_gto_mwg_system` or
+  `ordinary_cartesian_qiu_white_operators` instead. Version 0.2.1 repeats old runs.
 - The choice `source_span = :mapped_comx`, another set of polynomials for the sides of a shell. It could not reproduce a
   constant function, because it left out the integrals of the gausslets. `source_span = :ordinary` is still accepted, and
   version 0.2.1 repeats old runs with the other choice.
