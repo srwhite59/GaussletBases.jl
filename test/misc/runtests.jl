@@ -270,9 +270,22 @@ end
     target = ordinary_cartesian_projected_gaussian_target(he, probes, orbital; expansion)
     @test target.occupations == [2.0]
     # The scale of the orbital does not matter, and the sum for 1/r is that of the operators.
-    scaled = ordinary_cartesian_projected_gaussian_target(he, probes, 3 .* orbital)
-    @test scaled.exact_target ≈ target.exact_target rtol = 1.0e-13
-    @test scaled.projected_orbitals ≈ target.projected_orbitals rtol = 1.0e-13
+    for factor in (3.0, 1.0e-160)
+        scaled = ordinary_cartesian_projected_gaussian_target(he, probes, factor .* orbital)
+        @test scaled.exact_target ≈ target.exact_target rtol = 1.0e-13
+        @test scaled.projected_orbitals ≈ target.projected_orbitals rtol = 1.0e-13
+    end
+    @test_throws "is not an orbital" ordinary_cartesian_projected_gaussian_target(he, probes, 0 .* orbital)
+    # The difference of two s functions with the exponents 1 and 1.001 would lose 4 mHa in rounding.
+    s_function(exponents, coefficients) = GaussletBases.CartesianGaussianShellOrbitalRepresentation3D("s", (0, 0, 0), (0.0, 0.0, 0.0),
+        exponents, coefficients, :axiswise_normalized_cartesian_gaussian)
+    gaussians(functions...) = GaussletBases.CartesianGaussianShellSupplementRepresentation3D(:close_pair, collect(functions), (;))
+    close_pair = gaussians(s_function([1.0], [1.0]), s_function([1.001], [1.0]))
+    @test_throws "nearly equal Gaussians" ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; -1.0;;])
+    @test_throws "nearly equal Gaussians" ordinary_cartesian_projected_gaussian_target(he, gaussians(s_function([1.0, 1.001], [1.0, -1.0])), ones(1, 1))
+    @test_throws "nearly equal Gaussians" ordinary_cartesian_projected_gaussian_target(he,
+        gaussians(s_function([5592.0], [1.0]), s_function([5512.0], [1.0])), [1.0; -1.0;;])       # narrow functions have large integrals
+    @test only(ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; 1.0;;]).exact_target) ≈ 2 / sqrt(pi) rtol = 1.0e-3
     compact = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = coulomb_gaussian_expansion(doacc = false), Z = 2.0)
     @test_throws "sum for 1/r" ordinary_cartesian_projected_gaussian_target(compact, probes, orbital; expansion)
     @test 1.0e-10 < abs(only(ordinary_cartesian_projected_gaussian_target(compact, probes, orbital).exact_target) - only(target.exact_target)) < 1.0e-6

@@ -225,7 +225,8 @@ function uhf_scf(
         fock_change_beta = fock_matrix_beta(ops, new_alpha, new_beta) - fock_beta
 
         # With the part x of the change the energy is E + slope x + curvature x^2. Take the x with the lowest energy, at most 1 - damping. So
-        # the energy does not rise, and the iteration cannot run in circles (Cances and Le Bris, 2000). Very small slopes are rounding.
+        # the energy does not rise, and the iteration cannot run in circles (Cances and Le Bris, 2000). Slopes below 1e-12 of the energy count
+        # as rounding, so a rise of that size is possible.
         slope = dot(fock_alpha, change_alpha) + dot(fock_beta, change_beta)
         curvature = (dot(fock_change_alpha, change_alpha) + dot(fock_change_beta, change_beta)) / 2
         part = -slope > 1e-12abs(energy) && curvature > 0 ? min(-slope / 2curvature, 1 - damping) : 1 - damping
