@@ -24,7 +24,8 @@
 
 ### Faster
 - The first molecule of a program takes 8 seconds instead of 32, because the installation already compiles the usual calls. The
-  installation takes a minute longer. There is a switch for people who change the source (see the pages for developers).
+  installation takes a minute longer, needs 4 GB of memory for that time, and fills 110 MB on the disk instead of 20. There is a
+  switch for people who change the source (see the pages for developers).
   This adds a dependency, PrecompileTools. An environment that uses a working copy of the library needs `Pkg.resolve()` once.
 - A radial basis is built five times faster, in 2 seconds instead of 10. The functions are the same to the last bit.
 

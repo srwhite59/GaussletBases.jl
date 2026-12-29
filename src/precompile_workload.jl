@@ -34,7 +34,8 @@ end
 
 @compile_workload begin
     set_timing!(false)
-    _common_calls()
+    # The file with basis sets that a user names may lack the one that is used here.
+    withenv(_common_calls, "GAUSSLETBASES_BASISSETS_PATH" => nothing)
     # The package starts as if nothing had been called.
     set_timing!(true)
     foreach(table -> table[] = nothing, (_SPHERE_POINT_SET_CACHE, _CURATED_SPHERE_POINT_SET_CACHE, _CUBATURE_SPHERE_CACHE,
