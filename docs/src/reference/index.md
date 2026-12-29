@@ -1,6 +1,7 @@
 # Reference
 
-The description of every public function and type. In Julia, type `?` and the name to read it there.
+The descriptions of the public functions and types. In Julia, type `?` and the name to read one there. A keyword without a value in the
+first line of a description is one that you must give, if the text does not say otherwise.
 
 | Page | Content |
 | :--- | :--- |
@@ -9,7 +10,7 @@ The description of every public function and type. In Julia, type `?` and the na
 | [Atoms and molecules in Cartesian gausslets](molecules.md) | Hamiltonians, potentials of your own, Gaussian basis sets, chains |
 | [The repulsion V](interaction.md) | what V is divided by, V between new functions, 1/r as a sum of Gaussians |
 | [Gausslets and rows of gausslets](one_dimension.md) | the functions of one variable, maps, and the Gaussians inside |
-| [Orbitals from elsewhere](orbitals.md) | overlaps with Gaussians, PySCF, from one basis to another |
+| [Orbitals from elsewhere](orbitals.md) | overlaps with Gaussians, PySCF, from one older basis to another |
 | [Corrections](corrections.md) | Hartree screening, exact repulsion for chosen orbitals |
 | [Files and timing](files.md) | what the library writes and reads |
 | [Older constructions](older.md) | functions that older programs use |

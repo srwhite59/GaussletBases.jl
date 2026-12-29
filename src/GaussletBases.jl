@@ -725,14 +725,16 @@ function channel_overlap end
 """
     orbitals(operators)
 
-The functions of an atom in the order of its matrices, each with its radial function and its harmonic. Do not change the list.
+The functions of an atom in the order of its matrices, each an [`AtomicOrbital`](@ref): first all radial functions with the first harmonic,
+then all with the second, and so on. Do not change the list.
 """
 function orbitals end
 
 """
     two_electron_states(problem)
 
-The products of two orbitals in the order of the matrices of `problem`. Do not change the list.
+The products of two orbitals in the order of the matrices of `problem`, each with an `up_orbital` and a `down_orbital`. Do not change the
+list.
 """
 function two_electron_states end
 
@@ -756,7 +758,8 @@ function uhf_scf end
 """
     gaunt_tensor(operators::AtomicIDAOperators, L)
 
-The integrals of three complex harmonics with the given L, for all M and all pairs of the harmonics of `operators`.
+The integrals ``∫ Y_a^* Y_{LM} Y_{a'} dΩ`` of three complex harmonics for one L, as an array with the indices `[a, a′, M + L + 1]`. a and a′
+are the harmonics of `operators` in the order of [`ylm_channels`](@ref).
 """
 function gaunt_tensor end
 
@@ -770,8 +773,9 @@ function gaunt_coefficient end
 """
     angular_kernel(operators::AtomicIDAOperators, L)
 
-The angular part `Q_L` of the repulsion for one L, with four indices for the harmonics. It is made anew at each call and grows with the
-fourth power of the number of harmonics.
+The angular part `Q_L` of the repulsion for one L, as an array with the indices `[a, a′, b, b′]`: the first electron goes from the harmonic
+a′ to a, the second from b′ to b. The harmonics have the order of [`ylm_channels`](@ref). The array is made anew at each call and grows with
+the fourth power of their number.
 """
 function angular_kernel end
 
@@ -792,7 +796,8 @@ function apply_hamiltonian end
 """
     ground_state_energy(problem)
 
-The lowest energy of two electrons, from the full diagonalization of `problem.hamiltonian`. It is exact for this basis.
+The lowest energy of two electrons: the lowest eigenvalue of `problem.hamiltonian`, from a full diagonalization. What remains are the
+errors of the basis and of the approximated V. The second can bring the energy below the exact one.
 """
 function ground_state_energy end
 
@@ -801,7 +806,7 @@ function ground_state_energy end
 
 The lowest energy and its state for two electrons, from the Lanczos method. The result has the fields `value`, `vector`, `residual`,
 `iterations` and `converged`. **Look at `converged`:** in stretched bases h has very large eigenvalues, and then the method often needs more
-steps than it gets. [`ground_state_energy`](@ref) has no such problem.
+steps than it gets. The smaller of `krylovdim` and `maxiter` limits them, so raise both. [`ground_state_energy`](@ref) has no such problem.
 """
 function lanczos_ground_state end
 function atomic_operators end

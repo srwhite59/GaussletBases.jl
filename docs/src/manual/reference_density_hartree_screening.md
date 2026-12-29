@@ -21,7 +21,8 @@ use the method.
 
 ## When it helps
 
-These are errors of the Hartree–Fock energy in mHa. ρ₀ is the density of the free atom:
+These are errors of the Hartree–Fock energy in mHa. ρ₀ is the density of the free atom. The bases of He and Be reach 10 bohr, have the
+usual spacing 1.2/(Z(q − 1)) or, for even q, 1.2/(Zq), and all s and p Gaussians of cc-pVQZ as in the example below:
 
 | | q | Functions | Without | With screening |
 | :--- | :--- | :--- | :--- | :--- |
@@ -39,7 +40,8 @@ The numbers for Ne and F₂ are from the paper.
 
 **The method corrects only the direct repulsion.** The error of the exchange stays. In helium the exchange is minus one half of the
 direct term, and so is its error. Without screening it cancels half of the direct error. With screening it is left alone, so the total often
-only changes its sign. With more electrons the direct term is the larger one, and the method helps by a factor of 2 to 4.
+only changes its sign. With more electrons the direct term is the larger one. In the table the errors of Be, Ne and F₂ become smaller by
+factors of 1.4 to 4.
 
 In heavy atoms it does more than that. Without it, Hartree–Fock for Cr₂ at q = 5 and q = 7 falls into false states far below the true
 energy. With it the right state is stable.

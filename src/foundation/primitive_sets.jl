@@ -50,7 +50,8 @@ end
 """
     BasisMetadata1D
 
-What [`basis_metadata`](@ref) returns for a one-dimensional basis: its kind, its recipe and its centers.
+What [`basis_metadata`](@ref) returns for a one-dimensional basis: its kind, the kind of its gausslets, its map, the centers and integrals
+of its functions, and the simple functions with the coefficients that make them.
 """
 struct BasisMetadata1D{M}
     basis_kind::Symbol
@@ -269,7 +270,7 @@ end
 """
     cross_overlap(left::BasisRepresentation1D, right::BasisRepresentation1D)
 
-The overlaps between the functions of two one-dimensional bases.
+The overlaps between the functions of two one-dimensional bases: a row for each function of `left`, a column for each function of `right`.
 """
 function cross_overlap(
     left::BasisRepresentation1D,

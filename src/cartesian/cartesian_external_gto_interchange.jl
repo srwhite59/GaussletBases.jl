@@ -338,14 +338,15 @@ end
     closest_external_gto_determinant(working, packet; minimum_gram_eigenvalue)
 
 Orthonormal orbitals in a Cartesian basis that are as close as possible to those of another program. `result.alpha.coefficients` and
-`result.beta.coefficients` have them in their columns. If both spins share the orbitals, `beta` is `nothing`. `result.imported` is what
-[`import_external_gto_orbitals`](@ref) returns.
+`result.beta.coefficients` have them in their columns. If both spins share the orbitals, or if there are no electrons with spin down, `beta`
+is `nothing`. `result.imported` is what [`import_external_gto_orbitals`](@ref) returns.
 
 You must say how much may be lost: the call stops if a combination of the orbitals keeps less than the part `minimum_gram_eigenvalue` of its
 density. 0.999 is a careful choice.
 
-`working` must have a Hamiltonian, like the result of [`cartesian_residual_gto_mwg_system`](@ref). Its nuclei and its numbers of electrons
-must agree with those of the packet.
+`working` is the result of [`cartesian_residual_gto_mwg_system`](@ref) for an atom or for two equal atoms. For nuclei given by their
+positions on a line the call stops. `packet` must come from a file, by [`read_external_cartesian_gto_packet`](@ref). The nuclei and the
+numbers of electrons of the two must agree.
 """
 function closest_external_gto_determinant(working, packet::ExternalGTOOrbitalPacket;
     minimum_gram_eigenvalue)

@@ -20,16 +20,16 @@ radial = build_basis(RadialBasisSpec(:G10; rmax = 20.0, mapping = stretch))
 An orbital is R(r) times a harmonic. The basis describes χ(r) = r·R(r), which is zero at the nucleus. Its functions are orthogonal, and
 each one is localized around its center.
 
-**`s` and `c` set the spacing.** It is `c` at the nucleus and grows to about s·r at a distance r. With `c = s / (2Z)` one value of
-s serves all atoms. This is the error of the Hartree–Fock energy in millionths of a hartree (µHa), with the
-number of radial functions in parentheses:
+**`s` and `c` set the spacing.** It is `c` at the nucleus and about s·r at a distance r. Only the first few functions sit closer
+together than `c`, because they are combinations. With `c = s / (2Z)` one value of s serves all atoms. This is the error of the
+Hartree–Fock energy in millionths of a hartree (µHa), with the number of radial functions in parentheses:
 
 | s | He | Be | Ne |
 | :--- | :--- | :--- | :--- |
-| 0.4 | 1.2 (23) | 20 (27) | 240 (27) |
-| 0.3 | 0.04 (27) | 0.6 (32) | 7 (33) |
-| 0.25 | 0.003 (31) | 0.05 (36) | 0.5 (37) |
-| 0.2 | below 0.001 (36) | 0.002 (42) | 0.03 (44) |
+| 0.4 | 1.2 (23) | 20 (25) | 240 (27) |
+| 0.3 | 0.04 (27) | 0.6 (30) | 7 (33) |
+| 0.25 | 0.003 (31) | 0.05 (34) | 0.5 (37) |
+| 0.2 | below 0.001 (36) | 0.002 (39) | 0.03 (44) |
 
 **`rmax` is where the basis ends.** It must reach beyond the outermost electrons. With s = 0.2 the errors in µHa are:
 
@@ -46,7 +46,7 @@ energy of He changes by 0.4 µHa.
 
 `centers(radial)` gives the positions, `integral_weights(radial)` the integrals, and `evaluate_basis(radial, r)` the values of all
 functions at the points r. To check a basis, look at `basis_diagnostics(radial)`. `overlap_error` says how far the functions are from
-orthonormal, and `D` how well each one acts like a point. For the bases of this page both are below 1e-7.
+orthonormal, and `D` how well each one acts like a point. For the bases of this page both are 1e-7 or less.
 
 ## The matrices
 
@@ -100,9 +100,10 @@ each spin gets orbitals of its own (unrestricted Hartree–Fock). The result als
 | N | 5, 2 | 1 | −54.40454829 |
 | Ne | 5, 5 | 1 | −128.54709808 |
 
-**Take care with partly filled shells.** In B, C, O and F the energy depends on which p orbitals are filled, and the call takes the ones
-that are lowest at each step. The harmonics here are the complex ones, each with one value of m. For carbon that can give −37.6035 or
-−37.6313 Ha.
+**Take care with open shells.** The call starts from the orbitals of the bare nucleus and fills the lowest ones at each step. So it can end
+in an excited state. Lithium with `lmax = 1` ends with a 2p electron in place of the 2s one, at −7.36508 Ha. In B, C, O and F the p shell
+is partly filled, and the density is not round. With `lmax = 1` their energies are 4 to 5 mHa too high, for carbon with 4 and 2 electrons
+−37.68999 instead of −37.69374 Ha. [Angular gausslets](angular_gausslets.md) do these atoms better.
 
 ## Two electrons exactly
 

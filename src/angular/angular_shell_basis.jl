@@ -930,7 +930,8 @@ end
 """
     shell_local_injected_angular_diagnostics(profile.basis)
 
-How exact an angular basis is. `overlap_error` says how far the functions are from orthonormal, `injected_exactness_error` how far they are
+How exact an angular basis is. `profile` is the result of [`shell_local_angular_profile`](@ref) or [`coiflet_angular_profile`](@ref).
+`overlap_error` says how far the functions are from orthonormal, `injected_exactness_error` how far they are
 from describing the harmonics up to `l_inject` exactly, and `injected_kinetic_error` how far the kinetic energies of these harmonics are
 from l(l+1)/2.
 """

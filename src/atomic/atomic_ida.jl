@@ -1,7 +1,8 @@
 """
     AtomicOrbital
 
-One function of an atom, a radial function times a harmonic. Its fields say which. See [`orbitals`](@ref).
+One function of an atom, a radial function times a harmonic: `radial_index` is the number of the radial function, `channel.l` and
+`channel.m` are those of the harmonic, and `index` is its place in the matrices. [`orbitals`](@ref) lists them.
 """
 struct AtomicOrbital
     index::Int
@@ -141,7 +142,7 @@ An atom with several electrons, in radial functions times all harmonics up to `l
 [`atomic_operators`](@ref) and must have the same `lmax` or a larger one. The result is what [`uhf_scf`](@ref) and
 [`atomic_ida_two_electron_problem`](@ref) need. It holds
 
-- h for one electron, as [`atomic_one_body_operators`](@ref) makes it,
+- h for one electron, as [`atomic_one_body_operators`](@ref) makes it: `one_body.hamiltonian`,
 - the radial part of the repulsion for each L, [already divided by the integrals](@ref "Is V divided by the integrals?"), see
   [`radial_multipole`](@ref),
 - the angular part, from integrals over three harmonics (Gaunt coefficients), see [`angular_kernel`](@ref).

@@ -155,7 +155,8 @@ end
     ExternalGTOOrbitalImportResult
 
 The result of [`import_external_gto_orbitals`](@ref). `alpha` and `beta` are the orbitals of the two spins
-([`ExternalGTOOrbitalSpinImport`](@ref)). If both spins share the orbitals, they are in `alpha`, and `beta` is `nothing`.
+([`ExternalGTOOrbitalSpinImport`](@ref)). If both spins share the orbitals, they are in `alpha`, and `beta` is `nothing`. It is also
+`nothing` if there are no electrons with spin down.
 """
 struct ExternalGTOOrbitalImportResult
     cross_overlap_size::Tuple{Int,Int}

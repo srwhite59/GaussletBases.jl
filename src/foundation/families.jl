@@ -320,8 +320,9 @@ end
 """
     GaussletFamily(name)
 
-A kind of gausslet, for example `GaussletFamily(:G10)`. Everywhere the name alone is enough, `:G10`. The number stands for the degree of the
-polynomials that a row of gausslets describes exactly.
+A kind of gausslet, for example `GaussletFamily(:G10)`. Everywhere the name alone is enough, `:G10`. There are four kinds. A row of `:G4`
+describes polynomials exactly up to degree 2, `:G6` up to degree 4, `:G8` up to 6 and `:G10` up to 8. The higher the number, the longer the
+tails.
 """
 struct GaussletFamily
     name::Symbol

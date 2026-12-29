@@ -39,6 +39,10 @@ end
 A Cartesian basis written down in full: the three rows of one-dimensional functions, and the coefficients that make the functions of the
 basis from their products and, where there are any, from added Gaussians. [`basis_representation`](@ref) makes it, and
 [`cross_overlap`](@ref) and [`transfer_orbitals`](@ref) take it. It holds no matrices of a Hamiltonian.
+
+**It exists for the older bases only,** such as [`bond_aligned_homonuclear_qw_basis`](@ref) and the nested bases made from them, not for the
+results of [`cartesian_base_working_basis`](@ref), [`cartesian_residual_gto_mwg_system`](@ref) and
+[`cartesian_collinear_working_basis`](@ref).
 """
 struct CartesianBasisRepresentation3D{
     MT <: CartesianBasisMetadata3D,

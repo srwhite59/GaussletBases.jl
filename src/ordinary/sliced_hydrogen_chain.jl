@@ -716,9 +716,11 @@ A chain of `natoms` hydrogen atoms, `R` bohr apart, with one function for each p
 
 - `spacing` must divide `R`. `sites_per_atom`, the number of functions per atom, can take its place.
 - The chain goes on for `left_padding` and `right_padding` bohr beyond the outermost atoms.
-- `transverse_mode = :periodic_template` gives all atoms the functions of an atom deep inside a long chain. Then the matrices of very long
-  chains take little memory.
-- The functions lie on the atoms. `alignment = :explicit_phase` with `phase` shifts them.
+- `transverse_mode = :periodic_template` gives all atoms the functions of an atom deep inside a long chain. **Take it for long chains.** With
+  100 atoms and 1,803 functions V times a vector takes 0.05 seconds then, and otherwise a minute. The matrices differ at the ends of the
+  chain, by up to 0.05 Ha for a pair of functions.
+- The atoms lie on functions. This needs an odd number of atoms or an even number of functions per atom. In the other case the call stops,
+  and `phase = spacing/2` helps. `alignment = :explicit_phase` with `phase` puts the functions anywhere.
 
 [`sliced_h1`](@ref) and [`sliced_vee`](@ref) give h and V, and `chain.nuclear_repulsion` the energy of the nuclei. Do not change the arrays
 inside a chain.

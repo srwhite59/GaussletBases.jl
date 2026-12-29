@@ -1319,9 +1319,9 @@ end
 """
     build_basis(spec::HalfLineBasisSpec; grid_h=nothing, refine_grid_h=true)
 
-Makes gausslets on a half line. The integrals for this are done on a grid with the spacing `grid_h`. The spacing is halved up to four times,
-until the functions are orthonormal to 1e-6 on a grid twice as fine. If that does not happen, the call warns and returns the best result.
-`refine_grid_h = false` takes the first grid without a check.
+Makes gausslets on a half line. The integrals for this are done on a grid with the spacing `grid_h` in lattice steps, 0.02 if you give
+none. The spacing is halved up to four times, until the functions are orthonormal to 1e-6 on a grid twice as fine. If that does not happen,
+the call warns and returns the best result. `refine_grid_h = false` takes the first grid without a check.
 """
 function build_basis(spec::HalfLineBasisSpec; grid_h = nothing, refine_grid_h::Bool = true)
     start_h = _basis_grid_h(spec.reference_spacing, grid_h)
@@ -1353,9 +1353,9 @@ end
 """
     build_basis(spec::RadialBasisSpec; grid_h=nothing, refine_grid_h=true)
 
-Makes the radial functions of an atom. The integrals for this are done on a grid with the spacing `grid_h`. The spacing is halved up to four
-times, until the functions are orthonormal to 1e-6 on a grid twice as fine. If that does not happen, the call warns and returns the best
-result. `refine_grid_h = false` takes the first grid without a check.
+Makes the radial functions of an atom. The integrals for this are done on a grid with the spacing `grid_h` in lattice steps, 0.02 if you
+give none. The spacing is halved up to four times, until the functions are orthonormal to 1e-6 on a grid twice as fine. If that does not
+happen, the call warns and returns the best result. `refine_grid_h = false` takes the first grid without a check.
 """
 function build_basis(spec::RadialBasisSpec; grid_h = nothing, refine_grid_h::Bool = true)
     start_h = _basis_grid_h(spec.reference_spacing, grid_h)

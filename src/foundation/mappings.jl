@@ -20,7 +20,7 @@ The usual map for one atom,
     u(x) = asinh(x / a) / s + x / tail_spacing,    a = c / s.
 
 The functions are 1/u′(x) apart. That is about `c` at the nucleus, about `s` times x farther out, and never more than `tail_spacing`. For a
-nucleus with the charge Z a good choice is c = s/Z with s = 0.2. Smaller `s` gives more functions and smaller errors.
+nucleus with the charge Z a good choice is c = s/(2Z) with s = 0.2. Smaller `s` gives more functions and smaller errors.
 """
 struct AsinhMapping <: AbstractCoordinateMapping
     a::Float64
@@ -168,6 +168,9 @@ end
 The [`CombinedInvsqrtMapping`](@ref) for which neighbors are `target_spacings[i]` apart at `centers[i]`. It solves the linear equations
 
     1 / target_spacings[j] = 1 / tail_spacing + Σ_i amplitudes[i] / sqrt((x_j − x_i)² + core_ranges[i]²).
+
+Every target spacing must be smaller than `tail_spacing`. The call stops if an amplitude would not be positive. This happens when centers
+with very different spacings lie close together.
 """
 function fit_combined_invsqrt_mapping(;
     centers::AbstractVector{<:Real},
@@ -237,7 +240,7 @@ end
     white_lindsey_atomic_mapping(; Z, d, tail_spacing=10.0, s_factor=1.0)
 
 The map of White and Lindsey for an atom with the charge `Z`, whose functions are about `d` apart at the nucleus. It is
-`AsinhMapping(c = d, s = s_factor * sqrt(d * Z), tail_spacing)`. The Cartesian bases of one atom use it.
+`AsinhMapping(; c = d, s = s_factor * sqrt(d * Z), tail_spacing)`. The Cartesian bases of one atom use it.
 """
 function white_lindsey_atomic_mapping(;
     Z::Real,
@@ -301,7 +304,7 @@ end
 """
     fit_asinh_mapping_for_extent(; npoints, xmax, reference_spacing=1.0, tail_spacing=10.0)
 
-The map `AsinhMapping(c = s, s = s, tail_spacing)` for which the first and the last of `npoints` functions lie at −`xmax` and `xmax`.
+The map `AsinhMapping(; c = s, s, tail_spacing)` for which the first and the last of `npoints` functions lie at −`xmax` and `xmax`.
 `npoints` must be odd. The formula is `s = asinh(xmax) / ((npoints − 1)/2 * reference_spacing − xmax/tail_spacing)`.
 """
 function fit_asinh_mapping_for_extent(;

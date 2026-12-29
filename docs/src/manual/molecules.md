@@ -53,8 +53,8 @@ A single atom sits at (0, 0, 0). For an atom, `radius` takes the place of the tw
 
 For the Gaussians, `basis_by_center` names a basis set for each nucleus, and `lmax` is the largest angular momentum that is taken from
 it. With `lmax = 1` these are the s and p functions. s and p are enough for the peak at a nucleus. d functions lower the correlation
-error a little more. `uncontracted = true` takes every Gaussian of the set as a function of its own, and `basisfile` names a file with
-sets of your own. The library has these sets:
+error a little more. `uncontracted = true` takes every Gaussian of the set as a function of its own. `basisfile` names a file with sets
+of your own, in the form that [`legacy_atomic_gaussian_supplement`](@ref) shows. The library has these sets:
 
 | Atom | Sets |
 | :--- | :--- |
@@ -205,13 +205,14 @@ gausslets along the chain times one function across it, taken from the STO-6G or
 Renormalization Group for Very Long Chains* ([arXiv](https://arxiv.org/abs/2609.16587)) uses it:
 
 ```julia
-long = sliced_hydrogen_chain(100; R = 3.6, spacing = 0.2, left_padding = 2.0)
+long = sliced_hydrogen_chain(100; R = 3.6, spacing = 0.2, left_padding = 2.0, transverse_mode = :periodic_template)
 H, V = sliced_h1(long), sliced_vee(long)
 println(size(H, 1), " functions")
 ```
 
-This gives 1,803 functions for 100 atoms. H and V are not stored as full matrices. `H[i, j]`, `mul!` and `sliced_row!(row, V, i)`
-compute what is asked for, and `Matrix(H)` gives the matrix if it is small enough.
+This gives 1,803 functions for 100 atoms. With `:periodic_template` all atoms have the functions of an atom deep inside a long chain. V
+times a vector then takes 0.05 seconds instead of a minute. H and V are not stored as full matrices. `H[i, j]`, `mul!` and
+`sliced_row!(row, V, i)` compute what is asked for, and `Matrix(H)` gives the matrix if it is small enough.
 
 ## Which methods can use h and V
 

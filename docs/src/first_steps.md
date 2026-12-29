@@ -15,7 +15,7 @@ using Pkg
 Pkg.add(url = "https://github.com/srwhite59/GaussletBases.jl")
 ```
 
-This takes two or three minutes, because the most used functions of the library are compiled now and not later.
+This takes a minute or two, because the most used functions of the library are compiled now and not later.
 
 ## What a gausslet is
 
@@ -53,8 +53,8 @@ println(length(radial), " radial functions, energy ", helium.energy, " Ha, conve
 
 It prints −2.8616799956 Ha, with 36 functions. The exact Hartree–Fock energy is the same to all these digits.
 
-- `c` is the distance between neighbors at the nucleus, here 0.05 bohr. Farther out, at a distance r, neighbors are about s·r apart.
-  `s = 0.2` with `c = s / (2Z)` serves every atom.
+- `c` is the step of the row at the nucleus, here 0.05 bohr. Farther out, at a distance r, neighbors are about s·r apart. `s = 0.2`
+  with `c = s / (2Z)` serves every atom.
 - `rmax` is where the last function sits.
 - `lmax` is the largest angular momentum of the harmonics.
 
@@ -207,8 +207,8 @@ With Gaussians, the s and p functions of cc-pVTZ or the s, p and d functions of 
 
 At q = 5 the matrices take about 5 seconds, at q = 7 about 25 seconds and 4 GB of memory.
 
-- **The Gaussians matter most at small q.** Without them the sharp peak at a nucleus is missed. With them even q = 3 is good to about
-  1 mHa.
+- **The Gaussians matter most at small q.** Without them the sharp peak at a nucleus is missed. With cc-pVTZ the two-electron error at
+  distances from 1 to 6 bohr lies between −3.8 and 1.1 mHa for q = 3, and between 0.2 and 0.7 mHa for q = 4 and 5.
 - **An energy can lie below the exact one,** because V is an approximation. So do not choose settings by the lowest energy. Look at how
   the energy settles as q grows.
 - **The spacing.** Twice the spacing at q = 5 needs 569 functions instead of 945 with cc-pVTZ, and the two-electron error is 0.8
