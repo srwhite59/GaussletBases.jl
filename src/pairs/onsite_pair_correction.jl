@@ -104,7 +104,7 @@ V with `V_ii + d_i` on the diagonal, as an [`OnsitePairCorrection`](@ref). `shif
 [`group_fractions`](@ref) and b from [`onsite_shift`](@ref).
 
 Far from the nuclei the gausslets are wide and V_ii is small. There `V_ii + d_i` can come out negative, and two electrons would be bound
-where there is no nucleus. So it is set to 0 there.
+where there is no nucleus. So it is set to 0 there. For the same reason the call stops if V has a negative element in such a row.
 """
 function onsite_pair_correction(V::AbstractMatrix{<:Real}, shifts::AbstractVector{<:Real})
     size(V) == (length(shifts), length(shifts)) || throw(DimensionMismatch("V is $(size(V)), but there are $(length(shifts)) shifts"))
@@ -112,6 +112,8 @@ function onsite_pair_correction(V::AbstractMatrix{<:Real}, shifts::AbstractVecto
     corrected, added = Matrix{Float64}(V), Vector{Float64}(shifts)
     negative = [i for i in eachindex(added) if added[i] < 0 && V[i, i] + added[i] < 0]
     for i in negative
+        lowest, j = findmin(view(V, :, i))
+        lowest > -1.0e-6 || throw(ArgumentError("V[$j, $i] = $lowest is negative. V must be a repulsion, or two electrons are bound far from the nuclei"))
         added[i] = -V[i, i]
     end
     for i in eachindex(added)
@@ -267,6 +269,8 @@ What the pairs of `energies` still lack in all, compared with those of `referenc
 missing_pair_energy(reference::PairEnergies, energies::PairEnergies) =
     sum(sum(getfield(reference, name) - getfield(energies, name)) for name in fieldnames(PairEnergies))
 
+_others(group) = get(group, :others, (up = Int[], down = Int[]))
+
 """
     fit_onsite_pair_correction(h, V, up, down, weights; groups, references, gausslets = eachindex(weights), sites = nothing,
                                start = ones(length(groups)), tol = 1e-8)
@@ -277,7 +281,8 @@ The strengths λ for which chosen pairs have given energies.
   [`onsite_shift`](@ref).
 - `groups` lists the groups of electrons, for example `[(up = [1], down = [1]), (up = [2], down = [2])]` for a core and a bond. The numbers are columns
   of `up` and `down`, and each orbital belongs to one group. Groups that the symmetry makes equal get one λ: put them together in a list, such as the two cores
-  of Be₂.
+  of Be₂. An electron without a partner of the other spin takes the λ of another group: `(up = [1], down = [1], others = (up = [2], down = Int[]))` for the
+  lithium atom, whose 2s electron takes the λ of the core. The pairs of the `others` are not counted.
 - `references` holds for each group the sum of the energies, in hartree, that its pairs with opposite spins should have. For equal groups it is the sum over all of them.
 - `sites` is explained at [`group_fractions`](@ref).
 - `tol` is the largest error of a sum in hartree at which the fit stops.
@@ -293,15 +298,16 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
     length(sets) == length(references) == length(start) ||
         throw(DimensionMismatch("groups, references and start need one entry for each λ"))
     for (spin, name) in ((1, :up), (2, :down))
-        used = [k for set in sets for group in set for k in getfield(group, name)]
+        used = [k for set in sets for group in set for part in (group, _others(group)) for k in getfield(part, name)]
         sort(used) == collect(axes(orbitals[spin], 2)) ||
             throw(ArgumentError("the groups name the orbitals $used of spin $name, but each of the $(size(orbitals[spin], 2)) must stand in one group"))
     end
     all(set -> any(group -> !isempty(group.up) && !isempty(group.down), set), sets) || throw(ArgumentError(
-        "a group has no pair with opposite spins, so its λ cannot be found. Put its electrons in another group"))
+        "a group has no pair with opposite spins, so its λ cannot be found. Name its electrons as `others` of another group"))
 
     b = onsite_shift(V, weights; gausslets)
-    occupation(set) = sum(sum(abs2, orbitals[spin][:, getfield(group, name)]; dims = 2) for group in set for (spin, name) in ((1, :up), (2, :down)))
+    occupation(set) = sum(sum(abs2, orbitals[spin][:, getfield(part, name)]; dims = 2)
+        for group in set for part in (group, _others(group)) for (spin, name) in ((1, :up), (2, :down)))
     fractions = group_fractions(reduce(hcat, vec.(occupation.(sets))); sites)
     problems = [[_pair(h, V, orbitals, (1, a), (2, c)) for group in set for a in group.up for c in group.down] for set in sets]
     solve(pair, corrected, x) = _solve(pair, corrected; start = x, tol = 1.0e-6, maxiter = 100)
