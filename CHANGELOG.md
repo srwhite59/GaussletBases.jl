@@ -8,7 +8,7 @@
 - `coiflet_angular_profile`: another choice of localized functions on a sphere, which integrate low polynomials like a
   point. `evaluate_angular_basis` gives the values of the functions on a sphere in any direction.
 - `cubature_sphere_point_set` and `cubature_sphere_point_set_names`: 15 sets of points on the sphere with positive
-  weights that integrate all harmonics up to a stated degree exactly.
+  weights that integrate all harmonics up to a stated degree exactly. A set is a `CubatureSpherePointSet`.
 - `atomic_contact_integrals`, `materialize_atomic_contact_integrals` and `write_atomic_contact_integrals_jld2`: the
   integrals of φ_i² φ_j² and φ_i³ φ_j for an atom in angular gausslets.
 
@@ -24,8 +24,11 @@
   it goes from −2.87895 to −2.90040 Ha with p functions, and to −2.90263 Ha with d functions. With s functions alone
   nothing changes.
 - The Hartree–Fock reference that `build_atomic_injected_angular_hf_style_benchmark` gives for comparison now has the
-  complete exchange. For Ne it goes from −126.704 to −128.547098 Ha. The energies of the angular gausslets themselves
-  do not change.
+  complete exchange. It changes for every atom with occupied p functions: for O from −73.912 to −74.690, for Ne from
+  −126.704 to −128.547, for Mg from −196.982 to −199.615 Ha. The energies of the angular gausslets themselves do not
+  change. If one of the two Hartree–Fock iterations does not converge, there is a warning now. The fields
+  `projected_exact_interaction` and `exact_interaction` of the result are gone, because they held incomplete interactions.
+- `lanczos_ground_state` no longer fails after a few hundred steps with a message from LAPACK.
 - `write_fullida_dense_jld2`, `write_sliced_ham_jld2` and `write_atomic_hamv6_jld2` print a warning if the atom has p,
   d, … functions, because their files can hold only a part of the interaction. The files say so too, in
   `meta/manifest/interaction/complete`.
@@ -44,8 +47,8 @@
   1,300 lines in all. Git keeps the older design notes, plans and logs: the last commit that has them
   is `ca45967b2`.
 - GitHub now tests every branch before it is merged, and a longer set of tests runs once a week.
-- `test/published/` compares the library with the printed numbers of eight papers. Three comparisons for angular
-  gausslets that used values of an older version now use independent ones.
+- `test/published/` compares the library with printed numbers of eight papers, and with some stored ones behind their
+  figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
 - Gaussian Coulomb references can run from threaded callers, and concurrent

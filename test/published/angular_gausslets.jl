@@ -43,12 +43,12 @@ end
     # Table on locality: w_max/w_min, largest shift of the dipole (degrees), mean and standard deviation of c_1, eps_2, eps_3.
     # Table on Coulomb integrals: root mean square error of (mu nu|kappa lambda) for all harmonics with l <= L0, L0 = 1, 2, ...
     # Its largest single errors are not tested, because they change when the points are turned as a whole, and the library's sets of
-    # 15 and 32 points are turned against those of the paper.
+    # 15 and 32 points are turned against those of the paper. For 15 and 32 points "Angular Gausslets Revisited" prints a third digit.
     published = (
-        (15, 1, (1.293, 1.245, 1.0057, 0.0328, 3.90e-2, 1.06e-1), (1.8e-3,)),
-        (32, 3, (1.012, 0.0, 0.99997, 0.00213, 2.18e-3, 3.66e-3), (6.0e-7, 2.6e-4, 6.7e-3)),
-        (51, 4, (1.095, 0.845, 1.00003, 0.00207, 7.07e-3, 1.03e-2), (5.5e-5, 1.7e-4, 9.2e-4, 4.3e-3)))
-    for (N, injected, locality, coulomb) in published
+        (15, 1, (1.293, 1.245, 1.0057, 0.0328, 3.90e-2, 1.06e-1), (1.80e-3,), 0.004),
+        (32, 3, (1.012, 0.0, 0.99997, 0.00213, 2.18e-3, 3.66e-3), (5.98e-7, 2.60e-4, 6.69e-3), 0.004),
+        (51, 4, (1.095, 0.845, 1.00003, 0.00207, 7.07e-3, 1.03e-2), (5.5e-5, 1.7e-4, 9.2e-4, 4.3e-3), 0.03))
+    for (N, injected, locality, coulomb, digits) in published
         basis = build_shell_local_injected_angular_basis(N)
         @test basis.l_inject == injected
         F = evaluate_angular_basis(basis, directions)
@@ -82,7 +82,7 @@ end
             exact = (gaunt .* kernel[1:(2L0 + 1)^2]') * gaunt'
             pairs = reshape([moments[a, i] * moments[a, j] for a in 1:N, i in 1:n0, j in 1:n0], N, :)
             difference = pairs' * V * pairs - exact
-            @test norm(difference) / n0^2 ≈ published_error rtol = 0.03
+            @test norm(difference) / n0^2 ≈ published_error rtol = digits
         end
     end
 end
@@ -94,17 +94,18 @@ end
 end
 
 @testset "Angular Gausslets: Hartree-Fock energies of Ne" begin
-    # 46 radial functions (s = 0.2, c = s/(2Z), 30 bohr) with N angular functions on every shell. The energies are the values behind
-    # the figure of the first-row atoms. They are 1.4 to 2 microhartree too high, which the figure does not show: the paper's program
-    # took the radial integrals as sums over a grid, and stopped the Hartree-Fock iteration a little above the minimum.
+    # 46 radial functions (s = 0.2, c = s/(2Z), 30 bohr) with N angular functions on every shell. The energies are from a separate program
+    # with radial and angular integrals and a solver of its own. The values behind the paper's figure, -128.5137765, -128.5355978 and
+    # -128.5471009, are 1.4 to 2 microhartree higher, which the figure does not show: the paper's program took the radial integrals as sums
+    # over a grid, and stopped the Hartree-Fock iteration a little above the minimum.
     Z, s = 10, 0.2
     radial = build_basis(radial_boundary_prototype(:paper_parity_g10_k6_x2);
         mapping = AsinhMapping(c = s / (2Z), s = s), rmax = 30.0, rmax_count_policy = :legacy_strict_trim)
     @test length(radial) == 46
     operators = atomic_operators(radial, radial_quadrature(radial); Z, lmax = 6)
-    for (N, published) in ((10, -128.5137765), (15, -128.5355978), (32, -128.5471009))
+    for (N, energy) in ((10, -128.513777934857), (15, -128.535599418185), (32, -128.547102675167))
         atom = build_atomic_injected_angular_hfdmrg_payload(operators; shell_orders = fill(N, 46), nelec = 10, nup = 5, ndn = 5)
         result = closed_shell_hartree_fock(Matrix(atom.hamiltonian), Matrix(atom.interaction), 5)
-        @test result.energy ≈ published atol = 2.5e-6 rtol = 0
+        @test result.energy ≈ energy atol = 2.0e-9 rtol = 0
     end
 end
