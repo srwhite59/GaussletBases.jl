@@ -92,16 +92,6 @@ function _r3_validate_base_hamiltonian(base_hamiltonian, residual)
     return center_count
 end
 
-function _r3_validate_same_construction_nuclear_charges(nuclear_charges, base_hamiltonian)
-    charges = Float64.(collect(nuclear_charges))
-    base_charges = Float64.(collect(base_hamiltonian.nuclear_charges))
-    length(charges) == length(base_charges) ||
-        throw(DimensionMismatch("R3 same-construction nuclear charge count must match base Hamiltonian"))
-    charges == base_charges ||
-        throw(ArgumentError("R3 same-construction nuclear charges must match base Hamiltonian"))
-    return nothing
-end
-
 function pqs_terminal_residual_gto_augmented_hamiltonian(
     base_hamiltonian,
     basis::CartesianTerminalBasisRealization,
@@ -135,38 +125,6 @@ function pqs_terminal_residual_gto_augmented_vee(base_hamiltonian, basis::Cartes
     return CRG.assemble_residual_ida_interaction(
         base_hamiltonian.electron_electron_ida, basis, bundles, residual,
         augmented_operators; expansion)
-end
-
-function pqs_terminal_residual_gto_augmented_hamiltonian(
-    base_hamiltonian,
-    basis::CartesianTerminalBasisRealization,
-    bundles,
-    supplement,
-    atom_locations,
-    nuclear_charges;
-    expansion,
-)
-    _r3_validate_same_construction_nuclear_charges(nuclear_charges, base_hamiltonian)
-    _r3_validate_pgdg_expansion(bundles, expansion)
-    supplement_blocks = _r3a_qw_blocks(basis, bundles, supplement, atom_locations,
-        expansion)
-    nuclei_value = CRG.residual_gaussian_float_centers(atom_locations)
-    labels = CRG.residual_gaussian_candidate_labels(supplement)
-    centers = CRG.residual_gaussian_candidate_centers(supplement)
-    owners = Int[CRG.residual_candidate_owner(center, nuclei_value) for center in centers]
-    S_AA = Matrix{Float64}(
-        getfield(_GB_PARENT, :_cartesian_supplement_cross_overlap)(supplement, supplement))
-    residual = CRG._build_residual_gaussian_basis(
-        _terminal_residual_finalizer(basis, bundles, supplement),
-        basis.final_dimension, supplement_blocks.mixed.overlap, S_AA, labels, centers, owners)
-    augmented_operators = pqs_terminal_residual_gto_augmented_operators(
-        basis, bundles, nothing, supplement, residual, atom_locations, nuclear_charges;
-        expansion, supplement_blocks,
-        base_kinetic = base_hamiltonian.kinetic,
-        base_unit_nuclear = base_hamiltonian.nuclear_attraction_unit_by_center)
-    return pqs_terminal_residual_gto_augmented_hamiltonian(
-        base_hamiltonian, basis, bundles, residual, augmented_operators;
-        expansion)
 end
 
 function _r3_supplement_owner_counts(residual, center_count)
@@ -670,6 +628,8 @@ function _terminal_residual_finalizer(basis, bundles, supplement, memory_limit_g
         # One array with all functions on the grid, and the work arrays of one function at a time.
         E = big(512)*1024^2+8*(big(N)*nR+40big(m)+4sum(big.(nodes).*cd)+6big(nG)*nR+12big(nR)^2)
         needed,used = Float64(E)/2^30,Base.gc_live_bytes()/2^30
+        # What nothing uses any more counts too, until Julia collects it.
+        needed+used<=memory_limit_gib || (GC.gc(); used = Base.gc_live_bytes()/2^30)
         needed+used<=memory_limit_gib || throw(ArgumentError("the residual Gaussians need about $(round(needed;digits=1)) GiB of " *
             "memory, and Julia holds $(round(used;digits=1)) GiB already. The limit is $memory_limit_gib GiB. If your computer " *
             "has enough, pass memory_limit_gib = $(ceil(Int,needed+used))"))

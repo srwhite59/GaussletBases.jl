@@ -279,20 +279,9 @@ function _cartesian_supports_exact_hybrid_overlap(representation::CartesianBasis
         orbital -> orbital.primitive_normalization == :axiswise_normalized_cartesian_gaussian, supplement_representation.orbitals)
 end
 
-function _cartesian_cross_overlap_error(
-    left::CartesianBasisRepresentation3D,
-    right::CartesianBasisRepresentation3D,
-)
-    if left.metadata.parent_kind == :cartesian_plus_supplement_raw ||
-       right.metadata.parent_kind == :cartesian_plus_supplement_raw
-        return ArgumentError(
-            "exact Cartesian cross overlap on hybrid residual-Gaussian representations is currently supported only for the atomic Cartesian-plus-supplement lane with explicit Cartesian parent and supplement orbital representations",
-        )
-    end
-    return ArgumentError(
-        "exact Cartesian cross overlap is not yet implemented for parent kinds :$(left.metadata.parent_kind) and :$(right.metadata.parent_kind)",
-    )
-end
+_cartesian_cross_overlap_error(left, right) = ArgumentError(
+    "overlaps are only calculated for product bases, contractions of them, and these with residual Gaussians made of normalized " *
+    "Gaussians, not for parents of the kinds :$(left.metadata.parent_kind) and :$(right.metadata.parent_kind)")
 
 function _cartesian_parent_state_basis(
     representation::CartesianBasisRepresentation3D,

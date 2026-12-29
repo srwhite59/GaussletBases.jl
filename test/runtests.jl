@@ -152,10 +152,7 @@ function _cleanup_comx_transform(
     return transform, Float64[Float64(center_values[index]) for index in ordering]
 end
 
-function _basis_sample_matrix(basis_like, points::AbstractVector{<:Real})
-    primitive_values = GaussletBases._primitive_sample_matrix(primitive_set(basis_like), Float64[Float64(point) for point in points])
-    return primitive_values * Matrix{Float64}(stencil_matrix(basis_like))
-end
+const _basis_sample_matrix = GaussletBases._basis_sample_matrix
 
 function _projection_error(basis_like, target::Function; xmin = -10.0, xmax = 10.0, h = 0.05)
     points = collect((xmin + 0.5 * h):h:(xmax - 0.5 * h))

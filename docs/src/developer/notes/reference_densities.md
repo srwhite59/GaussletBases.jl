@@ -111,7 +111,8 @@ combinations of parent gausslets, which nothing uses.
   agreement to 1e-8. This is a real test of order and placement.
 - V cancels in this number. So the code also compares q0ᵀ V q0 with E0 and prints a warning if they differ by more than
   10 percent. In a row of three H atoms they differ by 0.2 percent, and by 78 percent if V has its functions in reversed
-  order.
+  order. In 80 bases with a core spacing up to twice the default the right V was at most 4.2 percent off. A V in which only
+  the residual Gaussians stand at another place is often off by less than 10 percent and passes.
 - Rows longer than 100 bohr are refused, because the 45 Gaussians for 1/r die out there while V does not.
 - `atomic_reference_packet_matrix_check` compares J0 of the two fits, but nothing calls it.
 

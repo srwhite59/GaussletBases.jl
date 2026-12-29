@@ -376,18 +376,19 @@ function _panel_grid(extents, (lower, upper), divisions::Int)
     return points, weights
 end
 
-# Integrals on these panels, which are halved until no matrix changes by more than 1e-10. `integrals(points, weights)` returns the
-# matrices, `extents` describes the functions in them.
+# Integrals on these panels, which are halved until no matrix changes by more than 1e-10, or 1e-13 of its largest element.
+# `integrals(points, weights)` returns the matrices, `extents` describes the functions in them.
 function _converged_integrals(integrals, extents, label::AbstractString; bounds = (minimum(first, extents), maximum(e -> e[2], extents)))
     previous = integrals(_panel_grid(extents, bounds, 1)...)
-    change = Inf
+    changes = [Inf]
     for divisions in (2, 4, 8, 16)
         current = integrals(_panel_grid(extents, bounds, divisions)...)
-        change = maximum(norm(new - old, Inf) for (new, old) in zip(current, previous); init = 0.0)
-        change <= 1.0e-10 && return current
+        changes = [norm(new - old, Inf) for (new, old) in zip(current, previous)]
+        # The kinetic energy near a heavy nucleus has elements of 1e6, which change by more than 1e-10 from rounding alone.
+        all(changes .<= [max(1.0e-10, 1.0e-13 * norm(new, Inf)) for new in current]) && return current
         previous = current
     end
-    throw(ArgumentError("the numerical $label is not converged: it still changes by $change on the finest grid"))
+    throw(ArgumentError("the numerical $label is not converged: it still changes by $(maximum(changes)) on the finest grid"))
 end
 
 function _symmetrize_primitive_matrix(matrix::AbstractMatrix{<:Real})

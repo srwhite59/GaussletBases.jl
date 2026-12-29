@@ -38,23 +38,6 @@ function _symmetrize_matrix(matrix::AbstractMatrix{<:Real})
     return 0.5 .* (Matrix{Float64}(matrix) .+ Matrix{Float64}(transpose(matrix)))
 end
 
-function _primitive_derivative_sample_matrix(
-    primitive_data::Vector{AbstractPrimitiveFunction1D},
-    points::AbstractVector{Float64};
-    order::Int = 1,
-)
-    samples = zeros(Float64, length(points), length(primitive_data))
-    for mu in eachindex(primitive_data)
-        samples[:, mu] = [derivative(primitive_data[mu], point; order = order) for point in points]
-    end
-    return samples
-end
-
-function _basis_derivative_matrix(basis, points::AbstractVector{Float64}; order::Int = 1)
-    primitive_derivatives = _primitive_derivative_sample_matrix(primitives(basis), points; order = order)
-    return primitive_derivatives * stencil_matrix(basis)
-end
-
 function _weighted_basis_gram(
     left_values::AbstractMatrix{<:Real},
     right_values::AbstractMatrix{<:Real},
