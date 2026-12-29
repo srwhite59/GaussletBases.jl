@@ -44,6 +44,9 @@
 - `one_center_atomic_full_parent_fixed_block` and the other older nested bases stop at an even `nside`. Before, they built
   the basis of `nside - 1` without a message. To repeat such a run, ask for `nside - 1`. `cartesian_base_hamiltonian`
   takes even sizes.
+- At even `q` the default core spacing is 1.2/(Zq) bohr, before 1.2/[Z(q − 1)]. It is used by
+  `cartesian_collinear_working_basis` when you give `q` alone. To repeat an older row of hydrogen atoms at even `q`, set both
+  `core_spacing` and `transverse_spacing` to 1.2/(q − 1).
 - `cross_overlap`, `basis_projector` and `transfer_orbitals` are right for the older bases with contracted residual
   Gaussians (`ordinary_cartesian_qiu_white_operators`). The overlap of these Gaussians with the gausslets came out wrong if
   the two bases had different Gaussians, or if one had none.

@@ -132,8 +132,8 @@ q_expansion = coulomb_gaussian_expansion()
 q_working = cartesian_collinear_working_basis(q_z, q_Z; q=5, expansion=q_expansion)
 ```
 
-Integer `q >= 3` sets both spacings to `1.2/(q-1)` bohr, odd core width to
-`q` (odd) or `q+1` (even), angular reference to `q`, and angular scale to 1.4.
+Integer `q >= 3` sets both spacings to `1.2/(q-1)` bohr for odd `q` and
+`1.2/q` for even `q`, odd core width to `q` (odd) or `q+1` (even), angular reference to `q`, and angular scale to 1.4.
 Shell transverse orders are exactly `(q,q)`; longitudinal order remains the
 existing all-nucleus selector's result, including its lower-band-limited
 fallbacks. This is not a guarantee that both angular-band criteria succeed.
