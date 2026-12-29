@@ -69,6 +69,8 @@
   `cartesian_collinear_working_basis` when you give `q` alone. For a single H atom the lowest level goes from −0.494135 to
   −0.492817 Ha at q = 4, and from −0.499755 to −0.499789 Ha at q = 6. To repeat an older row of hydrogen atoms at even `q`,
   set both `core_spacing` and `transverse_spacing` to 1.2/(q − 1).
+- The set cc-pVTZ of Be has its primitive with exponent 0.1101 again. It was missing in both contracted s functions. The
+  Hartree–Fock energy of Be falls by 0.7 mHa at q = 5 and a spacing of 0.15 bohr, and by 17.7 mHa in the Gaussians alone.
 
 ### Removed
 - `ordinary_cartesian_ida_operators`, its result `OrdinaryCartesianIDAOperators` and the examples 26 to 28 and 33 to 37. This

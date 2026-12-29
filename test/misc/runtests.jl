@@ -133,7 +133,7 @@ end
     normalized_body = join((replace(line, r"[ \t]+$" => "")
         for line in split(body, '\n'; keepempty = true)), '\n')
     @test bytes2hex(sha256(codeunits(normalized_body))) ==
-        "b83883f4589234dd512eb760c95280854a2f42d007ab6e3533abda39a2829051"
+        "47e8c865cb1132280289da8f3cc81575b5fea643dbb7e2403049b8b85ac59585"
     @test count(line -> startswith(line, "#BASIS SET:"), eachline(path)) == 60
 
     expected = [
@@ -159,7 +159,8 @@ end
     # are from PySCF, which has its own copy of these sets.
     for (atom, Z, name, energy) in (("B", 5, "cc-pVDZ", -12.45345023258454), ("C", 6, "cc-pVDZ", -17.95310204436264),
             ("N", 7, "cc-pVDZ-uncon", -24.451968336519073), ("O", 8, "cc-pVDZ", -31.950664528504536),
-            ("F", 9, "cc-pVDZ", -40.44890871984782), ("Ne", 10, "cc-pVDZ", -49.946808272114794))
+            ("F", 9, "cc-pVDZ", -40.44890871984782), ("Ne", 10, "cc-pVDZ", -49.946808272114794),
+            ("Be", 4, "cc-pVTZ", -7.979314211620148))
         gaussians = basis_representation(legacy_atomic_gaussian_supplement(atom, name))
         S, T = RD._supplement_overlap_kinetic(gaussians)
         attraction = RD._nuclear_matrix(gaussians, Z, (0.0, 0.0, 0.0), coulomb_gaussian_expansion())
