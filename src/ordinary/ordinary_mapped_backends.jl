@@ -768,7 +768,7 @@ end
 """
     mapped_cartesian_hydrogen_energy(
         basis::MappedUniformBasis;
-        expansion = coulomb_gaussian_expansion(doacc = false),
+        expansion = coulomb_gaussian_expansion(),
         Z = 1.0,
         backend = :pgdg_experimental,
     )
@@ -778,7 +778,7 @@ chosen backend and return its ground-state energy.
 """
 function mapped_cartesian_hydrogen_energy(
     basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     Z::Real = 1.0,
     backend::Symbol = :pgdg_experimental,
 )
@@ -793,7 +793,7 @@ end
 
 function mapped_cartesian_hydrogen_energy(
     basis::HybridMappedOrdinaryBasis1D;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     Z::Real = 1.0,
 )
     operators = mapped_ordinary_one_body_operators(

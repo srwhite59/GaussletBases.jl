@@ -78,8 +78,8 @@ function _plb_recipe_from_artifact(path::AbstractString)
             tau_neg_rel = Float64(file["supplement_provenance/tau_neg_rel"]),
             tau_merge_abs = Float64(file["supplement_provenance/tau_merge_abs"]),
             tau_merge_rel = Float64(file["supplement_provenance/tau_merge_rel"]))
-        return isnothing(expansion) ? recipe :
-            merge(recipe, (; coulomb_accuracy = expansion.policy))
+        # Files that do not name their sum for 1/r were made with 45 terms.
+        return merge(recipe, (; coulomb_accuracy = isnothing(expansion) ? :compact : expansion.policy))
     end
 end
 
@@ -98,7 +98,7 @@ function _plb_basis_spec(recipe)
     if hasproperty(recipe, :radius)
         return (; q = recipe.ns, core_spacing = recipe.core_spacing,
             s_factor = _plb_get(recipe, :s_factor, 1.0),
-            coulomb_accuracy = _plb_get(recipe, :coulomb_accuracy, :compact),
+            coulomb_accuracy = _plb_get(recipe, :coulomb_accuracy, :high),
             radius = recipe.radius,
             reference_spacing = _plb_get(recipe, :reference_spacing, 1.0),
             d = recipe.core_spacing)
@@ -107,7 +107,7 @@ function _plb_basis_spec(recipe)
         nesting = _plb_get(recipe, :nesting, :pqs),
         core_spacing = recipe.core_spacing,
         s_factor = _plb_get(recipe, :s_factor, 1.0),
-        coulomb_accuracy = _plb_get(recipe, :coulomb_accuracy, :compact),
+        coulomb_accuracy = _plb_get(recipe, :coulomb_accuracy, :high),
         xmax_parallel = recipe.xmax_parallel,
         xmax_transverse = recipe.xmax_transverse,
         parent_axis_family = _plb_get(recipe, :parent_axis_family, :G10))

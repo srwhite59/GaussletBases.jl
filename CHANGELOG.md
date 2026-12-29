@@ -50,6 +50,12 @@
   Gaussians (`ordinary_cartesian_qiu_white_operators`). Between two bases with the same gausslets, the overlap of these
   Gaussians with the gausslets came out wrong if the Gaussians differed, or if one basis had none. Two bases that differ in
   both stopped with an error, and now work.
+- 1/r is a sum of 135 Gaussians everywhere unless you choose another. Before, the functions for atoms and molecules on
+  Cartesian products took 45. With 45 the lowest pair of electrons comes out too high, by 0.02 mHa in C, 0.16 mHa in Ne and
+  5.4 mHa in Cr. To repeat an older run, set `coulomb_accuracy = :compact` in `basis` or for
+  `bin/cartesian_ham_builder.jl`, which has this new input, or pass `expansion = coulomb_gaussian_expansion(doacc = false)` to
+  every call that takes `expansion`. The older functions for atoms and for two atoms stop if the calls differ. A whole build
+  takes 1.7 to 1.9 times as long. The energies of reference densities keep 45.
 
 ### Removed
 - `ordinary_cartesian_ida_operators`, its result `OrdinaryCartesianIDAOperators` and the examples 26 to 28 and 33 to 37. This

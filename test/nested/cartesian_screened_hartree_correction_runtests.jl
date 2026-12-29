@@ -145,8 +145,10 @@ function _orthonormal_packet_reference(packet)
     Ssqrt = vectors * Diagonal(sqrt.(values)) * transpose(vectors)
     Sinvsqrt = vectors * Diagonal(1 ./ sqrt.(values)) * transpose(vectors)
     C_final = Ssqrt * packet.occupied_coefficients
-    pair = gaussian_coulomb_pair_matrix(
-        packet.supplement; max_orbitals = length(packet.supplement.orbitals))
+    # The energies in a packet use 45 Gaussians for 1/r.
+    pair = gaussian_coulomb_pair_matrix(packet.supplement;
+        expansion = coulomb_gaussian_expansion(doacc = false),
+        max_orbitals = length(packet.supplement.orbitals))
     J_AA, _ = CRD._coulomb_exchange_matrices(pair, packet.density_matrix)
     J_final = Sinvsqrt' * J_AA * Sinvsqrt
     E0 = sum(packet.density_matrix .* J_AA)

@@ -10,7 +10,7 @@ basis = build_basis(MappedUniformBasisSpec(:G10;
     mapping = mapping,
 ))
 
-expansion = coulomb_gaussian_expansion(doacc = false)
+expansion = coulomb_gaussian_expansion()
 analytic = mapped_ordinary_one_body_operators(
     basis;
     exponents = expansion.exponents,

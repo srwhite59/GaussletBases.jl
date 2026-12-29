@@ -103,7 +103,7 @@ validity limits. Electrons remain three-dimensional; boundaries are finite/open.
 Without `q`, all construction controls remain explicit; for example:
 
 ```julia
-expansion = coulomb_gaussian_expansion(doacc=false)
+expansion = coulomb_gaussian_expansion()
 z, Z = [-2.4, 0.0, 2.4], ones(3)
 working = cartesian_collinear_working_basis(z, Z;
     core_spacing=0.6, transverse_spacing=0.45,
@@ -128,7 +128,7 @@ For hydrogen, the scientific-q entrance resolves the standard source recipe:
 
 ```julia
 q_z, q_Z = [-1.8, 0.0, 1.8], ones(3)
-q_expansion = coulomb_gaussian_expansion(doacc=true)
+q_expansion = coulomb_gaussian_expansion()
 q_working = cartesian_collinear_working_basis(q_z, q_Z; q=5, expansion=q_expansion)
 ```
 

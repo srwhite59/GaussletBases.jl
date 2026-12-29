@@ -75,7 +75,8 @@ function _one_center_atomic_term_coefficients(
     expansion::CoulombGaussianExpansion,
 )
     _nested_same_term_exponents(bundle.exponents, expansion.exponents) || throw(
-        ArgumentError("compact one-center atomic fixed-block storage requires bundle Gaussian exponents to match the supplied CoulombGaussianExpansion"),
+        ArgumentError("the one-dimensional bundle was made with $(length(bundle.exponents)) Gaussians for 1/r, but the `expansion` " *
+            "given here has $(length(expansion.exponents)) or other exponents. Give the `expansion` of the bundle here too"),
     )
     return Float64[Float64(value) for value in expansion.coefficients]
 end
@@ -165,7 +166,7 @@ It should be used in place of any older central-box atomic diagnostic fixture.
 """
 function build_one_center_atomic_full_parent_shell_sequence(
     bundle::_MappedOrdinaryGausslet1DBundle;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     nside::Int,
     packet_kernel::Symbol = :factorized_direct,
 )
@@ -182,7 +183,7 @@ end
 
 function build_one_center_atomic_full_parent_shell_sequence(
     basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     exponents::AbstractVector{<:Real} = expansion.exponents,
     center::Real = 0.0,
     gausslet_backend::Symbol = :auto,
@@ -226,7 +227,7 @@ example `(2:28, 2:28, 2:28)` on a `29^3` parent lattice.
 """
 function build_one_center_atomic_legacy_profile_shell_sequence(
     bundle::_MappedOrdinaryGausslet1DBundle;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     working_box::Union{UnitRange{Int},NTuple{3,UnitRange{Int}}},
     nside::Int,
 )
@@ -243,7 +244,7 @@ end
 
 function build_one_center_atomic_legacy_profile_shell_sequence(
     basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     exponents::AbstractVector{<:Real} = expansion.exponents,
     center::Real = 0.0,
     gausslet_backend::Symbol = :auto,
@@ -284,7 +285,7 @@ the library makes a Hamiltonian from it. For a new calculation use [`cartesian_b
 """
 function one_center_atomic_full_parent_fixed_block(
     bundle::_MappedOrdinaryGausslet1DBundle;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     timing::Union{Bool,Symbol} = false,
     timing_io::IO = stdout,
     kwargs...,
@@ -308,7 +309,7 @@ end
 
 function one_center_atomic_full_parent_fixed_block(
     basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     exponents::AbstractVector{<:Real} = expansion.exponents,
     center::Real = 0.0,
     gausslet_backend::Symbol = :auto,
@@ -364,7 +365,7 @@ the library makes a Hamiltonian from it. For a new calculation use [`cartesian_b
 """
 function one_center_atomic_legacy_profile_fixed_block(
     bundle::_MappedOrdinaryGausslet1DBundle;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     timing::Union{Bool,Symbol} = false,
     timing_io::IO = stdout,
     working_box::Union{UnitRange{Int},NTuple{3,UnitRange{Int}}},
@@ -392,7 +393,7 @@ end
 
 function one_center_atomic_legacy_profile_fixed_block(
     basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     exponents::AbstractVector{<:Real} = expansion.exponents,
     center::Real = 0.0,
     gausslet_backend::Symbol = :auto,
@@ -576,7 +577,7 @@ end
 
 function one_center_atomic_nested_structure_diagnostics(
     bundle::_MappedOrdinaryGausslet1DBundle;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     nside::Int,
 )
     sequence = build_one_center_atomic_full_parent_shell_sequence(
@@ -593,7 +594,7 @@ end
 
 function one_center_atomic_nested_structure_diagnostics(
     basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     exponents::AbstractVector{<:Real} = expansion.exponents,
     center::Real = 0.0,
     gausslet_backend::Symbol = :auto,

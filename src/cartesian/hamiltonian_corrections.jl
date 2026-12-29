@@ -475,7 +475,7 @@ end
 
 """
     ordinary_cartesian_projected_gaussian_target(operators, supplement, coefficients;
-        indices=nothing, occupations=nothing, expansion=coulomb_gaussian_expansion(doacc=false),
+        indices=nothing, occupations=nothing, expansion=coulomb_gaussian_expansion(),
         max_orbitals=64)
 
 Project selected Gaussian target orbitals into an ordinary Cartesian working
@@ -491,7 +491,7 @@ function ordinary_cartesian_projected_gaussian_target(
     coefficients::AbstractMatrix{<:Real};
     indices = nothing,
     occupations = nothing,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     max_orbitals = 64,
 )
     coefficient_matrix = Matrix{Float64}(coefficients)

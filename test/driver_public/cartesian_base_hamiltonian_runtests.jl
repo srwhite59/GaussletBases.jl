@@ -3,9 +3,9 @@ using JLD2
 using LinearAlgebra
 using Test
 
-const H_LOWEST = -0.49877574806444014
-const H2_LOWEST = -0.79460371733658908
-const H2_SELF_COULOMB = 0.4569012290840094
+const H_LOWEST = -0.49877575447875827
+const H2_LOWEST = -0.7946037223673558
+const H2_SELF_COULOMB = 0.45690123202618166
 const ATOL = 1.0e-10
 const PROVENANCE_KEYS = (
     :provenance_version, :producer, :route, :q, :core_spacing,
@@ -132,16 +132,11 @@ function due_summary(case)
 end
 
 @testset "public Cartesian base Hamiltonian" begin
-    omitted_timed = @timed accuracy_case(H_ACCURACY_BASIS)
     compact_timed = @timed accuracy_case(
         merge(H_ACCURACY_BASIS, (; coulomb_accuracy = :compact)))
-    omitted, compact = omitted_timed.value, compact_timed.value
-    @test omitted.base.input.coulomb_accuracy === :compact
-    @test length(omitted.base.coulomb_expansion) == 45
-    @test omitted.ham.kinetic == compact.ham.kinetic
-    @test omitted.ham.nuclear_attraction_unit_by_center ==
-        compact.ham.nuclear_attraction_unit_by_center
-    @test omitted.ham.electron_electron_ida == compact.ham.electron_electron_ida
+    compact = compact_timed.value
+    @test compact.base.input.coulomb_accuracy === :compact
+    @test length(compact.base.coulomb_expansion) == 45
 
     compact_factors = Tuple(axis.gaussian_factor_terms for axis in compact.pgdg)
     for invalid in (NaN, Inf, -Inf)
@@ -158,11 +153,12 @@ end
         @test destination == unchanged
     end
 
-    high_timed = @timed accuracy_case(
-        merge(H_ACCURACY_BASIS, (; coulomb_accuracy = :high)))
+    high_timed = @timed accuracy_case(H_ACCURACY_BASIS)
     high = high_timed.value
     @test high.base.input.coulomb_accuracy === :high
     @test length(high.base.coulomb_expansion) == 135
+    @test high.ham.kinetic == compact.ham.kinetic
+    @test 0 < norm(high.ham.electron_electron_ida - compact.ham.electron_electron_ida, Inf) < 1.0e-5
     @test all(axis -> axis.exponents == high.base.coulomb_expansion.exponents,
         high.pgdg)
     check_finite_symmetric(high.ham.kinetic)
@@ -261,7 +257,7 @@ end
         written_h = cartesian_base_hamiltonian(h_system(); basis = H_BASIS, hamfile = h_path)
         jldopen(h_path, "r") do file
             check_provenance_keys(file)
-            check_coulomb_summary(file, :compact, 45)
+            check_coulomb_summary(file, :high, 135)
             @test !haskey(file, "recipe_provenance/coulomb_accuracy")
             @test file["producer_provenance/reference_spacing"] == 1.0
             @test file["producer_provenance/mapping_d"] == 0.5
@@ -280,7 +276,7 @@ end
         @test norm(h2_one_body - one_body_hamiltonian(readback), Inf) == 0.0
         jldopen(path, "r") do file
             check_provenance_keys(file)
-            check_coulomb_summary(file, :compact, 45)
+            check_coulomb_summary(file, :high, 135)
             @test file["producer_provenance/mapping_kind"] === :multicenter_pqs_mapping
             @test file["producer_provenance/mapping_d"] === nothing
             @test file["producer_provenance/route"] === :z_axis_diatomic_pqs_base

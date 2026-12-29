@@ -174,10 +174,10 @@ nobody has confirmed since. All times were measured once.
 
 ## Gaussian expansions of 1/r
 
-- **Use one expansion in a Hamiltonian and know its range (rule 22).** As of December 2026 the
-  Cartesian builder takes 45 terms by default, `coulomb_gaussian_expansion()` 135. With 45 terms the
-  nucleus attracts a 1s² pair too weakly, by 0.02 mHa in C, 0.16 mHa in Ne and 5.4 mHa in Cr. With
-  135 it is 5 × 10⁻⁹ Ha in Cr. `_mwg_axis_pairs` refuses a mixture. The table shows their range.
+- **Use one expansion in a Hamiltonian and know its range (rule 22).** All builders take 135 terms by
+  default. Until December 2026 the Cartesian builder took 45. With 45 terms the nucleus attracts a
+  1s² pair too weakly, by 0.02 mHa in C, 0.16 mHa in Ne and 5.4 mHa in Cr. With 135 it is
+  5 × 10⁻⁹ Ha in Cr. `_mwg_axis_pairs` refuses a mixture. The table shows their range.
 - **Avoid differences of large numbers in Gaussian integrals.** Two charge densities with exponents
   ``b_1`` and ``b_2`` and a term of 1/r with exponent z have the determinant
   ``b_1 b_2 + z(b_1 + b_2)``. The equivalent ``(b_1+z)(b_2+z) - z^2`` gave 0 instead of about 10⁹
@@ -216,8 +216,7 @@ nobody has confirmed since. All times were measured once.
   120,435 against 21 (reported). Without a cutoff for small singular values one test changed V by
   507 and left a residual of 9 × 10⁻¹⁶. `_egoi_svd_delta_matrix` now has the cutoff. Look at the
   size of the change, and test orbitals that were not fitted. Compute the exact integrals with the
-  same expansion of 1/r as V (rule 22). `gaussian_coulomb_pair_matrix` takes 45 terms unless you
-  give it another one.
+  same expansion of 1/r as V (rule 22).
 
 ## Hydrogen chains
 

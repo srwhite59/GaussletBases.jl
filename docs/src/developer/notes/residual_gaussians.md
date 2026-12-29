@@ -124,8 +124,8 @@ V between two gausslets stays as it was. All other elements use the MWGs, and he
     V_im = (1/(w_i w_m)) ∬ G_i(r) g_m(r') / |r − r'|,    w_m = ∫ g_m,
     V_fm = Σ_i C_if (w_i/w_f) V_im.
 
-V between two residual Gaussians is the same double integral with two MWGs. 1/r is the same sum of 45 Gaussians
-(`:compact`, the default) or 135 (`:high`) as for the gausslets. The functions are in `mwg_interaction.jl`.
+V between two residual Gaussians is the same double integral with two MWGs. 1/r is the same sum of 135 Gaussians
+(`:high`, the default) or 45 (`:compact`) as for the gausslets. The functions are in `mwg_interaction.jl`.
 `_terminal_mwg_fixed_residual` makes V_fm, `_mwg_residual_residual` makes the block of two residual Gaussians, and
 `assemble_residual_ida_interaction` puts V together. Three things are easy to miss:
 

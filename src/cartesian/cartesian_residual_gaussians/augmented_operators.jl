@@ -377,7 +377,7 @@ end
 
 function atomic_reference_protected_original_fixed_sector_exact_hartree(
     basis, bundles, proxy, supplement, reference_supplement, reference_density, geometry;
-    expansion = getfield(parentmodule(@__MODULE__), :coulomb_gaussian_expansion)(doacc = false))
+    expansion = getfield(parentmodule(@__MODULE__), :coulomb_gaussian_expansion)())
     raw_owner = getfield(parentmodule(@__MODULE__), :CartesianGaussianRawBlocks)
     gg = raw_owner.atomic_reference_hartree_gg_block(
         basis, bundles, reference_supplement, reference_density; expansion)
