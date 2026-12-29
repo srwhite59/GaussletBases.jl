@@ -283,6 +283,8 @@ end
     close_pair = gaussians(s_function([1.0], [1.0]), s_function([1.001], [1.0]))
     @test_throws "nearly equal Gaussians" ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; -1.0;;])
     @test_throws "nearly equal Gaussians" ordinary_cartesian_projected_gaussian_target(he, gaussians(s_function([1.0, 1.001], [1.0, -1.0])), ones(1, 1))
+    @test_throws "nearly equal Gaussians" ordinary_cartesian_projected_gaussian_target(he,
+        gaussians(s_function([5592.0], [1.0]), s_function([5512.0], [1.0])), [1.0; -1.0;;])       # narrow functions have large integrals
     @test only(ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; 1.0;;]).exact_target) ≈ 2 / sqrt(pi) rtol = 1.0e-3
     compact = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = coulomb_gaussian_expansion(doacc = false), Z = 2.0)
     @test_throws "sum for 1/r" ordinary_cartesian_projected_gaussian_target(compact, probes, orbital; expansion)
