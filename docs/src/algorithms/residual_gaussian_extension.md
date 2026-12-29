@@ -70,7 +70,7 @@ directions survive the cutoff, the residual block `R` has `k` columns.
    ```
 
    Use a fixed threshold for these eigenvalues, not a fraction of the largest one. Beside a good
-   gausslet basis all of them are small. For Ne with 25 s and p functions beside 2,523 gausslets the
+   gausslet basis all of them are small. In a test of 2026 for Ne, with 25 s and p functions beside 2,523 gausslets the
    largest was 0.0019. A threshold at a tenth of it removed 17 of the 25, and none of the 17 was a
    rounding error.
 

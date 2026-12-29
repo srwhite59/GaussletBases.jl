@@ -56,7 +56,7 @@ Within the rendered docs, the best entry path is:
 - [Atomic and ordinary workflows reference](../reference/atomic_and_ordinary.md)
 - [Atomic IDA exchange angular-sector rule](../algorithms/atomic_ida_exchange_angular_sectors.md)
 
-## Documentation authority for this branch
+## Where to read more
 
 For the current atomic story, use these pages in this order:
 

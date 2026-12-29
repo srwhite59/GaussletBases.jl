@@ -43,8 +43,9 @@ Each axis carries the gausslets of the papers, G̃_i(x) = √u′(x) G(u(x) − 
 
     u(x) = (1/s) sinh⁻¹(x/a) + x/T,    s = √(Z d),    a = d/s.
 
-d is `core_spacing`, and T is `tail_spacing` (default 10 bohr). `s_factor` multiplies s. The spacing at the nucleus is
-(1/d + 1/T)⁻¹, slightly below d (`white_lindsey_atomic_mapping`, `src/foundation/mappings.jl`). For a molecule,
+d is `core_spacing`, and T is `tail_spacing` (default 10 bohr). `s_factor` multiplies s, and for a molecule it also divides
+each a_A. The spacing at the nucleus is (1/d + 1/T)⁻¹, slightly below d (`white_lindsey_atomic_mapping`,
+`src/foundation/mappings.jl`). For a molecule,
 
     u(x) = x/T + Σ_A β_A sinh⁻¹((x − x_A)/a_A),    a_A = √(d/Z_A),    u′(x_A) = 1/d.
 
@@ -71,7 +72,7 @@ up to degree q − 1. The code makes them orthonormal, diagonalizes x, orders th
 positive integral (`_nested_doside_1d`, `cartesian_nested_faces.jl`).
 
 The option `source_span = :mapped_comx` (PQS only) uses 1, ξ, ξ² and Chebyshev polynomials T_k(s) instead, with
-−1 ≤ ξ ≤ 1 and s = 1.5ξ/(1 + ξ²/2). The vectors leave out w, so no combination is constant. For He it gave no gain.
+−1 ≤ ξ ≤ 1 and s = 1.5ξ/(1 + ξ²/2). The vectors leave out w, so no combination is constant.
 
 ## 3. One atom
 
@@ -127,7 +128,8 @@ equal angles (`_nested_diatomic_source_box_dimension_plan`, `cartesian_nested_di
   largest step of the reference. The centers are those of a contraction of the interval without its two end layers.
 - If no number fits, only the upper limit counts. If that fails too, the code takes every site.
 
-The same rule sets the numbers for x and y. They are normally n_s. A different result is not reported.
+The same rule sets the numbers for x and y. They are normally n_s, but the outermost shells can get n_s + 1. The field
+`source_mode_shape` of `terminal_due_diligence` shows them.
 
 ## 8. A White–Lindsey shell
 
@@ -147,8 +149,9 @@ functions are the same as for PQS (`_wl_boundary_stratum_block`, `white_lindsey_
 
 Example: H₂⁺ at R = 2 bohr with d = 0.3, T = 2.8, n_s = 5 and a lattice that reaches 10 bohr beyond the nuclei (Table I
 of the PQS paper). The lattice has 21 × 21 × 29 = 12,789 sites. The basis has 1,285 functions: 275 in the contact core
-of 5 × 5 × 11 sites, 960 in eight shared shells, and 50 in two slabs of one layer at the ends. The table also has 923
-functions for n_s = 4 and 1,999 for n_s = 6.
+of 5 × 5 × 11 sites, 960 in eight shared shells, and 50 in two extension slabs of one layer (Section 5), which are added
+after the first shell. The table also has 923 functions for n_s = 4 and 1,999 for n_s = 6. There the outermost shells start
+from (n_s + 1)³ products, so the formulas with n_s do not give these numbers.
 
 ## 10. Why blocks do not overlap
 

@@ -60,7 +60,7 @@ The radial tutorial remains useful context because the package’s operator and
 quadrature story was established there first, but it is no longer the whole
 ordinary-branch story.
 
-## Documentation authority for this branch
+## Where to read more
 
 For the current ordinary / Cartesian story, use these pages in this order:
 
@@ -119,7 +119,7 @@ The wording discipline for the ordinary line remains:
   3D Qiu-White route, not the old 1D COMX-cleaned surrogate path
 - the public one-center White-Lindsey-style mapping language is now the
   `d`-driven helper documented in [Bases and mappings](../reference/bases_and_mappings.md),
-  not the older fixed-`a` / `count -> s` historical note language
+  not the older `count` and `s`
 - hard pure mapped small-`c` cases remain stress tests
 - `AsinhMapping` is the current working map, not final truth
 

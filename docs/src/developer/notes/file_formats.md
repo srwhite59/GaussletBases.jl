@@ -197,5 +197,5 @@ the integral**. T is not symmetric and changes sign with φ_i or φ_j. The file 
   sets as text. A set starts with `#BASIS SET: <Element> <name>`, a shell with a line like `C    S`, and each primitive
   is a line `exponent coefficient`. The coefficients multiply normalized primitives and need no common scale. The Basis
   Set Exchange writes another header, so change it. **Lines with more than two numbers are skipped without a message.**
-  This drops the contracted s functions of B, C, O, F and Ne in cc-pVDZ. The library reads the first of these: the option
+  This drops the contracted s functions of B, C, O, F and Ne in cc-pVDZ, and of N in cc-pVDZ-uncon. The library reads the first of these: the option
   `basisfile`, the variable `GAUSSLETBASES_BASISSETS_PATH`, this file, `~/BasisSets`.

@@ -83,10 +83,11 @@ For a bond-aligned diatomic, first define one odd `q`-side atom seed box around
 each snapped nuclear grid index. These seed boxes describe direct gausslet
 support near each nucleus; they are not shell-projected PQS sectors.
 
-Do not contract the innermost cube. For one electron in He, with 589 contracted gausslets, replacing the
-5 × 5 × 5 gausslets at the nucleus by 4 × 4 × 4 or 3 × 3 × 3 contracted ones raised the energy by 27 mHa
-and saved only 61 or 98 functions. Both gave the same energy, because the fourth function on each axis is
-odd about the nucleus and a 1s orbital does not use it.
+Do not contract the innermost cube. In a test of 2026 for one electron in He, with 589 contracted
+gausslets and the s Gaussians of cc-pVTZ, the 5 × 5 × 5 gausslets at the nucleus were replaced by
+4 × 4 × 4 or 3 × 3 × 3 contracted ones. This raised the energy by 27 mHa and saved only 61 or 98
+functions. Both gave the same energy, because the fourth function on each axis is odd about the nucleus
+and a 1s orbital does not use it.
 
 If the two seed boxes overlap, touch, or have a bond-axis gap shorter than `q`,
 the direct molecular core is the discrete hull of the two seed boxes:

@@ -187,5 +187,3 @@ Guidelines:
 - keep any step references accurate; do not require one comment per operation
 - prefer boundary-level backlinks over comment density
 - use this page for the trusted radial build/extents contract
-- keep cache-policy or milestone numerics in supporting notes rather than
-  growing this page into a status log

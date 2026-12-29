@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Added
+- `cartesian_collinear_working_basis` and `cartesian_collinear_operators`: a nested basis and its matrices for any
+  number of nuclei on the z axis, such as a row of hydrogen atoms.
+- `coiflet_angular_profile`: another choice of localized functions on a sphere, which integrate low polynomials like a
+  point. `evaluate_angular_basis` gives the values of the functions on a sphere in any direction.
+- `cubature_sphere_point_set` and `cubature_sphere_point_set_names`: 15 sets of points on the sphere with positive
+  weights that integrate all harmonics up to a stated degree exactly.
+- `atomic_contact_integrals`, `materialize_atomic_contact_integrals` and `write_atomic_contact_integrals_jld2`: the
+  integrals of φ_i² φ_j² and φ_i³ φ_j for an atom in angular gausslets.
+
+### Numbers that change
+- Radial integrals of 1/r are taken panel by panel, up to the kink at equal radii. Version 0.2.1 summed over grid points.
+  Its Hartree–Fock energies in a fine basis are too high, by 0.3 µHa for He, 0.6 for Li, 1.0 for Be and 7.9 for Ne. A
+  radial grid of your own still gets the sum.
+- Residual Gaussians are kept if their eigenvalue is above 10⁻⁸, before above 10⁻⁶. So a basis can hold a few more
+  functions, and its energy can move by some millihartree. C₂ at R = 2.35 bohr with `ns = 5` goes from 2,119 to 2,121
+  functions, and its Hartree–Fock energy rises by 2.6 mHa.
+
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
   They replace the earlier rules, permits, roles and logs.

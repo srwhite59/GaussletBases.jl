@@ -57,6 +57,11 @@ nobody has confirmed since. All times were measured once.
 - **Equal overlaps do not mean equal functions.** A radial basis with all lengths doubled has the
   same overlap matrix to 10⁻¹⁵, but r² of its first function is 0.68 instead of 0.17 bohr². Later
   operators must use the function values stored with the Hamiltonian, not a rebuilt basis.
+- **Give a stored result a key that names everything it depends on.** Two reviews of 2026 stopped
+  such errors before use. Stored angular matrices were found by the points alone, so the same points
+  with other weights gave the old matrices, with an error of 0.022. Now the key holds the weights
+  too (`ShellLocalAngularProfileKey`). And stored tables of one-dimensional integrals were reused
+  without a comparison of the centers and exponents of their Gaussians.
 - **Injected harmonics are a subspace, not the first few functions.** Of 12 functions on a shell,
   each has a squared overlap of 1/12 with ``Y_{00}``. Project with `injected_overlap`.
 
@@ -73,7 +78,7 @@ nobody has confirmed since. All times were measured once.
   signs one self-repulsion came out as 18 Ha (reported).
 - **Use w when you fit polynomials.** On an orthonormal gausslet the polynomial f has the
   coefficient ``w_i f(x_i)``. `_nested_ordinary_retained_span` uses this. As of December 2026 the
-  option `source_span = :mapped_comx` leaves out w, and in a small model it loses 1 to 9 percent of
+  option `source_span = :mapped_comx` leaves out w, and in a small model it loses up to 9 percent of
   a constant function. So the comparison for He that judged this option worse proves nothing.
 - **Make a box equally deep in all directions, in bohr.** The end of the box must be as far from the
   outer nucleus as the side is from the axis. Equal numbers of grid layers are not equal distances.
@@ -144,14 +149,17 @@ nobody has confirmed since. All times were measured once.
   Eigenvectors are also not unique. Rounding turned x and y partners in C₂ by 17 degrees.
 - **Leave out functions until no tiny overlap eigenvalue remains, or stop (rule 23).** A raised
   eigenvalue hides a function that is not normalized. `check_residual_gaussian_metric` stops at
-  negative values. Report the threshold. The default `residual_occupation_cutoff` went from 10⁻⁶ to
-  10⁻⁸ in September 2026. For C₂ at ``n_s = 5`` this moved the Hartree–Fock error from −4.47 to
-  −1.87 mHa, because all functions passed and the code changed to ``S^{-1/2}``.
+  negative values. As of December 2026 four older functions still raise small eigenvalues:
+  `_symmetric_inverse_square_root` (harmless, the stored point sets have none below 0.003),
+  `_generalized_spectrum`, `_generalized_eigensystem` and `_qwrg_stabilize_residual_coefficients`.
+  Report the threshold. The default `residual_occupation_cutoff` went from 10⁻⁶ to 10⁻⁸ in September
+  2026. For C₂ at ``n_s = 5`` this moved the Hartree–Fock error from −4.47 to −1.87 mHa, because all
+  functions passed and the code changed to ``S^{-1/2}``.
 - **Small residual overlaps are differences of numbers near 1.** At an eigenvalue of 10⁻⁸ half of
   the 16 digits are lost. So `_terminal_residual_finalizer` uses function values on one-dimensional
-  grids, QR and SVD. As of December 2026 its memory limits, 12 and 16 GB, are fixed, and Cr₂ exceeds
-  them. With matrices alone, `finalize_residual_gaussian_transform` forms ``D = T_G + X T_A`` and
-  keeps ``D^T D``. Do not multiply it out.
+  grids, QR and SVD. As of December 2026 its memory limits, 12 and 16 GiB, are fixed, and Cr₂
+  exceeds them. With matrices alone, `finalize_residual_gaussian_transform` forms
+  ``D = T_G + X T_A`` and keeps ``D^T D``. Do not multiply it out.
 - **The list of Gaussians matters, not only its span.** Two files for He span the same space, with
   ten and five primitives in the contracted s function. The energies at q = 4 differ by 0.29 mHa.
 - **A Gaussian sum in three dimensions is a sum of products (rule 20).** As of December 2026 one
@@ -160,7 +168,8 @@ nobody has confirmed since. All times were measured once.
   the transfer between bases misses this, because it compares the overlap with itself.
 - **Check that a basis file was read completely.** As of December 2026 the reader in
   `legacy_basis_adapter.jl` skips every shell that lists several contracted functions. cc-pVDZ of B,
-  C, O, F and Ne keeps one s function of three.
+  C, O, F and Ne keeps one s function of three, and the set `cc-pVDZ-uncon` of N loses its
+  contracted ones.
 
 ## Gaussian expansions of 1/r
 
@@ -177,7 +186,7 @@ nobody has confirmed since. All times were measured once.
 | Relative error of 1/r at (bohr) | 45 terms, `:compact` | 135 terms, `:high` |
 |:---|:---|:---|
 | 0.0001 | 0.12 | 7 × 10⁻¹⁴ |
-| 0.001 to 50 | at most 5 × 10⁻⁷ | at most 1 × 10⁻¹³ |
+| 0.001 to 50 | at most 5.2 × 10⁻⁷ | at most 1 × 10⁻¹³ |
 | 100 | 2 × 10⁻⁵ | 2 × 10⁻¹³ |
 | 200 | 0.09 | 4 × 10⁻¹³ |
 | 300 | 0.51 | 5 × 10⁻¹² |
@@ -205,7 +214,9 @@ nobody has confirmed since. All times were measured once.
   that chosen integrals come out exactly. It has many more unknowns than conditions, for Cr₂ once
   120,435 against 21 (reported). Without a cutoff for small singular values one test changed V by
   507 and left a residual of 9 × 10⁻¹⁶. `_egoi_svd_delta_matrix` now has the cutoff. Look at the
-  size of the change, and test orbitals that were not fitted.
+  size of the change, and test orbitals that were not fitted. Compute the exact integrals with the
+  same expansion of 1/r as V (rule 22). `gaussian_coulomb_pair_matrix` takes 45 terms unless you
+  give it another one.
 
 ## Hydrogen chains
 
@@ -236,7 +247,10 @@ nobody has confirmed since. All times were measured once.
 
 - **Compare energies in the same basis.** Compare PQS with WL without residual Gaussians first,
   because these hide the difference. Give the box, the spacings and the number of functions with
-  every energy. Along a curve, a new number of grid points or residual Gaussians makes a step.
+  every energy.
+- **Use one parent grid along a curve.** A new number of grid points or residual Gaussians makes a
+  step. So take the grid of the largest distance for all points, or choose the box from the largest
+  distance plus the padding. Leave out a point where the number of functions changes.
 - **Make sure the two sides are independent.** An H₂ energy called PQS agreed with WL to 3 × 10⁻¹²
   Ha, because it was made from the WL coefficients. That basis had 463 functions. The real PQS basis
   has 471, and its energy is 22 µHa lower (reported).
@@ -257,3 +271,8 @@ nobody has confirmed since. All times were measured once.
   A constant V stays constant under contraction. V between two shells has ``(L+1)^2`` nonzero
   singular values if the sum stops at L. A shift by part of a grid spacing hardly changes an energy.
   The number of functions is the one you expected, and no matrix depends on the number of electrons.
+  V has no negative eigenvalue. An error in June 2026 gave −6.79. The largest eigenvalues of the
+  kinetic matrix fit the finest spacing. The density of the 1s orbital of He⁺ repels itself with
+  5Z/8 = 1.25 Ha. This check found an error that gave He −2.046 instead of −2.394 Ha in a small
+  basis (reported). For two equal atoms the basis must go into itself when the atoms are exchanged.
+  An H₂ basis of March 2026 did not, and only a picture showed it.
