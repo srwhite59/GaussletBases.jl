@@ -118,9 +118,18 @@ end
         @test_throws "cartesian_collinear_working_basis" cartesian_residual_gto_mwg_system(system; basis,
             supplement = supplement(fill("cc-pVDZ", length(system.atom_symbols))...))
     end
+    atom_settings = (; q = 3, core_spacing = 0.6, radius = 5.0)
+    @test_throws "cartesian_collinear_working_basis" cartesian_base_hamiltonian(lithium_hydride; basis = atom_settings)
     hydrogen = molecule(["H", "H"], [1.0, 1.0], [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)])
     @test_throws "same Gaussian set" cartesian_residual_gto_mwg_system(hydrogen; basis, supplement = supplement("cc-pVDZ", "cc-pVTZ"))
-    @test_throws "leave q out" cartesian_collinear_working_basis([-1.5, 1.5], [3.0, 1.0]; q = 3, expansion = coulomb_gaussian_expansion())
+    row(; settings...) = cartesian_collinear_working_basis([-1.5, 1.5], [1.0, 1.0]; settings...)
+    expansion = coulomb_gaussian_expansion()
+    @test_throws "leave q out" cartesian_collinear_working_basis([-1.5, 1.5], [3.0, 1.0]; q = 3, expansion)
+    @test_throws "needs core_spacing, transverse_spacing, padding_transverse" row(; padding_parallel = 4.0, core_side = 3,
+        angular_reference_count = 3, outer_face_count = 3, tail_spacing = 2.8, angular_resolution_scale = 1.4, expansion)
+    small = row(; q = 3, padding_parallel = 4.0, padding_transverse = 4.0, expansion)
+    @test_throws "that the basis was made with" cartesian_collinear_operators(small, [-1.5, 1.5], [1.0, 1.0];
+        expansion = coulomb_gaussian_expansion(doacc = false))
 
     hamiltonian = CartesianIDAHamiltonian(ones(1, 1), [-ones(1, 1)], ones(1, 1), 1, 1; nuclear_charges = [2.0],
         nuclear_positions = [(0.0, 0.0, 0.0)])

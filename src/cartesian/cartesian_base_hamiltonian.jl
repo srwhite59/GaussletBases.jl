@@ -215,13 +215,12 @@ function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
             reference_spacing = _cartesian_base_get_positive(basis, :reference_spacing, 1.0),
             tail_spacing = _cartesian_base_get_positive(basis, :tail_spacing, 10.0)))
     elseif length(symbols) == 2
-        basis_parts = _cartesian_base_diatomic_basis_parts(basis)
         symbols[1] == symbols[2] && charges[1] == charges[2] ||
             throw(ArgumentError("two atoms must be equal here. $_CALL_FOR_OTHER_NUCLEI"))
         all(location -> location[1] == 0.0 && location[2] == 0.0, locations) ||
             throw(ArgumentError("two atoms must lie on the z axis, with x = y = 0"))
         locations[1][3] != locations[2][3] || throw(ArgumentError("both atoms are at the same place"))
-        return merge(base, (; kind = :h2), basis_parts)
+        return merge(base, (; kind = :h2), _cartesian_base_diatomic_basis_parts(basis))
     end
     throw(ArgumentError("this call takes one atom at (0, 0, 0), or two equal atoms on the z axis. $_CALL_FOR_OTHER_NUCLEI"))
 end
@@ -1539,6 +1538,10 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
         isnothing(tail_spacing) && (tail_spacing = 2.8)
         isnothing(outer_face_count) && (outer_face_count = q)
     end
+    settings = (; core_spacing, transverse_spacing, padding_parallel, padding_transverse, core_side, angular_reference_count,
+        outer_face_count, tail_spacing, angular_resolution_scale)
+    any(isnothing, settings) &&
+        throw(ArgumentError("without q this call also needs $(join([k for (k, v) in pairs(settings) if isnothing(v)], ", "))"))
     for value in (core_spacing, transverse_spacing, padding_parallel,
         padding_transverse, tail_spacing, angular_resolution_scale)
         value isa Real && isfinite(Float64(value)) && Float64(value) > 0 ||

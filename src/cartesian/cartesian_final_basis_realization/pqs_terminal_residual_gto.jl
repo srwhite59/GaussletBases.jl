@@ -7,13 +7,10 @@ _r3_require_close(block, reference, label) = norm(block - reference, Inf) <= 1.0
 _r3_moment_ok(matrix, dims) = size(matrix) == dims && all(isfinite, matrix) && norm(matrix - transpose(matrix), Inf) <= 1.0e-10
 function _r3_validate_pgdg_expansion(bundles, expansion)
     expansion isa getfield(_GB_PARENT, :CoulombGaussianExpansion) ||
-        throw(ArgumentError("R3 requires a producer-owned Coulomb expansion"))
+        throw(ArgumentError("expansion must be a sum for 1/r from coulomb_gaussian_expansion"))
     pgdg = Tuple(_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
-    for (axis_name, axis) in zip((:x, :y, :z), pgdg)
-        length(axis.exponents) == length(expansion) &&
-            axis.exponents == expansion.exponents ||
-            throw(ArgumentError("R3 $(axis_name)-axis Coulomb exponent sequence mismatch"))
-    end
+    all(axis -> axis.exponents == expansion.exponents, pgdg) ||
+        throw(ArgumentError("expansion is not the sum for 1/r that the basis was made with. Use the same one in both calls"))
     return pgdg
 end
 function _r3_validate_residual_contract(
@@ -24,39 +21,39 @@ function _r3_validate_residual_contract(
 )
     nG, nR = Int(base_dimension), residual.residual_dimension
     residual.base_dimension == nG ||
-        throw(DimensionMismatch("R3 residual base dimension mismatch"))
+        throw(DimensionMismatch("residual base dimension mismatch"))
     length(residual.candidate_labels) == residual.candidate_count &&
         length(residual.candidate_owner_indices) == residual.candidate_count &&
         length(residual.candidate_centers) == residual.candidate_count ||
-        throw(DimensionMismatch("R3 residual candidate metadata count mismatch"))
+        throw(DimensionMismatch("residual candidate metadata count mismatch"))
     residual.residual_dimension == length(residual.residual_labels) ||
-        throw(DimensionMismatch("R3 residual label count mismatch"))
+        throw(DimensionMismatch("residual label count mismatch"))
     length(residual.residual_source_owner_indices) == nR &&
         length(residual.residual_occupations) == nR &&
         sum(residual.owner_retained_counts) == nR ||
-        throw(DimensionMismatch("R3 residual owner-local metadata count mismatch"))
+        throw(DimensionMismatch("residual owner-local metadata count mismatch"))
     all(>(residual.occupation_cutoff), residual.residual_occupations) ||
-        throw(ArgumentError("R3 retained residual occupations must exceed the cutoff"))
-    _r3_require_size(residual.T_G, (nG, nR), "R3 residual T_G shape mismatch")
-    _r3_require_size(residual.T_A, (residual.candidate_count, nR), "R3 residual T_A shape mismatch")
+        throw(ArgumentError("retained residual occupations must exceed the cutoff"))
+    _r3_require_size(residual.T_G, (nG, nR), "residual T_G shape mismatch")
+    _r3_require_size(residual.T_A, (residual.candidate_count, nR), "residual T_A shape mismatch")
     if !isnothing(supplement)
         residual.candidate_count == length(supplement.orbitals) ||
-            throw(DimensionMismatch("R3 residual candidate count mismatch"))
+            throw(DimensionMismatch("residual candidate count mismatch"))
         residual.candidate_labels == CRG.residual_gaussian_candidate_labels(supplement) ||
-            throw(ArgumentError("R3 residual candidate labels do not match supplement"))
+            throw(ArgumentError("residual candidate labels do not match supplement"))
         residual.candidate_centers == CRG.residual_gaussian_candidate_centers(supplement) ||
-            throw(ArgumentError("R3 residual candidate centers do not match supplement"))
+            throw(ArgumentError("residual candidate centers do not match supplement"))
     end
     locations = CRG.residual_gaussian_float_centers(atom_locations)
     for (index, owner) in pairs(residual.candidate_owner_indices)
         1 <= owner <= length(locations) ||
-            throw(ArgumentError("R3 residual candidate owner index is out of range"))
+            throw(ArgumentError("residual candidate owner index is out of range"))
         locations[owner] == residual.candidate_centers[index] ||
-            throw(ArgumentError("R3 residual candidate owner center mismatch"))
+            throw(ArgumentError("residual candidate owner center mismatch"))
     end
     for owner in residual.residual_source_owner_indices
         1 <= owner <= length(locations) ||
-            throw(ArgumentError("R3 residual source owner index is out of range"))
+            throw(ArgumentError("residual source owner index is out of range"))
     end
     return nothing
 end
@@ -65,29 +62,29 @@ _r3_validate_residual_contract(basis::CartesianTerminalBasisRealization,
         basis.final_dimension, supplement, residual, atom_locations)
 function _r3_validate_augmented_operator_dimensions(operators, base_hamiltonian, residual, center_count)
     nG, n = residual.base_dimension, residual.base_dimension + residual.residual_dimension
-    length(operators.nuclear_attraction_unit_by_center) == center_count || throw(DimensionMismatch("R3 augmented unit nuclear center count mismatch"))
+    length(operators.nuclear_attraction_unit_by_center) == center_count || throw(DimensionMismatch("augmented unit nuclear center count mismatch"))
     for matrix in (operators.kinetic, operators.nuclear_attraction_unit_by_center...)
-        _r3_require_size(matrix, (n, n), "R3 augmented operator dimension mismatch")
+        _r3_require_size(matrix, (n, n), "augmented operator dimension mismatch")
     end
     if CRG.injected_dimension(residual) == 0
-        _r3_require_close(view(operators.kinetic, 1:nG, 1:nG), base_hamiltonian.kinetic, "R3 augmented kinetic G-G block mismatch")
+        _r3_require_close(view(operators.kinetic, 1:nG, 1:nG), base_hamiltonian.kinetic, "augmented kinetic G-G block mismatch")
         for (matrix, base) in zip(operators.nuclear_attraction_unit_by_center,
                                   base_hamiltonian.nuclear_attraction_unit_by_center)
-            _r3_require_close(view(matrix, 1:nG, 1:nG), base, "R3 augmented unit nuclear G-G block mismatch")
+            _r3_require_close(view(matrix, 1:nG, 1:nG), base, "augmented unit nuclear G-G block mismatch")
         end
     end
     for matrix in (operators.position.x, operators.position.y, operators.position.z,
                    operators.x2.x, operators.x2.y, operators.x2.z)
-        _r3_moment_ok(matrix, (n, n)) || throw(ArgumentError("R3 augmented moment matrix invalid"))
+        _r3_moment_ok(matrix, (n, n)) || throw(ArgumentError("augmented moment matrix invalid"))
     end
     return nothing
 end
 function _r3_validate_base_hamiltonian(base_hamiltonian, residual)
     nG, center_count = residual.base_dimension, length(base_hamiltonian.nuclear_charges)
-    _r3_require_size(base_hamiltonian.nuclear_positions, (center_count, 3), "R3-B base Hamiltonian center metadata mismatch")
-    length(base_hamiltonian.nuclear_attraction_unit_by_center) == center_count || throw(DimensionMismatch("R3-B base Hamiltonian unit nuclear count mismatch"))
+    _r3_require_size(base_hamiltonian.nuclear_positions, (center_count, 3), "base Hamiltonian center metadata mismatch")
+    length(base_hamiltonian.nuclear_attraction_unit_by_center) == center_count || throw(DimensionMismatch("base Hamiltonian unit nuclear count mismatch"))
     for matrix in (base_hamiltonian.electron_electron_ida, base_hamiltonian.kinetic, base_hamiltonian.nuclear_attraction_unit_by_center...)
-        _r3_require_size(matrix, (nG, nG), "R3-B base Hamiltonian matrix dimension mismatch")
+        _r3_require_size(matrix, (nG, nG), "base Hamiltonian matrix dimension mismatch")
     end
     return center_count
 end
@@ -130,10 +127,10 @@ end
 function _r3_supplement_owner_counts(residual, center_count)
     counts = zeros(Int, center_count)
     length(residual.candidate_owner_indices) == residual.candidate_count ||
-        throw(DimensionMismatch("R3 supplement owner count mismatch"))
+        throw(DimensionMismatch("supplement owner count mismatch"))
     for owner in residual.candidate_owner_indices
         1 <= owner <= center_count ||
-            throw(ArgumentError("R3 supplement owner index out of range"))
+            throw(ArgumentError("supplement owner index out of range"))
         counts[owner] += 1
     end
     return counts
@@ -150,11 +147,11 @@ function write_pqs_terminal_residual_gto_augmented_hamiltonian(
 )
     Hamiltonian = getfield(_GB_PARENT, :CartesianIDAHamiltonian)
     hamiltonian isa Hamiltonian{Float64} ||
-        throw(ArgumentError("R3 augmented artifact writer requires CartesianIDAHamiltonian{Float64}"))
-    residual.residual_injection_cutoff <= 0 || throw(ArgumentError("R3 augmented artifact writer does not support injected residual sectors"))
+        throw(ArgumentError("augmented artifact writer requires CartesianIDAHamiltonian{Float64}"))
+    residual.residual_injection_cutoff <= 0 || throw(ArgumentError("augmented artifact writer does not support injected residual sectors"))
     augmented_dimension = size(hamiltonian.kinetic, 1)
     augmented_dimension == residual.base_dimension + residual.residual_dimension ||
-        throw(DimensionMismatch("R3 augmented artifact dimension mismatch"))
+        throw(DimensionMismatch("augmented artifact dimension mismatch"))
     basis_labels = String[String(label) for label in basis_by_center]
     owner_counts = _r3_supplement_owner_counts(residual, length(basis_labels))
     values = (;
@@ -722,7 +719,7 @@ function _r3a_centered_factor_terms(axis, expansion, center)
 end
 
 function pqs_terminal_residual_gto_augmented_products(basis::CartesianTerminalBasisRealization, bundles, parent_basis_object, supplement, residual::CartesianTerminalResidualGTOAugmentation, atom_locations, nuclear_charges; expansion, supplement_blocks = nothing, base_kinetic = nothing)
-    length(atom_locations) == length(nuclear_charges) || throw(DimensionMismatch("R3-A atom location count must match nuclear charges"))
+    length(atom_locations) == length(nuclear_charges) || throw(DimensionMismatch("atom location count must match nuclear charges"))
     _r3_validate_residual_contract(basis, supplement, residual, atom_locations)
     _r3_validate_pgdg_expansion(bundles, expansion)
     supplement_blocks_value = isnothing(supplement_blocks) ?
@@ -744,7 +741,7 @@ function pqs_terminal_residual_gto_augmented_products(basis::CartesianTerminalBa
         scratch_GG
     else
         _r3_require_size(base_kinetic, (basis.final_dimension, basis.final_dimension),
-            "R3 trusted base kinetic dimension mismatch")
+            "trusted base kinetic dimension mismatch")
         base_kinetic
     end
     kinetic = CRG.transform_augmented_operator(kinetic_GG,
@@ -779,12 +776,12 @@ function pqs_terminal_residual_gto_augmented_products(basis::CartesianTerminalBa
 end
 
 function pqs_terminal_residual_gto_augmented_unit_nuclear(basis::CartesianTerminalBasisRealization, bundles, residual::CartesianTerminalResidualGTOAugmentation, atom_locations, nuclear_charges, augmented_products; expansion, base_unit_nuclear = nothing)
-    length(atom_locations) == length(nuclear_charges) || throw(DimensionMismatch("R3-A atom location count must match nuclear charges"))
+    length(atom_locations) == length(nuclear_charges) || throw(DimensionMismatch("atom location count must match nuclear charges"))
     _r3_validate_residual_contract(basis, nothing, residual, atom_locations)
     recompute_unit_GG = isnothing(base_unit_nuclear)
     if !recompute_unit_GG
         length(base_unit_nuclear) == length(atom_locations) ||
-            throw(DimensionMismatch("R3 trusted base unit nuclear center count mismatch"))
+            throw(DimensionMismatch("trusted base unit nuclear center count mismatch"))
     end
     pgdg = _r3_validate_pgdg_expansion(bundles, expansion)
     supplement_blocks_value = augmented_products.supplement_blocks
@@ -804,7 +801,7 @@ function pqs_terminal_residual_gto_augmented_unit_nuclear(basis::CartesianTermin
         else
             matrix = base_unit_nuclear[center_index]
             _r3_require_size(matrix, (basis.final_dimension, basis.final_dimension),
-                "R3 trusted base unit nuclear dimension mismatch")
+                "trusted base unit nuclear dimension mismatch")
             matrix
         end
         U_GA = supplement_blocks_value.mixed.nuclear[center_index]

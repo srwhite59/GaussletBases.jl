@@ -51,7 +51,7 @@ A single atom sits at (0, 0, 0). For an atom, `radius` takes the place of the tw
 | `core_spacing` | distance between neighbors at a nucleus, in bohr | 1.2/(Z(q − 1)) for odd q, 1.2/(Zq) for even q |
 | `xmax_parallel` | from the middle of the molecule to the end of the lattice, along the axis | half the bond length plus 6 to 10 bohr |
 | `xmax_transverse`, `radius` | the same across the axis, or for an atom | 6 to 10 bohr |
-| `tail_spacing` | distance between neighbors far from the nuclei, 10 bohr if not given | leave it. The papers use 2.8. For H₂ at q = 5 that takes 30 percent more functions and lowers the exact error from 0.65 to 0.51 mHa. |
+| `tail_spacing` | limit of the distance between neighbors very far out, 10 bohr if not given | leave it. The papers use 2.8. For H₂ at q = 5 that takes 30 percent more functions and lowers the exact error from 0.65 to 0.51 mHa. |
 | `nesting` | the kind of shells: `:pqs` (not given), or `:wl` for White–Lindsey shells | leave it |
 
 For the Gaussians, `basis_by_center` names a basis set for each nucleus, and `lmax` is the largest angular momentum that is taken from

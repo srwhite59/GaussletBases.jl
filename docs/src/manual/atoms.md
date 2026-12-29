@@ -107,13 +107,13 @@ steps with `maxiter`.
 
 The paper has the atoms from Li to Ne in its Table I. All these energies agree with it to 0.001 mHa.
 
-**A partly filled p shell needs `lmax = 3`.** In B, C, O and F the density is not round. With `lmax = 1` their energies are 4 to 5 mHa too
-high, and with `lmax = 2` those of O and F still 1.4 mHa.
+**A partly filled p shell needs `lmax = 3`,** unless it is half filled, as in N. In B, C, O and F the density is not round. With `lmax = 1`
+their energies are 4 to 5 mHa too high, and with `lmax = 2` those of O and F still 1.4 mHa.
 
 **The call can miss the lowest state.** It starts from a round atom, and the energy never rises from one step to the next. For the atoms up
 to Ca this leads to the known ground state. With a partly filled d shell, as in Ti, the call can end in an excited state, and it prints a
-warning. For Be there is a state 0.3 mHa lower, in which the two spins have different densities. The call keeps the closed shells, as the
-paper does.
+warning. For Be and Ca there are states 0.3 and 0.1 mHa lower, in which the two spins have different densities. The call keeps the closed
+shells, as the paper does for Be.
 
 ## Two electrons exactly
 
