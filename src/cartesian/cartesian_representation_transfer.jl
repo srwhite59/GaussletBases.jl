@@ -163,22 +163,6 @@ function _cartesian_coefficients_matrix(source_coefficients::AbstractMatrix{<:Re
     return Matrix{Float64}(source_coefficients)
 end
 
-function _cartesian_basis_projector_with_stage_timings(
-    source::CartesianBasisRepresentation3D,
-    target::CartesianBasisRepresentation3D,
-)
-    overlap_result =
-        _cartesian_uses_exact_mixed_raw_cross_overlap(target, source) ?
-        _cartesian_mixed_raw_cross_overlap_with_stage_timings(target, source) :
-        (matrix = Matrix{Float64}(cross_overlap(target, source)), stage_timings = nothing)
-    diagnostics = CartesianBasisTransferDiagnostics(source.metadata.final_dimension, target.metadata.final_dimension,
-        _cartesian_transfer_path(source, target), nothing)
-    return (
-        projector = CartesianBasisProjector3D(overlap_result.matrix, diagnostics),
-        stage_timings = overlap_result.stage_timings,
-    )
-end
-
 """
     basis_projector(
         source::CartesianBasisRepresentation3D,
@@ -202,7 +186,8 @@ function basis_projector(
     source::CartesianBasisRepresentation3D,
     target::CartesianBasisRepresentation3D,
 )
-    return _cartesian_basis_projector_with_stage_timings(source, target).projector
+    return CartesianBasisProjector3D(cross_overlap(target, source), CartesianBasisTransferDiagnostics(
+        source.metadata.final_dimension, target.metadata.final_dimension, _cartesian_transfer_path(source, target), nothing))
 end
 
 function _cartesian_transfer_coefficients(
@@ -281,16 +266,11 @@ function transfer_orbitals(
                 "materialize_projector=false currently requires an exact mixed-raw Cartesian transfer path",
             ),
         )
-        source_coefficients_matrix = _cartesian_coefficients_matrix(source_coefficients)
-        transfer_result = _cartesian_mixed_raw_cross_apply_with_stage_timings(
-            target,
-            source,
-            source_coefficients_matrix,
-        )
-        coefficients = _cartesian_finalize_transferred_coefficients(source_coefficients, transfer_result.coefficients)
+        transferred = _cartesian_mixed_raw_cross_apply(target, source, _cartesian_coefficients_matrix(source_coefficients))
+        coefficients = _cartesian_finalize_transferred_coefficients(source_coefficients, transferred)
         return CartesianOrbitalTransferResult(coefficients, nothing, CartesianBasisTransferDiagnostics(
             source.metadata.final_dimension, target.metadata.final_dimension, _cartesian_transfer_path(source, target),
-            _cartesian_kept_norm(source_coefficients, transfer_result.coefficients)))
+            _cartesian_kept_norm(source_coefficients, transferred)))
     end
     projector = basis_projector(source, target)
     return transfer_orbitals(source_coefficients, projector)

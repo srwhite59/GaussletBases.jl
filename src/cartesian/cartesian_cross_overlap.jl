@@ -75,17 +75,6 @@ function _cartesian_factorized_parent_basis(
     )
 end
 
-function _cartesian_optional_factorized_parent_basis(
-    representation::CartesianBasisRepresentation3D,
-)
-    try
-        return _cartesian_factorized_parent_basis(representation)
-    catch err
-        _nested_factorized_basis_optional_failure(err) || rethrow()
-        return nothing
-    end
-end
-
 function _cartesian_factorized_axis_cross_table(
     left_functions::AbstractMatrix{<:Real},
     left_axis::BasisRepresentation1D,
@@ -100,180 +89,24 @@ function _cartesian_factorized_axis_cross_table(
     return table
 end
 
-Base.@kwdef mutable struct _CartesianCrossOverlapStageTimer
-    factorized_parent_ns::Int = 0
-    axis_cross_table_ns::Int = 0
-    cartesian_cartesian_block_ns::Int = 0
-    cartesian_supplement_block_ns::Int = 0
-    supplement_supplement_block_ns::Int = 0
-    final_contraction_ns::Int = 0
-end
-
-function _cartesian_time_stage!(
-    f::F,
-    timer::_CartesianCrossOverlapStageTimer,
-    field::Symbol,
-) where {F}
-    start_ns = time_ns()
-    value = f()
-    elapsed_ns = Int(time_ns() - start_ns)
-    setfield!(timer, field, getfield(timer, field) + elapsed_ns)
-    return value
-end
-
-function _cartesian_cross_overlap_stage_timings(
-    timer::_CartesianCrossOverlapStageTimer,
-    axis_cross_tables = nothing,
-)
-    return (
-        factorized_parent_seconds = timer.factorized_parent_ns / 1.0e9,
-        axis_cross_table_seconds = timer.axis_cross_table_ns / 1.0e9,
-        axis_cross_tables = axis_cross_tables,
-        cartesian_cartesian_block_seconds = timer.cartesian_cartesian_block_ns / 1.0e9,
-        cartesian_supplement_block_seconds = timer.cartesian_supplement_block_ns / 1.0e9,
-        supplement_supplement_block_seconds = timer.supplement_supplement_block_ns / 1.0e9,
-        final_contraction_seconds = timer.final_contraction_ns / 1.0e9,
-        total_seconds =
-            (
-                timer.factorized_parent_ns +
-                timer.axis_cross_table_ns +
-                timer.cartesian_cartesian_block_ns +
-                timer.cartesian_supplement_block_ns +
-                timer.supplement_supplement_block_ns +
-                timer.final_contraction_ns
-            ) / 1.0e9,
-    )
-end
-
-function _cartesian_factorized_axis_cross_table_with_stage_timings(
-    left_functions::AbstractMatrix{<:Real},
-    left_axis::BasisRepresentation1D,
-    right_functions::AbstractMatrix{<:Real},
-    right_axis::BasisRepresentation1D,
-)
-    basis_cross_start_ns = time_ns()
-    basis_cross = _basis_cross_overlap_1d(left_axis, right_axis)
-    basis_cross_seconds = (time_ns() - basis_cross_start_ns) / 1.0e9
-
-    left_contract_start_ns = time_ns()
-    scratch = Matrix{Float64}(undef, size(left_functions, 2), size(basis_cross, 2))
-    mul!(scratch, transpose(left_functions), basis_cross)
-    left_contract_seconds = (time_ns() - left_contract_start_ns) / 1.0e9
-
-    right_contract_start_ns = time_ns()
-    table = Matrix{Float64}(undef, size(left_functions, 2), size(right_functions, 2))
-    mul!(table, scratch, right_functions)
-    right_contract_seconds = (time_ns() - right_contract_start_ns) / 1.0e9
-
-    return (
-        table = table,
-        timings = (
-            basis_cross_overlap_seconds = basis_cross_seconds,
-            left_dictionary_contraction_seconds = left_contract_seconds,
-            right_dictionary_contraction_seconds = right_contract_seconds,
-            reused_from = nothing,
-            total_seconds =
-                basis_cross_seconds + left_contract_seconds + right_contract_seconds,
-        ),
-    )
-end
-
-function _cartesian_same_axis_cross_table_work(
-    left_axis_a::BasisRepresentation1D,
-    left_functions_a::AbstractMatrix{<:Real},
-    right_axis_a::BasisRepresentation1D,
-    right_functions_a::AbstractMatrix{<:Real},
-    left_axis_b::BasisRepresentation1D,
-    left_functions_b::AbstractMatrix{<:Real},
-    right_axis_b::BasisRepresentation1D,
-    right_functions_b::AbstractMatrix{<:Real},
-)
-    return _structural_isequal(left_axis_a.metadata, left_axis_b.metadata) &&
-           _structural_isequal(right_axis_a.metadata, right_axis_b.metadata) &&
-           isequal(left_functions_a, left_functions_b) &&
-           isequal(right_functions_a, right_functions_b)
-end
-
+# The three one-dimensional overlap tables. Equal axes share one.
 function _cartesian_factorized_axis_cross_tables(
     left::CartesianBasisRepresentation3D,
     right::CartesianBasisRepresentation3D,
     left_factorized::_CartesianNestedFactorizedBasis3D,
     right_factorized::_CartesianNestedFactorizedBasis3D,
 )
-    function _reused_axis_result(table, axis::Symbol)
-        return (
-            table = table,
-            timings = (
-                basis_cross_overlap_seconds = 0.0,
-                left_dictionary_contraction_seconds = 0.0,
-                right_dictionary_contraction_seconds = 0.0,
-                reused_from = axis,
-                total_seconds = 0.0,
-            ),
-        )
-    end
-
-    x = _cartesian_factorized_axis_cross_table_with_stage_timings(
-        left_factorized.x_functions,
-        left.axis_representations.x,
-        right_factorized.x_functions,
-        right.axis_representations.x,
+    x, y, z = (
+        (left_factorized.x_functions, left.axis_representations.x, right_factorized.x_functions, right.axis_representations.x),
+        (left_factorized.y_functions, left.axis_representations.y, right_factorized.y_functions, right.axis_representations.y),
+        (left_factorized.z_functions, left.axis_representations.z, right_factorized.z_functions, right.axis_representations.z),
     )
-    y =
-        if _cartesian_same_axis_cross_table_work(
-            left.axis_representations.x,
-            left_factorized.x_functions,
-            right.axis_representations.x,
-            right_factorized.x_functions,
-            left.axis_representations.y,
-            left_factorized.y_functions,
-            right.axis_representations.y,
-            right_factorized.y_functions,
-        )
-            _reused_axis_result(x.table, :x)
-        else
-            _cartesian_factorized_axis_cross_table_with_stage_timings(
-                left_factorized.y_functions,
-                left.axis_representations.y,
-                right_factorized.y_functions,
-                right.axis_representations.y,
-            )
-        end
-    z =
-        if _cartesian_same_axis_cross_table_work(
-            left.axis_representations.x,
-            left_factorized.x_functions,
-            right.axis_representations.x,
-            right_factorized.x_functions,
-            left.axis_representations.z,
-            left_factorized.z_functions,
-            right.axis_representations.z,
-            right_factorized.z_functions,
-        )
-            _reused_axis_result(x.table, :x)
-        elseif _cartesian_same_axis_cross_table_work(
-            left.axis_representations.y,
-            left_factorized.y_functions,
-            right.axis_representations.y,
-            right_factorized.y_functions,
-            left.axis_representations.z,
-            left_factorized.z_functions,
-            right.axis_representations.z,
-            right_factorized.z_functions,
-        )
-            _reused_axis_result(y.table, :y)
-        else
-            _cartesian_factorized_axis_cross_table_with_stage_timings(
-                left_factorized.z_functions,
-                left.axis_representations.z,
-                right_factorized.z_functions,
-                right.axis_representations.z,
-            )
-        end
-    return (
-        tables = (x = x.table, y = y.table, z = z.table),
-        timings = (x = x.timings, y = y.timings, z = z.timings),
-    )
+    same(a, b) = isequal(a[1], b[1]) && isequal(a[3], b[3]) &&
+        _structural_isequal(a[2].metadata, b[2].metadata) && _structural_isequal(a[4].metadata, b[4].metadata)
+    table_x = _cartesian_factorized_axis_cross_table(x...)
+    table_y = same(x, y) ? table_x : _cartesian_factorized_axis_cross_table(y...)
+    table_z = same(x, z) ? table_x : same(y, z) ? table_y : _cartesian_factorized_axis_cross_table(z...)
+    return (x = table_x, y = table_y, z = table_z)
 end
 
 function _cartesian_factorized_contract_axis_x(
@@ -436,67 +269,19 @@ function _cartesian_same_parent_raw_identity(
     return true
 end
 
-function _cartesian_same_basis_identity(
-    left::CartesianBasisRepresentation3D,
-    right::CartesianBasisRepresentation3D,
-)
-    _cartesian_same_parent_raw_identity(left, right) || return false
-    left.metadata.basis_kind == right.metadata.basis_kind || return false
-    left.metadata.axis_sharing == right.metadata.axis_sharing || return false
-    left.metadata.final_dimension == right.metadata.final_dimension || return false
-    isequal(left.metadata.working_box, right.metadata.working_box) || return false
-    isequal(left.metadata.basis_labels, right.metadata.basis_labels) || return false
-    isequal(left.metadata.basis_centers, right.metadata.basis_centers) || return false
-    isequal(left.metadata.route_metadata, right.metadata.route_metadata) || return false
-    left.contraction_kind == right.contraction_kind || return false
-    isequal(left.coefficient_matrix, right.coefficient_matrix) || return false
-    isequal(left.support_indices, right.support_indices) || return false
-    isequal(left.support_states, right.support_states) || return false
-    return true
+# Overlaps can be computed for a product basis, for a contraction of one, and for one of these with residual Gaussians.
+function _cartesian_supports_exact_hybrid_overlap(representation::CartesianBasisRepresentation3D)
+    kind = representation.metadata.parent_kind
+    kind == :cartesian_product_basis && return true
+    kind == :cartesian_plus_supplement_raw || return false
+    (; cartesian_parent_representation, supplement_representation) = representation.parent_data
+    return cartesian_parent_representation.metadata.parent_kind == :cartesian_product_basis && all(
+        orbital -> orbital.primitive_normalization == :axiswise_normalized_cartesian_gaussian, supplement_representation.orbitals)
 end
 
-function _cartesian_supports_exact_hybrid_overlap(
-    representation::CartesianBasisRepresentation3D,
-)
-    if representation.metadata.parent_kind == :cartesian_product_basis
-        return true
-    elseif representation.metadata.parent_kind == :cartesian_plus_supplement_raw
-        hasproperty(representation.parent_data, :cartesian_parent_representation) || return false
-        hasproperty(representation.parent_data, :supplement_representation) || return false
-        hasproperty(representation.parent_data, :factorized_cartesian_parent_basis) || return false
-        parent_representation = representation.parent_data.cartesian_parent_representation
-        supplement_representation = representation.parent_data.supplement_representation
-        parent_representation isa CartesianBasisRepresentation3D || return false
-        supplement_representation isa CartesianGaussianShellSupplementRepresentation3D || return false
-        parent_representation.metadata.parent_kind == :cartesian_product_basis || return false
-        supplement_representation.supplement_kind in (
-            :atomic_cartesian_shell,
-            :bond_aligned_diatomic_cartesian_shell,
-            :bond_aligned_heteronuclear_cartesian_shell,
-        ) || return false
-        all(
-            orbital -> orbital.primitive_normalization == :axiswise_normalized_cartesian_gaussian,
-            supplement_representation.orbitals,
-        ) || return false
-        return true
-    end
-    return false
-end
-
-function _cartesian_cross_overlap_error(
-    left::CartesianBasisRepresentation3D,
-    right::CartesianBasisRepresentation3D,
-)
-    if left.metadata.parent_kind == :cartesian_plus_supplement_raw ||
-       right.metadata.parent_kind == :cartesian_plus_supplement_raw
-        return ArgumentError(
-            "exact Cartesian cross overlap on hybrid residual-Gaussian representations is currently supported only for the atomic Cartesian-plus-supplement lane with explicit Cartesian parent and supplement orbital representations",
-        )
-    end
-    return ArgumentError(
-        "exact Cartesian cross overlap is not yet implemented for parent kinds :$(left.metadata.parent_kind) and :$(right.metadata.parent_kind)",
-    )
-end
+_cartesian_cross_overlap_error(left, right) = ArgumentError(
+    "overlaps are only calculated for product bases, contractions of them, and these with residual Gaussians made of normalized " *
+    "Gaussians, not for parents of the kinds :$(left.metadata.parent_kind) and :$(right.metadata.parent_kind)")
 
 function _cartesian_parent_state_basis(
     representation::CartesianBasisRepresentation3D,
@@ -565,7 +350,7 @@ function _cartesian_basis_supplement_axis_primitive_cross(
     basis_primitives = collect(primitives(primitive_set(basis)))
     all(primitive -> primitive isa Gaussian, basis_primitives) || throw(
         ArgumentError(
-            "exact hybrid cartesian-supplement overlap currently requires Gaussian 1D primitives on the Cartesian axis representation",
+            "the overlap with Gaussians needs a basis whose one-dimensional functions are sums of Gaussians",
         ),
     )
     center_value =
@@ -719,238 +504,49 @@ function _cartesian_supplement_cross_overlap(
     return matrix
 end
 
-function _cartesian_raw_components(
-    representation::CartesianBasisRepresentation3D,
-)
-    if representation.metadata.parent_kind == :cartesian_product_basis
-        nraw = representation.metadata.final_dimension
-        return (
-            cartesian_representation = representation,
-            supplement_representation = _cartesian_empty_supplement_representation(),
-            raw_to_final = Matrix{Float64}(I, nraw, nraw),
-            factorized_cartesian_parent_basis = _cartesian_factorized_parent_basis(representation),
-        )
-    elseif representation.metadata.parent_kind == :cartesian_plus_supplement_raw
-        _cartesian_supports_exact_hybrid_overlap(representation) || throw(
-            _cartesian_cross_overlap_error(representation, representation),
-        )
-        raw_to_final = representation.coefficient_matrix === nothing ?
-            throw(
-                ArgumentError(
-                    "hybrid Cartesian basis representation requires an explicit raw_to_final coefficient matrix",
-                ),
-            ) :
-            Matrix{Float64}(representation.coefficient_matrix)
-        return (
-            cartesian_representation = representation.parent_data.cartesian_parent_representation,
-            supplement_representation = representation.parent_data.supplement_representation,
-            raw_to_final = raw_to_final,
-            factorized_cartesian_parent_basis =
-                representation.parent_data.factorized_cartesian_parent_basis,
-            exact_cartesian_supplement_overlap =
-                hasproperty(representation.parent_data, :exact_cartesian_supplement_overlap) ?
-                representation.parent_data.exact_cartesian_supplement_overlap : nothing,
-            exact_supplement_overlap =
-                hasproperty(representation.parent_data, :exact_supplement_overlap) ?
-                representation.parent_data.exact_supplement_overlap : nothing,
-        )
-    end
-    throw(_cartesian_cross_overlap_error(representation, representation))
+# A basis with residual Gaussians in parts: its gausslets, its Gaussians, and the matrix that makes the final functions of both.
+function _cartesian_raw_components(representation::CartesianBasisRepresentation3D)
+    _cartesian_supports_exact_hybrid_overlap(representation) ||
+        throw(_cartesian_cross_overlap_error(representation, representation))
+    representation.metadata.parent_kind == :cartesian_product_basis && return (gausslets = representation,
+        gaussians = _cartesian_empty_supplement_representation(), raw_to_final = LinearAlgebra.I)
+    return (gausslets = representation.parent_data.cartesian_parent_representation,
+        gaussians = representation.parent_data.supplement_representation, raw_to_final = representation.coefficient_matrix)
 end
 
-# The overlap <left gausslets|right Gaussians>. A basis with residual Gaussians stores it for its own gausslets and Gaussians. If
-# neither side has this pair, the integrals are computed. The sum over the primitives of a contracted Gaussian is a sum of products
-# x * y * z, not a product of three sums.
-function _cartesian_raw_cartesian_supplement_cross(left_raw, right_raw)
-    cartesian, supplement = left_raw.cartesian_representation, right_raw.supplement_representation
-    for raw in (left_raw, right_raw)
-        stored = hasproperty(raw, :exact_cartesian_supplement_overlap) ? raw.exact_cartesian_supplement_overlap : nothing
-        stored !== nothing && _cartesian_same_basis_identity(cartesian, raw.cartesian_representation) &&
-            _cartesian_same_supplement_raw_identity(supplement, raw.supplement_representation) && return Matrix{Float64}(stored)
-    end
-    return _cartesian_basis_supplement_cross(cartesian, supplement)
+# <left|right> with residual Gaussians on one side or on both. The four blocks belong to gausslets and Gaussians.
+function _cartesian_mixed_raw_cross_overlap(left::CartesianBasisRepresentation3D, right::CartesianBasisRepresentation3D)
+    a, b = _cartesian_raw_components(left), _cartesian_raw_components(right)
+    left_basis, right_basis = _cartesian_factorized_parent_basis(a.gausslets), _cartesian_factorized_parent_basis(b.gausslets)
+    tables = _cartesian_factorized_axis_cross_tables(a.gausslets, b.gausslets, left_basis, right_basis)
+    raw = [
+        _cartesian_factorized_cartesian_cross_overlap(left_basis, right_basis, tables) _cartesian_basis_supplement_cross(a.gausslets, b.gaussians)
+        transpose(_cartesian_basis_supplement_cross(b.gausslets, a.gaussians)) _cartesian_supplement_cross_overlap(a.gaussians, b.gaussians)
+    ]
+    return Matrix{Float64}(transpose(a.raw_to_final) * raw * b.raw_to_final)
 end
 
-function _cartesian_exact_supplement_cross_overlap(
-    left_raw,
-    right_raw,
-)
-    hasproperty(left_raw, :exact_supplement_overlap) || return nothing
-    hasproperty(right_raw, :exact_supplement_overlap) || return nothing
-    left_exact = left_raw.exact_supplement_overlap
-    right_exact = right_raw.exact_supplement_overlap
-    left_exact === nothing && return nothing
-    right_exact === nothing && return nothing
-    _cartesian_same_supplement_raw_identity(
-        left_raw.supplement_representation,
-        right_raw.supplement_representation,
-    ) || return nothing
-    return Matrix{Float64}(0.5 .* (Matrix{Float64}(left_exact) .+ Matrix{Float64}(right_exact)))
-end
-
-function _cartesian_mixed_raw_cross_overlap_with_stage_timings(
-    left::CartesianBasisRepresentation3D,
-    right::CartesianBasisRepresentation3D,
-)
-    timer = _CartesianCrossOverlapStageTimer()
-    left_raw = nothing
-    right_raw = nothing
-    _cartesian_time_stage!(timer, :factorized_parent_ns) do
-        left_raw = _cartesian_raw_components(left)
-        right_raw = _cartesian_raw_components(right)
-        nothing
-    end
-
-    axis_cross_tables = _cartesian_time_stage!(timer, :axis_cross_table_ns) do
-        _cartesian_factorized_axis_cross_tables(
-            left_raw.cartesian_representation,
-            right_raw.cartesian_representation,
-            left_raw.factorized_cartesian_parent_basis,
-            right_raw.factorized_cartesian_parent_basis,
-        )
-    end
-
-    cc = _cartesian_time_stage!(timer, :cartesian_cartesian_block_ns) do
-        _cartesian_factorized_cartesian_cross_overlap(
-            left_raw.factorized_cartesian_parent_basis,
-            right_raw.factorized_cartesian_parent_basis,
-            axis_cross_tables.tables,
-        )
-    end
-
-    cg, gc = _cartesian_time_stage!(timer, :cartesian_supplement_block_ns) do
-        _cartesian_raw_cartesian_supplement_cross(left_raw, right_raw),
-        transpose(_cartesian_raw_cartesian_supplement_cross(right_raw, left_raw))
-    end
-
-    gg = _cartesian_time_stage!(timer, :supplement_supplement_block_ns) do
-        isempty(left_raw.supplement_representation.orbitals) ||
-        isempty(right_raw.supplement_representation.orbitals) ?
-        zeros(
-            Float64,
-            length(left_raw.supplement_representation.orbitals),
-            length(right_raw.supplement_representation.orbitals),
-        ) : begin
-            exact_gg = _cartesian_exact_supplement_cross_overlap(left_raw, right_raw)
-            exact_gg === nothing ?
-            _cartesian_supplement_cross_overlap(
-                left_raw.supplement_representation,
-                right_raw.supplement_representation,
-            ) :
-            exact_gg
-        end
-    end
-
-    matrix = _cartesian_time_stage!(timer, :final_contraction_ns) do
-        raw_cross = [cc cg; gc gg]
-        Matrix{Float64}(transpose(left_raw.raw_to_final) * raw_cross * right_raw.raw_to_final)
-    end
-
-    return (
-        matrix = matrix,
-        stage_timings = _cartesian_cross_overlap_stage_timings(timer, axis_cross_tables.timings),
-    )
-end
-
-function _cartesian_mixed_raw_cross_apply_with_stage_timings(
+# The same matrix times the columns of right_coefficients, without the large block between the gausslets.
+function _cartesian_mixed_raw_cross_apply(
     left::CartesianBasisRepresentation3D,
     right::CartesianBasisRepresentation3D,
     right_coefficients::AbstractMatrix{<:Real},
 )
-    size(right_coefficients, 1) == right.metadata.final_dimension || throw(
-        DimensionMismatch(
-            "mixed raw transfer apply expected $(right.metadata.final_dimension) source final rows, got $(size(right_coefficients, 1))",
-        ),
-    )
-    timer = _CartesianCrossOverlapStageTimer()
-    left_raw = nothing
-    right_raw = nothing
-    _cartesian_time_stage!(timer, :factorized_parent_ns) do
-        left_raw = _cartesian_raw_components(left)
-        right_raw = _cartesian_raw_components(right)
-        nothing
-    end
-
-    axis_cross_tables = _cartesian_time_stage!(timer, :axis_cross_table_ns) do
-        _cartesian_factorized_axis_cross_tables(
-            left_raw.cartesian_representation,
-            right_raw.cartesian_representation,
-            left_raw.factorized_cartesian_parent_basis,
-            right_raw.factorized_cartesian_parent_basis,
-        )
-    end
-
-    right_raw_coefficients = _cartesian_time_stage!(timer, :final_contraction_ns) do
-        Matrix{Float64}(right_raw.raw_to_final * right_coefficients)
-    end
-    right_cartesian_dimension = right_raw.cartesian_representation.metadata.final_dimension
-    right_supplement_dimension = length(right_raw.supplement_representation.orbitals)
-    right_cartesian_coefficients =
-        @view right_raw_coefficients[1:right_cartesian_dimension, :]
-    right_supplement_coefficients =
-        @view right_raw_coefficients[(right_cartesian_dimension + 1):(right_cartesian_dimension + right_supplement_dimension), :]
-
-    target_cartesian = _cartesian_time_stage!(timer, :cartesian_cartesian_block_ns) do
-        _cartesian_factorized_cartesian_cross_apply(
-            left_raw.factorized_cartesian_parent_basis,
-            right_raw.factorized_cartesian_parent_basis,
-            axis_cross_tables.tables,
-            right_cartesian_coefficients,
-        )
-    end
-
-    _cartesian_time_stage!(timer, :cartesian_supplement_block_ns) do
-        if right_supplement_dimension > 0
-            cg = _cartesian_raw_cartesian_supplement_cross(left_raw, right_raw)
-            target_cartesian .+= cg * right_supplement_coefficients
-        end
-        nothing
-    end
-
-    left_supplement_dimension = length(left_raw.supplement_representation.orbitals)
-    target_supplement = _cartesian_time_stage!(timer, :cartesian_supplement_block_ns) do
-        if left_supplement_dimension == 0
-            zeros(Float64, 0, size(right_coefficients, 2))
-        else
-            gc = _cartesian_raw_cartesian_supplement_cross(right_raw, left_raw)
-            Matrix{Float64}(transpose(gc) * right_cartesian_coefficients)
-        end
-    end
-
-    _cartesian_time_stage!(timer, :supplement_supplement_block_ns) do
-        if left_supplement_dimension > 0 && right_supplement_dimension > 0
-            exact_gg = _cartesian_exact_supplement_cross_overlap(left_raw, right_raw)
-            gg =
-                exact_gg === nothing ?
-                _cartesian_supplement_cross_overlap(
-                    left_raw.supplement_representation,
-                    right_raw.supplement_representation,
-                ) :
-                exact_gg
-            target_supplement .+= gg * right_supplement_coefficients
-        end
-        nothing
-    end
-
-    coefficients = _cartesian_time_stage!(timer, :final_contraction_ns) do
-        raw_target_coefficients =
-            left_supplement_dimension == 0 ?
-            target_cartesian :
-            [target_cartesian; target_supplement]
-        Matrix{Float64}(transpose(left_raw.raw_to_final) * raw_target_coefficients)
-    end
-
-    return (
-        coefficients = coefficients,
-        stage_timings = _cartesian_cross_overlap_stage_timings(timer, axis_cross_tables.timings),
-    )
-end
-
-function _cartesian_mixed_raw_cross_overlap(
-    left::CartesianBasisRepresentation3D,
-    right::CartesianBasisRepresentation3D,
-)
-    return _cartesian_mixed_raw_cross_overlap_with_stage_timings(left, right).matrix
+    size(right_coefficients, 1) == right.metadata.final_dimension || throw(DimensionMismatch(
+        "the coefficients have $(size(right_coefficients, 1)) rows, the basis has $(right.metadata.final_dimension) functions"))
+    a, b = _cartesian_raw_components(left), _cartesian_raw_components(right)
+    left_basis, right_basis = _cartesian_factorized_parent_basis(a.gausslets), _cartesian_factorized_parent_basis(b.gausslets)
+    tables = _cartesian_factorized_axis_cross_tables(a.gausslets, b.gausslets, left_basis, right_basis)
+    coefficients = b.raw_to_final * right_coefficients
+    ngausslets = b.gausslets.metadata.final_dimension
+    c, g = coefficients[1:ngausslets, :], coefficients[(ngausslets + 1):end, :]
+    raw = [
+        _cartesian_factorized_cartesian_cross_apply(left_basis, right_basis, tables, c) .+
+            _cartesian_basis_supplement_cross(a.gausslets, b.gaussians) * g
+        transpose(_cartesian_basis_supplement_cross(b.gausslets, a.gaussians)) * c .+
+            _cartesian_supplement_cross_overlap(a.gaussians, b.gaussians) * g
+    ]
+    return Matrix{Float64}(transpose(a.raw_to_final) * raw)
 end
 
 function _cartesian_uses_exact_mixed_raw_cross_overlap(
@@ -968,30 +564,9 @@ end
 """
     cross_overlap(left::CartesianBasisRepresentation3D, right::CartesianBasisRepresentation3D)
 
-Return the exact Cartesian basis cross-overlap matrix between `left` and
-`right`, with rows ordered by the left basis and columns ordered by the right
-basis.
-
-This first pass supports two exact representation classes:
-
-- direct-product Cartesian representations
-- nested fixed-block Cartesian representations
-- hybrid residual-Gaussian final bases whose public representation includes the
-  explicit Cartesian parent representation and supplement-orbital
-  representation needed to build the exact mixed raw-space overlap
-
-The implementation is algebraic:
-
-- if both sides expose an explicit Cartesian product parent, build the parent
-  cross overlap from the stored 1D representation layers
-- then contract by the stored 3D coefficient matrices
-- if either side is hybrid residual-Gaussian, build the exact mixed raw-space
-  block from:
-  - Cartesian-Cartesian overlap on the public Cartesian parent representations
-  - Cartesian-supplement overlap against the public supplement-orbital
-    representation
-  - supplement-supplement overlap on the public supplement representation
-  - then contract by each side's `raw_to_final`
+The exact overlap matrix `<left|right>` of two Cartesian bases, one row for each function of `left`. Each basis is a product
+basis, a contraction of one (nested bases), or one of these with residual Gaussians. With residual Gaussians the
+one-dimensional functions must be sums of Gaussians.
 """
 function cross_overlap(
     left::CartesianBasisRepresentation3D,

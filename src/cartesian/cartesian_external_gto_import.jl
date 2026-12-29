@@ -404,11 +404,7 @@ function protected_localized_external_gto_import(member,
     packet::ExternalGTOOrbitalPacket; member_artifact = nothing)
     validation = _external_gto_validate_packet_strict!(packet)
     raw_to_L = [member.raw.G_L; member.raw.A_L]
-    handoff = _cartesian_final_gto_cross_overlap_handoff(
-        member.inputs.base, member.inputs.supplement, raw_to_L, packet.probes;
-        provenance = :protected_localized_external_gto_import)
-    _external_gto_require(handoff.diagnostics.orientation === :final_by_gto, "protected external GTO handoff orientation must be :final_by_gto")
-    S_LG = Matrix{Float64}(handoff.cross_overlap)
+    S_LG = _cartesian_final_gto_cross_overlap(member.inputs.base, member.inputs.supplement, raw_to_L, packet.probes)
     size(S_LG, 1) == size(member.H, 1) || throw(
         DimensionMismatch("protected external GTO final dimension mismatch"))
     imported = _external_gto_import_from_validated_cross_overlap(S_LG, packet, validation)

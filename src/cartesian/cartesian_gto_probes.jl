@@ -8,39 +8,12 @@ function _gto_working_representation(working)
             "gto_overlap_matrix requires a Cartesian working-basis representation; got $(typeof(representation)) from $(typeof(working))",
         ),
     )
-    _cartesian_supports_gto_overlap(representation) || throw(
+    _cartesian_supports_exact_hybrid_overlap(representation) || throw(
         ArgumentError(
             "gto_overlap_matrix takes a product basis, a nested basis, or one of these with residual Gaussians of one atom or of two atoms on an axis; got parent_kind :$(representation.metadata.parent_kind)",
         ),
     )
     return representation
-end
-
-function _cartesian_supports_gto_overlap(
-    representation::CartesianBasisRepresentation3D,
-)
-    representation.metadata.parent_kind == :cartesian_product_basis && return true
-    representation.metadata.parent_kind == :cartesian_plus_supplement_raw || return false
-    hasproperty(representation.parent_data, :cartesian_parent_representation) || return false
-    hasproperty(representation.parent_data, :supplement_representation) || return false
-    parent_representation = representation.parent_data.cartesian_parent_representation
-    supplement_representation = representation.parent_data.supplement_representation
-    parent_representation isa CartesianBasisRepresentation3D || return false
-    supplement_representation isa CartesianGaussianShellSupplementRepresentation3D || return false
-    parent_representation.metadata.parent_kind == :cartesian_product_basis || return false
-    supplement_representation.supplement_kind in (
-        :atomic_cartesian_shell,
-        :bond_aligned_diatomic_cartesian_shell,
-        :bond_aligned_heteronuclear_cartesian_shell,
-    ) || return false
-    all(
-        orbital -> orbital.primitive_normalization == :axiswise_normalized_cartesian_gaussian,
-        supplement_representation.orbitals,
-    ) || return false
-    return (
-        _cartesian_supports_exact_hybrid_overlap(representation) ||
-        hasproperty(representation.parent_data, :cartesian_probe_overlap_kind)
-    )
 end
 
 function _gto_probe_representation(probes)
@@ -115,257 +88,25 @@ function _gto_weight_vector(weights, norbitals::Int)
     )
 end
 
-function _cartesian_exact_cartesian_probe_cross(
-    raw,
-    probes::CartesianGaussianShellSupplementRepresentation3D,
-)
-    hasproperty(raw, :exact_cartesian_supplement_overlap) || return nothing
-    exact_cross = raw.exact_cartesian_supplement_overlap
-    exact_cross === nothing && return nothing
-    _cartesian_same_supplement_raw_identity(raw.supplement_representation, probes) || return nothing
-    return Matrix{Float64}(exact_cross)
-end
-
-function _cartesian_exact_supplement_probe_cross(
-    raw,
-    probes::CartesianGaussianShellSupplementRepresentation3D,
-)
-    hasproperty(raw, :exact_supplement_overlap) || return nothing
-    exact_cross = raw.exact_supplement_overlap
-    exact_cross === nothing && return nothing
-    _cartesian_same_supplement_raw_identity(raw.supplement_representation, probes) || return nothing
-    return Matrix{Float64}(exact_cross)
-end
-
-function _cartesian_atomic_qw_dense_parent_probe_overlap(
-    raw,
-    probes::CartesianGaussianShellSupplementRepresentation3D,
-)
-    hasproperty(raw, :cartesian_probe_overlap_kind) || return nothing
-    raw.cartesian_probe_overlap_kind == :atomic_qw_dense_parent || return nothing
-    parent_basis = raw.cartesian_probe_parent_basis
-    parent_basis isa MappedUniformBasis || throw(
-        ArgumentError(
-            "atomic QW dense-parent GTO overlap fallback requires a MappedUniformBasis parent; got $(typeof(parent_basis))",
-        ),
-    )
-    gausslet_bundle = _mapped_ordinary_gausslet_1d_bundle(
-        parent_basis;
-        exponents = raw.cartesian_probe_expansion.exponents,
-        center = 0.0,
-        backend = raw.cartesian_probe_gausslet_backend,
-    )
-    raw_blocks = _qwrg_atomic_cartesian_blocks_3d(
-        gausslet_bundle,
-        probes,
-        raw.cartesian_probe_expansion,
-    )
-    parent_to_fixed_coefficients =
-        raw.cartesian_representation.coefficient_matrix === nothing ?
-        Matrix{Float64}(
-            I,
-            raw.cartesian_representation.metadata.final_dimension,
-            raw.cartesian_representation.metadata.final_dimension,
-        ) :
-        Matrix{Float64}(raw.cartesian_representation.coefficient_matrix)
-    return Matrix{Float64}(transpose(parent_to_fixed_coefficients) * raw_blocks.overlap_ga)
-end
-
-function _cartesian_cartesian_probe_overlap(
-    raw,
-    probes::CartesianGaussianShellSupplementRepresentation3D,
-)
-    isempty(probes.orbitals) &&
-        return zeros(Float64, raw.cartesian_representation.metadata.final_dimension, 0)
-    exact_cross = _cartesian_exact_cartesian_probe_cross(raw, probes)
-    exact_cross !== nothing && return exact_cross
-    axes = raw.cartesian_representation.axis_representations
-    if all(axis -> all(primitive -> primitive isa Gaussian, primitives(primitive_set(axis))), (axes.x, axes.y, axes.z))
-        return _cartesian_basis_supplement_cross(raw.cartesian_representation, probes)
-    end
-    dense_parent_cross = _cartesian_atomic_qw_dense_parent_probe_overlap(raw, probes)
-    isnothing(dense_parent_cross) && throw(ArgumentError(
-        "gto_overlap_matrix needs a basis whose one-dimensional functions are sums of Gaussians"))
-    return dense_parent_cross
-end
-
-function _gto_raw_components(
-    representation::CartesianBasisRepresentation3D,
-)
-    if representation.metadata.parent_kind == :cartesian_product_basis
-        nraw = representation.metadata.final_dimension
-        return (
-            cartesian_representation = representation,
-            supplement_representation = _cartesian_empty_supplement_representation(),
-            raw_to_final = Matrix{Float64}(I, nraw, nraw),
-            exact_cartesian_supplement_overlap = nothing,
-            exact_supplement_overlap = nothing,
-        )
-    elseif representation.metadata.parent_kind == :cartesian_plus_supplement_raw
-        _cartesian_supports_gto_overlap(representation) || throw(
-            ArgumentError(
-                "gto_overlap_matrix does not support this basis with residual Gaussians. It takes the ones of `ordinary_cartesian_qiu_white_operators`",
-            ),
-        )
-        raw_to_final = representation.coefficient_matrix === nothing ?
-            throw(
-                ArgumentError(
-                    "hybrid Cartesian GTO overlap requires an explicit raw_to_final coefficient matrix",
-                ),
-            ) :
-            Matrix{Float64}(representation.coefficient_matrix)
-        return (
-            cartesian_representation = representation.parent_data.cartesian_parent_representation,
-            supplement_representation = representation.parent_data.supplement_representation,
-            raw_to_final = raw_to_final,
-            exact_cartesian_supplement_overlap =
-                hasproperty(representation.parent_data, :exact_cartesian_supplement_overlap) ?
-                representation.parent_data.exact_cartesian_supplement_overlap : nothing,
-            exact_supplement_overlap =
-                hasproperty(representation.parent_data, :exact_supplement_overlap) ?
-                representation.parent_data.exact_supplement_overlap : nothing,
-            cartesian_probe_overlap_kind =
-                hasproperty(representation.parent_data, :cartesian_probe_overlap_kind) ?
-                representation.parent_data.cartesian_probe_overlap_kind : nothing,
-            cartesian_probe_parent_basis =
-                hasproperty(representation.parent_data, :cartesian_probe_parent_basis) ?
-                representation.parent_data.cartesian_probe_parent_basis : nothing,
-            cartesian_probe_expansion =
-                hasproperty(representation.parent_data, :cartesian_probe_expansion) ?
-                representation.parent_data.cartesian_probe_expansion : nothing,
-            cartesian_probe_gausslet_backend =
-                hasproperty(representation.parent_data, :cartesian_probe_gausslet_backend) ?
-                representation.parent_data.cartesian_probe_gausslet_backend : nothing,
-        )
-    end
-    throw(
-        ArgumentError(
-            "gto_overlap_matrix does not support Cartesian parent kind :$(representation.metadata.parent_kind)",
-        ),
-    )
-end
-
-function _cartesian_supplement_probe_overlap(
-    raw,
-    probes::CartesianGaussianShellSupplementRepresentation3D,
-)
-    isempty(raw.supplement_representation.orbitals) &&
-        return zeros(Float64, 0, length(probes.orbitals))
-    exact_cross = _cartesian_exact_supplement_probe_cross(raw, probes)
-    exact_cross !== nothing && return exact_cross
-    return _cartesian_supplement_cross_overlap(raw.supplement_representation, probes)
-end
-
-function _cartesian_gto_hybrid_audit_diagnostics(
-    representation::CartesianBasisRepresentation3D,
-)
-    parent_data = representation.parent_data
-    if parent_data !== nothing &&
-            hasproperty(parent_data, :hybrid_overlap_audit_contract)
-        return (
-            dense_audit_materialization_used = true,
-            dense_audit_materialization_contract =
-                parent_data.hybrid_overlap_audit_contract,
-            dense_audit_coefficient_scope =
-                hasproperty(parent_data, :hybrid_overlap_audit_coefficient_scope) ?
-                parent_data.hybrid_overlap_audit_coefficient_scope : nothing,
-            dense_audit_cross_overlap =
-                hasproperty(parent_data, :hybrid_overlap_audit_cross_overlap) ?
-                parent_data.hybrid_overlap_audit_cross_overlap : nothing,
-            dense_audit_parent_parent_operator =
-                hasproperty(parent_data, :hybrid_overlap_audit_parent_parent_operator) ?
-                parent_data.hybrid_overlap_audit_parent_parent_operator : false,
-        )
-    end
-    return (
-        dense_audit_materialization_used = false,
-        dense_audit_materialization_contract = nothing,
-        dense_audit_coefficient_scope = nothing,
-        dense_audit_cross_overlap = nothing,
-        dense_audit_parent_parent_operator = false,
-    )
-end
-
-function _cartesian_final_gto_cross_overlap_handoff(
-    fixed_working,
-    final_supplement,
-    raw_to_final::AbstractMatrix{<:Real},
-    probes;
-    provenance::Symbol = :private_final_gto_cross_overlap_handoff,
-)
-    fixed_representation = _gto_working_representation(fixed_working)
-    supplement_representation = _gto_probe_representation(final_supplement)
-    probe_representation = _gto_probe_representation(probes)
-    raw_to_final_matrix = Matrix{Float64}(raw_to_final)
-    fixed_gto_overlap = Matrix{Float64}(gto_overlap_matrix(fixed_representation, probe_representation))
-    supplement_gto_overlap = Matrix{Float64}(
-        _cartesian_supplement_cross_overlap(
-            supplement_representation,
-            probe_representation,
-        ),
-    )
-    raw_dimension = size(fixed_gto_overlap, 1) + size(supplement_gto_overlap, 1)
-    size(raw_to_final_matrix, 1) == raw_dimension || throw(
-        DimensionMismatch(
-            "final-basis/GTO handoff raw_to_final rows $(size(raw_to_final_matrix, 1)) must match fixed/GTO rows $(size(fixed_gto_overlap, 1)) plus supplement/GTO rows $(size(supplement_gto_overlap, 1))",
-        ),
-    )
-    size(fixed_gto_overlap, 2) == size(supplement_gto_overlap, 2) || throw(
-        DimensionMismatch(
-            "fixed/GTO and supplement/GTO overlaps must have the same GTO dimension; got $(size(fixed_gto_overlap, 2)) and $(size(supplement_gto_overlap, 2))",
-        ),
-    )
-    raw_gto_overlap = [fixed_gto_overlap; supplement_gto_overlap]
-    final_gto_overlap = Matrix{Float64}(transpose(raw_to_final_matrix) * raw_gto_overlap)
-    audit = _cartesian_gto_hybrid_audit_diagnostics(fixed_representation)
-    diagnostics = merge(
-        (
-            cross_overlap_contract = :final_basis_uses_cross_overlap_only,
-            self_overlaps_downstream_data = false,
-            fixed_dimension = size(fixed_gto_overlap, 1),
-            supplement_dimension = size(supplement_gto_overlap, 1),
-            residual_count = size(supplement_gto_overlap, 1),
-            raw_dimension = raw_dimension,
-            final_dimension = size(final_gto_overlap, 1),
-            gto_dimension = size(final_gto_overlap, 2),
-            orientation = :final_by_gto,
-            cross_overlap_label = :S_final_gto,
-            transfer_convention = :C_final_equals_S_final_gto_times_C_gto,
-            raw_piece_order = (:fixed_gto_overlap, :supplement_gto_overlap),
-            final_transform = :transpose_raw_to_final_times_raw_gto_overlap,
-            fixed_overlap_source = :gto_overlap_matrix,
-            supplement_overlap_source = :_cartesian_supplement_cross_overlap,
-            final_self_overlap_used = false,
-            gto_self_overlap_used = false,
-            output_finite = all(isfinite, final_gto_overlap),
-            max_abs_cross_overlap =
-                isempty(final_gto_overlap) ? 0.0 : maximum(abs, final_gto_overlap),
-            provenance = provenance,
-        ),
-        audit,
-    )
-    return (
-        cross_overlap = final_gto_overlap,
-        final_gto_overlap = final_gto_overlap,
-        raw_gto_overlap = raw_gto_overlap,
-        fixed_gto_overlap = fixed_gto_overlap,
-        supplement_gto_overlap = supplement_gto_overlap,
-        fixed_representation = fixed_representation,
-        supplement_representation = supplement_representation,
-        probe_representation = probe_representation,
-        diagnostics = diagnostics,
-    )
+# The overlap of a final basis with the orbitals of another Gaussian basis. raw_to_final makes the final basis from the
+# functions of `working` and the Gaussians `supplement`.
+function _cartesian_final_gto_cross_overlap(working, supplement, raw_to_final::AbstractMatrix{<:Real}, probes)
+    probe = _gto_probe_representation(probes)
+    raw = [gto_overlap_matrix(working, probe); _cartesian_supplement_cross_overlap(_gto_probe_representation(supplement), probe)]
+    size(raw_to_final, 1) == size(raw, 1) || throw(DimensionMismatch(
+        "raw_to_final has $(size(raw_to_final, 1)) rows, the basis and its Gaussians have $(size(raw, 1)) functions"))
+    return Matrix{Float64}(transpose(raw_to_final) * raw)
 end
 
 function _gto_overlap_matrix(
     working::CartesianBasisRepresentation3D,
     probes::CartesianGaussianShellSupplementRepresentation3D,
 )
-    raw = _gto_raw_components(working)
-    cg = _cartesian_cartesian_probe_overlap(raw, probes)
-    gg = _cartesian_supplement_probe_overlap(raw, probes)
-    raw_overlap = [cg; gg]
-    return Matrix{Float64}(transpose(raw.raw_to_final) * raw_overlap)
+    raw = _cartesian_raw_components(working)
+    return Matrix{Float64}(transpose(raw.raw_to_final) * [
+        _cartesian_basis_supplement_cross(raw.gausslets, probes)
+        _cartesian_supplement_cross_overlap(raw.gaussians, probes)
+    ])
 end
 
 """
@@ -377,8 +118,7 @@ working basis `B` and a legacy Gaussian probe family `G`.
 `working` may be a `CartesianBasisRepresentation3D`, a supported public
 Cartesian basis object such as a bond-aligned ordinary basis or nested fixed
 block, a `MappedUniformBasis` interpreted as its 3D Cartesian direct product, or
-an `OrdinaryCartesianOperators3D` whose public representation carries the exact
-hybrid Cartesian/supplement sidecars. `probes` may be a legacy Gaussian
+an `OrdinaryCartesianOperators3D`, with or without residual Gaussians. `probes` may be a legacy Gaussian
 supplement or a `CartesianGaussianShellSupplementRepresentation3D`.
 
 When `block_indices` is supplied, only those working-basis rows are returned.
@@ -649,33 +389,6 @@ function basis_metadata(
     },
 )
     return basis_representation(data).metadata
-end
-
-function _cartesian_supplement_orbital_signature(
-    orbital::CartesianGaussianShellOrbitalRepresentation3D,
-)
-    return (
-        label = orbital.label,
-        angular_powers = orbital.angular_powers,
-        center = orbital.center,
-        exponents = Tuple(Float64[Float64(value) for value in orbital.exponents]),
-        coefficients = Tuple(Float64[Float64(value) for value in orbital.coefficients]),
-        primitive_normalization = orbital.primitive_normalization,
-    )
-end
-
-function _cartesian_same_supplement_raw_identity(
-    left::CartesianGaussianShellSupplementRepresentation3D,
-    right::CartesianGaussianShellSupplementRepresentation3D,
-)
-    left.supplement_kind == right.supplement_kind || return false
-    isequal(left.metadata, right.metadata) || return false
-    length(left.orbitals) == length(right.orbitals) || return false
-    for index in eachindex(left.orbitals)
-        _cartesian_supplement_orbital_signature(left.orbitals[index]) ==
-        _cartesian_supplement_orbital_signature(right.orbitals[index]) || return false
-    end
-    return true
 end
 
 function gto_overlap_matrix(working::_CartesianCollinearWorkingBasis, probes; block_indices = nothing)

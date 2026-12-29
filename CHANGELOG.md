@@ -170,6 +170,8 @@
   is lost. Before, it made orbitals orthonormal again without a word about their loss. The number replaces six entries of
   `CartesianBasisTransferDiagnostics`, four of which were always zero or not a number.
 - With Julia 1.13 the installation no longer warns about the version of the package SHA.
+- `basis_representation` and `gto_overlap_matrix` also work for the operators of `ordinary_cartesian_qiu_white_operators`
+  without residual Gaussians, and `cross_overlap` for their representations. Before, they stopped with an error.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,
