@@ -1,6 +1,6 @@
 # GaussletBases.jl
 
-[![Documentation](https://img.shields.io/badge/docs-dev-blue.svg)](https://srwhite59.github.io/GaussletBases.jl/dev/)
+[![Documentation](https://img.shields.io/badge/docs-stable-blue.svg)](https://srwhite59.github.io/GaussletBases.jl/stable/)
 
 Gausslets are basis functions for electrons in atoms and molecules. Each one is smooth, localized around a point, and orthogonal to its
 neighbors. Each one also acts like a point of a grid. So the repulsion between the electrons needs a matrix `V_ij` with N² numbers, not a
@@ -49,20 +49,20 @@ println(hartree_fock(h, V) + nuclear_repulsion(molecule.hamiltonian), " Ha")
 ```
 
 After about 15 seconds it prints −1.13325 Ha. The exact Hartree–Fock energy is −1.13363 Ha, and the basis has 945 functions.
-[First steps](https://srwhite59.github.io/GaussletBases.jl/dev/first_steps/) goes on from here: an atom, both electrons
+[First steps](https://srwhite59.github.io/GaussletBases.jl/stable/first_steps/) goes on from here: an atom, both electrons
 exactly, a molecule in an electric field, and which settings give which error.
 
 ## What you can compute today
 
 | System | What the library gives | How accurate |
 | :--- | :--- | :--- |
-| An atom in [spherical harmonics](https://srwhite59.github.io/GaussletBases.jl/dev/manual/atoms/) | its matrices, and Hartree–Fock | helium and neon within 10⁻⁷ Ha of the Hartree–Fock limit, with 36 and 44 radial functions |
-| An atom in [angular gausslets](https://srwhite59.github.io/GaussletBases.jl/dev/manual/angular_gausslets/), which are localized on the sphere too | h and V | helium with both electrons exact: 0.07 mHa with 828 functions |
-| One atom, or [nuclei on a line](https://srwhite59.github.io/GaussletBases.jl/dev/manual/molecules/) | h and V, the positions of the functions, and the matrix of any potential U(x, y, z) | H₂ with 945 functions: 0.4 mHa in Hartree–Fock, 0.7 mHa with both electrons exact |
+| An atom in [spherical harmonics](https://srwhite59.github.io/GaussletBases.jl/stable/manual/atoms/) | its matrices, and Hartree–Fock | helium and neon within 10⁻⁷ Ha of the Hartree–Fock limit, with 36 and 44 radial functions |
+| An atom in [angular gausslets](https://srwhite59.github.io/GaussletBases.jl/stable/manual/angular_gausslets/), which are localized on the sphere too | h and V | helium with both electrons exact: 0.07 mHa with 828 functions |
+| One atom, or [nuclei on a line](https://srwhite59.github.io/GaussletBases.jl/stable/manual/molecules/) | h and V, the positions of the functions, and the matrix of any potential U(x, y, z) | H₂ with 945 functions: 0.4 mHa in Hartree–Fock, 0.7 mHa with both electrons exact |
 | Chains of hundreds of hydrogen atoms | h and V in a compact form | a small basis, made for studying the method |
 
-There are also a [correction for the core electrons](https://srwhite59.github.io/GaussletBases.jl/dev/manual/reference_density_hartree_screening/) and a way to
-[read orbitals from PySCF](https://srwhite59.github.io/GaussletBases.jl/dev/manual/external_cartesian_gto_transfer/) into a gausslet basis.
+There are also a [correction for the core electrons](https://srwhite59.github.io/GaussletBases.jl/stable/manual/reference_density_hartree_screening/) and a way to
+[read orbitals from PySCF](https://srwhite59.github.io/GaussletBases.jl/stable/manual/external_cartesian_gto_transfer/) into a gausslet basis.
 
 **Not yet possible:** nuclei that are not on a line, such as those of water. For two unlike nuclei there is no single call yet, but the manual has
 LiH as a worked case. The library's own solvers stay small. For many electrons hand h and V to a program such as
@@ -70,16 +70,16 @@ LiH as a worked case. The library's own solvers stay small. For many electrons h
 
 ## Documentation
 
-- [First steps](https://srwhite59.github.io/GaussletBases.jl/dev/first_steps/), from the installation to a calculation of your own
-- The manual: [atoms](https://srwhite59.github.io/GaussletBases.jl/dev/manual/atoms/),
-  [angular gausslets](https://srwhite59.github.io/GaussletBases.jl/dev/manual/angular_gausslets/),
-  [molecules and chains](https://srwhite59.github.io/GaussletBases.jl/dev/manual/molecules/)
-- [The papers](https://srwhite59.github.io/GaussletBases.jl/dev/papers/), and which function belongs to which. Please cite those whose methods you use.
-- [Examples](https://srwhite59.github.io/GaussletBases.jl/dev/examples/) and the [reference](https://srwhite59.github.io/GaussletBases.jl/dev/reference/)
+- [First steps](https://srwhite59.github.io/GaussletBases.jl/stable/first_steps/), from the installation to a calculation of your own
+- The manual: [atoms](https://srwhite59.github.io/GaussletBases.jl/stable/manual/atoms/),
+  [angular gausslets](https://srwhite59.github.io/GaussletBases.jl/stable/manual/angular_gausslets/),
+  [molecules and chains](https://srwhite59.github.io/GaussletBases.jl/stable/manual/molecules/)
+- [The papers](https://srwhite59.github.io/GaussletBases.jl/stable/papers/), and which function belongs to which. Please cite those whose methods you use.
+- [Examples](https://srwhite59.github.io/GaussletBases.jl/stable/examples/) and the [reference](https://srwhite59.github.io/GaussletBases.jl/stable/reference/)
 - [What changed](CHANGELOG.md) from version to version, and which numbers moved
 
 To change the library, read its [goals](GOALS.md), the [rules](AGENTS.md) and the
-[pages for developers](https://srwhite59.github.io/GaussletBases.jl/dev/developer/). Questions and errors are welcome as
+[pages for developers](https://srwhite59.github.io/GaussletBases.jl/stable/developer/). Questions and errors are welcome as
 [issues](https://github.com/srwhite59/GaussletBases.jl/issues).
 
 ## Acknowledgments
