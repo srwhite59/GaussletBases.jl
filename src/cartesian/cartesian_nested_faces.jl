@@ -353,8 +353,7 @@ end
 """
     _CartesianNestedShellSequence3D
 
-First nonrecursive multi-shell fixed-space source in the same fixed-block
-language as the existing shell-plus-core adapter path.
+Nonrecursive multi-shell fixed-space source.
 
 The object keeps one retained interior core block and an ordered list of shell
 layers, together with one combined coefficient matrix and one propagated packet

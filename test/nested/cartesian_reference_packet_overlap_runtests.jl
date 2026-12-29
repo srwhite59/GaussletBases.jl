@@ -48,6 +48,15 @@ function _check_packet_overlap(packet, noccupied)
     Y = packet.occupied_coefficients
     @test size(Y) == (size(S, 1), noccupied)
     @test maximum(abs, Y' * S * Y - I) < 1.0e-10
+    # X holds the overlaps of the Gaussians with orthonormal gausslets. What these leave of S cannot be negative,
+    # and they describe nearly all of every occupied orbital, never more than all of it.
+    @test size(X, 2) == size(S, 1)
+    @test all(isfinite, X)
+    @test eigmin(Symmetric(S - X' * X)) >= -1.0e-10
+    captured = svdvals(X * Y) .^ 2
+    println("smallest part of an occupied orbital in the gausslets: ", minimum(captured))
+    @test length(captured) == noccupied
+    @test 0.999 < minimum(captured) && maximum(captured) <= 1 + 1.0e-10
 end
 
 @testset "Atomic reference packet overlaps" begin

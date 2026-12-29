@@ -203,7 +203,9 @@ that belong to one spherical harmonic. The file has neither a name nor a version
 - `data/radial/paper_parity_g10_k6_x2.jld2`, read by `radial_boundary_prototype`: the 32 innermost radial functions of
   the paper, in the coordinate before the map, each with a positive integral. `runtime/final_coefficients_f64` holds
   their coefficients over half-line Gaussians (centers and one width are given), then over two functions x exp(−x²/2α²).
-  The loader does not check the checksums, and it takes the two α from the source, not from the file.
+  The loader does not check the checksums, and it takes the two α from the source, not from the file. The program that
+  made the file with 256-bit numbers is in `src/radial/radial_boundary_prototypes.jl` of release 0.4.0 and before. The test
+  group `radial` makes the functions again by a numerical construction and compares.
 - `data/legacy/BasisSets`, read by `legacy_atomic_gaussian_supplement` and the two calls for diatomics: 59 Gaussian basis
   sets as text. A set starts with `#BASIS SET: <Element> <name>`, a shell with a line like `C    S`, and each primitive
   is a line `exponent coefficient`. The coefficients multiply normalized primitives and need no common scale. The Basis
