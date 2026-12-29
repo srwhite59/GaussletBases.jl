@@ -271,8 +271,3 @@ function final_retained_unit(
         NamedTuple(metadata),
     )
 end
-
-role(unit::FinalRetainedUnit) = unit.role
-lowering_recipe(unit::FinalRetainedUnit) = lowering_recipe(unit.lowering_source)
-source_cpbs(unit::FinalRetainedUnit) = source_cpbs(unit.lowering_source)
-owned_support(unit::FinalRetainedUnit) = owned_support(unit.lowering_source)

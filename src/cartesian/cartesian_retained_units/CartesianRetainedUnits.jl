@@ -22,19 +22,12 @@ using ..CartesianCPB
 using ..CartesianTerminalLowering
 using ..CartesianRouteCore
 
-const CPB = CartesianCPB
-const CTL = CartesianTerminalLowering
-const CRC = CartesianRouteCore
-
 export RetainedUnitPolicy,
        MetadataOnlyRetainedUnits,
        RetainedUnitRecord,
        RetainedUnitPlan,
        retained_unit_plan,
-       units,
-       unavailable_summary,
-       summary,
-       route_core_final_units
+       units
 
 # File organization:
 #

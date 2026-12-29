@@ -158,8 +158,6 @@ The current landed implementation is concentrated in
   `3`-`6`
 - `_nested_assert_sequence_coverage(...)`
   explicit coverage/disjointness enforcement for step `5`
-- `_nested_shell_plus_core(...)`
-  shell-plus-core source construction for step `6`
 - `_nested_shell_sequence_from_core_block(...)`
   general nonrecursive shell-sequence assembly for step `6`
 - `_nested_fixed_block(...)`

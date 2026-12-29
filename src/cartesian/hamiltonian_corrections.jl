@@ -93,14 +93,6 @@ function _hc_matrix_delta_diagnostics(delta::AbstractMatrix{<:Real}, baseline::A
     )
 end
 
-function _hc_residual_diagnostics(residual::AbstractMatrix{<:Real})
-    residual_matrix = Matrix{Float64}(residual)
-    return (
-        fro = _hc_fro_norm(residual_matrix),
-        max = _hc_max_abs(residual_matrix),
-    )
-end
-
 function _hc_qr_orthonormalize_columns(matrix::AbstractMatrix{<:Real})
     dense = Matrix{Float64}(matrix)
     column_count = size(dense, 2)

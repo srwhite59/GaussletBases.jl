@@ -28,7 +28,6 @@ residual_gaussian_center(center) = (Float64(center[1]), Float64(center[2]), Floa
 residual_gaussian_float_centers(centers) = NTuple{3,Float64}[residual_gaussian_center(center) for center in centers]
 residual_gaussian_candidate_labels(supplement) = String[String(orbital.label) for orbital in supplement.orbitals]
 residual_gaussian_candidate_centers(supplement) = NTuple{3,Float64}[residual_gaussian_center(orbital.center) for orbital in supplement.orbitals]
-terminal_residual_mixed_overlap(basis, bundles, supplement, block_builder, expansion) = block_builder(basis, bundles, supplement, (), expansion).mixed.overlap
 _rg_sym(matrix) = Matrix{Float64}(0.5 .* (matrix .+ transpose(matrix)))
 _rg_distance(a, b) = sqrt(sum((a[i] - b[i])^2 for i in 1:3))
 function _rg_median(values)

@@ -249,22 +249,6 @@ function _cartesian_supplement_kind(::LegacyBondAlignedHeteronuclearGaussianSupp
     return :bond_aligned_heteronuclear_cartesian_shell
 end
 
-function _cartesian_supplement_lmax(::Nothing)
-    return nothing
-end
-
-function _cartesian_supplement_lmax(data::LegacyAtomicGaussianSupplement)
-    return data.lmax
-end
-
-function _cartesian_supplement_lmax(data::LegacyBondAlignedDiatomicGaussianSupplement)
-    return data.atomic_source.lmax
-end
-
-function _cartesian_supplement_lmax(data::LegacyBondAlignedHeteronuclearGaussianSupplement)
-    return maximum(source.lmax for source in data.atomic_sources)
-end
-
 function _cartesian_supplement_metadata(::Nothing)
     return (
         source_kind = :none,

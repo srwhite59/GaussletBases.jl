@@ -40,7 +40,6 @@ end
 
 available_contracts(plan::TerminalLoweringPlan) = plan.available_contracts
 selected_contracts(plan::TerminalLoweringPlan) = plan.contracts
-contracts(plan::TerminalLoweringPlan) = plan.contracts
 summary(plan::TerminalLoweringPlan) = plan.summary
 
 source_cpbs(contract::TerminalLoweringContract) = contract.source_cpbs

@@ -100,15 +100,6 @@ function _qwrg_atomic_shell_prefactor(exponent::Float64, power::Int)
     return GaussianAnalyticIntegrals.polynomial_gaussian_shell_prefactor(exponent, power)
 end
 
-_qwrg_doublefactorial(n::Int) =
-    GaussianAnalyticIntegrals.doublefactorial(n)
-
-_qwrg_shifted_gaussian_moment(gamma::Float64, power::Int) =
-    GaussianAnalyticIntegrals.shifted_gaussian_moment(gamma, power)
-
-_qwrg_poly_shift_multiply(coefficients::Vector{Float64}, shift::Float64, power::Int) =
-    GaussianAnalyticIntegrals.polynomial_shift_multiply(coefficients, shift, power)
-
 function _qwrg_atomic_basic_integral(
     alpha_left::Float64,
     center_left::Float64,
@@ -137,32 +128,6 @@ function _qwrg_atomic_basic_integral(
         xpower,
         extra_exponent,
         extra_center,
-    )
-end
-
-function _qwrg_atomic_derivative_terms(power::Int, exponent::Float64)
-    return GaussianAnalyticIntegrals.polynomial_gaussian_derivative_terms(power, exponent)
-end
-
-function _qwrg_atomic_kinetic_integral(
-    alpha_left::Float64,
-    center_left::Float64,
-    power_left::Int,
-    prefactor_left::Float64,
-    alpha_right::Float64,
-    center_right::Float64,
-    power_right::Int,
-    prefactor_right::Float64,
-)
-    return GaussianAnalyticIntegrals.polynomial_gaussian_kinetic_integral(
-        alpha_left,
-        center_left,
-        power_left,
-        prefactor_left,
-        alpha_right,
-        center_right,
-        power_right,
-        prefactor_right,
     )
 end
 
@@ -366,88 +331,6 @@ function _qwrg_atomic_axis_aa_data(
         x2 = x2,
         factor = factor,
     )
-end
-
-function _qwrg_atomic_axis_factor_cross_data(
-    proxy_layer,
-    orbital::_AtomicCartesianShellOrbital3D,
-    axis::Symbol,
-    expansion::CoulombGaussianExpansion,
-    factor_center::Float64,
-)
-    proxy_gaussians = _qwrg_proxy_gaussian_primitives(proxy_layer)
-    center_value = axis == :x ? orbital.center[1] : axis == :y ? orbital.center[2] : orbital.center[3]
-    power = _qwrg_atomic_orbital_axis_power(orbital, axis)
-    nproxy = length(proxy_gaussians)
-    nprimitive = length(orbital.exponents)
-    left_exponents = Float64[
-        GaussianAnalyticIntegrals.gaussian_exponent(gaussian)
-        for gaussian in proxy_gaussians
-    ]
-    left_centers = Float64[gaussian.center_value for gaussian in proxy_gaussians]
-    left_powers = zeros(Int, nproxy)
-    left_prefactors = ones(Float64, nproxy)
-    right_exponents = Float64.(orbital.exponents)
-    right_centers = fill(Float64(center_value), nprimitive)
-    right_powers = fill(power, nprimitive)
-    right_prefactors =
-        _cartesian_gaussian_axis_prefactors(right_exponents, right_powers)
-    factor = [
-        _cartesian_gaussian_axis_integral_table(
-            left_exponents,
-            left_centers,
-            left_powers,
-            left_prefactors,
-            right_exponents,
-            right_centers,
-            right_powers,
-            right_prefactors,
-            :factor;
-            factor_exponent = Float64(exponent),
-            factor_center = Float64(factor_center),
-        ) for exponent in expansion.exponents
-    ]
-
-    return [_qwrg_left_contract_cross_matrix(proxy_layer, matrix) for matrix in factor]
-end
-
-function _qwrg_atomic_axis_factor_aa_data(
-    left::_AtomicCartesianShellOrbital3D,
-    right::_AtomicCartesianShellOrbital3D,
-    axis::Symbol,
-    expansion::CoulombGaussianExpansion,
-    factor_center::Float64,
-)
-    center_left = axis == :x ? left.center[1] : axis == :y ? left.center[2] : left.center[3]
-    center_right = axis == :x ? right.center[1] : axis == :y ? right.center[2] : right.center[3]
-    power_left = _qwrg_atomic_orbital_axis_power(left, axis)
-    power_right = _qwrg_atomic_orbital_axis_power(right, axis)
-    nleft = length(left.exponents)
-    nright = length(right.exponents)
-    left_exponents = Float64.(left.exponents)
-    left_centers = fill(Float64(center_left), nleft)
-    left_powers = fill(power_left, nleft)
-    left_prefactors = _cartesian_gaussian_axis_prefactors(left_exponents, left_powers)
-    right_exponents = Float64.(right.exponents)
-    right_centers = fill(Float64(center_right), nright)
-    right_powers = fill(power_right, nright)
-    right_prefactors =
-        _cartesian_gaussian_axis_prefactors(right_exponents, right_powers)
-    return [
-        _cartesian_gaussian_axis_integral_table(
-            left_exponents,
-            left_centers,
-            left_powers,
-            left_prefactors,
-            right_exponents,
-            right_centers,
-            right_powers,
-            right_prefactors,
-            :factor;
-            factor_exponent = Float64(exponent),
-            factor_center = Float64(factor_center),
-        ) for exponent in expansion.exponents
-    ]
 end
 
 function _qwrg_atomic_weighted_hadamard(

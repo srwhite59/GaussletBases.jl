@@ -16,12 +16,10 @@ module CartesianCPB
 export CoordinateProductBox,
        cpb,
        filled_cpb,
-       slab_cpb,
        complete_shell_boundary_strata,
        intervals,
        shape,
        codimension,
-       role,
        support_count
 
 include("coordinate_product_boxes.jl")

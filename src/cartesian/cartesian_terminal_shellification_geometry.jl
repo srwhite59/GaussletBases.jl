@@ -1,38 +1,3 @@
-"""
-    _cartesian_terminal_shellification_geometry(parent_axes, nuclear_positions; kwargs...)
-
-Compatibility wrapper for `CartesianShellification.raw_terminal_geometry`.
-The implementation is provided by the internal `CartesianShellification` module.
-"""
-function _cartesian_terminal_shellification_geometry(
-    parent_axes::NTuple{3,<:AbstractVector},
-    nuclear_positions;
-    core_side::Int = 5,
-    q::Int = core_side,
-    bond_axis::Symbol = :auto,
-    audit_coverage::Bool = true,
-)
-    return CartesianShellification.raw_terminal_geometry(
-        parent_axes,
-        nuclear_positions;
-        core_side,
-        q,
-        bond_axis,
-        audit_coverage,
-    )
-end
-
-function _cartesian_terminal_shellification_geometry_private_summary(plan)
-    return CartesianShellification.private_summary(plan)
-end
-
-function _cartesian_terminal_shellification_geometry_scaffold(
-    plan;
-    route_family::Symbol = :white_lindsey_low_order,
-)
-    return CartesianShellification.scaffold(plan; route_family)
-end
-
 function _cartesian_terminal_region_unit_key(region)
     return Symbol(
         "terminal_region_",

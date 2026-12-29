@@ -29,14 +29,7 @@ export RawProductBoxPlan,
        PQSBoundaryProductModeRetainedRule,
        raw_product_box_plan,
        pqs_boundary_product_mode_retained_rule,
-       source_mode_indices,
-       source_mode_count,
-       source_mode_dims,
-       source_cpb,
-       retained_mode_indices,
-       retained_column_indices,
-       summary,
-       unavailable_summary
+       source_mode_indices
 
 # File organization:
 #
@@ -45,11 +38,7 @@ export RawProductBoxPlan,
 #
 # source_mode_indices.jl
 #     Deterministic source-mode ordering helpers.
-#
-# summaries.jl
-#     Compact summaries for tests and reports.
 include("records.jl")
 include("source_mode_indices.jl")
-include("summaries.jl")
 
 end # module CartesianRawProductSources

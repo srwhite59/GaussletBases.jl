@@ -27,8 +27,6 @@ export ShellificationPolicy,
        shellify,
        raw_terminal_geometry,
        terminal_regions,
-       coverage,
-       summary,
        private_summary,
        scaffold,
        raw_plan
@@ -282,11 +280,7 @@ function shellify(
 end
 
 terminal_regions(plan::ShellificationPlan) = plan.terminal_regions
-coverage(plan::ShellificationPlan) = plan.coverage
-summary(plan::ShellificationPlan) = plan.summary
 raw_plan(plan::ShellificationPlan) = plan.raw_plan
-
-private_summary(plan::ShellificationPlan) = summary(plan)
 
 function scaffold(
     plan::ShellificationPlan;

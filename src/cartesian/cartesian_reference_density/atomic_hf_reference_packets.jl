@@ -842,10 +842,6 @@ function _density_fit_potential_value(fit::AtomicReferenceDensityFit, r::Float64
     return sum(fit.weights .* erf.(sqrt.(fit.betas) .* r)) / r
 end
 
-function _expansion_value(expansion, coeffs, r::Float64)
-    return sum(coeffs .* exp.(-expansion.exponents .* r^2))
-end
-
 function _radial_fit_weights(grid, exact)
     weights = 1.0 ./ max.(abs.(exact), 1.0e-10)
     weights[grid .<= 0.05] .*= 20.0
@@ -1505,22 +1501,4 @@ function atomic_reference_packet_terminal_hartree_gg(
     else
         throw(ArgumentError("source must be :density_fit or :potential_fit"))
     end
-end
-
-function atomic_reference_packet_matrix_check(base, packet)
-    exact = atomic_reference_packet_terminal_hartree_gg(
-        base, packet; source = :density_fit)
-    fast = atomic_reference_packet_terminal_hartree_gg(
-        base, packet; source = :potential_fit)
-    diff = _sym(fast - exact)
-    return (; dimension = size(exact, 1),
-        relative_fro = norm(diff) / max(norm(exact), eps(Float64)),
-        max_abs = maximum(abs, diff),
-        diag_max_abs = maximum(abs.(diag(diff))),
-        trace_difference = tr(diff),
-        exact_trace = tr(exact),
-        fast_trace = tr(fast),
-        exact_finite = all(isfinite, exact),
-        fast_finite = all(isfinite, fast),
-        symmetry_error = norm(diff - transpose(diff), Inf))
 end

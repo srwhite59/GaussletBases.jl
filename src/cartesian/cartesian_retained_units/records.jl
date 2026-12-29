@@ -85,16 +85,6 @@ struct RetainedUnitPlan
 end
 
 units(plan::RetainedUnitPlan) = plan.units
-summary(plan::RetainedUnitPlan) = plan.summary
-
-function route_core_final_units(plan::RetainedUnitPlan)
-    return CartesianRouteCore.FinalRetainedUnit[
-        unit.route_core_final_unit
-        for unit in plan.units
-        if !isnothing(unit.route_core_final_unit)
-    ]
-end
-
 function _metadata_value(metadata::NamedTuple, key::Symbol, default = nothing)
     return haskey(metadata, key) ? getfield(metadata, key) : default
 end

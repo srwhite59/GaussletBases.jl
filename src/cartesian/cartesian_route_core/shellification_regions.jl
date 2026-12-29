@@ -23,14 +23,6 @@ function owned_cpb(cpb::CoordinateProductBox; support_kind::Symbol = :single_cpb
     return OwnedSupport(support_kind, (cpb,), nothing, nothing, NamedTuple(metadata))
 end
 
-function owned_cpb_union(cpbs; support_kind::Symbol = :cpb_union_support, metadata = (;))
-    cpb_tuple = Tuple(cpbs)
-    all(cpb -> cpb isa CoordinateProductBox, cpb_tuple) ||
-        throw(ArgumentError("owned_cpb_union requires CoordinateProductBox entries"))
-    isempty(cpb_tuple) && throw(ArgumentError("owned_cpb_union requires at least one CPB"))
-    return OwnedSupport(support_kind, cpb_tuple, nothing, nothing, NamedTuple(metadata))
-end
-
 """
     complete_shell_support(outer_box, inner_exclusion_box;
                            support_kind = :complete_shell_support,
@@ -58,19 +50,6 @@ function complete_shell_support(
 end
 
 """
-    support_count(support)
-
-Return the number of parent rows/sites owned by an `OwnedSupport` object.
-"""
-function support_count(support::OwnedSupport)
-    if !isnothing(support.outer_box)
-        inner_count = isnothing(support.inner_exclusion_box) ? 0 : support_count(support.inner_exclusion_box)
-        return support_count(support.outer_box) - inner_count
-    end
-    return sum(support_count, support.cpbs; init = 0)
-end
-
-"""
     ShellificationRegion
 
 Route region that owns parent support before any lowering recipe chooses source
@@ -94,13 +73,3 @@ operator blocks. Those belong to lowering and construction.
 function shellification_region(role::Symbol, owned_support::OwnedSupport; metadata = (;))
     return ShellificationRegion(role, owned_support, NamedTuple(metadata))
 end
-
-"""
-    owned_support(region_or_source_or_unit)
-
-Return the shellification-owned support associated with a region, lowering
-source, or final retained unit.
-"""
-owned_support(region::ShellificationRegion) = region.owned_support
-role(region::ShellificationRegion) = region.role
-support_count(region::ShellificationRegion) = support_count(region.owned_support)

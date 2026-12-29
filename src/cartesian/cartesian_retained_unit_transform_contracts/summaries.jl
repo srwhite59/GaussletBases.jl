@@ -75,26 +75,3 @@ function _raw_product_source_plan_blocked_count(contracts)
         return !isnothing(status) && status !== :available_raw_product_box_plan
     end
 end
-
-function unavailable_summary(status::Symbol, blocker = nothing)
-    return (;
-        object_kind = :cartesian_retained_unit_transform_contract_plan_summary,
-        status,
-        blocker,
-        policy_kind = :unavailable_retained_unit_transform_contracts,
-        retained_unit_count = 0,
-        transform_contract_count = 0,
-        transform_path_counts = (),
-        realization_path_counts = (),
-        blocked_contract_count = 0,
-        raw_product_source_plan_available_count = 0,
-        raw_product_source_plan_blocked_count = 0,
-        materialized = false,
-        transforms_materialized = false,
-        coefficient_maps_materialized = false,
-        pair_inventory_materialized = false,
-        operator_blocks_materialized = false,
-        hamiltonian_data_materialized = false,
-        artifacts_materialized = false,
-    )
-end

@@ -56,8 +56,6 @@ struct RetainedUnitTransformContractPlan
 end
 
 transform_contracts(plan::RetainedUnitTransformContractPlan) = plan.contracts
-summary(plan::RetainedUnitTransformContractPlan) = plan.summary
-
 function _merge_metadata(parts...)
     merged = (;)
     for part in parts

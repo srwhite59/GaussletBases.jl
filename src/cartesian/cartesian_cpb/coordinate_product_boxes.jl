@@ -80,20 +80,6 @@ function filled_cpb(ix, iy, iz; role::Symbol = :filled_cpb, metadata = (;))
 end
 
 """
-    slab_cpb(ix, iy, iz; role = :slab_cpb, metadata = (;))
-
-Construct a codimension-1 CPB. Exactly one interval must be singleton.
-
-Use this for slab-like coordinate-product source/support pieces.
-"""
-function slab_cpb(ix, iy, iz; role::Symbol = :slab_cpb, metadata = (;))
-    box = cpb(ix, iy, iz; role, metadata)
-    box.codimension == 1 ||
-        throw(ArgumentError("slab_cpb requires exactly one singleton interval"))
-    return box
-end
-
-"""
     intervals(box)
 
 Return the three coordinate intervals of a CPB.
@@ -115,26 +101,12 @@ Return the number of singleton axes in a CPB.
 codimension(box::CoordinateProductBox) = box.codimension
 
 """
-    role(object)
-
-Return the symbolic role attached to a CPB, shellification region, or final
-retained unit.
-"""
-role(box::CoordinateProductBox) = box.role
-
-"""
     support_count(object)
 
 Return the number of parent rows/sites represented by the object when that
 count is known from geometry.
 """
 support_count(box::CoordinateProductBox) = prod(shape(box))
-
-_axis_index(axis::Symbol) =
-    axis === :x ? 1 :
-    axis === :y ? 2 :
-    axis === :z ? 3 :
-    throw(ArgumentError("axis must be :x, :y, or :z"))
 
 function _axis_symbol(axis_index::Int)
     1 <= axis_index <= 3 || throw(ArgumentError("axis index must be 1, 2, or 3"))

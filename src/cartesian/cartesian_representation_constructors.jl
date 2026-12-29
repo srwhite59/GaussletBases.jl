@@ -286,10 +286,6 @@ function _cartesian_shell_kind(::_CartesianNestedCompleteShell3D)
     return :complete_shell
 end
 
-function _cartesian_shell_kind(::_CartesianNestedShellPlusCore3D)
-    return :shell_plus_core
-end
-
 function _cartesian_shell_kind(::_CartesianNestedShellSequence3D)
     return :shell_sequence
 end

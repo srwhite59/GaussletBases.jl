@@ -18,9 +18,6 @@ module CartesianTerminalLowering
 using ..CartesianCPB
 using ..CartesianShellification
 
-const CPB = CartesianCPB
-const CSH = CartesianShellification
-
 export TerminalLoweringPolicy,
        WhiteLindseyLowering,
        PQSLowering,
@@ -29,7 +26,6 @@ export TerminalLoweringPolicy,
        lower_terminal_regions,
        available_contracts,
        selected_contracts,
-       contracts,
        summary,
        source_cpbs,
        lowering_kind

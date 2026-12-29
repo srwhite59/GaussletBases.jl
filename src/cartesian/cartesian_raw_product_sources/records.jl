@@ -52,51 +52,6 @@ struct PQSBoundaryProductModeRetainedRule
     metadata::NamedTuple
 end
 
-"""
-    source_cpb(plan)
-
-Return the coordinate product box used as the raw product source support.
-"""
-source_cpb(plan::RawProductBoxPlan) = plan.source_cpb
-
-"""
-    source_mode_dims(plan)
-
-Return the three total source-mode lengths attached to a raw product source
-plan.
-"""
-source_mode_dims(plan::RawProductBoxPlan) = plan.source_mode_dims
-
-"""
-    source_mode_count(plan)
-
-Return `prod(source_mode_dims(plan))`.
-"""
-source_mode_count(plan::RawProductBoxPlan) = plan.source_mode_count
-
-"""
-    source_mode_indices(plan)
-
-Return the deterministic source-mode tuples for the plan's ordering.
-"""
-source_mode_indices(plan::RawProductBoxPlan) = plan.source_mode_indices
-
-"""
-    retained_mode_indices(rule)
-
-Return deterministic retained source-mode tuples for a retained rule.
-"""
-retained_mode_indices(rule::PQSBoundaryProductModeRetainedRule) =
-    rule.retained_mode_indices
-
-"""
-    retained_column_indices(rule)
-
-Return source-mode column indices retained by a retained rule.
-"""
-retained_column_indices(rule::PQSBoundaryProductModeRetainedRule) =
-    rule.retained_column_indices
-
 function _normalize_source_mode_dims(dims)
     length(dims) == 3 ||
         throw(ArgumentError("source_mode_dims must contain exactly three dimensions"))

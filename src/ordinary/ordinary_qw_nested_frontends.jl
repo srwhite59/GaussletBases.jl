@@ -373,8 +373,6 @@ function _nested_source_shared_shell_dimensions end
 
 function _nested_source_shared_shell_provenance end
 
-_nested_source_fixed_dimension(source) = _nested_glass_box_fixed_dimension(source)
-
 _nested_glass_box_contract_audit(source) = _nested_source_contract_audit(source)
 
 _nested_glass_box_layer_dimensions(source) = _nested_source_shared_shell_dimensions(source)
