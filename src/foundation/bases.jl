@@ -204,15 +204,6 @@ function _sample_xgaussian_intervals(xgaussians::Vector{XGaussian}, xgrid::Vecto
     return samples
 end
 
-function _interval_weighted_sum(sample::_IntervalSampledSetupVector, weights::Vector{Float64})
-    total = 0.0
-    @inbounds for local_index in eachindex(sample.values)
-        grid_index = sample.first_index + local_index - 1
-        total += sample.values[local_index] * weights[grid_index]
-    end
-    return total
-end
-
 function _interval_weighted_dot(
     a::_IntervalSampledSetupVector,
     b::_IntervalSampledSetupVector,

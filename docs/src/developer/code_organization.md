@@ -25,7 +25,7 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 | Folder | Lines, in thousands | What it holds | Open first |
 | :--- | :--- | :--- | :--- |
 | `foundation` | 6 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
-| `radial` | 3 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
+| `radial` | 2 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
 | `atomic` | 3 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
 | `angular` | 5 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
 | `ordinary` | 12 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, older product and Qiu–White bases | `ordinary_mapped_backends.jl` |

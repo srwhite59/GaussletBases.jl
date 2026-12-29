@@ -143,23 +143,6 @@ function _wrap_azimuth(phi::Real)
     return mod(Float64(phi) + pi, 2pi) - pi
 end
 
-function _unpack_sphere_point_angles(angles::AbstractVector{<:Real})
-    iseven(length(angles)) ||
-        throw(ArgumentError("packed sphere-point angles must have even length"))
-    npoints = length(angles) ÷ 2
-    coordinates = Matrix{Float64}(undef, npoints, 3)
-    for i in 1:npoints
-        xi = Float64(angles[2 * i - 1])
-        phi = _wrap_azimuth(angles[2 * i])
-        z = tanh(xi)
-        r = sqrt(max(0.0, 1.0 - z * z))
-        coordinates[i, 1] = r * cos(phi)
-        coordinates[i, 2] = r * sin(phi)
-        coordinates[i, 3] = z
-    end
-    return coordinates
-end
-
 @inline function _sphere_point_sinhc_and_deriv(x::Float64)
     ax = abs(x)
     if ax < 1.0e-8

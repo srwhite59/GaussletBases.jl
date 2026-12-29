@@ -336,16 +336,6 @@ overlap = chi' * (quadrature_weights(grid) .* chi)      # the unit matrix, to ab
 evaluate_basis(basis::Union{UniformBasis,MappedUniformBasis,HalfLineBasis,RadialBasis}, points::AbstractVector{<:Real};
     derivative::Integer = 0) = _basis_values_matrix(basis, points; order = Int(derivative))
 
-function _basis_overlap_error_from_points_weights(
-    basis,
-    points::AbstractVector{Float64},
-    weights::AbstractVector{Float64},
-)
-    values = _basis_values_matrix(basis, points)
-    overlap = transpose(values) * (weights .* values)
-    return norm(overlap - I, Inf)
-end
-
 function _quadrature_quality_metrics(
     basis,
     points::AbstractVector{Float64},

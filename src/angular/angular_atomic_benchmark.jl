@@ -209,13 +209,6 @@ function Base.show(io::IO, bundle::AtomicInjectedAngularCartesianMomentBundle)
     )
 end
 
-function _orthonormalize_columns(columns::AbstractMatrix{<:Real})
-    matrix = Matrix{Float64}(columns)
-    ncols = size(matrix, 2)
-    q = Matrix(qr(matrix).Q)
-    return q[:, 1:ncols]
-end
-
 function _validated_hfdmrg_seed(
     seed::AbstractMatrix{<:Real},
     norb::Int,

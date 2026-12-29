@@ -900,7 +900,6 @@ using .TimeG: @timeg,
              reset_timing_report!,
              current_timing_report,
              timing_report
-include("foundation/internal/wavelet_filters.jl")
 include("foundation/families.jl")
 include("foundation/bases.jl")
 include("foundation/quadrature.jl")
