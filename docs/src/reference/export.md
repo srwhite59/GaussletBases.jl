@@ -222,7 +222,8 @@ the curated reference below. The overlap operation is documented separately
 with the ordinary Cartesian probe API.
 The fingerprints of a packet are hashes of its exact numbers. They tell whether two packets are the same,
 not whether a packet is right. A wrong order or normalization of the Gaussians shows in the overlap `S_GG`, which
-the import computes again.
+the import computes again. An exchange of directions that is the same in all shells of a single atom, such as d_xy for
+d_xz, does not show there.
 
 The collinear overload of `cartesian_residual_gto_mwg_system` accepts explicit
 Gaussian candidates and returns complete accumulated operators through

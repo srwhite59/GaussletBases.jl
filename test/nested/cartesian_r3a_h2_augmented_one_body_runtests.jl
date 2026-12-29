@@ -1366,10 +1366,15 @@ println("cartesian_r3u_h2_facade_elapsed_s=", facade_elapsed)
         basis = GaussletBases._plb_basis_spec(recipe), supplement)
     @test again.kinetic == ham.kinetic
     @test again.electron_electron_ida == ham.electron_electron_ida
-    # Version 0.2.1 read some sets incompletely. A new basis with more Gaussians than the file does not continue it.
+    # Version 0.2.1 read some sets wrongly. A new basis with another number of Gaussians does not continue the file.
     @test recipe.gaussian_count == 2
     older = merge(recipe, (; gaussian_count = 1))
     @test_logs (:warn, r"with 1 Gaussian functions, and the same set STO-3G now gives 2") match_mode = :any begin
         GaussletBases._plb_build_inputs(older, NamedTuple[])
     end
+    atom = (; atom_symbols = ["He"], nuclear_charges = [2.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 1)
+    GaussletBases.cartesian_residual_gto_mwg_hamiltonian(atom; basis = (; ns = 4, core_spacing = 0.3, radius = 4.0),
+        supplement = (; basis_by_center = ["STO-3G"], lmax = 0, uncontracted = false), hamfile = path)
+    @test_throws ArgumentError GaussletBases.build_protected_localized_ladder_bundle(path; ns_values = [4], output_dir = mktempdir())
+    @test_throws ArgumentError GaussletBases.build_protected_localized_ladder_bundle(atom; ns_values = [4], output_dir = mktempdir())
 end
