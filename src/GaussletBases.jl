@@ -1,7 +1,7 @@
 module GaussletBases
 
 export OnsitePairCorrection, PairEnergies, onsite_shift, symmetric_sites, group_fractions, onsite_pair_correction,
-       pair_energies, missing_pair_energy, fit_onsite_pair_correction
+       pair_energies, missing_pair_energy, fit_onsite_pair_correction, MatchedHamiltonian, match_hartree_fock, neutral_atom_screening
 export position_matrices, potential_matrix, gausslet_range,
        evaluate_basis, evaluate_angular_basis, real_spherical_harmonic, angular_moments, atomic_interaction,
        atomic_contact_integrals,
@@ -997,6 +997,7 @@ include("atomic/fullida_dense_export.jl")
 include("angular/angular_sequence_export.jl")
 include("atomic/sliced_ham_export.jl")
 include("pairs/onsite_pair_correction.jl")
+include("pairs/hartree_fock_matching.jl")
 include("precompile_workload.jl")
 
 end

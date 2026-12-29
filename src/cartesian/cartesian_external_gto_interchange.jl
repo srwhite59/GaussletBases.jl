@@ -148,9 +148,9 @@ function _xgto_raw_probes(records, symbols, nuclear_positions, ao_count)
         :external_cartesian_gto, orbitals, metadata)
 end
 
-function _xgto_orbital_blocks(records, arrays, S_GG, state_kind)
+function _xgto_orbital_blocks(records, arrays, S_GG, state_kind, with_energies)
     records isa AbstractVector || _xgto_fail("orbital_blocks must be an array of tables")
-    expected_spins = state_kind == "rhf" ? ["restricted"] :
+    expected_spins = state_kind in ("rhf", "restricted_open") ? ["restricted"] :
         state_kind == "alpha_only" ? ["alpha"] : state_kind == "uhf" ? ["alpha", "beta"] :
         _xgto_fail("unsupported state.kind $(state_kind)")
     length(records) == length(expected_spins) || _xgto_fail("orbital block count mismatch")
@@ -179,12 +179,13 @@ function _xgto_orbital_blocks(records, arrays, S_GG, state_kind)
         metric_error <= 1.0e-8 || _xgto_fail("$(expected_spin) source metric error $(metric_error)")
         abs(metric_error - _xgto_float(row["metric_error_inf"], "orbital block metric error")) <= 1.0e-8 ||
             _xgto_fail("$(expected_spin) metric diagnostic mismatch")
-        push!(blocks, ExternalGTOOrbitalSpinBlock(Symbol(expected_spin), coefficients, occupations))
+        energies = with_energies ? vec(get(() -> _xgto_fail("missing energies of the $(expected_spin) block"), arrays, prefix * "_energies")) : nothing
+        push!(blocks, ExternalGTOOrbitalSpinBlock(Symbol(expected_spin), coefficients, occupations; energies))
         push!(mo_indices, indices)
     end
-    expected_arrays = expected_spins == ["alpha", "beta"] ?
-        ["source_overlap", "alpha_coefficients", "alpha_occupations", "beta_coefficients", "beta_occupations"] :
-        ["source_overlap", "alpha_coefficients", "alpha_occupations"]
+    names = with_energies ? ("_coefficients", "_occupations", "_energies") : ("_coefficients", "_occupations")
+    prefixes = expected_spins == ["alpha", "beta"] ? ("alpha", "beta") : ("alpha",)
+    expected_arrays = ["source_overlap"; [prefix * name for prefix in prefixes for name in names]]
     sort!(collect(keys(arrays))) == sort!(expected_arrays) || _xgto_fail("unexpected payload array inventory")
     return blocks, mo_indices
 end
@@ -193,7 +194,8 @@ end
     read_external_cartesian_gto_packet(path; overlap_atol = 1e-10, overlap_rtol = 1e-10)
 
 Reads the orbitals that `bin/export_pyscf_cartesian_gto.py` has written into a `.toml` and a `.f64` file, and checks them. The page
-[Orbitals from PySCF](@ref) shows how to use it. The order of the Gaussians and the orbitals stay as they were.
+[Orbitals from PySCF](@ref) shows how to use it. The order of the Gaussians and the orbitals stay as they were. Files of format version 2,
+written since version 0.4.0, also hold the energies of the orbitals and the total energy, which [`match_hartree_fock`](@ref) needs.
 
 The file says that the orbitals belong to the ordinary Hamiltonian with all electrons. This is the word of the program that wrote it:
 nothing in the numbers shows it.
@@ -211,7 +213,8 @@ function read_external_cartesian_gto_packet(path::AbstractString;
          "nuclei", "aos", "orbital_blocks", "arrays"))
     format = _xgto_exact_keys(document["format"], "format", ("kind", "version"))
     _xgto_string(format["kind"], "format.kind") == _XGTO_KIND || _xgto_fail("unsupported format kind")
-    _xgto_int(format["version"], "format.version") == 1 || _xgto_fail("unsupported format version")
+    version = _xgto_int(format["version"], "format.version")
+    version in (1, 2) || _xgto_fail("unsupported format version")
     encoding = _xgto_exact_keys(document["encoding"], "encoding",
         ("scalar_type", "byte_order", "array_order"))
     (_xgto_string(encoding["scalar_type"], "encoding.scalar_type"),
@@ -226,7 +229,8 @@ function read_external_cartesian_gto_packet(path::AbstractString;
     for key in keys(producer); _xgto_string(producer[key], "producer.$(key)"); end
     state = _xgto_exact_keys(document["state"], "state", ("kind", "source_ao_representation",
         "exported_ao_representation", "cartesian_normalization", "spherical_conversion",
-        "hamiltonian_kind", "molecular_charge", "spin_2s", "electron_count", "nalpha", "nbeta", "ao_count"))
+        "hamiltonian_kind", "molecular_charge", "spin_2s", "electron_count", "nalpha", "nbeta", "ao_count",
+        (version == 2 ? ("energy_hartree",) : ())...))
     state_kind = _xgto_string(state["kind"], "state.kind")
     source_kind = _xgto_string(state["source_ao_representation"], "state.source_ao_representation")
     source_kind in ("spherical", "cartesian") || _xgto_fail("unsupported source AO representation")
@@ -290,9 +294,9 @@ function read_external_cartesian_gto_packet(path::AbstractString;
     overlap_error = norm(probe_overlap - S_GG, Inf)
     overlap_error <= atol + rtol * max(norm(S_GG, Inf), 1.0) ||
         _xgto_fail("full source-overlap parity failed with error $(overlap_error)")
-    blocks, mo_indices = _xgto_orbital_blocks(document["orbital_blocks"], arrays, S_GG, state_kind)
-    if state_kind == "rhf"
-        nalpha == nbeta && abs(sum(blocks[1].occupations) - electron_count) <= 1.0e-10 ||
+    blocks, mo_indices = _xgto_orbital_blocks(document["orbital_blocks"], arrays, S_GG, state_kind, version == 2)
+    if state_kind in ("rhf", "restricted_open")
+        (nalpha == nbeta || state_kind == "restricted_open") && abs(sum(blocks[1].occupations) - electron_count) <= 1.0e-10 ||
             _xgto_fail("restricted occupations disagree with the electron sector")
     else
         (state_kind == "alpha_only" && nbeta == 0) || state_kind == "uhf" ||
@@ -303,7 +307,8 @@ function read_external_cartesian_gto_packet(path::AbstractString;
         abs(beta_occupation - nbeta) <= 1.0e-10 ||
             _xgto_fail("beta occupations disagree with the electron sector")
     end
-    identity = (; format_version = 1, state_kind = Symbol(state_kind),
+    energy = version == 2 ? _xgto_float(state["energy_hartree"], "state.energy_hartree") : nothing
+    identity = (; format_version = version, state_kind = Symbol(state_kind), energy,
         hamiltonian_kind = Symbol(hamiltonian_kind), molecular_charge, spin_2s,
         electron_count, nalpha, nbeta, nuclear_charges, nuclear_positions,
         payload_sha256, checkpoint_sha256, mo_indices,
@@ -358,7 +363,7 @@ function closest_external_gto_determinant(working, packet::ExternalGTOOrbitalPac
     hasproperty(packet.provenance, :external_cartesian_gto) ||
         _xgto_fail("packet lacks versioned interchange identity")
     identity = packet.provenance.external_cartesian_gto
-    identity.format_version == 1 && identity.hamiltonian_kind == :all_electron_nuclear_coulomb ||
+    identity.format_version in (1, 2) && identity.hamiltonian_kind == :all_electron_nuclear_coulomb ||
         _xgto_fail("packet Hamiltonian identity is unsupported")
     hamiltonian.nuclear_charges == identity.nuclear_charges || _xgto_fail("nuclear charges do not match")
     size(hamiltonian.nuclear_positions) == size(identity.nuclear_positions) &&

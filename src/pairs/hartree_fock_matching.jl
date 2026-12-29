@@ -1,0 +1,199 @@
+# The starting Hamiltonian of the pair correction. In a small basis h and V give a wrong Hartree-Fock energy. Two steps repair it. First the
+# repulsion of the neutral atoms, whose densities are known, is taken from their Gaussians instead of V. Then h gets a small change X, so that the
+# Hartree-Fock orbitals of an accurate calculation with Gaussians are also the solution here, and the energy a constant.
+
+# The orbitals of a packet as they come out of the projection, one matrix for each spin, and their energies.
+function _reference_orbitals(system, packet::ExternalGTOOrbitalPacket)
+    isnothing(packet.alpha.energies) && throw(ArgumentError(
+        "the file of the reference has no orbital energies. Write it again with this version of bin/export_pyscf_cartesian_gto.py"))
+    overlap = gto_overlap_matrix(system, packet.probes)
+    blocks = (packet.alpha, isnothing(packet.beta) && packet.alpha.spin === :restricted ? packet.alpha : packet.beta)
+    return map(blocks) do block
+        isnothing(block) && return (zeros(size(overlap, 1), 0), Float64[])
+        all(n -> isapprox(n, block.spin === :restricted ? 2 : 1; atol = 1.0e-8), block.occupations) ||
+            throw(ArgumentError("the orbitals of the reference must be full: one electron for each spin"))
+        return (overlap * block.coefficients, block.energies)
+    end
+end
+
+_symmetric(A) = (A + A') / 2
+
+function _spin_fock(h, V, up, down)
+    density = vec(sum(abs2, up; dims = 2) + sum(abs2, down; dims = 2))
+    mean = h + Diagonal(V * density)
+    return map(C -> mean - V .* (C * C'), (up, down))
+end
+
+# The energy of the determinant without constants.
+function _determinant_energy(h, V, up, down)
+    fock = _spin_fock(h, V, up, down)
+    return sum(dot(C, h, C) + dot(C, F, C) for (C, F) in zip((up, down), fock)) / 2
+end
+
+# The symmetric matrix X of lowest rank with X C = R on the space of the orthonormal columns C.
+_action_on(C, R) = _symmetric(R * C' + C * R' - C * _symmetric(C' * R) * C')
+
+# One X for both spins. If the two have the same orbitals this is exact. Otherwise it is the least-squares fit on the space of all occupied
+# orbitals, without the directions in which the two spins hardly differ (singular value below 0.05).
+function _common_change(orbitals, residuals)
+    up, down = orbitals
+    size(up) == size(down) && norm(up - down) < 1.0e-6 && return _action_on(up, residuals[1])
+    factors = svd(hcat(up, down))
+    keep = factors.S .>= 0.05
+    U, S = factors.U[:, keep], factors.S[keep]
+    Y = hcat(residuals...) * factors.V[:, keep] / Diagonal(S)
+    D, w = U' * Y, S .^ 2
+    inner = (D .* w' + D' .* w) ./ (w .+ w')
+    outer = Y - U * D
+    return _symmetric(outer * U' + U * outer' + U * inner * U')
+end
+
+# Hartree-Fock from given orbitals: each step takes the lowest orbitals of the mean of the last Fock matrices (DIIS).
+function _relax_orbitals(h, V, up, down; tol = 1.0e-9, maxiter = 200)
+    orbitals, focks, errors = (up, down), Vector{NTuple{2,Matrix{Float64}}}(), Vector{Vector{Float64}}()
+    for _ in 1:maxiter
+        fock = _spin_fock(h, V, orbitals...)
+        residual = map((F, C) -> F * C - C * (C' * F * C), fock, orbitals)
+        maximum(norm, residual) < tol && return orbitals
+        push!(focks, fock)
+        push!(errors, reduce(vcat, vec(R * C' - C * R') for (R, C) in zip(residual, orbitals)))
+        length(focks) > 8 && (popfirst!(focks); popfirst!(errors))
+        n = length(focks)
+        system = [[dot(a, b) for a in errors, b in errors] ones(n); ones(1, n) 0]
+        mix = (pinv(system) * [zeros(n); 1])[1:n]
+        orbitals = ntuple(spin -> eigen(Symmetric(sum(m * F[spin] for (m, F) in zip(mix, focks))), 1:size(orbitals[spin], 2)).vectors, 2)
+    end
+    throw(ErrorException("the Hartree-Fock orbitals of the matched Hamiltonian did not converge in $maxiter steps"))
+end
+
+"""
+    MatchedHamiltonian
+
+The result of [`match_hartree_fock`](@ref):
+
+- `one_body` and `interaction`: h with all changes, and V, which stays as it was;
+- `constant`: the nuclear repulsion and the constants of the changes, in hartree. Add it to every energy of the electrons;
+- `up` and `down`: the occupied Hartree–Fock orbitals of the two spins, in columns;
+- `energy`: their energy with `constant`, which is that of the reference;
+- `matching`: the part X of the change of h, and `matching_constant`: the part C_HF of the constant;
+- `captures`: the smallest norm that a normalized reference orbital keeps in this basis, for each spin. It should be close to 1.
+"""
+struct MatchedHamiltonian
+    one_body::Matrix{Float64}
+    interaction::Matrix{Float64}
+    constant::Float64
+    up::Matrix{Float64}
+    down::Matrix{Float64}
+    energy::Float64
+    matching::Matrix{Float64}
+    matching_constant::Float64
+    captures::NTuple{2,Float64}
+end
+
+Base.show(io::IO, m::MatchedHamiltonian) = print(io, "MatchedHamiltonian(", size(m.one_body, 1), " functions, ", size(m.up, 2), " + ", size(m.down, 2),
+    " electrons, Hartree-Fock energy ", m.energy, " Ha)")
+
+one_body_hamiltonian(m::MatchedHamiltonian) = m.one_body
+
+"""
+    match_hartree_fock(system, reference; atoms = nothing, energy = reference energy)
+
+Changes h so that the Hartree–Fock state of `reference` is also the solution in the basis of `system`, with the same energy. The result is a
+[`MatchedHamiltonian`](@ref). The pair correction starts from it, see [`fit_onsite_pair_correction`](@ref).
+
+- `system` is the result of [`cartesian_residual_gto_mwg_system`](@ref).
+- `reference` holds the Hartree–Fock orbitals of an accurate calculation with Gaussians for the same nuclei, from
+  [`read_external_cartesian_gto_packet`](@ref).
+- `atoms` lists for each nucleus the calculation of its neutral atom, with the atom at the origin and a density that is a sphere. Their repulsion is then taken from
+  the Gaussians before the rest is matched ([Hartree screening](@ref)). `nothing` in the list stands for a nucleus without electrons.
+- `energy` replaces the energy of the reference, for example by a value for a complete basis.
+"""
+function match_hartree_fock(system::_CartesianResidualGTOMWGSystem, reference::ExternalGTOOrbitalPacket; atoms = nothing,
+        energy::Real = _reference_energy(reference))
+    h, V = Matrix(one_body_hamiltonian(system.hamiltonian)), Matrix(system.hamiltonian.electron_electron_ida)
+    constant = Float64(nuclear_repulsion(system.hamiltonian))
+    if !isnothing(atoms)
+        screening = neutral_atom_screening(system, atoms)
+        h += screened_hartree_delta_one_body(screening)
+        constant += screened_hartree_energy_constant(screening)
+    end
+    projected = _reference_orbitals(system, reference)
+    captures = map(((C, _),) -> size(C, 2) == 0 ? 1.0 : minimum(svdvals(C)), projected)
+    minimum(captures) > 0.9 || throw(ArgumentError("the basis holds only $(minimum(captures)) of an orbital of the reference: are the nuclei at the same places?"))
+    # The closest orthonormal orbitals, and what the Fock matrix of the reference makes of them.
+    roots = map(((C, _),) -> _symmetric(inv(sqrt(Symmetric(C' * C)))), projected)
+    orbitals = map(((C, _), root) -> C * root, projected, roots)
+    actions = map(((C, energies), root) -> C * Diagonal(energies) * root, projected, roots)
+    actions = map((C, A) -> (L = C' * A; A + C * (_symmetric(L) - L)), orbitals, actions)
+    fock = _spin_fock(h, V, orbitals...)
+    change = _common_change(orbitals, map((A, F, C) -> A - F * C, actions, fock, orbitals))
+    h += change
+    up, down = _relax_orbitals(h, V, orbitals...)
+    matching_constant = energy - constant - _determinant_energy(h, V, up, down)
+    return MatchedHamiltonian(h, V, constant + matching_constant, up, down, energy, change, matching_constant, captures)
+end
+
+function _reference_energy(packet::ExternalGTOOrbitalPacket)
+    identity = get(packet.provenance, :external_cartesian_gto, (;))
+    energy = get(identity, :energy, nothing)
+    isnothing(energy) && throw(ArgumentError("the file of the reference has no energy: give `energy`, or write the file again"))
+    return energy
+end
+
+"""
+    neutral_atom_screening(system, atoms)
+
+The [`ScreenedHartreeCorrection`](@ref) for the sum of the densities of neutral atoms. `system` is the result of [`cartesian_residual_gto_mwg_system`](@ref),
+and `atoms` lists for each nucleus the Hartree–Fock calculation of its atom from [`read_external_cartesian_gto_packet`](@ref), made with
+the atom at the origin and with the Gaussians that were added for this nucleus. The density of each atom must be a sphere. `nothing` stands for a
+nucleus without electrons.
+
+The density and the potential of each atom are fitted with Gaussians, as in *Reference-Density Hartree Screening for Gausslet Hamiltonians*.
+"""
+function neutral_atom_screening(system::_CartesianResidualGTOMWGSystem, atoms)
+    R = CartesianReferenceDensity
+    places = _system_nuclei(system)
+    length(atoms) == length(places) || throw(DimensionMismatch("there are $(length(places)) nuclei, but $(length(atoms)) atoms"))
+    parts = [_neutral_atom(atom, place) for (atom, place) in zip(atoms, places) if !isnothing(atom)]
+    isempty(parts) && throw(ArgumentError("at least one atom must have electrons"))
+    base = (; terminal_basis = system.terminal_basis, parent = (; parent_axis_bundle_object = system.parent_axis_bundles))
+    final = [system.kept; system.residual.base_dimension .+ (1:system.residual.residual_dimension)]
+    fields = map(parts) do part
+        blocks = R.atomic_reference_packet_fitted_potential_raw_blocks(base, system.supplement, part; center = part.spec.center)
+        CartesianResidualGaussians.transform_augmented_operator(blocks.GG, blocks.GA, blocks.AA, system.residual)[final, final]
+    end
+    orbitals = [gto_overlap_matrix(system, part.gaussians) * part.orbitals for part in parts]
+    occupations = [part.occupations for part in parts]
+    pairs = R.atomic_reference_packet_additive_density_energy([(; packet = part, center = part.spec.center) for part in parts])
+    densities = [C * Diagonal(n) * C' for (C, n) in zip(orbitals, occupations)]
+    field = FittedReferenceHartreeField(sum(fields), pairs.total; provenance = "the potential of neutral atoms, fitted with Gaussians")
+    return R.build_additive_screened_hartree_correction(system.hamiltonian.electron_electron_ida, field, pairs.total, orbitals, occupations;
+        component_field_expectations = [dot(P, J) for P in densities, J in fields], density_pair_energies = pairs.pair_energies,
+        consistency_atol = 1.0e-6, representation_atol = 1.0e-6)
+end
+
+# The natural orbitals of an atom, and the fits of its density and its potential.
+function _neutral_atom(packet::ExternalGTOOrbitalPacket, place)
+    R = CartesianReferenceDensity
+    all(orbital -> orbital.center == (0.0, 0.0, 0.0), packet.probes.orbitals) || throw(ArgumentError("the calculation of an atom must have it at the origin"))
+    blocks = isnothing(packet.beta) ? [packet.alpha] : [packet.alpha, packet.beta]
+    columns = reduce(hcat, block.coefficients .* sqrt.(block.occupations)' for block in blocks)
+    natural = eigen(Symmetric(columns' * packet.S_GG * columns))
+    used = natural.values .> 1.0e-10
+    occupations = natural.values[used]
+    orbitals = columns * natural.vectors[:, used] ./ sqrt.(occupations)'
+    spec = R.AtomicHFReferencePacketSpec(; atom = "X", nuclear_charge = Float64(round(sum(occupations))), electron_count = round(Int, sum(occupations)),
+        basis_name = "from a file", lmax = 1, center = place, core_spacing = 0.2, fill_shell_convention = "from a file")
+    density = R._fit_atomic_reference_density(packet.probes, orbitals, occupations, orbitals * Diagonal(occupations) * orbitals', spec;
+        options = R.AtomicDensityFitOptions(drop_high = 0))
+    fit = R.fit_atomic_reference_potential(density)
+    consistency = R._ordinary_potential_fit_consistency(packet.probes, orbitals * Diagonal(occupations) * orbitals', density, fit, (0.0, 0.0, 0.0))
+    potential = R.AtomicReferencePotentialFit(fit.coefficients, fit.exponents, fit.radial_grid, fit.radial_exact, fit.radial_fit, fit.radial_error,
+        merge(fit.row, consistency))
+    moved = [CartesianGaussianShellOrbitalRepresentation3D(g.label, g.angular_powers, place, g.exponents, g.coefficients, g.primitive_normalization)
+        for g in packet.probes.orbitals]
+    return (; spec, density_fit = density, potential_fit = potential, rhf_diagnostics = (; converged = true), orbitals, occupations,
+        gaussians = CartesianGaussianShellSupplementRepresentation3D(:neutral_atom, moved, packet.probes.metadata))
+end
+
+_system_nuclei(system) = [Tuple(place) for place in eachrow(system.hamiltonian.nuclear_positions)]

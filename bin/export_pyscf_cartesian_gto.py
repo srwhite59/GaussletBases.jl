@@ -13,7 +13,7 @@ import pyscf
 from pyscf import gto, scf
 
 KIND = "gaussletbases.external_cartesian_gto"
-VERSION = 1
+VERSION = 2
 EXPORTER_VERSION = "1.0.0"
 
 
@@ -66,30 +66,33 @@ def checkpoint_state(path: Path):
     occ = np.asarray(state["mo_occ"])
     if np.iscomplexobj(coeff) or not np.isrealobj(coeff):
         raise ValueError("complex, spinor, and GHF coefficients are unsupported")
-    if not np.isfinite(coeff).all() or not np.isfinite(occ).all():
-        raise ValueError("checkpoint orbitals and occupations must be finite")
+    energies, total = np.asarray(state["mo_energy"], dtype=float), float(state["e_tot"])
+    if not all(np.isfinite(values).all() for values in (coeff, occ, energies, total)):
+        raise ValueError("checkpoint orbitals, occupations and energies must be finite")
+    if energies.shape != occ.shape:
+        raise ValueError("checkpoint has not one energy for each orbital")
     if np.any(occ < 0):
         raise ValueError("checkpoint occupations must be nonnegative")
     if coeff.ndim == 2 and occ.ndim == 1:
-        if mol.spin != 0:
-            raise ValueError("single-block checkpoints must be spin-zero RHF; ROHF is rejected")
-        blocks = [("restricted", coeff, occ)]
-        state_kind = "rhf"
+        # Open shells: the occupations count the electrons of both spins, and may be fractions for a density averaged over a shell.
+        blocks = [("restricted", coeff, occ, energies)]
+        full = np.all(np.isclose(occ[occ > 0], 2, atol=1e-10, rtol=0))
+        state_kind = "rhf" if mol.spin == 0 and full else "restricted_open"
     elif coeff.ndim == 3 and coeff.shape[0] == 2 and occ.shape[0] == 2:
-        blocks = [("alpha", coeff[0], occ[0])]
+        blocks = [("alpha", coeff[0], occ[0], energies[0])]
         if np.any(occ[1] > 0):
-            blocks.append(("beta", coeff[1], occ[1]))
+            blocks.append(("beta", coeff[1], occ[1], energies[1]))
             state_kind = "uhf"
         else:
             state_kind = "alpha_only"
     else:
-        raise ValueError("checkpoint is not real RHF or collinear UHF")
-    expected = ((mol.nelectron,) if state_kind == "rhf" else
+        raise ValueError("checkpoint is not real RHF, ROHF or collinear UHF")
+    expected = ((mol.nelectron,) if blocks[0][0] == "restricted" else
                 (mol.nelec[0],) if state_kind == "alpha_only" else tuple(mol.nelec))
     actual = tuple(float(np.sum(block[2])) for block in blocks)
     if len(actual) != len(expected) or not np.allclose(actual, expected, atol=1e-10, rtol=0):
         raise ValueError(f"checkpoint occupations {actual} disagree with electron sector {expected}")
-    return mol, state_kind, blocks
+    return mol, state_kind, blocks, total
 
 
 def explicit_aos(mol: gto.Mole):
@@ -123,7 +126,7 @@ def explicit_aos(mol: gto.Mole):
 def occupied_blocks(mol, cart, source_kind, source_blocks, overlap):
     X = None if source_kind == "cartesian" else mol.cart2sph_coeff(normalized="sp")
     result = []
-    for spin, coeff, occupations in source_blocks:
+    for spin, coeff, occupations, energies in source_blocks:
         keep = np.flatnonzero(occupations > 0)
         if not len(keep):
             raise ValueError(f"{spin} block has no occupied orbitals")
@@ -136,7 +139,7 @@ def occupied_blocks(mol, cart, source_kind, source_blocks, overlap):
         if not np.isfinite(error) or error > 1e-10:
             raise ValueError(f"{spin} occupied metric error {error:.3e} exceeds 1e-10")
         result.append({"spin": spin, "coefficients": C,
-                       "occupations": np.asarray(occupations[keep], dtype=float),
+                       "occupations": np.asarray(occupations[keep], dtype=float), "energies": energies[keep],
                        "mo_indices": keep + 1, "metric_error": float(error)})
     return result
 
@@ -146,7 +149,8 @@ def payload_arrays(overlap, blocks):
     for block in blocks:
         prefix = "alpha" if block["spin"] in ("restricted", "alpha") else "beta"
         arrays.extend([(prefix + "_coefficients", block["coefficients"]),
-                       (prefix + "_occupations", block["occupations"])])
+                       (prefix + "_occupations", block["occupations"]),
+                       (prefix + "_energies", block["energies"])])
     payload = bytearray()
     records = []
     for name, value in arrays:
@@ -159,7 +163,7 @@ def payload_arrays(overlap, blocks):
     return bytes(payload), records
 
 
-def write_manifest(path, payload_name, mol, cart, state_kind, source_kind,
+def write_manifest(path, payload_name, mol, cart, state_kind, total, source_kind,
                    aos, blocks, arrays, payload_hash, checkpoint_hash):
     conversion = ("mol.cart2sph_coeff(normalized=sp)"
                   if source_kind == "spherical" else "not_applied")
@@ -181,7 +185,8 @@ def write_manifest(path, payload_name, mol, cart, state_kind, source_kind,
         'hamiltonian_kind = "all_electron_nuclear_coulomb"',
         f"molecular_charge = {int(mol.charge)}", f"spin_2s = {int(mol.spin)}",
         f"electron_count = {int(mol.nelectron)}", f"nalpha = {int(mol.nelec[0])}",
-        f"nbeta = {int(mol.nelec[1])}", f"ao_count = {cart.nao_nr()}", "",
+        f"nbeta = {int(mol.nelec[1])}", f"ao_count = {cart.nao_nr()}",
+        f"energy_hartree = {repr(total)}", "",
         "[source]", f"checkpoint_sha256 = {quote(checkpoint_hash)}", "",
         "[payload]", f"basename = {quote(payload_name)}",
         f"byte_count = {sum(8 * x['element_count'] for x in arrays)}",
@@ -228,7 +233,7 @@ def main():
     payload_path = args.output.with_suffix(".f64")
     if args.output.exists() or payload_path.exists():
         raise FileExistsError("refusing to overwrite output bundle")
-    mol, state_kind, source_blocks = checkpoint_state(args.checkpoint)
+    mol, state_kind, source_blocks, total = checkpoint_state(args.checkpoint)
     source_kind = "cartesian" if mol.cart else "spherical"
     cart = cartesian_molecule(mol)
     overlap = cart.intor_symmetric("int1e_ovlp")
@@ -237,7 +242,7 @@ def main():
     payload, arrays = payload_arrays(overlap, blocks)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     payload_path.write_bytes(payload)
-    write_manifest(args.output, payload_path.name, mol, cart, state_kind, source_kind,
+    write_manifest(args.output, payload_path.name, mol, cart, state_kind, total, source_kind,
                    aos, blocks, arrays, sha256(payload), sha256(args.checkpoint.read_bytes()))
 
 
