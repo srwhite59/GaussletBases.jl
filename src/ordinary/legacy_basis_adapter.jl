@@ -491,19 +491,22 @@ function _legacy_basis_angular_momentum(label::AbstractString)
     throw(ArgumentError("unsupported angular-momentum label \"$label\" in legacy basis file"))
 end
 
-function _finalize_legacy_shell!(
-    shells::Vector{Tuple{Int, Vector{Float64}, Vector{Float64}}},
-    current_l::Union{Nothing, Int},
-    current_exponents::Vector{Float64},
-    current_coefficients::Vector{Float64},
-)
-    current_l === nothing && return
-    push!(shells, (current_l, copy(current_exponents), copy(current_coefficients)))
-    empty!(current_exponents)
-    empty!(current_coefficients)
-    return
+# A shell as it stands in the file: l, the exponents, and one column of coefficients for each contracted function.
+function _legacy_shell_columns(l::Int, rows::Vector{Vector{Float64}}, name::AbstractString)
+    isempty(rows) && throw(ArgumentError("$name has a shell without primitives"))
+    allequal(length.(rows)) || throw(ArgumentError("$name has a shell whose lines differ in their number of coefficients"))
+    exponents = first.(rows)
+    return [(l, copy(exponents), [row[column] for row in rows]) for column in 2:length(first(rows))]
 end
 
+"""
+    _legacy_basis_shells(atom, basis_name; basisfile = nothing) -> (shells, path)
+
+Read one Gaussian basis set. The block starts with `#BASIS SET: <atom> <name>` and ends at the next such line, at `END` or at
+the end of the file. In it a line `C    S` starts a shell, and each further line holds an exponent and one coefficient for
+each contracted function. A shell with several columns gives one entry `(l, exponents, coefficients)` for each column.
+Empty lines and comments (`#` or `!`) are skipped. Any other line stops the reader.
+"""
 function _legacy_basis_shells(
     atom::AbstractString,
     basis_name::AbstractString;
@@ -511,62 +514,33 @@ function _legacy_basis_shells(
 )
     path = _legacy_basisfile_path(; basisfile = basisfile)
     isfile(path) || throw(ArgumentError("legacy basis file not found at \"$path\""))
+    name = "basis set \"$basis_name\" of $atom in \"$path\""
+    header(line) = match(r"^\#BASIS\s+SET\:\s*([A-Za-z]+)\s+([0-9A-Za-z\-\+]+)\s*$", line)
+    lines = readlines(path)
+    start = findfirst(lines) do line
+        found = header(line)
+        found !== nothing && lowercase.((found[1], found[2])) == lowercase.((atom, basis_name))
+    end
+    start === nothing && throw(ArgumentError("could not find $name"))
 
-    atom_key = lowercase(String(atom))
-    basis_key = lowercase(String(basis_name))
     shells = Tuple{Int, Vector{Float64}, Vector{Float64}}[]
-    current_l = nothing
-    current_exponents = Float64[]
-    current_coefficients = Float64[]
-    found_block = false
-    in_target_block = false
-
-    for line in eachline(path)
-        basis_match = match(r"^\#BASIS\s+SET\:\s*([A-Za-z]+)\s+([0-9A-Za-z\-\+]+)\s*$", line)
-        if basis_match !== nothing
-            if in_target_block
-                _finalize_legacy_shell!(shells, current_l, current_exponents, current_coefficients)
-                break
-            end
-            line_atom = lowercase(basis_match.captures[1])
-            line_basis = lowercase(basis_match.captures[2])
-            if line_atom == atom_key && line_basis == basis_key
-                found_block = true
-                in_target_block = true
-                current_l = nothing
-            end
-            continue
-        end
-
-        in_target_block || continue
-
-        shell_match = match(r"^([A-Za-z]+)\s+([A-Za-z])\s*$", strip(line))
-        if shell_match !== nothing
-            _finalize_legacy_shell!(shells, current_l, current_exponents, current_coefficients)
-            lowercase(shell_match.captures[1]) == atom_key || throw(
-                ArgumentError("unexpected atom label inside legacy basis block for \"$atom\""),
-            )
-            current_l = _legacy_basis_angular_momentum(shell_match.captures[2])
-            continue
-        end
-
-        if occursin(r"^\s*END\s*$"i, line)
-            _finalize_legacy_shell!(shells, current_l, current_exponents, current_coefficients)
-            break
-        end
-
-        data_match = match(r"^\s*([0-9\.\-\+eE]+)\s+([0-9\.\-\+eE]+)\s*$", line)
-        if data_match !== nothing
-            current_l === nothing && throw(
-                ArgumentError("encountered primitive data before a shell header in legacy basis block for \"$atom\" / \"$basis_name\""),
-            )
-            push!(current_exponents, parse(Float64, data_match.captures[1]))
-            push!(current_coefficients, parse(Float64, data_match.captures[2]))
+    l, rows = nothing, Vector{Float64}[]
+    for line in Iterators.drop(lines, start)
+        (header(line) !== nothing || occursin(r"^\s*END\s*$"i, line)) && break
+        words = split(line)
+        (isempty(words) || startswith(words[1], r"[#!]")) && continue
+        numbers = tryparse.(Float64, words)
+        if length(words) == 2 && occursin(r"^[A-Za-z]$", words[2]) && lowercase(words[1]) == lowercase(atom)
+            l === nothing || append!(shells, _legacy_shell_columns(l, rows, name))
+            l, rows = _legacy_basis_angular_momentum(words[2]), Vector{Float64}[]
+        elseif l !== nothing && length(words) >= 2 && !any(isnothing, numbers)
+            push!(rows, Float64.(numbers))
+        else
+            throw(ArgumentError("cannot read the line \"$line\" of $name"))
         end
     end
-
-    found_block || throw(ArgumentError("could not find legacy basis block for atom=\"$atom\", basis=\"$basis_name\" in \"$path\""))
-    return shells, path
+    l === nothing && throw(ArgumentError("$name has no shells"))
+    return append!(shells, _legacy_shell_columns(l, rows, name)), path
 end
 
 _zeta_to_width(zeta::Real) = inv(sqrt(2.0 * Float64(zeta)))
@@ -632,6 +606,14 @@ function _legacy_atomic_shell_data(
     uncontracted::Bool,
     max_width::Union{Nothing, Real},
 )
+    if uncontracted                 # several contracted functions may share their primitives: take each one once
+        seen = Set{Tuple{Int, Float64}}()
+        shells_raw = map(shells_raw) do (l, exponents, coefficients)
+            new = [!((l, exponent) in seen) for exponent in exponents]
+            union!(seen, [(l, exponent) for exponent in exponents])
+            (l, exponents[new], coefficients[new])
+        end
+    end
     filtered_shells = LegacyAtomicGaussianShell[]
     primitive_exponents = Float64[]
     primitive_widths = Float64[]
