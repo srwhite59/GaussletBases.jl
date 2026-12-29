@@ -6,7 +6,8 @@ What is known about a transfer between two Cartesian bases:
 - `source_dimension` and `target_dimension`,
 - `transfer_path`: how the overlap of the two bases was made,
 - `kept_norm`: the smallest norm that a normalized combination of the source orbitals still has in the target basis. It
-  is 1 if the target holds them completely, and `nothing` for a transfer matrix without orbitals.
+  is 1 if the target holds them completely, and `nothing` for a transfer matrix without orbitals. The scale of an orbital
+  does not matter, and orbitals that depend on each other up to rounding count as one.
 """
 struct CartesianBasisTransferDiagnostics
     source_dimension::Int
