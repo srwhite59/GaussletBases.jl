@@ -41,9 +41,8 @@ nobody has confirmed since. All times were measured once.
 - **Keep one sign convention for real harmonics and write it into every file (rule 25).**
   `_real_spherical_harmonic` keeps the Condon–Shortley sign, so m = 1 stands for −x and m = −1 for
   −y. `atomic_ida_operators` uses complex harmonics, which give another two-index interaction for
-  m ≠ 0. As of December 2026 the exported files give the order of the functions
-  (`channel_convention`), but neither the sign nor the choice between real and complex. When a file
-  changes its meaning, rename the format, or older programs misread it.
+  m ≠ 0. Files of an atom in complex harmonics and files of contact integrals say which ones they
+  use. When a file changes its meaning, rename the format, or older programs misread it.
 - **Functions with a fixed ``Y_{lm}`` need the full angular coupling.** A two-index interaction
   keeps only terms diagonal in the angular functions. That suits functions localized on the sphere.
   For ``Y_{lm}`` it removes s–p exchange and all angular correlation. He then has −2.87895 Ha, with

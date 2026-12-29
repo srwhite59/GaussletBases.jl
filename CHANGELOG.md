@@ -70,6 +70,12 @@
   gausslets that used values of an older version now use independent ones.
 
 ### Fixed
+- Files of Hamiltonians record the commit or the version of the library that wrote them, as `library_commit`. Files of
+  localized Hamiltonians and of reference densities had the commit of the folder in which Julia ran.
+- Files of a molecule with residual Gaussians record `reference_spacing` and `tail_spacing`, the spacings of the lattice
+  in the middle and far from the nuclei. Without them a basis with other values than 1 and 10 bohr could not be rebuilt
+  from its file. Files of contact integrals record the signs of the harmonics. Files of H₂ at one geometry no longer
+  hold a fixed number, `h2_self_coulomb_reference`, that was not computed.
 - The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
   read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 63 Ha instead of 36.
 - Gaussian Coulomb references can run from threaded callers, and concurrent

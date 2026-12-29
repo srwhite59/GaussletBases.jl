@@ -379,7 +379,7 @@ function _external_gto_member_identity(member; member_artifact = nothing)
         source_artifact = String(_external_gto_prop(recipe, :source_artifact, "")),
         member_artifact = isnothing(member_artifact) ? nothing : String(member_artifact),
         source_commit = String(_external_gto_prop(recipe, :source_commit, "unknown")),
-        current_commit = _plb_current_commit(), basis, geometry, expansion)
+        current_commit = _library_commit(), basis, geometry, expansion)
 end
 function _external_gto_sidecar_identity(member, packet, S_LG; member_artifact = nothing)
     beta_fingerprint = isnothing(packet.beta) ? nothing : _external_gto_matrix_fingerprint(packet.beta.coefficients)

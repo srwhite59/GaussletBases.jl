@@ -1012,7 +1012,7 @@ function build_atomic_hf_reference_packet(
         potential_fit0.radial_fit, potential_fit0.radial_error,
         merge(potential_fit0.row, consistency))
     validation = _packet_validation(spec, supplement, rhf, density_fit, potential_fit)
-    provenance = (; git_commit = _git_commit(),
+    provenance = (; git_commit = getfield(_GB_PARENT, :_library_commit)(),
         construction_timestamp = string(time()),
         code_version = :HP_PQS_ATOMREF_PACKET_FN_01,
         density_fit_tolerances = density_options,
@@ -1037,14 +1037,6 @@ function build_atomic_hf_reference_packet(
             density_trace = rhf.density_trace,
             density_symmetry_error = rhf.density_symmetry_error),
         density_fit, potential_fit, validation, provenance)
-end
-
-function _git_commit()
-    try
-        return readchomp(`git rev-parse HEAD`)
-    catch
-        return "unknown"
-    end
 end
 
 function _write_common_packet_fields(f, packet::AtomicHFReferencePacket)

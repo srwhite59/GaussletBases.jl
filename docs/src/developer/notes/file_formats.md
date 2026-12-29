@@ -43,6 +43,7 @@ The last section describes the data files that come with the library.
 - `nuclear_attraction_unit_by_center`, n × n × (number of nuclei): U_A = −1/|r − R_A|, the attraction by a unit
   charge, sign included. The one-electron matrix is `kinetic` + Σ_A Z_A U_A.
 - `nuclear_charges`, `nuclear_positions` (one row per nucleus), `nup`, `ndn`.
+- `library_commit`: the Git commit of the library that wrote the file, or its version number.
 - `artifact_kind` and `format_version = 1`.
 
 The reader checks the last two and the symmetry of the matrices (to 1e-8). It computes the nuclear repulsion from the
@@ -55,10 +56,11 @@ V uses its matched-width Gaussian, divided by the integral of that Gaussian.
 residual Gaussians, write the same file and then add these groups. Read them with JLD2:
 
 - `recipe_provenance/`: nuclei, electrons, `nesting` (`:pqs` or `:wl`), `ns`, `q` (= ns for PQS, ns − 2 for
-  White–Lindsey), `core_spacing`, `s_factor`, the box (`radius` for an atom, `xmax_parallel` and `xmax_transverse` for
-  two atoms), the number of parent gausslets on each axis, the Gaussian basis set, and the numbers of gausslets and
-  residual Gaussians. `mapping_s_effective` = `s_factor` · √(Z · `core_spacing`) is the s of the map.
-- `producer_provenance/`: the same, plus `reference_spacing` and `tail_spacing`. Only files without Gaussians have it.
+  White–Lindsey), `core_spacing`, `s_factor`, `reference_spacing`, `tail_spacing`, the box (`radius` for an atom,
+  `xmax_parallel` and `xmax_transverse` for two atoms), the number of parent gausslets on each axis, the Gaussian basis
+  set, and the numbers of gausslets and residual Gaussians. `mapping_s_effective` = `s_factor` · √(Z · `core_spacing`) is
+  the s of the map.
+- `producer_provenance/`: the same. Only files without Gaussians have it.
 - `supplement_provenance/`: how the residual Gaussians were chosen. `candidate_count` Gaussians went in,
   `residual_dimension` came out, and `occupation_cutoff` is the threshold.
 - `coulomb_expansion/`: the sum of Gaussians for 1/r, `:compact` (45 terms) or `:high` (135 terms).
@@ -70,9 +72,9 @@ residual Gaussians, write the same file and then add these groups. Read them wit
 - `hamiltonian_manifest/source_shells/` and two groups like it: the product functions that each shell started from,
   without coefficients.
 
-*Not recorded:* the version of the library and, with residual Gaussians, `reference_spacing` and `tail_spacing`. Without
-these a basis cannot always be rebuilt from its file. Chains and rectangles of atoms have no file format: their calls only
-return matrices.
+Files of version 0.2.1 lack `library_commit`, and those with residual Gaussians also `reference_spacing` and `tail_spacing`.
+Their basis can only be rebuilt if both were the defaults, 1 and 10 bohr. Chains and rectangles of atoms have no file
+format: their calls only return matrices.
 
 ## Hamiltonian with protected Gaussians
 
@@ -132,7 +134,8 @@ The file holds a closed-shell Hartree–Fock atom in a Gaussian basis, a fit of 
 
 The file has no version, and the reader does not check its kind. It drops the exponents and coefficients of the
 Gaussians and returns some data under other names (`C_occ`, `density_AA`). The check `potential_fit_matrix_*` in
-`validation/` is always "not run". `provenance/git_commit` is the commit of the folder in which Julia ran.
+`validation/` is always "not run". `provenance/git_commit` is the commit of the library. Until version 0.2.1 it was that of
+the folder in which Julia ran.
 
 ## Atoms: radial gausslets times spherical harmonics
 
@@ -181,7 +184,8 @@ adds `basis_centers`, the radius times the direction of the point that dominates
 the orbitals and are not mean positions.
 
 The file of contact integrals holds `U`_ij = ∫ φ_i² φ_j², `T`_ij = ∫ φ_i³ φ_j, and **`w`_i = (∫ φ_i)², the square of
-the integral**. T is not symmetric and changes sign with φ_i or φ_j. The file has neither a name nor a version.
+the integral**. T is not symmetric and changes sign with φ_i or φ_j. `harmonics` gives the signs of the added functions
+that belong to one spherical harmonic. The file has neither a name nor a version.
 
 ## Data files of the library
 

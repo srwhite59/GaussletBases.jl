@@ -896,6 +896,8 @@ function _cartesian_recipe_provenance(input, parent, base_dimension;
         mapping_s_factor = input.s_factor,
         mapping_s_standard = _cartesian_base_mapping_s_standard(input),
         mapping_s_effective = _cartesian_base_mapping_s_effective(input),
+        reference_spacing = input.reference_spacing, tail_spacing = input.tail_spacing,
+        parent_axis_family = input.parent_axis_family,
         radius = input.radius, xmax_parallel = input.xmax_parallel,
         xmax_transverse = input.xmax_transverse,
         extent_source = input.kind === :h ? :one_center_radius : :z_axis_diatomic_padding_extents,
@@ -1303,15 +1305,6 @@ function _cartesian_r3_supplement_inputs(input, supplement::NamedTuple)
         basisfile = isnothing(basisfile) ? nothing : String(basisfile))
 end
 
-function _cartesian_r3_h2_validation_fixture(input, supplement_input)
-    return input.symbols == ["H", "H"] && input.locations == [(0.0, 0.0, -2.0), (0.0, 0.0, 2.0)] &&
-           input.q == 5 && input.core_spacing == 0.5 &&
-           input.xmax_parallel == 6.0 && input.xmax_transverse == 4.0 &&
-           supplement_input.basis_by_center == ["cc-pVTZ", "cc-pVTZ"] &&
-           supplement_input.lmax == 1 && !supplement_input.uncontracted &&
-           isnothing(supplement_input.width_filtering)
-end
-
 struct _CartesianResidualGTOMWGSystem{H,D,S}
     hamiltonian::H
     terminal_basis::CartesianFinalBasisRealization.CartesianTerminalBasisRealization
@@ -1497,17 +1490,12 @@ function cartesian_residual_gto_mwg_hamiltonian_assembly(base, base_ham::Cartesi
         operators.nuclear_attraction_unit_by_center, augmented_vee, base_ham.nup,
         base_ham.ndn; nuclear_charges = base_ham.nuclear_charges,
         nuclear_positions = base_ham.nuclear_positions)
-    compact_h2_fixture = input.coulomb_accuracy === :compact &&
-        _cartesian_r3_h2_validation_fixture(input, supplement_input)
     isnothing(hamfile) || C.write_pqs_terminal_residual_gto_augmented_hamiltonian(
         String(hamfile), ham, residual;
         basis_by_center = supplement_input.basis_by_center,
         lmax = supplement_input.lmax,
         uncontracted = supplement_input.uncontracted,
-        width_filtering = supplement_input.width_filtering,
-        validation_check_labels = compact_h2_fixture ?
-            (:h2_lowest_augmented_one_body_orbital_ida_self_coulomb,) : (),
-        h2_validation_self_coulomb = compact_h2_fixture ? 0.4574161883692301 : nothing)
+        width_filtering = supplement_input.width_filtering)
     isnothing(hamfile) || _cartesian_write_hamiltonian_manifest(
         String(hamfile), base, ham; residual, augmented_products, supplement_input,
         producer = :cartesian_residual_gto_mwg_hamiltonian,
