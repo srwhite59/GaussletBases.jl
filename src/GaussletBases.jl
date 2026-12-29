@@ -1000,5 +1000,6 @@ include("atomic/atomic_ida_two_electron.jl")
 include("atomic/fullida_dense_export.jl")
 include("angular/angular_sequence_export.jl")
 include("atomic/sliced_ham_export.jl")
+include("precompile_workload.jl")
 
 end

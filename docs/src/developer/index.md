@@ -48,6 +48,18 @@ The times are for a Mac Studio with Julia 1.13.6, with the longer cases and with
 long. It runs every group for each branch, without the longer cases. Once a week it runs everything, with the newest Julia
 (`published_atoms` with the oldest one that the library supports).
 
+## Working on the source
+
+The installation takes about a minute, because it makes the usual calls once and keeps their compiled code
+(`src/precompile_workload.jl`). So the first molecule of a program takes 8 seconds instead of 32. In a working copy whose source
+changes often this minute comes back after every change. Switch it off there with a file `LocalPreferences.toml`:
+
+    [GaussletBases]
+    precompile_workload = false
+
+It must stand next to the `Project.toml` of the environment that you start Julia with: in the folder of the library for
+`--project=.`, or in the folder of your own program.
+
 ## Older documents
 
 Until December 2026 the library kept its design notes, logs and plans here. Git still has them, for example at the commit
