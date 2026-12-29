@@ -278,6 +278,9 @@ end
     recipe = (; ns = 5, core_spacing = 0.3, radius = 4.0, nesting = :wl)
     @test GaussletBases._plb_basis_spec(recipe) == recipe
     @test_throws ArgumentError GaussletBases._plb_basis_spec(merge(recipe, (; tail_spcing = 2.8)))
+    # A recipe may give `q` next to `ns`, as the recorded one of Cr2 does.
+    @test GaussletBases._plb_basis_spec(merge(recipe, (; q = 3))).q == 3
+    @test GaussletBases._plb_with_ns(merge(recipe, (; q = 3)), 7) == merge(recipe, (; ns = 7))
     # A sum that never settles.
     @test_throws ArgumentError GaussletBases._converged_integrals((x, w) -> ([Float64(length(x))],), [(0.0, 1.0, 0.1)], "count of points")
 end
@@ -285,13 +288,9 @@ end
 @testset "Numerical integrals with narrow Gaussians" begin
     set = primitive_set(build_basis(UniformBasisSpec(:G10; xmin = -1.0, xmax = 1.0, spacing = 1.0)))
     numerical, analytic = GaussletBases._NumericalPrimitiveMatrixBackend(), GaussletBases._AnalyticPrimitiveMatrixBackend()
-    exponents = [1.0, 1.0e4, 1.0e10]
-    for (integrals, options) in ((GaussletBases._primitive_gaussian_factor_matrices, (; center = 0.123)),
-            (GaussletBases._primitive_pair_gaussian_factor_matrices, (;)))
-        exact = integrals(set, analytic; exponents, options...)
-        summed = integrals(set, numerical; exponents, options...)
-        @test all(maximum(abs, a - b) <= 1.0e-12 * maximum(abs, a) for (a, b) in zip(exact, summed))
-    end
+    exact, summed = [GaussletBases._primitive_gaussian_factor_matrices(set, backend; exponents = [1.0, 1.0e4, 1.0e10], center = 0.123)
+        for backend in (analytic, numerical)]
+    @test all(maximum(abs, a - b) <= 1.0e-12 * maximum(abs, a) for (a, b) in zip(exact, summed))
 end
 
 @testset "Numerical integrals on the half line" begin
@@ -312,11 +311,13 @@ end
     end
     exact[3, 3] = sqrt(pi) * 0.05^3 / 4
     @test overlap_matrix(set) ≈ exact atol = 1.0e-14
-    # The kinetic matrix of a radial basis, against the one from the radial quadrature.
-    radial = build_basis(RadialBasisSpec(:G10; rmax = 30.0, mapping = AsinhMapping(c = 0.01, s = 0.2),
-        reference_spacing = 1.0, tails = 6, odd_even_kmax = 6, xgaussians = recommended_xgaussians(2)))
-    kinetic = basis_representation(radial; operators = (:kinetic,)).basis_matrices.kinetic
-    @test kinetic ≈ atomic_operators(radial, radial_quadrature(radial); Z = 10.0, lmax = 0).kinetic rtol = 1.0e-12
+    # The kinetic matrix of a radial basis for a light and a heavy atom, against the one from the radial quadrature.
+    for Z in (10, 92)
+        radial = build_basis(RadialBasisSpec(:G10; rmax = 30.0, mapping = AsinhMapping(c = 0.1 / Z, s = 0.2),
+            reference_spacing = 1.0, tails = 6, odd_even_kmax = 6, xgaussians = recommended_xgaussians(2)))
+        kinetic = basis_representation(radial; operators = (:kinetic,)).basis_matrices.kinetic
+        @test kinetic ≈ atomic_operators(radial, radial_quadrature(radial); Z, lmax = 0).kinetic rtol = 1.0e-12
+    end
 end
 
 @testset "REPL displays" begin

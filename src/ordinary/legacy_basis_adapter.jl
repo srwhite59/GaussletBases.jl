@@ -731,7 +731,7 @@ The basis-file lookup order is:
 With `uncontracted = true` each primitive becomes a function of its own. A primitive that several contracted functions share
 counts once. `max_width` leaves out all primitives that are wider.
 
-For atomic ordinary-QW and nested-QW, all shell content up to `lmax = 6`,
+For atomic ordinary-QW, all shell content up to `lmax = 6`,
 including pure `s` shells, is now consumed through an explicit atomic-centered
 3D Cartesian shell supplement route. The one-dimensional hybrid builder remains
 honestly `s`-only; the bond-aligned two-center molecular shell route uses the
