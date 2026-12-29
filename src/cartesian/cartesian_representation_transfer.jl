@@ -6,8 +6,7 @@ What is known about a transfer between two Cartesian bases:
 - `source_dimension` and `target_dimension`,
 - `transfer_path`: how the overlap of the two bases was made,
 - `kept_norm`: the smallest norm that a normalized combination of the source orbitals still has in the target basis. It
-  is 1 if the target holds them completely, and `nothing` for a transfer matrix without orbitals. Normalized orbitals that
-  differ by less than 1e-12 count as one.
+  is 1 if the target holds them completely, and `nothing` for a transfer matrix without orbitals.
 """
 struct CartesianBasisTransferDiagnostics
     source_dimension::Int
@@ -142,19 +141,16 @@ function _cartesian_finalize_transferred_coefficients(
     return transferred_matrix
 end
 
-# The smallest singular value of the overlap matrix on the space of the source orbitals C, from C and the product with them.
-function _cartesian_kept_norm(source_coefficients::AbstractVecOrMat{<:Real}, transferred::AbstractMatrix{<:Real})
-    # An orbital counts whatever its scale, so each column is normalized before the rank is found.
-    norms = [norm(column) for column in eachcol(_cartesian_coefficients_matrix(source_coefficients))]
-    used = findall(>(0.0), norms)
-    isempty(used) && return nothing
-    factors = svd(_cartesian_coefficients_matrix(source_coefficients)[:, used] ./ norms[used]')
-    transferred = transferred[:, used] ./ norms[used]'
-    nonzero = findall(>(1.0e-12 * maximum(factors.S; init = 0.0)), factors.S)
-    isempty(nonzero) && return nothing
-    # More orbitals than functions of the target: some combination of them is lost completely.
-    length(nonzero) > size(transferred, 1) && return 0.0
-    return minimum(svdvals(transferred * factors.V[:, nonzero] / Diagonal(factors.S[nonzero])))
+# The smallest norm that a normalized combination of the source orbitals keeps in the target. `apply` takes orbitals from the source to the
+# target. The scale of an orbital does not matter, and orbitals that depend on each other to the last digits count as one.
+function _cartesian_kept_norm(source_coefficients::AbstractVecOrMat{<:Real}, apply)
+    orbitals = _cartesian_coefficients_matrix(source_coefficients)
+    columns = [normalize(column ./ maximum(abs, column)) for column in eachcol(orbitals) if any(!iszero, column)]
+    isempty(columns) && return nothing
+    factors = svd(stack(columns))
+    kept = apply(factors.U[:, factors.S .> maximum(size(orbitals)) * eps() * first(factors.S)])
+    # With more orbitals than functions of the target some combination is lost completely.
+    return size(kept, 2) > size(kept, 1) ? 0.0 : minimum(svdvals(kept))
 end
 
 function _cartesian_coefficients_matrix(source_coefficients::AbstractVector{<:Real})
@@ -215,7 +211,7 @@ function transfer_orbitals(
     coefficients = _cartesian_finalize_transferred_coefficients(source_coefficients, transferred)
     basis = projector.diagnostics
     return CartesianOrbitalTransferResult(coefficients, projector, CartesianBasisTransferDiagnostics(basis.source_dimension,
-        basis.target_dimension, basis.transfer_path, _cartesian_kept_norm(source_coefficients, transferred)))
+        basis.target_dimension, basis.transfer_path, _cartesian_kept_norm(source_coefficients, orbitals -> projector.matrix * orbitals)))
 end
 
 """
@@ -246,11 +242,12 @@ function transfer_orbitals(
                 "materialize_projector=false currently requires an exact mixed-raw Cartesian transfer path",
             ),
         )
-        transferred = _cartesian_mixed_raw_cross_apply(target, source, _cartesian_coefficients_matrix(source_coefficients))
+        apply(orbitals) = _cartesian_mixed_raw_cross_apply(target, source, orbitals)
+        transferred = apply(_cartesian_coefficients_matrix(source_coefficients))
         coefficients = _cartesian_finalize_transferred_coefficients(source_coefficients, transferred)
         return CartesianOrbitalTransferResult(coefficients, nothing, CartesianBasisTransferDiagnostics(
             source.metadata.final_dimension, target.metadata.final_dimension, _cartesian_transfer_path(source, target),
-            _cartesian_kept_norm(source_coefficients, transferred)))
+            _cartesian_kept_norm(source_coefficients, apply)))
     end
     projector = basis_projector(source, target)
     return transfer_orbitals(source_coefficients, projector)

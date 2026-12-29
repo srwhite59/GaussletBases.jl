@@ -270,9 +270,12 @@ end
     target = ordinary_cartesian_projected_gaussian_target(he, probes, orbital; expansion)
     @test target.occupations == [2.0]
     # The scale of the orbital does not matter, and the sum for 1/r is that of the operators.
-    scaled = ordinary_cartesian_projected_gaussian_target(he, probes, 3 .* orbital)
-    @test scaled.exact_target ≈ target.exact_target rtol = 1.0e-13
-    @test scaled.projected_orbitals ≈ target.projected_orbitals rtol = 1.0e-13
+    for factor in (3.0, 1.0e-160)
+        scaled = ordinary_cartesian_projected_gaussian_target(he, probes, factor .* orbital)
+        @test scaled.exact_target ≈ target.exact_target rtol = 1.0e-13
+        @test scaled.projected_orbitals ≈ target.projected_orbitals rtol = 1.0e-13
+    end
+    @test_throws "is not an orbital" ordinary_cartesian_projected_gaussian_target(he, probes, 0 .* orbital)
     compact = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = coulomb_gaussian_expansion(doacc = false), Z = 2.0)
     @test_throws "sum for 1/r" ordinary_cartesian_projected_gaussian_target(compact, probes, orbital; expansion)
     @test 1.0e-10 < abs(only(ordinary_cartesian_projected_gaussian_target(compact, probes, orbital).exact_target) - only(target.exact_target)) < 1.0e-6

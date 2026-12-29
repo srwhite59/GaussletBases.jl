@@ -1251,7 +1251,8 @@ function build_atomic_injected_angular_hf_style_benchmark(
 )
     mine = one_body.radial_operators
     same(a, b) = size(a) == size(b) && isapprox(a, b; rtol = 1.0e-12)
-    same(mine.overlap, radial_ops.overlap) && same(mine.kinetic, radial_ops.kinetic) && same(mine.nuclear, radial_ops.nuclear) || throw(ArgumentError(
+    same(mine.overlap, radial_ops.overlap) && same(mine.kinetic, radial_ops.kinetic) && same(mine.nuclear, radial_ops.nuclear) &&
+        same(one_body.inverse_r2, centrifugal(radial_ops, 1)) || throw(ArgumentError(
         "the radial operators are not those of the one-body benchmark: another nucleus, other radial functions or another grid"))
     interaction, interaction_lmax_plan = _assemble_atomic_injected_angular_interaction_with_plan(
         radial_ops,
