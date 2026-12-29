@@ -126,6 +126,9 @@ function _atomic_export_meta_values(
     source = ops.radial_operators.source_manifest
     spec = source.basis_spec
     meta_values = _normalize_meta_dict(meta)
+    complete = length(ops.one_body.channels) == 1
+    complete || @warn "This Hamiltonian holds only the part of the interaction in which each electron keeps its l and m. " *
+        "It lacks exchange between different harmonics and all angular correlation."
     merge!(
         meta_values,
         Dict{String,Any}(
@@ -149,6 +152,8 @@ function _atomic_export_meta_values(
             "manifest/producer/object_type" => "AtomicIDAOperators",
             "manifest/interaction/model" => interaction_model,
             "manifest/interaction/detail" => interaction_detail,
+            "manifest/interaction/complete" => complete,
+            "manifest/interaction/harmonics" => "complex",
         ),
     )
     merge!(meta_values, _atomic_source_manifest(ops))
@@ -264,7 +269,9 @@ The present export is honest about the current model:
 - dense two-index IDA `Vee`
 - density-density interaction model
 
-It is not a full four-index Coulomb Hamiltonian export.
+`Vee` holds only the terms in which each electron keeps its complex harmonic ``Y_{lm}``. With s functions alone these
+are all terms. With p, d, … functions it lacks part of the exchange and all angular correlation. The call then prints a
+warning, and `meta/manifest/interaction/complete` in the file is `false`.
 """
 function write_fullida_dense_jld2(
     path::AbstractString,

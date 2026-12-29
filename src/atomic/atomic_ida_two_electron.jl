@@ -45,7 +45,7 @@ The object keeps the first many-electron step intentionally explicit:
 - product-basis state indexing
 - orbital and two-electron overlap diagnostics
 - the one-body contribution
-- the IDA-style density-density two-body contribution
+- the two-body contribution
 - the total dense Hamiltonian
 
 It is meant to validate the interacting Hamiltonian assembly, not to provide a
@@ -195,8 +195,12 @@ end
 """
     atomic_ida_density_interaction_matrix(ops::AtomicIDAOperators; ordering=:channel_major)
 
-Return the current atomic IDA density-density interaction matrix in an explicit
+Return the interaction as a matrix with one row and one column for each orbital, in an explicit
 orbital ordering.
+
+Such a matrix holds only the terms in which each electron keeps its complex spherical harmonic ``Y_{lm}``.
+With s functions alone these are all terms. With p, d, … functions it lacks part of the exchange and all angular
+correlation. `direct_matrix`, `exchange_matrix` and `atomic_ida_two_electron_problem` use the complete interaction.
 
 Supported symbolic orderings are:
 
@@ -216,19 +220,24 @@ function atomic_ida_density_interaction_matrix(
     return _ida_density_interaction_matrix(ops, orbital_data)
 end
 
+# The integral diagonal approximation keeps the radial functions a and b of both electrons, but not their angular functions:
+#     <a alpha, b beta|V|a alphap, b betap> = sum_L R^L_ab K^L(alpha, beta; alphap, betap),
+# with K^L from the Gaunt coefficients. The terms with alphap != alpha hold the angular correlation of the two electrons.
 function _ida_two_body_matrix(ops::AtomicIDAOperators, orbital_data::AbstractVector{AtomicOrbital})
-    density_interaction = _ida_density_interaction_matrix(ops, orbital_data)
     norb = length(orbital_data)
+    channels = _orbital_channel_indices(ops, orbital_data)
+    radial = [orbital.radial_index for orbital in orbital_data]
+    same_radial = [findall(==(index), radial) for index in radial]
     matrix = zeros(Float64, norb^2, norb^2)
 
-    for up in 1:norb
-        for down in 1:norb
-            row = (up - 1) * norb + down
-            matrix[row, row] = density_interaction[up, down]
-        end
+    for a in 1:norb, b in 1:norb, ap in same_radial[a], bp in same_radial[b]
+        matrix[(a - 1) * norb + b, (ap - 1) * norb + bp] = sum(
+            radial_multipole(ops, L)[radial[a], radial[b]] *
+            _angular_kernel_sector_value(ops.angular_sectors, L, channels[a], channels[b], channels[ap], channels[bp])
+            for L in 0:gaunt_Lmax(ops.gaunt_table))
     end
 
-    return matrix
+    return 0.5 .* (matrix .+ transpose(matrix))
 end
 
 """

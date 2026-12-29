@@ -446,7 +446,8 @@ end
     write_atomic_hamv6_jld2(path, ops::AtomicIDAOperators; nelec=nothing, meta=nothing, threshold=0.0)
 
 Write the explicit HamV6 / `HamIO.jl` compatibility export for the current
-atomic density-density IDA model.
+atomic density-density IDA model. With p, d, … functions the file lacks part of the interaction, as
+[`write_fullida_dense_jld2`](@ref) explains.
 """
 function write_atomic_hamv6_jld2(
     path::AbstractString,
@@ -528,6 +529,8 @@ The present export remains honest about the current model:
 - atomic-only
 - density-density / two-index IDA interaction
 - not a full four-index Coulomb Hamiltonian
+
+With p, d, … functions the file lacks part of the interaction, as [`write_fullida_dense_jld2`](@ref) explains.
 """
 function write_sliced_ham_jld2(
     path::AbstractString,

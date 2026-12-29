@@ -48,11 +48,15 @@ end
     expected_vee = GaussletBases._ida_density_interaction_matrix(ida, orbitals(ida)[perm])
     expected_dims = fill(nchannels, radial_dim)
     expected_orders = collect(1:radial_dim)
-    payload_data = fullida_dense_payload(
+    # A file for an atom with p and d functions lacks part of the interaction, and says so. One with s functions alone is complete.
+    payload_data = @test_logs (:warn,) fullida_dense_payload(
         ida;
         nelec = 2,
         meta = (example = "test_atomic_fullida_dense_export",),
     )
+    @test !payload_data.meta_values["manifest/interaction/complete"]
+    s_functions_only = _tiny_atomic_ida_lanczos_fixture()[4]
+    @test (@test_logs fullida_dense_payload(s_functions_only)).meta_values["manifest/interaction/complete"]
 
     mktempdir() do dir
         path = joinpath(dir, "atomic_fullida_dense_test.jld2")
@@ -132,6 +136,7 @@ end
             @test String(file["meta/manifest/producer/object_type"]) == "AtomicIDAOperators"
             @test String(file["meta/manifest/interaction/model"]) == "density_density_ida"
             @test String(file["meta/manifest/interaction/detail"]) == "two_index_ida"
+            @test !file["meta/manifest/interaction/complete"]
             @test String(file["meta/manifest/source/branch"]) == "atomic_ida"
             @test String(file["meta/manifest/source/model"]) == "radial_atomic_ida"
             @test Float64(file["meta/manifest/source/atomic_charge"]) == 2.0
@@ -291,6 +296,7 @@ end
             @test String(file["meta/manifest/producer/object_type"]) == "AtomicIDAOperators"
             @test String(file["meta/manifest/interaction/model"]) == "density_density_ida"
             @test String(file["meta/manifest/interaction/detail"]) == "two_index_ida_pair_diagonal"
+            @test !file["meta/manifest/interaction/complete"]
             @test String(file["meta/manifest/source/branch"]) == "atomic_ida"
             @test String(file["meta/manifest/source/model"]) == "radial_atomic_ida"
             @test Float64(file["meta/manifest/source/atomic_charge"]) == 2.0
@@ -797,15 +803,19 @@ end
     @test norm(problem.overlap - I, Inf) ≤ 2.0e-5
     @test problem.hamiltonian ≈ transpose(problem.hamiltonian) atol = 1.0e-12 rtol = 1.0e-12
     @test problem.overlap ≈ transpose(problem.overlap) atol = 1.0e-12 rtol = 1.0e-12
-    @test problem.two_body ≈ Diagonal(diag(problem.two_body)) atol = 1.0e-12 rtol = 1.0e-12
 
     coefficients = collect(range(1.0, length = length(states)))
     @test apply_hamiltonian(problem, coefficients) ≈ problem.hamiltonian * coefficients atol = 1.0e-12 rtol = 1.0e-12
     @test apply_overlap(problem, coefficients) ≈ problem.overlap * coefficients atol = 1.0e-12 rtol = 1.0e-12
 
     E0 = ground_state_energy(problem)
-    @test isfinite(E0)
-    @test -3.2 < E0 < -2.5
+    # From a separate program with harmonics, radial integrals and an eigenvalue solver of its own. The p functions lower the energy
+    # only through terms in which both electrons change their harmonics. Without these terms it stays at the value of the s functions.
+    @test E0 ≈ -2.899144627012 atol = 1.0e-10
+    s_functions = findall(orbital -> orbital.channel.l == 0, orbitals(ida))
+    @test ground_state_energy(atomic_ida_two_electron_problem(ida; orbital_indices = s_functions)) > E0 + 0.02
+    # With d functions, in the smallest radial basis of the tests. The value is from a separate program as well.
+    @test ground_state_energy(atomic_ida_two_electron_problem(_quick_radial_atomic_fixture()[6])) ≈ 12.977607554469 atol = 1.0e-9
 end
 
 @testset "Atomic IDA Lanczos" begin
@@ -831,6 +841,14 @@ end
     @test keys(supplied) == (:value, :vector, :residual, :iterations, :converged)
     @test !maximum_step.converged && maximum_step.iterations == 1
     @test breakdown.converged && breakdown.iterations == 1 && breakdown.residual < eps(Float64)
+
+    # He with p functions needs several hundred steps.
+    rb = build_basis(RadialBasisSpec(:G10; rmax = 5.0, mapping = AsinhMapping(c = 0.5, s = 2.0)))
+    radial_ops = atomic_operators(rb, radial_quadrature(rb; accuracy = :medium); Z = 2.0, lmax = 1)
+    with_p = atomic_ida_two_electron_problem(atomic_ida_operators(radial_ops; lmax = 1))
+    long = lanczos_ground_state(with_p; krylovdim = 600, maxiter = 600, tol = 1.0e-7)
+    @test long.converged && long.iterations > 300
+    @test long.value ≈ ground_state_energy(with_p) atol = 1.0e-10
 
     weak = [-1.0 5e-9; 5e-9 -2.0]
     start = [1.0, 0.0]
