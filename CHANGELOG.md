@@ -59,8 +59,10 @@
 - `ordinary_cartesian_ida_operators`, its result `OrdinaryCartesianIDAOperators` and the examples 26 to 28 and 33 to 37. This
   older product grid took the kinetic energy without the overlaps along the other two axes, so energies were wrong unless the
   functions were orthonormal. `cartesian_base_hamiltonian` gives H and V of an atom or a molecule of two equal atoms. With
-  Gaussians on each axis (`hybrid_mapped_ordinary_basis`) the energies were right. Use `cartesian_residual_gto_mwg_system`
-  or `ordinary_cartesian_qiu_white_operators` instead. Version 0.2.1 repeats old runs.
+  Gaussians on each axis (`hybrid_mapped_ordinary_basis`) the energy of one electron was right, but not the repulsion
+  between electrons. For the 1s pair of He, with 11 gausslets on each axis, it was 1.14 to 1.33 Ha instead of 1.25, and
+  with cc-pVQZ and the default choice millions of Ha. Use `cartesian_residual_gto_mwg_system` or
+  `ordinary_cartesian_qiu_white_operators` instead. Version 0.2.1 repeats old runs.
 
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
