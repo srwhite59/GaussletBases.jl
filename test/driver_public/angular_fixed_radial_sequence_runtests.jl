@@ -530,7 +530,7 @@ end
     @test_throws unavailable build_moments(legacy_benchmark; radial_basis=rb, radial_grid=grid)
     # Operators that do not fit: without the matrix for l = 1, and of another atom.
     @test_throws "lmax = 1" build_atomic_injected_angular_one_body_benchmark(atomic_operators(rb, grid; Z=2, lmax=0), benchmark.angular_assembly)
-    @test_throws "another nucleus" build_atomic_injected_angular_hf_style_benchmark(atomic_operators(rb, grid; Z=3, lmax=1), benchmark)
+    @test_throws "another nucleus" build_atomic_injected_angular_hf_style_benchmark(atomic_operators(rb, grid; Z=2 + 1e-8, lmax=1), benchmark)
     direct = build_atomic_fixed_radial_angular_sequence(rb, grid, [10]; Z=2)
     @test direct.levels[1].payload.hamiltonian == build_atomic_fixed_radial_angular_sequence(ops, [10]).levels[1].payload.hamiltonian
     @test (@test_logs (:warn, r"no effect") build_atomic_injected_angular_hfdmrg_hf_adapter(ops; shell_orders=fill(10, 8), l_inject=1,
