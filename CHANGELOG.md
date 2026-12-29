@@ -203,11 +203,12 @@
   the same set gives now. It cannot notice a set that changed and kept its number, such as cc-pVTZ of Be.
 - `basis_diagnostics` of gausslets on a half line uses a finer grid. Before, it gave an `overlap_error` of about 0.01 for the
   usual bases, because its own integrals were too coarse. The right number is below 1e-6.
-- `uhf_scf` finds the ground states of the atoms up to Ca. Before, it started from the orbitals of the bare nucleus, where 2s and 2p
-  have the same energy. So lithium with `lmax = 1` ended with a 2p electron in place of the 2s one, 68 mHa too high, and helium with
-  two electrons of the same spin 43 mHa too high, and the call said `converged`. In B, C, O and F rounding chose the p orbitals. Now
-  it starts from a round atom, and in each step it takes as much of the change as gives the lowest energy, at most the part
-  `1 - damping`. The default of `maxiter` is 200. With a partly filled d shell it can still end in an excited state, and it warns.
+- `uhf_scf` finds the ground states of the atoms up to Ca, for Be and Ca the closed shells. Before, it started from the orbitals of
+  the bare nucleus, where 2s and 2p have the same energy. So lithium with `lmax = 1` ended with a 2p electron in place of the 2s one,
+  68 mHa too high, and helium with two electrons of the same spin 43 mHa too high, and the call said `converged`. In B, C, O and F
+  rounding chose the p orbitals. Now it starts from a round atom, and in each step it takes as much of the change as gives the lowest
+  energy, at most the part `1 - damping`. The default of `maxiter` is 200. With a partly filled d shell it can still end in an excited
+  state, and it warns.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,
