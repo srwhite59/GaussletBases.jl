@@ -31,11 +31,23 @@ using Test
         end
     end
 
+    # Is V divided by the integrals? Then it is about 1/R for two functions that are far apart. One of the two is the function with the
+    # smallest integral, so without the division it would be far off.
+    function check_division(V, basis, i = argmin(integral_weights(basis)))
+        r, w = centers(basis), integral_weights(basis)
+        far = argmax([norm(r[i, :] - r[j, :]) for j in axes(r, 1)])
+        inverse = 1 / norm(r[i, :] - r[far, :])
+        @test V[i, far] ≈ inverse rtol = 0.2
+        @test !isapprox(w[i] * w[far] * V[i, far], inverse; rtol = 0.4)
+    end
+
     hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0)
     basis = (; core_spacing = 0.4, radius = 6.0, q = 3)
     atom = cartesian_base_working_basis(hydrogen; basis)
     check(atom, 157, 157)
-    attraction = cartesian_base_hamiltonian(hydrogen; basis).nuclear_attraction_unit_by_center[1]
+    hamiltonian = cartesian_base_hamiltonian(hydrogen; basis)
+    check_division(hamiltonian.electron_electron_ida, atom)
+    attraction = hamiltonian.nuclear_attraction_unit_by_center[1]
     @test norm(potential_matrix(atom, (x, y, z) -> -1 / sqrt(x^2 + y^2 + z^2)) - attraction) < 1.0e-8
 
     # Two unlike atoms, without and with Gaussians of their own. The attraction is linear in the charges.
@@ -48,6 +60,8 @@ using Test
     n = molecule.terminal_basis.final_dimension
     check(molecule, n, n)
     check(system, n + 3, n)
+    check_division(system.hamiltonian.electron_electron_ida, system)
+    check_division(system.hamiltonian.electron_electron_ida, system, n + 1)
     attraction = doubled.hamiltonian.one_body - system.hamiltonian.one_body
     potential(x, y, z) = -3 / sqrt(x^2 + y^2 + (z + 1)^2) - 1 / sqrt(x^2 + y^2 + (z - 2)^2)
     @test norm(potential_matrix(system, potential) - attraction) < 2.0e-7
@@ -57,9 +71,12 @@ using Test
     older = ordinary_cartesian_qiu_white_operators(lattice(fit_asinh_mapping_for_strength(s = 0.4, npoints = 9, xmax = 6.0)),
         legacy_atomic_gaussian_supplement("He", "cc-pVDZ"; lmax = 1); expansion, Z = 2.0)
     check(older, size(older.interaction_matrix, 1), 729)
+    check_division(older.interaction_matrix, older)
     check(bond_aligned_homonuclear_qw_basis(bond_length = 1.4, core_spacing = 0.7, xmax_parallel = 4.0, xmax_transverse = 3.0, bond_axis = :z), 441, 441)
     nested = lattice(white_lindsey_atomic_mapping(Z = 2.0, d = 0.2, tail_spacing = 10.0))
-    check(one_center_atomic_full_parent_fixed_block(nested; nside = 5), 321, 321)
+    block = one_center_atomic_full_parent_fixed_block(nested; nside = 5)
+    check(block, 321, 321)
+    check_division(block.pair_sum, block)
 
     # What has no integral, or no meaning, stops.
     @test_throws ArgumentError potential_matrix(atom, (x, y, z) -> NaN)

@@ -153,6 +153,7 @@ function _atomic_export_meta_values(
             "manifest/interaction/model" => interaction_model,
             "manifest/interaction/detail" => interaction_detail,
             "manifest/interaction/complete" => complete,
+            "manifest/interaction/divided_by_integrals" => true,
             "manifest/interaction/harmonics" => "complex",
         ),
     )
@@ -256,7 +257,8 @@ Write the current dense full-IDA bridge file for downstream solver consumers.
 The written file follows the existing `fullida_dense_v1` bridge shape:
 
 - `H1`
-- `Vee` (and optional `Vps`)
+- `Vee`, [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions, and an
+  optional `Vps`, as you give it
 - `dims_per_shell`
 - `orders`
 - `basis_centers`

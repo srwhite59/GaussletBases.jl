@@ -1639,7 +1639,8 @@ potential; they need not be the nuclei used to construct the basis. Units are
 atomic. The expansion exponents must match the parent factors.
 
 The two matrices are complete dense Float64 arrays. Nuclear attraction is
-accumulated without retaining one dense matrix per nucleus. IDA is not the exact
+accumulated without retaining one dense matrix per nucleus. `electron_electron_ida` is V,
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. IDA is not the exact
 four-index electron interaction. This result does not provide
 `CartesianIDAHamiltonian` reweighting or artifact semantics. Dense storage is
 quadratic; no many-body solver, screening, or long-chain scaling is implied.
@@ -1667,7 +1668,7 @@ The opaque result supports `result.hamiltonian`, `gto_overlap_matrix(result, pro
 and `import_external_gto_orbitals(result, packet)`. Its Hamiltonian is exactly
 `(; one_body, electron_electron_ida, nuclear_repulsion)`, with two complete dense
 Float64 matrices and a Float64 scalar in atomic units, in native terminal/residual
-order. It has no electron-sector, artifact or reweighting semantics. The existing
+order. V is [already divided by the integrals](@ref "Is V divided by the integrals?"). It has no electron-sector, artifact or reweighting semantics. The existing
 atom/diatomic overload still returns a `CartesianIDAHamiltonian` through this field.
 
 `residual_occupation_cutoff` defaults to 1e-8; its Float64 value must be finite

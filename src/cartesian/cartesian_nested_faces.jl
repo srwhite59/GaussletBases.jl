@@ -467,9 +467,8 @@ The object keeps:
 - the parent mapped basis used to define the raw fixed-to-Gaussian blocks
 - the shell-level contraction map
 - the propagated fixed-fixed packet on the nested shell basis
-- the contracted fixed-block integral weights used by the IDA interaction
-  representation
-- retained Gaussian-factor and pair-factor sums
+- the integrals of the functions, `weights`
+- the matrix of 1/r around the origin, `gaussian_sum`, and the interaction, `pair_sum`, which is already divided by `weights`
 - simple shell-center metadata for nearest/GGT diagnostics
 """
 struct _NestedFixedBlock3D{B,S}

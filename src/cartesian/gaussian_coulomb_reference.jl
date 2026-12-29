@@ -66,7 +66,7 @@ end
 
 Build a dense pure-Gaussian Coulomb reference matrix `G` with entries
 `G[pq, rs] = (pq|rs)`, using the repo `CoulombGaussianExpansion`
-approximation to `1/r`.
+approximation to `1/r`. These are the integrals with four orbitals themselves, not divided by anything.
 
 This utility is analytic and quadrature-free. It is intended for small
 reference checks, Qiu-White/MWG residual-Gaussian validation, and

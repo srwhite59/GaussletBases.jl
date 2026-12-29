@@ -15,6 +15,9 @@ One-basis Cartesian IDA Hamiltonian data. The basis is fixed and localized:
 matrices are treated as owned/read-only by the Hamiltonian object. Nuclear
 positions are stored as `ncenter x 3`, and nuclear repulsion is derived from the
 stored physical charges and positions.
+
+`electron_electron_ida` is V, [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
+If you make such an object from a V of your own, divide it first.
 """
 struct CartesianIDAHamiltonian{T}
     kinetic::Matrix{T}
@@ -425,7 +428,8 @@ end
 """
     write_cartesian_ida_hamiltonian(path, ham::CartesianIDAHamiltonian)
 
-Write the minimal versioned Cartesian IDA Hamiltonian JLD2 artifact.
+Write the minimal versioned Cartesian IDA Hamiltonian JLD2 artifact. The entry `interaction_divided_by_integrals` says that V is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function write_cartesian_ida_hamiltonian(path, ham::CartesianIDAHamiltonian)
     jldopen(String(path), "w") do file
@@ -436,6 +440,7 @@ function write_cartesian_ida_hamiltonian(path, ham::CartesianIDAHamiltonian)
         file["nuclear_attraction_unit_by_center"] =
             _cartesian_ida_center_tensor(ham)
         file["electron_electron_ida"] = ham.electron_electron_ida
+        file["interaction_divided_by_integrals"] = true
         file["nuclear_charges"] = ham.nuclear_charges
         file["nuclear_positions"] = ham.nuclear_positions
         file["nup"] = ham.nup
@@ -739,6 +744,7 @@ function write_protected_localized_ida_hamiltonian(
         file["convention_version"] = 1
         file["H1_L"] = H1
         file["Vee_L"] = Vee
+        file["interaction_divided_by_integrals"] = true
         file["nup"] = nup_value
         file["ndn"] = ndn_value
         file["final_dimension"] = dimension

@@ -62,6 +62,7 @@ end
         @test write_cartesian_ida_hamiltonian(path, ham) == path
         jldopen(path, "r") do file
             @test file["artifact_kind"] === :cartesian_ida_hamiltonian
+            @test file["interaction_divided_by_integrals"]
             @test Int(file["format_version"]) == 1
             @test size(file["nuclear_attraction_unit_by_center"]) == (2, 2, 2)
             @test !haskey(file, "nuclear_repulsion")

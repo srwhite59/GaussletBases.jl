@@ -228,7 +228,7 @@ end
     egoi_density_density_correction(V, Qtarget, exact_target; regularization=1e-18)
 
 Compute a symmetric density-density correction `ΔV` so the target-orbital pair
-space reproduces `exact_target` as closely as possible:
+space reproduces `exact_target` as closely as possible. `V` must be [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions:
 `P' * (V + ΔV) * P ≈ exact_target`, where `P =
 egoi_target_product_matrix(Qtarget)`.
 

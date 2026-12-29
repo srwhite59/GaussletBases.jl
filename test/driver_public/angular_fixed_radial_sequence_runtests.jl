@@ -479,6 +479,7 @@ end
             jldopen(path, "r") do file
                 @test tuple((file["meta/manifest/interaction/" * key] for key in
                     ("multipole_Lmax_used", "multipole_Lmax_required", "multipole_Lmax_mode", "truncated"))...) == expected
+                @test file["meta/manifest/interaction/divided_by_integrals"]
             end
         end
     end

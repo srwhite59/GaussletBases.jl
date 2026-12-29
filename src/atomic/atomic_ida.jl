@@ -158,7 +158,7 @@ current radial and angular layers.
 The result contains:
 
 - the one-body atomic blocks
-- the radial multipole tables from `radial_ops`
+- the radial multipole tables from `radial_ops`, [already divided by the integrals](@ref "Is V divided by the integrals?")
 - sparse/block Gaunt data for the complex `Y_{lm}` channels
 - sectorized M-summed angular kernels `Q_L`
 - channel-major orbital indexing metadata

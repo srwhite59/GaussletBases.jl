@@ -10,7 +10,8 @@ in the group `bridge`. A star (*) marks a function that is not exported: call it
 - Lengths are in bohr and energies in hartree. Only the PySCF file names its units.
 - Every basis of gausslets is orthonormal, and no file holds its overlap matrix.
 - Every two-electron matrix V is already divided by the integrals w_i = ∫ φ_i, so do not divide it again:
-  V_ij = ∫∫ φ_i(r) φ_j(r') / |r − r'| / (w_i w_j). No file holds the w_i.
+  V_ij = ∫∫ φ_i(r) φ_j(r') / |r − r'| / (w_i w_j). No file holds the w_i. The entry `interaction_divided_by_integrals`, for
+  atoms `meta/manifest/interaction/divided_by_integrals`, says so. Files of version 0.2.1 and before lack it.
 - No file holds a Cartesian basis itself, and no Hamiltonian file holds its functions. So nobody can draw an orbital, or
   carry it to another basis, from a Hamiltonian file alone.
 - The library writes uncorrected Hamiltonians. If a program adds a correction (Hartree screening, pair correction) and

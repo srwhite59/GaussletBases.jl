@@ -67,6 +67,8 @@ closed-shell SCF iteration aligned with the current HFnn / HFDMRG
 density-density model. The overlap matrix is kept only as a conditioning
 diagnostic. It is an HF-style benchmark path, not a general HF framework.
 
+`interaction` is V between all pairs of functions, [already divided by the integrals](@ref "Is V divided by the integrals?").
+
 `exact_scf_result` is the Hartree-Fock result in the same radial functions times the spherical harmonics up to
 `exact_common_lmax`, with the complete interaction. The field `converged` of both results tells whether the iteration
 reached `tol`. If one did not, the builder prints a warning.
@@ -1446,7 +1448,8 @@ explicit cap bounded by the available moment span. The cap actually used is repo
 `atomic_injected_angular_hfdmrg_hf_adapter_diagnostics`.
 
 The current adapter uses the dense density-density route expected by
-`HFDMRG.solve_hfdmrg(H, V, psiup0, psidn0; ...)`. It deliberately avoids the
+`HFDMRG.solve_hfdmrg(H, V, psiup0, psidn0; ...)`, where V is
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. It deliberately avoids the
 separate mixed-basis file-export question. This entrypoint assembles the
 Hamiltonian and interaction directly from the one-body angular benchmark line;
 it does not run the repo's internal HF-style SCF.
@@ -1687,7 +1690,7 @@ This is the recommended producer-side handshake for paper-facing and other
 consumer-side use. It returns the current
 `AtomicInjectedAngularHFDMRGHFAdapter` payload object containing the dense
 `H`, `V`, seeds, occupations, and diagnostics/provenance needed to call
-`HFDMRG.solve_hfdmrg(...)` directly.
+`HFDMRG.solve_hfdmrg(...)` directly. V is [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function build_atomic_injected_angular_hfdmrg_payload(args...; kwargs...)
     return build_atomic_injected_angular_hfdmrg_hf_adapter(args...; kwargs...)

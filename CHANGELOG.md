@@ -18,6 +18,8 @@
 - `potential_matrix`: the matrix of any potential U(x, y, z) in a Cartesian basis, also of one that is singular at the
   nuclei. `position_matrices` gives those of x, y and z. `evaluate_basis`, `centers` and `integral_weights` also accept
   Cartesian bases, with or without residual Gaussians, and `gausslet_range` says which functions are gausslets.
+- The functions that return the interaction V, and the files that hold it, say whether it is already divided by the integrals
+  of the functions. [One table](docs/src/reference/operators_and_diagnostics.md) lists them all.
 
 ### Numbers that change
 - Radial integrals of 1/r are taken panel by panel, up to the kink at equal radii. Version 0.2.1 summed over grid points.

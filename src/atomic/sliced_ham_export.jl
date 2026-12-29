@@ -527,7 +527,8 @@ The written file follows the existing `HamIO.jl` grouped structure:
 The present export remains honest about the current model:
 
 - atomic-only
-- density-density / two-index IDA interaction
+- density-density / two-index IDA interaction, [already divided by the integrals](@ref "Is V divided by the integrals?") of
+  the radial functions
 - not a full four-index Coulomb Hamiltonian
 
 With p, d, … functions the file lacks part of the interaction, as [`write_fullida_dense_jld2`](@ref) explains.

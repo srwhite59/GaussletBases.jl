@@ -140,17 +140,10 @@ The page [For developers](index.md) says how to run a group of tests.
 - On the parent lattice z runs fastest, then y. The final basis lists the blocks in order, then the residual Gaussians.
 - For harmonics, `atomic_ida_density_interaction_matrix` and the files hold only the interaction of the densities |Y_lm|².
   `uhf_scf` and `atomic_ida_two_electron_problem` use all angular terms.
-- Every Hamiltonian file holds V already divided by w_i w_j. No public writer saves the functions of a basis. There is no
-  writer for nuclei on a line, or for angular functions from `coiflet_angular_profile`.
-
-| Is V divided by w_i w_j? | Public functions that return V, or its radial part |
-| --- | --- |
-| yes: radial functions, harmonics | `multipole_matrix`, `multipole`, `radial_multipole`, `atomic_operators`, `atomic_ida_operators`, `atomic_ida_density_interaction_matrix`, `atomic_ida_two_electron_problem`, `fullida_dense_payload`, `sliced_ham_payload`, `atomic_hamv6_payload`, `angular_benchmark_exact_hamv6_payload` |
-| yes: angular gausslets | `atomic_interaction`, `build_atomic_injected_angular_hf_style_benchmark`, `build_atomic_injected_angular_hfdmrg_hf_adapter`, `build_atomic_injected_angular_hfdmrg_payload`, `build_atomic_injected_angular_small_ed_benchmark`, `build_atomic_fixed_radial_angular_sequence`, `atomic_fixed_radial_angular_level_dense_payload`, `atomic_fixed_radial_legacy_dmrgatom_payload` |
-| yes: Cartesian | `cartesian_base_hamiltonian`, `cartesian_residual_gto_mwg_system`, `cartesian_collinear_operators`, `read_cartesian_ida_hamiltonian`, `ordinary_cartesian_product_operators`, `ordinary_cartesian_qiu_white_operators`, `nested_cartesian_operators`, `apply_ordinary_cartesian_corrections`, `ordinary_cartesian_corrected_branch`; the field `pair_sum` of the older nested blocks from `one_center_atomic_full_parent_fixed_block`, `one_center_atomic_legacy_profile_fixed_block` and `bond_aligned_diatomic_nested_fixed_block` |
-| like the V that you pass in | `egoi_density_density_correction`, `egoi_stationary_hamiltonian_correction`, `ordinary_cartesian_egoi_stationary_correction` |
-| only along the chain | `sliced_vee`, `sliced_row!` |
-| no | `gaussian_coulomb_pair_matrix`, `egoi_target_coulomb_matrix`, `ordinary_cartesian_projected_gaussian_target`; the contact integrals (no 1/r) `atomic_contact_integrals`, `materialize_atomic_contact_integrals` |
+- [Is V divided by the integrals?](../reference/operators_and_diagnostics.md#Is-V-divided-by-the-integrals?) lists every
+  public function that returns V. A new one says so in its docstring and joins that list.
+- No public writer saves the functions of a basis. There is no writer for nuclei on a line, or for angular functions from
+  `coiflet_angular_profile`.
 
 | Writer | What the file holds |
 | --- | --- |
