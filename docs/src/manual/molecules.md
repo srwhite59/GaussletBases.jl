@@ -249,4 +249,5 @@ down, and the energy.
 
 - [Hartree screening](reference_density_hartree_screening.md) removes a large part of the error that V makes for the core electrons of
   heavier atoms.
+- [The pair correction](pair_correction.md) removes most of the error that a coarse basis makes in the correlation energy.
 - [Orbitals from PySCF](external_cartesian_gto_transfer.md) can be read into the basis, as a start for another method.

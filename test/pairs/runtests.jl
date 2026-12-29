@@ -84,6 +84,13 @@ end
     @test fit.correction.shifts ≈ (fractions * [0.06, 0.03]) .* b atol = 1.0e-7
     @test 0.9 < fit.kept < 1
 
+    # An electron without a partner takes the strength of another group, and its pairs do not count.
+    lone = (up = [1], down = [1], others = (up = [2, 3], down = [2]))
+    alone = fit_onsite_pair_correction(h, V, up, down, weights; groups = [lone], references = [pair_energies(h, V, up, down;
+        corrected = onsite_pair_correction(V, 0.05 .* b).interaction).opposite[1, 1]], gausslets = 1:6, start = [0.02])
+    @test alone.lambdas ≈ [0.05] atol = 1.0e-6
+    @test alone.correction.shifts ≈ 0.05 .* b atol = 1.0e-7
+
     @test_throws "must stand in one group" fit_onsite_pair_correction(h, V, three, three, weights; groups = groups[1:1], references = [-0.1])
     @test_throws "no pair with opposite spins" fit_onsite_pair_correction(h, V, up, down, weights; references = [-0.1, -0.1],
         groups = [(up = [1, 2], down = [1, 2]), (up = [3], down = Int[])])
@@ -154,4 +161,43 @@ end
     @test_throws "no orbital energies" match_hartree_fock(system, bare; energy = -7.98)
     @test_throws "has no energy" match_hartree_fock(system, bare)
     @test_throws "must be full" match_hartree_fock(system, li_atom; center_weights = [1, 0], shift = (0, 0, -distance / 2))
+end
+
+@testset "The pair correction of LiH from its atoms" begin
+    distance = 3.015
+    places = [(0.0, 0.0, -distance / 2), (0.0, 0.0, distance / 2)]
+    nuclei = (; atom_symbols = ["Li", "H"], nuclear_charges = [3.0, 1.0], atom_locations = places, nup = 2, ndn = 2)
+    system = cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 3), supplement = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1))
+    lih, li, li_atom, h_atom, h_minus = _pyscf_packet.(("lih", "li", "li_atom", "h_atom", "h_minus"))
+    lithium = (; neutral = li_atom, reference = li, groups = [(up = [1], down = [1], others = (up = [2], down = Int[]))], references = [-0.042846977])
+    hydrogen = (; neutral = h_atom, reference = h_minus, groups = [(up = [1], down = [1])], references = [-0.039821282])
+    result = atomic_pair_correction(system, [lithium, hydrogen])
+
+    # Each strength gives the pair energy of its atom.
+    V, weights, gausslets = system.hamiltonian.electron_electron_ida, integral_weights(system), gausslet_range(system)
+    b = onsite_shift(V, weights; gausslets)
+    for (a, atom) in enumerate((lithium, hydrogen))
+        alone = match_hartree_fock(system, atom.reference; atoms = [k == a ? atom.neutral : nothing for k in 1:2], center_weights = [k == a for k in 1:2], shift = places[a])
+        corrected = onsite_pair_correction(V, only(result.lambdas[a]) .* b).interaction
+        @test pair_energies(alone.one_body, V, alone.up, alone.down; corrected).opposite[1, 1] ≈ only(atom.references) atol = 1.0e-7
+    end
+    # Beside a nucleus a gausslet has the strength of that atom, and everywhere one between the two.
+    strengths = result.correction.shifts[gausslets] ./ b[gausslets]
+    positions = centers(system)[gausslets, :]
+    low, high = extrema(only.(result.lambdas))
+    for (place, lambda) in zip(places, only.(result.lambdas))
+        nearest = argmin(vec(sum(abs2, positions .- collect(place)'; dims = 2)))
+        @test strengths[nearest] ≈ lambda rtol = 0.02
+    end
+    inside = setdiff(eachindex(strengths), result.correction.set_to_zero)
+    @test all(low - 1.0e-10 .<= strengths[inside] .<= high + 1.0e-10)
+    # Most of the error of the pairs in the molecule is gone. The reference is a calculation at q = 7 with the bases of the paper.
+    molecule = match_hartree_fock(system, lih; atoms = [li_atom, h_atom])
+    reference = [-42782.798 -1150.222; -1150.222 -37282.431] ./ 1.0e6
+    error(; keep...) = pair_energies(molecule.one_body, V, molecule.up, molecule.down; keep...).opposite - reference
+    @test abs(sum(error(; corrected = result.correction.interaction))) < 0.1 * abs(sum(error()))
+    @test result.kept > 0.99
+
+    @test_throws "2 nuclei, but 1 atoms" atomic_pair_correction(system, [lithium])
+    @test_throws "the neutral atom has 2" atomic_pair_correction(system, [merge(lithium, (; reference = h_minus, groups = hydrogen.groups)), hydrogen])
 end

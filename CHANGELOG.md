@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- The on-site pair correction, which lowers V_ii a little so that pairs of electrons get the right energy in a coarse basis. [The manual](docs/src/manual/pair_correction.md)
+  explains it. `onsite_shift`, `group_fractions`, `symmetric_sites` and `onsite_pair_correction` make the corrected V, `pair_energies` solves for each pair of electrons,
+  `fit_onsite_pair_correction` finds the strengths, `missing_pair_energy` gives the constant for the pairs that are not fitted, and `atomic_pair_correction` takes the
+  strengths from the atoms of a molecule.
+- `match_hartree_fock` changes h so that the Hartree–Fock state of a PySCF calculation is also the solution in a gausslet basis. `neutral_atom_screening` takes the
+  repulsion of the neutral atoms of a molecule from their Gaussians. `bin/export_pyscf_cartesian_gto.py` writes the energies for this (format version 2) and accepts
+  restricted open shells.
 - `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` take two unlike nuclei, such as those of LiH. Each nucleus
   has its own spacing and its own Gaussian set. Only `q` is needed now: the spacings and the size of the box have usual values.
   New settings are `padding` (how far the box reaches beyond the nuclei), `keep_within` (gausslets farther than this from all nuclei

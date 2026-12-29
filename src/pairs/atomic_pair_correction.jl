@@ -43,6 +43,7 @@ function atomic_pair_correction(system::_CartesianResidualGTOMWGSystem, atoms; s
     places, charges = _system_nuclei(system), system.hamiltonian.nuclear_charges
     length(atoms) == length(places) || throw(DimensionMismatch("there are $(length(places)) nuclei, but $(length(atoms)) atoms"))
     V, weights, gausslets = Matrix(system.hamiltonian.electron_electron_ida), integral_weights(system), gausslet_range(system)
+    occupations = reduce(hcat, [_shell_occupations(system, atom.neutral, place, atom.groups) for (atom, place) in zip(atoms, places)])
     mirrored = length(atoms) == 2 && atoms[1] === atoms[2] && charges[1] == charges[2]        # then the second atom has the strengths of the first
     fits = map(mirrored ? [1] : eachindex(atoms)) do a
         matched = match_hartree_fock(system, atoms[a].reference; atoms = [k == a ? atoms[a].neutral : nothing for k in eachindex(atoms)],
@@ -50,7 +51,6 @@ function atomic_pair_correction(system::_CartesianResidualGTOMWGSystem, atoms; s
         fit_onsite_pair_correction(matched.one_body, V, matched.up, matched.down, weights; atoms[a].groups, atoms[a].references, gausslets, sites)
     end
     mirrored && (fits = [fits[1], fits[1]])
-    occupations = reduce(hcat, [_shell_occupations(system, atom.neutral, place, atom.groups) for (atom, place) in zip(atoms, places)])
     strengths = group_fractions(occupations; sites) * reduce(vcat, fit.lambdas for fit in fits)
     correction = onsite_pair_correction(V, strengths .* onsite_shift(V, weights; gausslets))
     return (; correction, lambdas = [fit.lambdas for fit in fits], kept = minimum(fit.kept for fit in fits))

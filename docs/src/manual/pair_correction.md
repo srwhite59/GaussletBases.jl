@@ -134,8 +134,8 @@ the bond in the second, for both spins:
 `references` holds one number for each group. Two groups that symmetry makes equal, such as the cores of Be₂, get one strength: put them in a list of
 their own and give the sum of their reference energies. [`symmetric_sites`](@ref) makes the weights symmetric.
 
-An electron without a partner of the other spin in its group, such as the 2s electron of lithium, gives no pair to fit. Put it in a group with others, or leave the
-correction to the constant below.
+An electron without a partner of the other spin, such as the 2s electron of the lithium atom, gives no pair to fit. It takes the strength of another group:
+`(up = [1], down = [1], others = (up = [2], down = Int[]))`.
 
 Pairs of electrons in different groups, and pairs with parallel spins, are not fitted. What they still lack is one number, the same for every state that you compute
 in this basis:
@@ -143,6 +143,39 @@ in this basis:
     C = sum over all pairs of (reference − corrected energy)
 
 [`missing_pair_energy`](@ref) computes it from two sets of [`pair_energies`](@ref). Add it to the total energy.
+
+## The atomic approximation
+
+For a new molecule the pair energies are not known. Those of its atoms are. So each atom is computed alone in the basis of the molecule, and its strengths are fitted
+there. A gausslet then gets the average of all strengths, weighted by the electrons of the neutral atoms. [`atomic_pair_correction`](@ref) does this in one call. For
+the molecule `system` of the section on the starting state, with one more PySCF calculation for the ion H⁻:
+
+```julia-repl
+julia> atom(name) = read_external_cartesian_gto_packet(name * ".toml");
+
+julia> li = (; neutral = atom("li"), reference = atom("li_uhf"), references = [-0.042846977],
+              groups = [(up = [1], down = [1], others = (up = [2], down = Int[]))]);
+
+julia> h = (; neutral = atom("h"), reference = atom("h_minus"), references = [-0.039821282], groups = [(up = [1], down = [1])]);
+
+julia> result = atomic_pair_correction(system, [li, h]);
+```
+
+`result.correction.interaction` is the corrected V. A hydrogen atom has no pair, so its strength comes from the ion H⁻. Use many s functions for it, down to very small
+exponents, because its electrons reach far out. `li_uhf` is lithium with `scf.UHF`, because the pairs need full orbitals for each spin.
+
+With the bases of the paper the errors of the pairs in LiH are, in µHa:
+
+| q | | Core | Core–bond | Bond |
+| :--- | :--- | :--- | :--- | :--- |
+| 3 | without | 3,630 | 60 | 2,845 |
+| 3 | from the atoms | −1 | −4 | 158 |
+| 4 | without | 1,204 | 31 | 1,335 |
+| 4 | from the atoms | 5 | 2 | 29 |
+| 5 | without | 404 | 6 | 311 |
+| 5 | from the atoms | −1 | −1 | 86 |
+
+The bond is the weakest point, because neither atom has a pair like it.
 
 ## What to know before you use it
 

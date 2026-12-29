@@ -23,11 +23,12 @@ calculations = {
     "li": (scf.UHF, "Li 0 0 0", 1, triple),
     "li_atom": (scf.ROHF, "Li 0 0 0", 1, triple),
     "h_atom": (scf.UHF, "H 0 0 0", 1, triple),
+    "h_minus": (scf.RHF, "H 0 0 0", 0, {"H": [[0, [0.002 * 2.6**i, 1.0]] for i in range(12)]}),
     "he": (scf.RHF, "He 0 0 0", 0, {"He": gto.basis.parse(helium)}),
     "ne": (scf.RHF, "Ne 0 0 0", 0, {"Ne": s_and_p("cc-pv6z", "Ne")}),
 }
 for name, (method, atoms, spin, basis) in calculations.items():
-    field = method(gto.M(atom=atoms, unit="Bohr", spin=spin, basis=basis, verbose=0))
+    field = method(gto.M(atom=atoms, unit="Bohr", spin=spin, charge=-1 if name == "h_minus" else 0, basis=basis, verbose=0))
     field.conv_tol = 1e-13
     for old in here.glob(name + ".*"):
         old.unlink()
