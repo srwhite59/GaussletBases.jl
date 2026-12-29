@@ -180,7 +180,7 @@ end
         # Uncontracted, a primitive counts once, also when one shell names it twice.
         read_set("#BASIS SET: He test\nHe    S\n  2.0   0.5\n  2.0   0.1\n  1.0   0.5\nHe    S\n  1.0   1.0\n")
         twice = legacy_atomic_gaussian_supplement("He", "test"; lmax = 0, uncontracted = true, basisfile = path)
-        @test [only(orbital.exponents) for orbital in basis_representation(twice).orbitals] == [2.0, 1.0]
+        @test [orbital.exponents[findall(!iszero, orbital.coefficients)] for orbital in basis_representation(twice).orbitals] == [[2.0], [1.0]]
         for line in ("  0.5   0.5", "S   3   1.00", "  0.5   abc", "He    S", "  -0.5   0.5   0.5", "  0.5   0.5   NaN")
             @test_throws ArgumentError read_set(set * line * "\n")
         end

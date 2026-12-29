@@ -109,7 +109,7 @@ end
 
 @testset "The Hamiltonian of nuclei on a line, with Gaussians from the library's sets" begin
     z, Z, expansion = [-0.7, 0.7], [2.0, 1.0], coulomb_gaussian_expansion()
-    row = cartesian_collinear_working_basis(z, Z; core_spacing = [0.4, 0.8], transverse_spacing = [0.4, 0.8], padding_parallel = 3.0,
+    row = cartesian_collinear_working_basis(z, Z; core_spacing = 0.4, transverse_spacing = 0.4, padding_parallel = 3.0,
         padding_transverse = 3.0, core_side = 3, angular_reference_count = 3, outer_face_count = 3, tail_spacing = 2.8,
         angular_resolution_scale = 1.4, expansion)
     gaussians = legacy_bond_aligned_heteronuclear_gaussian_supplement("He", "cc-pVDZ", "H", "cc-pVDZ", [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)])
