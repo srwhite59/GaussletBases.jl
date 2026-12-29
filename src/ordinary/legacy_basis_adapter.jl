@@ -741,7 +741,7 @@ The basis-file lookup order is:
 3. vendored repo copy at `data/legacy/BasisSets`
 4. legacy fallback `~/BasisSets`
 
-For atomic ordinary-QW and nested-QW, all shell content up to `lmax = 6`,
+For atomic ordinary-QW, all shell content up to `lmax = 6`,
 including pure `s` shells, is now consumed through an explicit atomic-centered
 3D Cartesian shell supplement route. The one-dimensional hybrid builder remains
 honestly `s`-only; the bond-aligned two-center molecular shell route uses the

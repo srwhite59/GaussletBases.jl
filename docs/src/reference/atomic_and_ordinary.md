@@ -188,7 +188,8 @@ validation backend `gausslet_backend = :numerical_reference` and the analytic
 PGDG backend `gausslet_backend = :pgdg_localized_experimental`; the default
 complete-rectangular nested source frontend remains numerical-reference-only.
 The `:endcap_panel_owned` path is validated for the old-standard H2 R = 4.0
-operator and HF/ED reproduction, but it is not a broad OPCU/high-order
+operator and HF/ED reproduction (with residual Gaussians, which only version
+0.2.1 adds to these blocks), but it is not a broad OPCU/high-order
 production mode. See
 [Cartesian nested endcap/panel shared-shell route](../algorithms/cartesian_nested_endcap_panel_shared_shell.md)
 for the construction.
