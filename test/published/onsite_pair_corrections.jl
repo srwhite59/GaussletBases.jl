@@ -4,9 +4,11 @@
 @testset "On-site pair corrections: one gausslet of a cubic lattice" begin
     # The paper's appendix on the error-function interaction: V_ii h = 2.4105 and b_i = -0.1004 hartree.
     basis = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = IdentityMapping(), reference_spacing = 1.0))
-    lattice = ordinary_cartesian_ida_operators(basis; expansion = coulomb_gaussian_expansion(doacc = true), backend = :numerical_reference)
-    middle = 63
-    V, w = lattice.interaction_matrix[middle, middle], lattice.weight_3d[middle]
+    # V_ii is the sum over the Gaussians for 1/r of the cube of the integral along one axis, here for the function in the middle.
+    expansion = coulomb_gaussian_expansion()
+    axis = GaussletBases._mapped_ordinary_gausslet_1d_bundle(
+        basis; expansion.exponents, center = 0.0, backend = :numerical_reference).pgdg_intermediate
+    V, w = dot(expansion.coefficients, axis.pair_factor_terms[:, 3, 3] .^ 3), axis.weights[3]^3
     @test w ≈ 1 atol = 1e-10
     @test V ≈ 2.4105 atol = 5e-5
     @test -32 * (sqrt(2) - 1) / (3 * pi * w^2 * V^3) ≈ -0.1004 atol = 5e-5

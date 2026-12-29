@@ -38,7 +38,6 @@ For the newer ordinary Cartesian line, continue with:
 - `23_cartesian_hydrogen_coulomb_expansion.jl`
 - `24_mapped_cartesian_hydrogen.jl`
 - `25_mapped_cartesian_hydrogen_backends.jl`
-- `33_ordinary_cartesian_1s2_vee.jl` - supported advanced, bounded 1s2 numerical reference
 - `38_qiu_white_reference_vee.jl` - expert/manual QW reference
 
 Example 38 runs MWG by default. Its nearest/GGT fallback/debug branch is

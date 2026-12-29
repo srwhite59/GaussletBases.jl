@@ -104,9 +104,9 @@ nobody has confirmed since. All times were measured once.
   nuclei. The 0.3 in `bin/cartesian_ham_builder.jl` fits only H at ``n_s = 5``. The default spacing
   far outside is 10 bohr, but 2.8 bohr for chains and in the PQS paper.
 - **Keep the overlaps in the kinetic energy.** In a product basis ``T_x`` comes with ``S_y`` and
-  ``S_z``. As of December 2026 `ordinary_cartesian_ida_operators` replaces S by the identity,
-  although its default functions are not orthonormal. For He⁺ with 9 functions on each axis, three
-  ways that should agree give −1.818, −1.832 and −1.866 Ha.
+  ``S_z``. A function that is gone since December 2026 replaced S by the identity, although its
+  functions were not orthonormal. For He⁺ with 9 functions on each axis, three ways that should
+  agree gave −1.818, −1.832 and −1.866 Ha.
 
 ## The interaction
 

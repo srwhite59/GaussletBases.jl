@@ -122,7 +122,6 @@ export AbstractFunction1D,
        OrdinaryCartesianOrbital3D,
        QiuWhiteHybridOrbital3D,
        QWRGResidualSpaceDiagnostics,
-       OrdinaryCartesianIDAOperators,
        OrdinaryCartesianOperators3D,
        QiuWhiteResidualGaussianOperators,
        HalfLineBasisSpec,
@@ -276,7 +275,6 @@ export AbstractFunction1D,
        mapped_cartesian_hydrogen_energy,
        ordinary_sho_hamiltonian,
        ordinary_sho_spectrum,
-       ordinary_cartesian_ida_operators,
        ordinary_cartesian_product_operators,
        ordinary_cartesian_qiu_white_operators,
        HydrogenicCoreProjectorCorrectionSpec,
@@ -671,7 +669,6 @@ function mapped_ordinary_one_body_operators end
 function mapped_cartesian_hydrogen_energy end
 function ordinary_sho_hamiltonian end
 function ordinary_sho_spectrum end
-function ordinary_cartesian_ida_operators end
 function ordinary_cartesian_product_operators end
 function ordinary_cartesian_qiu_white_operators end
 function apply_ordinary_cartesian_corrections end
@@ -920,7 +917,7 @@ include("ordinary/ordinary_hybrid.jl")
 include("ordinary/legacy_basis_adapter.jl")
 include("ordinary/ordinary_mapped_backends.jl")
 include("ordinary/ordinary_sho.jl")
-include("ordinary/ordinary_cartesian_ida.jl")
+include("ordinary/ordinary_pair_factors.jl")
 include("cartesian/cartesian_nested_faces.jl")
 include("cartesian/cartesian_nested_owned_units.jl")
 include("cartesian/cartesian_nested_atomic.jl")

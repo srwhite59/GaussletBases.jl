@@ -12,8 +12,7 @@
    This includes the one-dimensional data needed for both:
    - nuclear-potential assembly
    - electron-electron / `Vee` assembly
-   Code: current consumers include `src/ordinary/ordinary_cartesian_ida.jl`,
-   `src/ordinary/ordinary_qw_raw_blocks.jl`, and
+   Code: current consumers include `src/ordinary/ordinary_qw_raw_blocks.jl` and
    `src/ordinary/ordinary_qw_operator_assembly.jl`
 
 3. In the pure distorted-gausslet route, build that one-dimensional Coulomb
@@ -52,7 +51,7 @@
    - product assembly over `x`, `y`, `z`
    - short inner reduction over the Gaussian expansion terms
    Code: current term-first three-dimensional assembly lives in
-   `src/ordinary/ordinary_cartesian_ida.jl`, `src/ordinary/ordinary_qw_raw_blocks.jl`, and
+   `src/ordinary/ordinary_qw_raw_blocks.jl` and
    `src/ordinary/ordinary_qw_operator_assembly.jl`
 
 8. Interpret the hierarchy operationally.
@@ -123,7 +122,7 @@ Current state:
 - the repo already has ordinary and Qiu-White-related proxy machinery in
   `src/ordinary/ordinary_mapped_backends.jl`
 - the repo already has efficient term-first three-dimensional assembly routes
-  in `src/ordinary/ordinary_cartesian_ida.jl`, `src/ordinary/ordinary_qw_raw_blocks.jl`, and
+  in `src/ordinary/ordinary_qw_raw_blocks.jl` and
   `src/ordinary/ordinary_qw_operator_assembly.jl`
 - the repo now has the first stored analytic ternary `1 -> 1/3` refinement
   mask and narrow local application helpers in

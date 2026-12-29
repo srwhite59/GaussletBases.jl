@@ -116,51 +116,6 @@ function _basis_sample_matrix(
     return primitive_values * Matrix{Float64}(stencil_matrix(basis_like))
 end
 
-function _localized_reference_data(basis::MappedUniformBasis)
-    representation = basis_representation(basis; operators = (:overlap, :position, :kinetic))
-    transform, center_values = _cleanup_comx_transform(
-        representation.basis_matrices.overlap,
-        representation.basis_matrices.position,
-        integral_weights(basis),
-    )
-    kinetic = Matrix{Float64}(transpose(transform) * representation.basis_matrices.kinetic * transform)
-    return (
-        transform = transform,
-        centers = center_values,
-        kinetic = kinetic,
-    )
-end
-
-function _localized_alignment_transform(
-    basis::MappedUniformBasis,
-    reference_transform::AbstractMatrix{<:Real},
-    localized::MappedPGDGLocalized1D;
-    h::Real = 0.02,
-)
-    _red_alert_numerical_quadrature(
-        "localized PGDG oracle alignment transform",
-        primitive_set(basis),
-        primitive_set(localized);
-        detail = (h = Float64(h),),
-    )
-    xlo, xhi = _primitive_set_bounds(primitive_set(basis))
-    points, weights = _make_midpoint_grid(xlo, xhi, Float64(h))
-    reference_values = _basis_sample_matrix(basis, points) * Matrix{Float64}(reference_transform)
-    localized_values = _basis_sample_matrix(localized, points)
-    cross_overlap = transpose(reference_values) * (weights .* localized_values)
-    decomposition = svd(cross_overlap)
-    return Matrix{Float64}(decomposition.U * decomposition.Vt)
-end
-
-function _localized_corrected_kinetic(
-    basis::MappedUniformBasis,
-    localized::MappedPGDGLocalized1D,
-)
-    reference = _localized_reference_data(basis)
-    alignment = _localized_alignment_transform(basis, reference.transform, localized)
-    return Matrix{Float64}(transpose(alignment) * reference.kinetic * alignment)
-end
-
 function _mapped_ordinary_backend_layer(
     basis::MappedUniformBasis,
     backend::Symbol,
@@ -679,20 +634,6 @@ function _mapped_ordinary_gausslet_1d_bundle(
     )
 end
 
-function _mapped_ordinary_one_body_from_bundle(
-    bundle::_MappedOrdinaryGausslet1DBundle,
-)
-    return MappedOrdinaryOneBody1D(
-        bundle.basis,
-        bundle.backend,
-        bundle.pgdg_intermediate.overlap,
-        bundle.pgdg_intermediate.kinetic,
-        bundle.pgdg_intermediate.gaussian_factors,
-        bundle.exponents,
-        bundle.center,
-    )
-end
-
 """
     mapped_ordinary_one_body_operators(
         basis::MappedUniformBasis;
@@ -774,34 +715,6 @@ function mapped_ordinary_one_body_operators(
     return MappedOrdinaryOneBody1D(
         basis,
         basis.backend,
-        overlap,
-        kinetic,
-        gaussian_factors,
-        exponents_value,
-        center_value,
-    )
-end
-
-function _mapped_ordinary_localized_oracle_operators(
-    basis::MappedUniformBasis;
-    exponents::AbstractVector{<:Real} = Float64[],
-    center::Real = 0.0,
-)
-    localized = _mapped_ordinary_backend_layer(basis, :pgdg_localized_experimental)
-    exponents_value = Float64[Float64(exponent) for exponent in exponents]
-    center_value = Float64(center)
-    overlap = Matrix{Float64}(overlap_matrix(localized))
-    kinetic = _localized_corrected_kinetic(basis, localized)
-    gaussian_factors = Matrix{Float64}[
-        Matrix{Float64}(factor) for factor in gaussian_factor_matrices(
-            localized;
-            exponents = exponents_value,
-            center = center_value,
-        )
-    ]
-    return MappedOrdinaryOneBody1D(
-        basis,
-        :pgdg_localized_oracle,
         overlap,
         kinetic,
         gaussian_factors,

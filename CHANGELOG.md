@@ -41,6 +41,11 @@
   Gaussians (`ordinary_cartesian_qiu_white_operators`). The overlap of these Gaussians with the gausslets came out wrong if
   the two bases had different Gaussians, or if one had none.
 
+### Removed
+- `ordinary_cartesian_ida_operators`, its result `OrdinaryCartesianIDAOperators` and the examples 26 to 28 and 33 to 37. This
+  older product grid took the kinetic energy without the overlaps along the other two axes, so energies were wrong unless the
+  functions were orthonormal. `cartesian_base_hamiltonian` gives H and V of an atom or a molecule of two equal atoms.
+
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
   They replace the earlier rules, permits, roles and logs.

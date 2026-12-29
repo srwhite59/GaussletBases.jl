@@ -594,6 +594,12 @@ function assembled_one_body_hamiltonian(
     )
 end
 
+"""
+    ordinary_cartesian_vee_expectation(operators::OrdinaryCartesianOperators3D, orbital; overlap_tol = 1.0e-8)
+
+Return the Coulomb repulsion of two electrons with opposite spins in the same orbital, `sum(p .* (V * p))` with
+`p = orbital .^ 2 / norm(orbital)^2`. The basis must be orthonormal to within `overlap_tol`.
+"""
 function ordinary_cartesian_vee_expectation(
     operators::OrdinaryCartesianOperators3D,
     orbital::AbstractVector;
@@ -614,6 +620,12 @@ function ordinary_cartesian_vee_expectation(
     return Float64(real(dot(weights, operators.interaction_matrix * weights)))
 end
 
+"""
+    ordinary_cartesian_1s2_check(operators::OrdinaryCartesianOperators3D; overlap_tol = 1.0e-8)
+
+Return the lowest orbital of one electron, its energy, and the Coulomb repulsion of two electrons in it. For one nucleus of
+charge Z the exact values are -Z^2/2 and 5Z/8 hartree, so this is a quick test of a basis.
+"""
 function ordinary_cartesian_1s2_check(
     operators::OrdinaryCartesianOperators3D;
     overlap_tol::Real = 1.0e-8,
