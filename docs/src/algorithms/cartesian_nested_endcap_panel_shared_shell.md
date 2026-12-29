@@ -65,10 +65,11 @@ route, not the default diatomic nested policy and not a broad OPCU import.
    the correct fastest path. The product-staged sidecar is the intended
    nonfactorized fallback for validated product-owned layers.
 
-8. Pass the fixed block into the ordinary Qiu-White operator builder. The
-   molecular residual-Gaussian interaction treatment should normally use
-   `:mwg`; `:ggt_nearest` remains a fallback/debug route and is still useful
-   for reproducing older chemistry rows.
+8. Pass the fixed block, without Gaussians, into the ordinary Qiu-White
+   operator builder. Since December 2026 residual Gaussians are no longer added
+   to it, because their interaction with the gausslets came out too large with
+   `:mwg`. `cartesian_residual_gto_mwg_system` builds a nested basis with
+   residual Gaussians.
 
 The source frontend accepts `gausslet_backend = :pgdg_localized_experimental`
 on the opt-in `:endcap_panel_owned` path. The older/default
@@ -103,8 +104,6 @@ experimental path:
 - H2-like source construction produces an endcap/panel fixed block smaller
   than the default complete-rectangular path while preserving clean overlap
   diagnostics.
-- Ordinary Qiu-White operator construction succeeds for both `:ggt_nearest`
-  and `:mwg` residual interactions on the bounded H2 fixture.
 - The old-standard H2 `R = 4.0` HF/ED comparison was reproduced through the
   guarded mainline route.
 - Product-staged by-center nuclear sidecars agree with dense fallback to
@@ -123,11 +122,9 @@ The validation does not yet prove:
 For consumer-side trials, record at least:
 
 - fixed-block dimensions for the default and endcap/panel routes
-- final operator dimension and residual count
+- final operator dimension
 - overlap error
 - H/V symmetry errors
-- residual owner coverage
-- MWG width finiteness
 - by-center nuclear sidecar path from `_nested_by_center_sidecar_path`, including
   whether `:factorized_final`, `:product_staged_factorized`, or a dense fallback
   was used
