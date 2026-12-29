@@ -24,10 +24,10 @@ using GaussletBases
 joinpath(pkgdir(GaussletBases), "bin", "export_pyscf_cartesian_gto.py")
 ```
 
-It reads the checkpoint and runs no calculation. Put its place in front:
+It reads the checkpoint and runs no calculation. Write its path in place of SCRIPT:
 
 ```bash
-python .../bin/export_pyscf_cartesian_gto.py --checkpoint h2.chk --output h2.toml
+python SCRIPT --checkpoint h2.chk --output h2.toml
 ```
 
 This makes two files that belong together, `h2.toml` with the description and `h2.f64` with the numbers.

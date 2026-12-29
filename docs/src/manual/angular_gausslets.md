@@ -25,6 +25,8 @@ V = atomic_interaction(atom)
 println(size(h, 1), " functions")
 ```
 
+`atomic_operators` needs `lmax = 1` here only for the matrix of 1/r². More changes nothing, and with 0 the program stops.
+
 These are 24 radial functions with 32 functions on the sphere for each, 768 in all. All functions of the first radial function come
 first, then those of the next. With `lowest`, `hartree_fock` and `two_electrons` from [First steps](../first_steps.md):
 
@@ -117,4 +119,4 @@ This gives 1.384 bohr³, and the exact value is 1.383.
 `build_atomic_injected_angular_hfdmrg_payload(atom; nup = 1, ndn = 1)` returns h, V and starting orbitals in the form that
 [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) takes. V is complete for all angular momenta that the functions contain. To go from
 N points to more with the state you have, `adjacent_shell_local_angular_profile_overlap(first, second)` gives the overlaps between the
-functions on the two spheres.
+functions of the two sets.
