@@ -31,6 +31,12 @@ const CRD = GaussletBases.CartesianReferenceDensity
     @test fit.row.exact_self_energy ≈ .6250015905142128 atol=2e-9
     @test potential.row.consistency_error ≈ -2.0689679947e-7 atol=1e-10
     @test_throws ArgumentError CRD.atomic_hf_reference_packet_spec(atom="H", nuclear_charge=1., electron_count=1, core_spacing=.3, fill_shell_convention="occupation one")
+    @test_throws ArgumentError CRD.atomic_hf_reference_packet_spec(atom="C", nuclear_charge=6., electron_count=6, lmax=0, core_spacing=.05, fill_shell_convention="without p")
+    mktempdir() do folder
+        other = joinpath(folder, "hamiltonian.jld2")
+        jldsave(other; artifact_kind = :cartesian_ida_hamiltonian)
+        @test_throws ArgumentError CRD.read_atomic_hf_reference_packet(other)
+    end
     @test_throws ArgumentError CRD._one_electron_h_reference_fits(atom, C, [2.])
     @test_throws ArgumentError CRD._one_electron_h_reference_fits(atom, 2C, [1.])
     @test_throws ArgumentError CRD._one_electron_h_reference_fits(atom, fill(NaN,6,1), [1.])

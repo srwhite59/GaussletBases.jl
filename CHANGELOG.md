@@ -70,8 +70,13 @@
   gausslets that used values of an older version now use independent ones.
 
 ### Fixed
+- `screened_hartree_correction` prints a warning if V gives the reference density a self-repulsion that is more than 10
+  percent from the exact one, as a V does with its functions in another order. Before, nothing looked at V. Two checks
+  that could never fail are gone, and with them the entry `derivative_anchor_error`, which was always zero.
+- The builder of reference densities stops if `lmax` is too small for the number of electrons, its reader stops at a file of
+  another kind, and the screening of a row of H atoms stops if the row is longer than 100 bohr.
 - The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
-  read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 63 Ha instead of 36.
+  read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 60 Ha instead of 36.
 - Gaussian Coulomb references can run from threaded callers, and concurrent
   angular calls share synchronized point sets, profiles and overlaps.
 - Residual MWG rejects direct base-space injection rather than applying an

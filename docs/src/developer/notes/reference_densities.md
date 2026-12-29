@@ -105,19 +105,22 @@ combinations of parent gausslets, which nothing uses.
   Be₂ it was −1.5 mHa while the energy was wrong by 0.01 mHa. The 7 dropped widths cause most of it.
 - With an `ExactRepresentedHartreeField` this number must be below 1e-8. This is a real test: it fails if the functions
   of J0 and of the orbitals have different orders.
-- With a `FittedReferenceHartreeField` nothing tests the field. The code compares the number with a value that it
-  computes from the same input. For one atom, compare it yourself with `potential_fit.row.consistency_error`.
+- With a `FittedReferenceHartreeField` nothing tests the field; the number is only reported. For one atom, compare it
+  yourself with `potential_fit.row.consistency_error`.
 - For stored packets the code also computes the number from the Gaussians, atom by atom and pair by pair, and requires
   agreement to 1e-8. This is a real test of order and placement.
-- No check tests V, because V cancels in this number. A V with its functions in another order passes.
-- `derivative_anchor_error` is ΔJ0 + Diag(V q0) − J0, which is zero by definition.
+- V cancels in this number. So the code also compares q0ᵀ V q0 with E0 and prints a warning if they differ by more than
+  10 percent. In a row of three H atoms they differ by 0.2 percent, and by 78 percent if V has its functions in reversed
+  order.
+- Rows longer than 100 bohr are refused, because the 45 Gaussians for 1/r die out there while V does not.
 - `atomic_reference_packet_matrix_check` compares J0 of the two fits, but nothing calls it.
 
 ## Atoms with an open shell
 
 - The packet builder fills the lowest orbitals with 2 electrons each. For C or O that puts pairs into some of the p
   orbitals, so it stops with a message. Until December 2026 it went on. The x axis then saw a full lobe, a part of one,
-  or none, and C got a (ρ|ρ) between 26 and 63 Ha instead of 36 Ha, although the charge came out right.
+  or none, and C got a (ρ|ρ) between 26 and 60 Ha instead of 36 Ha, although the charge came out right.
+- It also refuses an `lmax` that is too small for the number of electrons. With `lmax = 0` C would fill 1s, 2s and 3s.
 - `_fit_atomic_reference_density` accepts any occupations. Give the orbitals of a partly filled shell equal, fractional
   occupations, as the screening paper does. Then the density is spherical. The library has no solver for such an atom yet.
 - Only the total density enters, so the spins do not matter here.
