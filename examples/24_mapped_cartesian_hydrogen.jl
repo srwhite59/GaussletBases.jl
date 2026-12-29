@@ -24,7 +24,7 @@ representation = basis_representation(basis; operators = (:overlap, :kinetic))
 overlap_1d = representation.basis_matrices.overlap
 kinetic_1d = representation.basis_matrices.kinetic
 
-expansion = coulomb_gaussian_expansion(doacc = false)
+expansion = coulomb_gaussian_expansion()
 gaussian_factors = gaussian_factor_matrices(
     basis;
     exponents = expansion.exponents,

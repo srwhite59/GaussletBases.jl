@@ -487,7 +487,7 @@ end
     orbital = eigen(Symmetric(h1)).vectors[:, 1]
     density = abs2.(orbital)
     @test dot(density, ham.electron_electron_ida * density) ≈
-        0.4574161883692301 atol = 1.0e-10
+        0.4574161918181592 atol = 1.0e-10
 
     probe_source = legacy_bond_aligned_diatomic_gaussian_supplement(
         "H", "cc-pVTZ", nuclei; lmax = 1)

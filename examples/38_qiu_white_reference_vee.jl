@@ -12,7 +12,7 @@ source_basis = build_basis(MappedUniformBasisSpec(:G10;
     mapping = fit_asinh_mapping_for_strength(s = s, npoints = count, xmax = xmax),
 ))
 legacy = legacy_s_gaussian_data("He", basis_name)
-expansion = coulomb_gaussian_expansion(doacc = false)
+expansion = coulomb_gaussian_expansion()
 run_nearest = get(ENV, "GAUSSLETBASES_RUN_GGT_NEAREST", "0") == "1"
 qiu_white_mwg = ordinary_cartesian_qiu_white_operators(
     source_basis,

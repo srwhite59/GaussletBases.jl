@@ -1476,7 +1476,7 @@ end
     ordinary_cartesian_qiu_white_operators(
         basis::BondAlignedDiatomicQWBasis3D;
         nuclear_charges = basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(doacc = false),
+        expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :ggt_nearest,
         gausslet_backend = :numerical_reference,
         timing = false,
@@ -1498,7 +1498,7 @@ function ordinary_cartesian_qiu_white_operators(
     basis::BondAlignedDiatomicQWBasis3D;
     nuclear_charges::AbstractVector{<:Real} = basis.nuclear_charges,
     nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     interaction_treatment::Symbol = :ggt_nearest,
     gausslet_backend::Symbol = :numerical_reference,
     timing::Bool = false,
@@ -1519,7 +1519,7 @@ end
     ordinary_cartesian_qiu_white_operators(
         basis::BondAlignedHomonuclearChainQWBasis3D;
         nuclear_charges = basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(doacc = false),
+        expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :ggt_nearest,
         gausslet_backend = :numerical_reference,
         timing = false,
@@ -1540,7 +1540,7 @@ function ordinary_cartesian_qiu_white_operators(
     basis::BondAlignedHomonuclearChainQWBasis3D;
     nuclear_charges::AbstractVector{<:Real} = basis.nuclear_charges,
     nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     interaction_treatment::Symbol = :ggt_nearest,
     gausslet_backend::Symbol = :numerical_reference,
     timing::Bool = false,
@@ -1561,7 +1561,7 @@ end
     ordinary_cartesian_qiu_white_operators(
         basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D;
         nuclear_charges = basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(doacc = false),
+        expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :ggt_nearest,
         gausslet_backend = :numerical_reference,
         timing = false,
@@ -1582,7 +1582,7 @@ function ordinary_cartesian_qiu_white_operators(
     basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D;
     nuclear_charges::AbstractVector{<:Real} = basis.nuclear_charges,
     nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     interaction_treatment::Symbol = :ggt_nearest,
     gausslet_backend::Symbol = :numerical_reference,
     timing::Bool = false,
@@ -2459,7 +2459,7 @@ end
     ordinary_cartesian_qiu_white_operators(
         basis::MappedUniformBasis,
         gaussian_data::LegacyAtomicGaussianSupplement;
-        expansion = coulomb_gaussian_expansion(doacc = false),
+        expansion = coulomb_gaussian_expansion(),
         Z = 2.0,
         interaction_treatment = :mwg,
         gausslet_backend = :auto,
@@ -2517,7 +2517,7 @@ residual-center acceptance gate on that stabilized block is `1e-7`.
 function ordinary_cartesian_qiu_white_operators(
     basis::MappedUniformBasis,
     gaussian_data::LegacyAtomicGaussianSupplement;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     Z::Real = 2.0,
     interaction_treatment::Symbol = :mwg,
     gausslet_backend::Symbol = :auto,
@@ -2540,7 +2540,7 @@ end
     ordinary_cartesian_qiu_white_operators(
         fixed_block::_NestedFixedBlock3D{<:BondAlignedDiatomicQWBasis3D};
         nuclear_charges = fixed_block.parent_basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(doacc = false),
+        expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :ggt_nearest,
         gausslet_backend = :numerical_reference,
         timing = false,
@@ -2564,7 +2564,7 @@ function ordinary_cartesian_qiu_white_operators(
     fixed_block::_NestedFixedBlock3D{<:BondAlignedDiatomicQWBasis3D};
     nuclear_charges::AbstractVector{<:Real} = fixed_block.parent_basis.nuclear_charges,
     nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     interaction_treatment::Symbol = :ggt_nearest,
     gausslet_backend::Symbol = :numerical_reference,
     timing::Bool = false,
@@ -2585,7 +2585,7 @@ end
     ordinary_cartesian_qiu_white_operators(
         fixed_block::_NestedFixedBlock3D{<:BondAlignedHomonuclearChainQWBasis3D};
         nuclear_charges = fixed_block.parent_basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(doacc = false),
+        expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :ggt_nearest,
         gausslet_backend = :numerical_reference,
         timing = false,
@@ -2609,7 +2609,7 @@ function ordinary_cartesian_qiu_white_operators(
     fixed_block::_NestedFixedBlock3D{<:BondAlignedHomonuclearChainQWBasis3D};
     nuclear_charges::AbstractVector{<:Real} = fixed_block.parent_basis.nuclear_charges,
     nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     interaction_treatment::Symbol = :ggt_nearest,
     gausslet_backend::Symbol = :numerical_reference,
     timing::Bool = false,
@@ -2630,7 +2630,7 @@ end
     ordinary_cartesian_qiu_white_operators(
         fixed_block::_NestedFixedBlock3D{<:AxisAlignedHomonuclearSquareLatticeQWBasis3D};
         nuclear_charges = fixed_block.parent_basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(doacc = false),
+        expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :ggt_nearest,
         gausslet_backend = :numerical_reference,
         timing = false,
@@ -2654,7 +2654,7 @@ function ordinary_cartesian_qiu_white_operators(
     fixed_block::_NestedFixedBlock3D{<:AxisAlignedHomonuclearSquareLatticeQWBasis3D};
     nuclear_charges::AbstractVector{<:Real} = fixed_block.parent_basis.nuclear_charges,
     nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     interaction_treatment::Symbol = :ggt_nearest,
     gausslet_backend::Symbol = :numerical_reference,
     timing::Bool = false,
@@ -2677,7 +2677,7 @@ end
         basis::BondAlignedDiatomicQWBasis3D,
         gaussian_data::LegacyBondAlignedDiatomicGaussianSupplement;
         nuclear_charges = basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(doacc = false),
+        expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :mwg,
         gausslet_backend = :numerical_reference,
         timing = false,
@@ -2705,7 +2705,7 @@ function ordinary_cartesian_qiu_white_operators(
     };
     nuclear_charges::AbstractVector{<:Real} = basis.nuclear_charges,
     nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     interaction_treatment::Symbol = :mwg,
     gausslet_backend::Symbol = :numerical_reference,
     timing::Bool = false,

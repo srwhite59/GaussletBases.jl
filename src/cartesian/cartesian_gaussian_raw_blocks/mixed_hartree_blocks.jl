@@ -427,7 +427,7 @@ function _mixed_hartree_aa_block(supplement, inventory, potential_terms)
 end
 
 function atomic_reference_hartree_gg_block(basis, bundles, reference_supplement,
-    reference_density; expansion = getfield(_GB_PARENT, :coulomb_gaussian_expansion)(doacc = false))
+    reference_density; expansion = getfield(_GB_PARENT, :coulomb_gaussian_expansion)())
     density = _validate_atomic_reference_density(reference_supplement, reference_density)
     terms, primitive_count = _atomic_reference_pair_density_terms(
         reference_supplement, density.density)
@@ -456,7 +456,7 @@ function atomic_reference_hartree_gg_block(basis, bundles, reference_supplement,
 end
 
 function atomic_reference_hartree_ga_aa_blocks(proxy, supplement, reference_supplement,
-    reference_density; expansion = getfield(_GB_PARENT, :coulomb_gaussian_expansion)(doacc = false))
+    reference_density; expansion = getfield(_GB_PARENT, :coulomb_gaussian_expansion)())
     density = _validate_atomic_reference_density(reference_supplement, reference_density)
     terms, primitive_count = _atomic_reference_pair_density_terms(
         reference_supplement, density.density)

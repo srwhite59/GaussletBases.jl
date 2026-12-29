@@ -67,7 +67,7 @@ function _cartesian_base_source_span(basis, nesting)
 end
 
 function _cartesian_base_coulomb_accuracy(basis)
-    value = haskey(basis, :coulomb_accuracy) ? basis.coulomb_accuracy : :compact
+    value = haskey(basis, :coulomb_accuracy) ? basis.coulomb_accuracy : :high
     (value isa Symbol || value isa AbstractString) ||
         throw(ArgumentError("basis.coulomb_accuracy must be :compact or :high"))
     policy = Symbol(value)
@@ -1029,7 +1029,9 @@ Shared optional basis keys are:
 - `nesting = :pqs`, with `:pqs` and `:wl` supported;
 - `source_span = :ordinary`, with `:mapped_comx` supported only for PQS;
 - `s_factor = 1.0`, which must be finite and positive;
-- `coulomb_accuracy = :compact`, with `:compact` and `:high` supported.
+- `coulomb_accuracy = :high`, a sum of 135 Gaussians for 1/r. `:compact` takes
+  the 45 terms that were the default until version 0.2.1. They raise the energy
+  of a 1s² pair by 0.16 mHa in Ne and by 5.4 mHa in Cr.
 
 The `nesting`, `source_span`, and `coulomb_accuracy` values may also be strings.
 Unknown keys fail. The deprecated compatibility key `d` is accepted only for

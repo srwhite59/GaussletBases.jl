@@ -57,7 +57,8 @@ or two fits. The packet stores the value from the orbitals too (`exact_self_ener
 - The code takes ρ from the orbitals **on the x axis only**, from 0 to 30 bohr. It assumes a spherical atom.
 - It finds the c_k by least squares. One extra equation with a large weight keeps Σ c_k at the number of electrons.
 - The full list has 63 widths, up to 6 bohr. The default drops the 7 largest (`drop_high = 7`).
-- E0 is (ρ|ρ) of this fit, with 45 Gaussians for 1/r.
+- E0 is (ρ|ρ) of this fit, with 45 Gaussians for 1/r. With 135 it would be 4.4 µHa larger for Ne. The potential
+  below has an error of the same size and sign, so change both or neither.
 
 ## The fit of the potential
 

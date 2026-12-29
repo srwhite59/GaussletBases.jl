@@ -19,6 +19,10 @@
 - Residual Gaussians are kept if their eigenvalue is above 10⁻⁸, before above 10⁻⁶. So a basis can hold a few more
   functions, and its energy can move by some millihartree. C₂ at R = 2.35 bohr with `ns = 5` goes from 2,119 to 2,121
   functions, and its Hartree–Fock energy rises by 2.6 mHa.
+- 1/r is a sum of 135 Gaussians everywhere unless you choose another. Before, the functions for atoms and molecules on
+  Cartesian products took 45. With 45 the lowest pair of electrons comes out too high, by 0.02 mHa in C, 0.16 mHa in Ne and
+  5.4 mHa in Cr. To repeat an older run, set `coulomb_accuracy = :compact` in `basis`, or pass
+  `expansion = coulomb_gaussian_expansion(doacc = false)`. The energies of reference densities keep 45.
 - `atomic_ida_two_electron_problem` now holds the complete interaction, in which both electrons can change their
   spherical harmonics. Before, p and d functions did not lower the energy of He at all. With the same radial functions
   it goes from −2.87895 to −2.90040 Ha with p functions, and to −2.90263 Ha with d functions. With s functions alone

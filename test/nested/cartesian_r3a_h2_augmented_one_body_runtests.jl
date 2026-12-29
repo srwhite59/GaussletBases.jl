@@ -9,7 +9,7 @@ const EXPECTED_LABELS = [
     "a_s1", "a_s2", "a_s3", "a_px1", "a_py1", "a_pz1", "a_px2", "a_py2", "a_pz2",
     "b_s1", "b_s2", "b_s3", "b_px1", "b_py1", "b_pz1", "b_px2", "b_py2", "b_pz2",
 ]
-const R3B_OWNER_LOCAL_SELF_COULOMB = 0.4574161883692301
+const R3B_OWNER_LOCAL_SELF_COULOMB = 0.4574161918181592
 
 struct SyntheticPRFBundles
     axes::NamedTuple
@@ -552,8 +552,8 @@ elapsed = @elapsed @testset "R3-A H2 augmented one-body and moments" begin
     H_aug = operators.kinetic + operators.nuclear_attraction_unit_by_center[1] +
             operators.nuclear_attraction_unit_by_center[2]
     E_aug = minimum(eigvals(Symmetric(H_aug)))
-    @test E_base ≈ -0.7946037173365925 atol = 1.0e-10
-    @test E_aug ≈ -0.7959028345077851 atol = 1.0e-10
+    @test E_base ≈ -0.7946037223673456 atol = 1.0e-10
+    @test E_aug ≈ -0.7959028405261985 atol = 1.0e-10
     @test E_aug <= E_base + 1.0e-10
 
     base_ham = GaussletBases.cartesian_base_hamiltonian_assembly(base_working)
@@ -1253,12 +1253,14 @@ end
 println("cartesian_r3a_h2_augmented_one_body_elapsed_s=", elapsed)
 
 facade_elapsed = @elapsed @testset "R3 H2 supplemented Hamiltonian facade" begin
+    # With 45 Gaussians for 1/r, the choice of version 0.2.1.
+    basis = merge(FACADE_BASIS, (; coulomb_accuracy = :compact))
     system_result = cartesian_residual_gto_mwg_system(
-        FACADE_SYSTEM; basis = FACADE_BASIS, supplement = FACADE_SUPPLEMENT)
+        FACADE_SYSTEM; basis, supplement = FACADE_SUPPLEMENT)
     system_ham = system_result.hamiltonian
     artifact = joinpath(mktempdir(), "r3_h2_supplemented.jld2")
     ham = GaussletBases.cartesian_residual_gto_mwg_hamiltonian(
-        FACADE_SYSTEM; basis = FACADE_BASIS, supplement = FACADE_SUPPLEMENT,
+        FACADE_SYSTEM; basis, supplement = FACADE_SUPPLEMENT,
         hamfile = artifact)
     @test system_ham.kinetic == ham.kinetic
     @test system_ham.nuclear_attraction_unit_by_center == ham.nuclear_attraction_unit_by_center
@@ -1349,7 +1351,7 @@ facade_elapsed = @elapsed @testset "R3 H2 supplemented Hamiltonian facade" begin
         @test values[:tau_merge_abs] == 1.0e-12
         @test values[:tau_merge_rel] == 1.0e-12
         @test values[:interaction_source] === :weight_aware_residual_mwg_ida_blocks
-        @test values[:h2_self_coulomb_reference] == R3B_OWNER_LOCAL_SELF_COULOMB
+        @test values[:h2_self_coulomb_reference] == 0.4574161883692301
     end
 
     println("r3u_h2_facade_readback_deltas kinetic=", kinetic_delta,

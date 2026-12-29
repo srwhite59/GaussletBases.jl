@@ -62,7 +62,7 @@ function gaussian_coulomb_pair_index(p::Integer, q::Integer, n::Integer)
 end
 
 """
-    gaussian_coulomb_pair_matrix(orbitals_or_supplement; expansion = coulomb_gaussian_expansion(doacc = false), max_orbitals = 64)
+    gaussian_coulomb_pair_matrix(orbitals_or_supplement; expansion = coulomb_gaussian_expansion(), max_orbitals = 64)
 
 Build a dense pure-Gaussian Coulomb reference matrix `G` with entries
 `G[pq, rs] = (pq|rs)`, using the repo `CoulombGaussianExpansion`
@@ -81,7 +81,7 @@ Accepted inputs include a vector of
 """
 function gaussian_coulomb_pair_matrix(
     orbitals::AbstractVector{<:CartesianGaussianShellOrbitalRepresentation3D};
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     max_orbitals = 64,
 )
     orbital_count = length(orbitals)
@@ -96,7 +96,7 @@ end
 
 function _gaussian_coulomb_pair_matrix_general(
     orbitals::AbstractVector{<:CartesianGaussianShellOrbitalRepresentation3D};
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     max_orbitals = 64,
 )
     orbital_count = length(orbitals)
@@ -130,7 +130,7 @@ end
 
 function gaussian_coulomb_pair_matrix(
     supplement::CartesianGaussianShellSupplementRepresentation3D;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     max_orbitals = 64,
 )
     return gaussian_coulomb_pair_matrix(
@@ -142,7 +142,7 @@ end
 
 function gaussian_coulomb_pair_matrix(
     supplement::LegacyAtomicGaussianSupplement;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     max_orbitals = 64,
 )
     return gaussian_coulomb_pair_matrix(

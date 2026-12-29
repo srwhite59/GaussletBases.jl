@@ -124,7 +124,7 @@ end
 
 function _normalized_nested_source_frontend_context(
     basis::BondAlignedDiatomicQWBasis3D;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     gausslet_backend::Symbol = :numerical_reference,
     nside::Int = 5,
     min_unsplit_parallel_to_transverse_ratio_for_split::Float64 = 3.0,
@@ -486,7 +486,7 @@ stretched-H2 validation path, not broad OPCU/high-order production machinery.
 """
 function bond_aligned_diatomic_nested_fixed_source(
     basis::BondAlignedDiatomicQWBasis3D;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     gausslet_backend::Symbol = :numerical_reference,
     nside::Int = 5,
     min_unsplit_parallel_to_transverse_ratio_for_split::Float64 = 3.0,
@@ -542,7 +542,7 @@ end
 
 function bond_aligned_diatomic_nested_fixed_block(
     basis::BondAlignedDiatomicQWBasis3D;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     gausslet_backend::Symbol = :numerical_reference,
     nside::Int = 5,
     min_unsplit_parallel_to_transverse_ratio_for_split::Float64 = 3.0,
@@ -647,7 +647,7 @@ end
 
 function bond_aligned_diatomic_nested_geometry_diagnostics(
     basis::BondAlignedDiatomicQWBasis3D;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     gausslet_backend::Symbol = :numerical_reference,
     nside::Int = 5,
     min_unsplit_parallel_to_transverse_ratio_for_split::Float64 = 3.0,

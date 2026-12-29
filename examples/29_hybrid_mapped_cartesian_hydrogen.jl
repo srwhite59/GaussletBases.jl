@@ -6,7 +6,7 @@
 using LinearAlgebra
 using GaussletBases
 
-hydrogen_expansion = coulomb_gaussian_expansion(doacc = false)
+hydrogen_expansion = coulomb_gaussian_expansion()
 
 basis = build_basis(MappedUniformBasisSpec(:G10;
     count = 5,

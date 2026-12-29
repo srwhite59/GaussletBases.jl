@@ -165,7 +165,7 @@ It should be used in place of any older central-box atomic diagnostic fixture.
 """
 function build_one_center_atomic_full_parent_shell_sequence(
     bundle::_MappedOrdinaryGausslet1DBundle;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     nside::Int,
     packet_kernel::Symbol = :factorized_direct,
 )
@@ -182,7 +182,7 @@ end
 
 function build_one_center_atomic_full_parent_shell_sequence(
     basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     exponents::AbstractVector{<:Real} = expansion.exponents,
     center::Real = 0.0,
     gausslet_backend::Symbol = :auto,
@@ -226,7 +226,7 @@ example `(2:28, 2:28, 2:28)` on a `29^3` parent lattice.
 """
 function build_one_center_atomic_legacy_profile_shell_sequence(
     bundle::_MappedOrdinaryGausslet1DBundle;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     working_box::Union{UnitRange{Int},NTuple{3,UnitRange{Int}}},
     nside::Int,
 )
@@ -243,7 +243,7 @@ end
 
 function build_one_center_atomic_legacy_profile_shell_sequence(
     basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     exponents::AbstractVector{<:Real} = expansion.exponents,
     center::Real = 0.0,
     gausslet_backend::Symbol = :auto,
@@ -280,7 +280,7 @@ This is a thin convenience wrapper around
 """
 function one_center_atomic_full_parent_fixed_block(
     bundle::_MappedOrdinaryGausslet1DBundle;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     timing::Union{Bool,Symbol} = false,
     timing_io::IO = stdout,
     kwargs...,
@@ -304,7 +304,7 @@ end
 
 function one_center_atomic_full_parent_fixed_block(
     basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     exponents::AbstractVector{<:Real} = expansion.exponents,
     center::Real = 0.0,
     gausslet_backend::Symbol = :auto,
@@ -356,7 +356,7 @@ This is a thin convenience wrapper around
 """
 function one_center_atomic_legacy_profile_fixed_block(
     bundle::_MappedOrdinaryGausslet1DBundle;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     timing::Union{Bool,Symbol} = false,
     timing_io::IO = stdout,
     working_box::Union{UnitRange{Int},NTuple{3,UnitRange{Int}}},
@@ -384,7 +384,7 @@ end
 
 function one_center_atomic_legacy_profile_fixed_block(
     basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     exponents::AbstractVector{<:Real} = expansion.exponents,
     center::Real = 0.0,
     gausslet_backend::Symbol = :auto,
@@ -568,7 +568,7 @@ end
 
 function one_center_atomic_nested_structure_diagnostics(
     bundle::_MappedOrdinaryGausslet1DBundle;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     nside::Int,
 )
     sequence = build_one_center_atomic_full_parent_shell_sequence(
@@ -585,7 +585,7 @@ end
 
 function one_center_atomic_nested_structure_diagnostics(
     basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(doacc = false),
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     exponents::AbstractVector{<:Real} = expansion.exponents,
     center::Real = 0.0,
     gausslet_backend::Symbol = :auto,
