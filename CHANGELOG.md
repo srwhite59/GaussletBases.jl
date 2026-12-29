@@ -38,7 +38,7 @@ Each point says what one change does. A calculation can meet several of them.
 
 - Radial integrals of 1/r are taken panel by panel, up to the kink at equal radii. Version 0.2.1 summed over grid points.
   Its Hartree–Fock energies in a fine basis are too high, by 0.3 µHa for He, 0.6 for Li, 1.0 for Be and 7.9 for Ne. In coarse
-  bases it can be more: 48 µHa for two s electrons in the basis of example 18. A radial grid of your own still gets the sum,
+  bases it can be more: 48 µHa for the ground state of two s electrons in the basis of example 18 with `accuracy = :high`. A radial grid of your own still gets the sum,
   and so does a grid that is put together again from the points and weights of another one. Keep the grid itself.
 - `radial_quadrature` gives other points, for a usual basis of He 8,240 instead of 4,417. So all radial integrals move a
   little: the energy of hydrogen in example 4 by 3 × 10⁻⁹ Ha. The largest elements of V, between narrow functions at the
@@ -60,9 +60,9 @@ Each point says what one change does. A calculation can meet several of them.
   the two Hartree–Fock iterations does not converge, and one if a shell is partly filled, as in C or O: then the reference
   is in another state than the angular gausslets. The fields `projected_exact_interaction` and `exact_interaction` of
   the result are gone, because they held incomplete interactions. `exact_scf_result` now has the energy, its history, the
-  convergence and the orbital energies. For the density, the Fock matrix and the orbitals of the reference, which it held too,
+  convergence and the orbital energies of one spin. For the density, the Fock matrix and the orbitals of the reference, which it held too,
   call `uhf_scf(result.exact_ida_reference; nalpha, nbeta)`. The call stops if the radial operators and the one-body
-  benchmark belong to different atoms.
+  benchmark do not belong together.
 - `lanczos_ground_state` no longer fails after a few hundred steps with a message from LAPACK.
 - `write_fullida_dense_jld2`, `write_sliced_ham_jld2` and `write_atomic_hamv6_jld2` print a warning if the atom has p,
   d, … functions, because their files can hold only a part of the interaction. The files say so too, in
@@ -219,7 +219,8 @@ Each point says what one change does. A calculation can meet several of them.
   `target_self_overlap_error`, `projector_residual_inf`, `transferred_residual_inf`, `source_metric_trace` and
   `target_metric_trace`.
 - `basis_representation` of the operators from `ordinary_cartesian_qiu_white_operators` holds only what the overlaps need. Its
-  `parent_data` lost 13 inner entries, among them stored overlaps. `cross_overlap` and `gto_overlap_matrix` give these.
+  `parent_data` lost up to 13 inner entries, among them stored overlaps. `cross_overlap` gives the overlaps of two such bases, and
+  `gto_overlap_matrix` those with Gaussians.
 - With Julia 1.13 the installation no longer warns about the version of the package SHA.
 - `basis_representation` and `gto_overlap_matrix` also work for the operators of `ordinary_cartesian_qiu_white_operators`
   without residual Gaussians, and `cross_overlap` for their representations. Before, they stopped with an error.

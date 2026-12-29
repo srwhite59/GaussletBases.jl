@@ -273,8 +273,9 @@ end
     scaled = ordinary_cartesian_projected_gaussian_target(he, probes, 3 .* orbital)
     @test scaled.exact_target ≈ target.exact_target rtol = 1.0e-13
     @test scaled.projected_orbitals ≈ target.projected_orbitals rtol = 1.0e-13
-    @test_throws "sum for 1/r" ordinary_cartesian_projected_gaussian_target(he, probes, orbital;
-        expansion = coulomb_gaussian_expansion(doacc = false))
+    compact = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = coulomb_gaussian_expansion(doacc = false), Z = 2.0)
+    @test_throws "sum for 1/r" ordinary_cartesian_projected_gaussian_target(compact, probes, orbital; expansion)
+    @test 1.0e-10 < abs(only(ordinary_cartesian_projected_gaussian_target(compact, probes, orbital).exact_target) - only(target.exact_target)) < 1.0e-6
     corrected = ordinary_cartesian_egoi_stationary_correction(he; target)
     q = target.projected_orbitals[:, 1]
     exact = only(target.exact_target)
