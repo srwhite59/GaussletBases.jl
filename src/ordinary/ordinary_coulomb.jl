@@ -285,38 +285,13 @@ end
 
 function _primitive_gaussian_factor_matrix(
     set::PrimitiveSet1D,
-    ::_NumericalPrimitiveMatrixBackend;
+    backend::_NumericalPrimitiveMatrixBackend;
     exponent::Float64,
     center::Float64,
     h = nothing,
 )
-    exponent >= 0.0 || throw(ArgumentError("gaussian_factor_matrix requires exponent >= 0"))
     exponent == 0.0 && return overlap_matrix(set)
-    _red_alert_numerical_quadrature(
-        "primitive Gaussian factor matrix",
-        set;
-        detail = (exponent = exponent, center = center, requested_h = h),
-    )
-
-    xlo, xhi = _primitive_set_bounds(set)
-    h_try = h === nothing ? _primitive_matrix_start_h(set) : Float64(h)
-    h_try > 0.0 || throw(ArgumentError("numerical gaussian_factor_matrix requires h > 0"))
-
-    previous = nothing
-    current = nothing
-    gaussian_factor = point -> exp(-exponent * (point - center)^2)
-    for _ in 1:_PRIMITIVE_MATRIX_MAXITER
-        points, weights = _make_midpoint_grid(xlo, xhi, h_try)
-        values = _primitive_sample_matrix(set, points)
-        weighted_factor = weights .* gaussian_factor.(points)
-        current = _symmetrize_primitive_matrix(transpose(values) * (weighted_factor .* values))
-        if previous !== nothing && norm(current - previous, Inf) <= _PRIMITIVE_MATRIX_TOL
-            return current
-        end
-        previous = current
-        h_try /= 2.0
-    end
-    return current
+    return only(_primitive_gaussian_factor_matrices(set, backend; exponents = [exponent], center, h))
 end
 
 function _primitive_gaussian_factor_matrices(
@@ -347,45 +322,23 @@ function _primitive_gaussian_factor_matrices(
     center::Float64,
     h = nothing,
 )
-    exponent_values = Float64[Float64(exponent) for exponent in exponents]
-    isempty(exponent_values) && return Matrix{Float64}[]
-    all(exponent -> exponent >= 0.0, exponent_values) ||
+    isempty(exponents) && return Matrix{Float64}[]
+    all(exponent -> exponent >= 0.0, exponents) ||
         throw(ArgumentError("gaussian factor exponents must be nonnegative"))
-    _red_alert_numerical_quadrature(
-        "primitive Gaussian factor matrices",
-        set;
-        detail = (
-            exponent_count = length(exponent_values),
-            center = center,
-            requested_h = h,
-        ),
-    )
-
-    xlo, xhi = _primitive_set_bounds(set)
-    h_try = h === nothing ? _primitive_matrix_start_h(set) : Float64(h)
-    h_try > 0.0 || throw(ArgumentError("numerical gaussian factor matrices require h > 0"))
-
-    previous = nothing
-    current = nothing
-    for _ in 1:_PRIMITIVE_MATRIX_MAXITER
-        points, weights = _make_midpoint_grid(xlo, xhi, h_try)
-        values = _primitive_sample_matrix(set, points)
-        current = Matrix{Float64}[]
-        for exponent in exponent_values
-            weighted_factor = weights .* exp.(-exponent .* ((points .- center) .^ 2))
-            matrix = _symmetrize_primitive_matrix(transpose(values) * (weighted_factor .* values))
-            push!(current, matrix)
-        end
-
-        if previous !== nothing
-            maxdiff = maximum(norm(current[i] - previous[i], Inf) for i in eachindex(current))
-            maxdiff <= _PRIMITIVE_MATRIX_TOL && return current
-        end
-
-        previous = current
-        h_try /= 2.0
+    _red_alert_numerical_quadrature("primitive Gaussian factor matrices", set;
+        detail = (; exponent_count = length(exponents), center, requested_h = h))
+    lower, upper = _primitive_set_bounds(set)
+    start = isnothing(h) ? _primitive_matrix_start_h(set) : h
+    return map(exponents) do exponent
+        # The grid must be finer than the Gaussian is wide. Outside center ± reach the Gaussian is below 1e-21.
+        reach = 7 / sqrt(exponent)
+        bounds = (max(lower, center - reach), min(upper, center + reach))
+        bounds[1] < bounds[2] || return zeros(length(set), length(set))
+        only(_refine_until_converged(bounds, min(start, 0.5 / sqrt(exponent)), "Gaussian factor matrix") do points, weights
+            values = _primitive_sample_matrix(set, points)
+            (_symmetrize_primitive_matrix(transpose(values) * (weights .* exp.(-exponent .* (points .- center) .^ 2) .* values)),)
+        end)
     end
-    return current
 end
 
 function _gaussian_factor_matrices(

@@ -102,8 +102,6 @@ function _qwrg_stabilize_residual_coefficients(
         pre_near_null_count = 0,
         post_near_null_count = 0,
         null_tol = _QWRG_RESIDUAL_NULL_ABS_TOL,
-        clipped_count = 0,
-        dropped_count = 0,
         correction_passes = 0,
     )
     raw_overlap_value = Matrix{Float64}(raw_overlap)
@@ -113,17 +111,12 @@ function _qwrg_stabilize_residual_coefficients(
     pre_overlap_sym = Matrix{Float64}(0.5 .* (pre_overlap .+ transpose(pre_overlap)))
     null_tol = _qwrg_residual_null_rank_tol(eigvals(Symmetric(pre_overlap_sym)))
     pre_summary = summarize_overlap_block(pre_overlap, null_tol)
-    clipped_count = count(<(null_tol), pre_summary.values)
-    pre_summary.negative_count == 0 || throw(
-        ArgumentError(
-            "QW residual-space stabilization requires the kept residual overlap block to stay positive semidefinite",
-        ),
-    )
-
-    stabilized_values = max.(pre_summary.values, null_tol)
+    pre_summary.min_eigenvalue >= null_tol || throw(ArgumentError(
+        "the residual Gaussians are nearly dependent: their overlap has an eigenvalue of $(pre_summary.min_eigenvalue), " *
+        "below $null_tol. Leave out a Gaussian"))
     inverse_sqrt = Matrix{Float64}(
         pre_summary.vectors *
-        Diagonal(1.0 ./ sqrt.(stabilized_values)) *
+        Diagonal(1.0 ./ sqrt.(pre_summary.values)) *
         transpose(pre_summary.vectors),
     )
     stabilized_coefficients = Matrix{Float64}(stabilized_coefficients * inverse_sqrt)
@@ -167,8 +160,6 @@ function _qwrg_stabilize_residual_coefficients(
         pre_near_null_count = pre_summary.near_null_count,
         post_near_null_count = current_summary.near_null_count,
         null_tol = null_tol,
-        clipped_count = clipped_count,
-        dropped_count = 0,
         correction_passes = correction_passes,
     )
 end
@@ -257,8 +248,6 @@ function _qwrg_residual_space_analysis(
         ngaussian - length(keep),
         stabilization.null_tol,
         stabilization.correction_passes,
-        stabilization.clipped_count,
-        stabilization.dropped_count,
         stabilization.pre_error,
         stabilization.post_error,
         stabilization.pre_symmetry_defect,
@@ -483,8 +472,6 @@ function _qwrg_residual_space_by_owner(
         ngaussian - length(residual_owner_indices),
         stabilization.null_tol,
         stabilization.correction_passes,
-        stabilization.clipped_count,
-        stabilization.dropped_count,
         stabilization.pre_error,
         stabilization.post_error,
         stabilization.pre_symmetry_defect,

@@ -340,17 +340,11 @@ function _prototype_kinetic_matrix(coordinates::AbstractMatrix{<:Real}, kappa::A
 end
 
 function _symmetric_inverse_square_root(overlap::AbstractMatrix{<:Real}; tau::Real = 1.0e-12)
-    eigen_data = eigen(Symmetric(Matrix{Float64}(overlap)))
-    max_eval = max(1.0, maximum(abs.(eigen_data.values)))
-    cutoff = Float64(tau) * max_eval
-    repaired = similar(eigen_data.values)
-    for i in eachindex(eigen_data.values)
-        value = eigen_data.values[i]
-        value < -cutoff &&
-            throw(ArgumentError("prototype overlap has a negative eigenvalue $value beyond the stability cutoff $cutoff"))
-        repaired[i] = max(value, cutoff)
-    end
-    return eigen_data.vectors * Diagonal(1.0 ./ sqrt.(repaired)) * transpose(eigen_data.vectors)
+    values, vectors = eigen(Symmetric(Matrix{Float64}(overlap)))
+    cutoff = tau * max(1.0, last(values))
+    first(values) >= cutoff || throw(ArgumentError(
+        "these functions are nearly dependent: their overlap has an eigenvalue of $(first(values)), below $cutoff"))
+    return vectors * Diagonal(1.0 ./ sqrt.(values)) * transpose(vectors)
 end
 
 function _choose_l_inject(npoints::Int)

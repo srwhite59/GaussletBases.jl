@@ -75,28 +75,18 @@ function _plb_system_spec(recipe)
         ndn = recipe.ndn)
 end
 
+const _PLB_RECIPE_KEYS = (:source_artifact, :source_commit, :atom_symbols, :nuclear_charges, :atom_locations, :nup, :ndn,
+    :ns, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :nesting, :source_span, :s_factor, :coulomb_accuracy,
+    :reference_spacing, :tail_spacing, :parent_axis_family, :basisname, :basis_by_center, :basisfile, :lmax, :uncontracted,
+    :width_filtering, :residual_occupation_cutoff, :tau_neg_abs, :tau_neg_rel, :tau_merge_abs, :tau_merge_rel,
+    :protected_s_cut, :protected_occ_cut, :source_mode_overrides)
+
 function _plb_basis_spec(recipe)
-    if hasproperty(recipe, :radius)
-        return (; q = recipe.ns, core_spacing = recipe.core_spacing,
-            source_span = _plb_get(recipe, :source_span, :ordinary),
-            s_factor = _plb_get(recipe, :s_factor, 1.0),
-            coulomb_accuracy = _plb_get(recipe, :coulomb_accuracy, :high),
-            radius = recipe.radius,
-            reference_spacing = _plb_get(recipe, :reference_spacing, 1.0),
-            tail_spacing = _plb_get(recipe, :tail_spacing, 10.0),
-            d = recipe.core_spacing)
-    end
-    return (; ns = recipe.ns, q = recipe.ns,
-        nesting = _plb_get(recipe, :nesting, :pqs),
-        source_span = _plb_get(recipe, :source_span, :ordinary),
-        core_spacing = recipe.core_spacing,
-        s_factor = _plb_get(recipe, :s_factor, 1.0),
-        coulomb_accuracy = _plb_get(recipe, :coulomb_accuracy, :high),
-        xmax_parallel = recipe.xmax_parallel,
-        xmax_transverse = recipe.xmax_transverse,
-        reference_spacing = _plb_get(recipe, :reference_spacing, 1.0),
-        tail_spacing = _plb_get(recipe, :tail_spacing, 10.0),
-        parent_axis_family = _plb_get(recipe, :parent_axis_family, :G10))
+    unknown = setdiff(propertynames(recipe), _PLB_RECIPE_KEYS)
+    isempty(unknown) || throw(ArgumentError("the recipe has entries that nothing reads: $(join(unknown, ", "))"))
+    keys = (:ns, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :nesting, :source_span, :s_factor,
+        :coulomb_accuracy, :reference_spacing, :tail_spacing, :parent_axis_family)
+    return NamedTuple{filter(key -> hasproperty(recipe, key), keys)}(recipe)
 end
 
 function _plb_supplement_spec(recipe)

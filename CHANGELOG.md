@@ -90,6 +90,16 @@
   figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
+- The numerical integrals behind `backend = :numerical_reference` missed Gaussian factors with exponents above about 10⁵:
+  they gave 0 when no point of the grid met the Gaussian. Now each such Gaussian gets a fine enough grid. The reference
+  energy of H in example 29 goes from −0.4911784 to −0.4911747 Ha, and the example takes a fifth of the time.
+- Several functions stop where they used to go on without a word: numerical integrals that are not converged after four
+  halvings of the grid; the inverse square root of an overlap, in
+  angular bases and for residual Gaussians in the older route, when an eigenvalue is close to zero (before, it was
+  raised); and recipes for series of bases, when they contain an entry that nothing reads. For one atom these recipes
+  used to leave out `nesting`.
+- `ordinary_cartesian_projected_gaussian_target` takes two electrons for each orbital by default instead of one, because
+  the Fock matrix that uses them is that of closed shells.
 - Gaussian Coulomb references can run from threaded callers, and concurrent
   angular calls share synchronized point sets, profiles and overlaps.
 - Residual MWG rejects direct base-space injection rather than applying an

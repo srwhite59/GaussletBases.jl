@@ -105,17 +105,6 @@ function Base.show(io::IO, intermediate::_MappedOrdinaryPGDGIntermediate1D)
     )
 end
 
-function _basis_sample_matrix(
-    basis_like,
-    points::AbstractVector{<:Real},
-)
-    primitive_values = _primitive_sample_matrix(
-        primitive_set(basis_like),
-        Float64[Float64(point) for point in points],
-    )
-    return primitive_values * Matrix{Float64}(stencil_matrix(basis_like))
-end
-
 function _mapped_ordinary_backend_layer(
     basis::MappedUniformBasis,
     backend::Symbol,
@@ -188,117 +177,6 @@ function _tensor_to_matrix_vector(tensor::AbstractArray{<:Real,3})
         push!(matrices, Matrix{Float64}(tensor[term, :, :]))
     end
     return matrices
-end
-
-function _basis_space_scalar_factor_data(
-    basis_like;
-    exponents::AbstractVector{<:Real},
-    center::Real = 0.0,
-    h = nothing,
-)
-    primitive_layer = primitive_set(basis_like)
-    _red_alert_numerical_quadrature(
-        "basis-space scalar factor data",
-        primitive_layer;
-        detail = (
-            exponent_count = length(exponents),
-            center = Float64(center),
-            requested_h = h,
-        ),
-    )
-    xlo, xhi = _primitive_set_bounds(primitive_layer)
-    h_try = h === nothing ? _primitive_matrix_start_h(primitive_layer) : Float64(h)
-    h_try > 0.0 || throw(ArgumentError("basis-space scalar factor construction requires h > 0"))
-
-    exponent_values = Float64[Float64(exponent) for exponent in exponents]
-    center_value = Float64(center)
-    previous_x2 = nothing
-    previous_terms = nothing
-    current_x2 = nothing
-    current_terms = zeros(Float64, length(exponent_values), length(basis_like), length(basis_like))
-
-    for _ in 1:_PRIMITIVE_MATRIX_MAXITER
-        points, weights = _make_midpoint_grid(xlo, xhi, h_try)
-        basis_values = _basis_sample_matrix(basis_like, points)
-        weighted_basis = weights .* basis_values
-        current_x2 = Matrix{Float64}(transpose(basis_values) * ((weights .* (points .^ 2)) .* basis_values))
-        current_x2 = 0.5 .* (current_x2 .+ transpose(current_x2))
-
-        point_distance2 = (points .- center_value) .^ 2
-        current_terms = zeros(Float64, length(exponent_values), size(current_x2, 1), size(current_x2, 2))
-        for term in eachindex(exponent_values)
-            factor_values = exp.(-exponent_values[term] .* point_distance2)
-            matrix = Matrix{Float64}(transpose(basis_values) * ((weights .* factor_values) .* basis_values))
-            @views current_terms[term, :, :] .= 0.5 .* (matrix .+ transpose(matrix))
-        end
-
-        if previous_x2 !== nothing
-            maxdiff = maximum(
-                vcat(
-                    norm(current_x2 - previous_x2, Inf),
-                    [norm(current_terms[term, :, :] - previous_terms[term, :, :], Inf) for term in eachindex(exponent_values)]...,
-                ),
-            )
-            maxdiff <= _PRIMITIVE_MATRIX_TOL && return (
-                x2 = current_x2,
-                factor_terms = current_terms,
-            )
-        end
-
-        previous_x2 = current_x2
-        previous_terms = current_terms
-        h_try /= 2.0
-    end
-
-    return (
-        x2 = current_x2,
-        factor_terms = current_terms,
-    )
-end
-
-function _basis_space_pair_factor_terms(
-    basis_like;
-    exponents::AbstractVector{<:Real},
-    h = nothing,
-)
-    primitive_layer = primitive_set(basis_like)
-    _red_alert_numerical_quadrature(
-        "basis-space pair-factor terms",
-        primitive_layer;
-        detail = (exponent_count = length(exponents), requested_h = h),
-    )
-    xlo, xhi = _primitive_set_bounds(primitive_layer)
-    h_try = h === nothing ? _primitive_matrix_start_h(primitive_layer) : Float64(h)
-    h_try > 0.0 || throw(ArgumentError("basis-space pair-factor construction requires h > 0"))
-
-    exponent_values = Float64[Float64(exponent) for exponent in exponents]
-    previous_terms = nothing
-    current_terms = zeros(Float64, length(exponent_values), length(basis_like), length(basis_like))
-
-    for _ in 1:_PRIMITIVE_MATRIX_MAXITER
-        points, weights = _make_midpoint_grid(xlo, xhi, h_try)
-        basis_values = _basis_sample_matrix(basis_like, points)
-        weighted_basis = weights .* basis_values
-        distance2 = (points .- transpose(points)) .^ 2
-        current_terms = zeros(Float64, length(exponent_values), size(basis_values, 2), size(basis_values, 2))
-        for term in eachindex(exponent_values)
-            kernel = exp.(-exponent_values[term] .* distance2)
-            matrix = Matrix{Float64}(transpose(weighted_basis) * (kernel * weighted_basis))
-            @views current_terms[term, :, :] .= 0.5 .* (matrix .+ transpose(matrix))
-        end
-
-        if previous_terms !== nothing
-            maxdiff = maximum(
-                norm(current_terms[term, :, :] - previous_terms[term, :, :], Inf) for term in eachindex(exponent_values)
-            )
-            maxdiff <= _PRIMITIVE_MATRIX_TOL && return current_terms
-        end
-
-        previous_terms = current_terms
-        h_try /= 2.0
-    end
-
-    return current_terms
 end
 
 function _mapped_legacy_proxy_layer(
