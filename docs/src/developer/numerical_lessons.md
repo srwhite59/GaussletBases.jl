@@ -12,8 +12,8 @@ nobody has confirmed since. All times were measured once.
   shell or a slab. A *slab* is a thin flat region between two atoms or at the end of a box.
 - *d* is the grid spacing at a nucleus, and ``n_s`` the number of functions along the edge of a
   shell. Projected q-shells (PQS) have ``q = n_s``, White–Lindsey shells (WL) ``q = n_s - 2``.
-- A *matched Gaussian* stands for a residual Gaussian in the interaction. It has the same center and
-  the same width along each axis.
+- A *matched Gaussian* stands for a residual Gaussian in the interaction. The squares of the two have
+  the same center and the same width along each axis.
 
 ## Radial and angular bases
 

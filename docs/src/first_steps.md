@@ -80,7 +80,7 @@ E_nuclei = nuclear_repulsion(molecule.hamiltonian)
 println(size(h, 1), " functions")
 ```
 
-The library also prints how long its longer parts take. `set_timing_live!(false)` turns this off.
+Some calls also print how long their parts take, for example those for nuclei on a line. `set_timing_live!(false)` turns this off.
 
 - `q` is the number of functions along an edge of a shell. It is the main setting: a larger q means more functions and a smaller error.
 - `core_spacing` is the distance between neighbors at a nucleus. The usual choice is 1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q.
@@ -95,13 +95,12 @@ lowest(A) = eigen(Symmetric(A), 1:1).vectors[:, 1]
 
 function hartree_fock(h, V)
     c = lowest(h)
-    for step in 1:100
+    for step in 1:200
         F = h + Diagonal(V * c .^ 2)
-        new = lowest(F)
-        new *= sign(dot(new, c))
-        change = norm(new - c)
-        c = normalize(c + 0.6 * (new - c))
-        change < 1e-8 && return (; energy = 2 * dot(c, h, c) + dot(c .^ 2, V, c .^ 2), c, F)
+        if norm(F * c - dot(c, F, c) * c) < 1e-8          # c is an eigenvector of F
+            return (; energy = 2 * dot(c, h, c) + dot(c .^ 2, V, c .^ 2), c, F)
+        end
+        c = lowest(F - c * c' / 2)
     end
     error("Hartree-Fock did not converge")
 end
@@ -110,7 +109,8 @@ hf = hartree_fock(h, V)
 println("Hartree-Fock: ", hf.energy + E_nuclei, " Ha")
 ```
 
-This gives −1.13325 Ha. The exact Hartree–Fock energy at this distance is −1.13363 Ha.
+This gives −1.13325 Ha. The exact Hartree–Fock energy at this distance is −1.13363 Ha. The term `- c * c' / 2` lowers the energy of the
+orbital c by half a hartree. It does not change the result, but without it the steps are too large for a long bond.
 
 ## Both electrons exactly
 

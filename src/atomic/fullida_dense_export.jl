@@ -244,7 +244,7 @@ end
 """
     write_fullida_dense_jld2(path, ops; Vps = nothing, nelec = nothing, meta = nothing)
 
-Saves an atom from [`atomic_ida_operators`](@ref) in a JLD2 file, with full matrices. A file that exists is overwritten. It holds
+Saves an atom from [`atomic_ida_operators`](@ref) in a JLD2 file, with full matrices. A file that exists is overwritten. The new file holds
 
 - `H1`: h for one electron;
 - `Vee`: a V with two indices, [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions, and `Vps`

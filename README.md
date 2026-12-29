@@ -36,12 +36,14 @@ V = molecule.electron_electron_ida
 
 # Both electrons are in one orbital c. Each feels the density of the other, c .^ 2.
 function hartree_fock(h, V)
-    c = eigen(Symmetric(h), 1:1).vectors[:, 1]
-    for step in 1:60
-        new = eigen(Symmetric(h + Diagonal(V * c .^ 2)), 1:1).vectors[:, 1]
-        c = normalize(c + 0.6 * (sign(dot(new, c)) * new - c))
+    lowest(A) = eigen(Symmetric(A), 1:1).vectors[:, 1]
+    c = lowest(h)
+    for step in 1:200
+        F = h + Diagonal(V * c .^ 2)
+        norm(F * c - dot(c, F, c) * c) < 1e-6 && return 2 * dot(c, h, c) + dot(c .^ 2, V, c .^ 2)
+        c = lowest(F - c * c' / 2)              # - c * c' / 2 keeps the steps small
     end
-    return 2 * dot(c, h, c) + dot(c .^ 2, V, c .^ 2)
+    error("Hartree-Fock did not converge")
 end
 println(hartree_fock(h, V) + nuclear_repulsion(molecule), " Ha")
 ```

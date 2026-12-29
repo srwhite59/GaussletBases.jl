@@ -717,8 +717,11 @@ A chain of `natoms` hydrogen atoms, `R` bohr apart, with one function for each p
 - `spacing` must divide `R`. `sites_per_atom`, the number of functions per atom, can take its place.
 - The chain goes on for `left_padding` and `right_padding` bohr beyond the outermost atoms.
 - `transverse_mode = :periodic_template` gives all atoms the functions of an atom deep inside a long chain. **Take it for long chains.** With
-  100 atoms and 1,803 functions V times a vector takes 0.05 seconds then, and otherwise a minute. The matrices differ at the ends of the
-  chain, by up to 0.05 Ha for a pair of functions.
+  100 atoms and 1,803 functions V times a vector takes 0.05 seconds then, and otherwise a minute. Only the ends of the chain come out
+  different. With a padding of 4 bohr the Hartree–Fock energy of the whole chain is 4 mHa higher at `R = 3.6` and about 20 mHa higher at
+  `R = 1.8`, however long the chain is.
+- Below `R = 1.8` this mode can stop with "periodic transverse projection window did not converge", for example at 1.4. Then give
+  `one_body_tolerance = 1e-6`.
 - The atoms lie on functions. This needs an odd number of atoms or an even number of functions per atom. In the other case the call stops,
   and `phase = spacing/2` helps. `alignment = :explicit_phase` with `phase` puts the functions anywhere.
 

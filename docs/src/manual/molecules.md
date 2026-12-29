@@ -93,7 +93,8 @@ What you can ask about the functions themselves is in the table under [Something
 ## Unlike nuclei: lithium hydride
 
 For unlike nuclei there is no single call yet. You choose the settings of the lattice yourself, place the Gaussians on the nuclei, and
-then call the same function as above. These settings follow the ones that the library takes for hydrogen:
+then call the same function as above. `spacing` is the usual one for the larger charge, and the box ends 10 bohr beyond the nuclei.
+`tail_spacing` is the limit of the distance between neighbors very far out. At the end of this box they are 3 to 4 bohr apart:
 
 ```julia
 z, Z = [-1.5075, 1.5075], [3.0, 1.0]              # Li and H, 3.015 bohr apart
@@ -217,8 +218,9 @@ times a vector then takes 0.05 seconds instead of a minute. H and V are not stor
 
 ## Which methods can use h and V
 
-Every method for a Hamiltonian of the form `Σ h_ij c†_i c_j + ½ Σ V_ij n_i n_j`. Many programs for the density-matrix renormalization
-group take it directly. [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) does Hartree–Fock for large bases: `solve_hfdmrg(h, V,
+Every method for a Hamiltonian with hopping `h_ij` and a repulsion `V_ij` between two electrons that sit in the functions i and j.
+[One electron does not repel itself](../algorithms/ida_hamiltonian_and_counterpoise.md). Many programs for the density-matrix
+renormalization group take it directly. [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) does Hartree–Fock for large bases: `solve_hfdmrg(h, V,
 start)`, where `start` holds one starting orbital in each column.
 
 ## Better energies from the same basis

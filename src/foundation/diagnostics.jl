@@ -31,7 +31,8 @@ end
 Checks a one-dimensional or radial basis with numerical integrals. Without `grid` it makes its own, except for a stretched row along the
 whole axis (`MappedUniformBasis`), which needs one. The result has the fields
 
-- `overlap_error`: how far the overlap matrix is from the unit matrix (its largest element). About 1e-8 is normal.
+- `overlap_error`: how far the overlap matrix is from the unit matrix (its largest element). About 1e-8 is normal. For a half-line basis the
+  call shows about 0.01, because its own grid is too coarse there. The real error is below 1e-6.
 - `moment_centers`: the mean positions `∫ x φ_i dx / ∫ φ_i dx`.
 - `center_mismatches`: `centers(basis)` minus these.
 - `D`: the sum of the squares of these differences. A gausslet acts like a point if its two centers agree, so `D` should be small.
