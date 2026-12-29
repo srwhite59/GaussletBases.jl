@@ -92,6 +92,8 @@
   figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
+- The potential of a reference density keeps its digits for atoms away from the origin. For the sharpest Gaussians its
+  integrals were off by 1e-6 of their value at 10 bohr, and by 0.3 percent at 1000 bohr.
 - Gaussian Coulomb references can run from threaded callers, and concurrent
   angular calls share synchronized point sets, profiles and overlaps.
 - Residual MWG rejects direct base-space injection rather than applying an
