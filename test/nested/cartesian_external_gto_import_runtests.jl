@@ -133,14 +133,13 @@ _replace_jld2!(file, key, value) = (delete!(file, key); file[key] = value)
         alpha; beta, provenance = (; source = :protected_sidecar_test))
     member = _synthetic_protected_member(working, packet.probes)
     raw_to_L = [member.raw.G_L; member.raw.A_L]
-    direct = GaussletBases._cartesian_final_gto_cross_overlap_handoff(
+    direct = GaussletBases._cartesian_final_gto_cross_overlap(
         member.inputs.base, member.inputs.supplement, raw_to_L, packet.probes)
     value = GaussletBases.protected_localized_external_gto_import(member, packet)
 
-    @test direct.diagnostics.orientation == :final_by_gto
     @test value.identity.orientation == :final_by_external
     @test value.identity.site_order_kind == :native
-    @test value.cross_overlap == direct.cross_overlap
+    @test value.cross_overlap == direct
     @test size(value.cross_overlap) == (size(member.H, 1), length(packet.ao_labels))
     @test value.imported.alpha.imported_coefficients ≈
         value.cross_overlap * packet.alpha.coefficients

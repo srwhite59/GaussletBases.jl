@@ -90,6 +90,8 @@
   figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
+- `basis_representation`, `cross_overlap` and `gto_overlap_matrix` also work for the operators of
+  `ordinary_cartesian_qiu_white_operators` without residual Gaussians. Before, they stopped with an error.
 - `transfer_orbitals` says how much of the orbitals the target basis holds: `result.diagnostics.kept_norm` is 1 if nothing
   is lost. Before, it made orbitals orthonormal again without a word about their loss. The number replaces six entries of
   `CartesianBasisTransferDiagnostics`, four of which were always zero or not a number.

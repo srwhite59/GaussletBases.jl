@@ -154,8 +154,6 @@ The current code is concentrated in:
     active atomic-centered 3D supplement raw-block path
   - `_qwrg_diatomic_cartesian_shell_blocks_3d(...)`
     active molecular shell raw-block path
-  - `_qwrg_raw_overlap_blocks(...)`, `_qwrg_raw_one_body_blocks(...)`
-    step `6`, raw-space block construction
 - `src/ordinary/legacy_basis_adapter.jl`
   - `LegacyAtomicGaussianSupplement`
     shared named-basis loader object for the added 3D Gaussian orbitals in step
