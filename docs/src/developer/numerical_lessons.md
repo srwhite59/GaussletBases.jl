@@ -167,10 +167,10 @@ nobody has confirmed since. All times were measured once.
   function in `cartesian_cross_overlap.jl` multiplies three sums. The overlap of the STO-3G function
   of H with a normalized Gaussian of exponent 0.5 then becomes 1.24 instead of 0.97. The check of
   the transfer between bases misses this, because it compares the overlap with itself.
-- **Check that a basis file was read completely.** As of December 2026 the reader in
-  `legacy_basis_adapter.jl` skips every shell that lists several contracted functions. cc-pVDZ of B,
-  C, O, F and Ne keeps one s function of three, and the set `cc-pVDZ-uncon` of N loses its
-  contracted ones.
+- **Read every line of a file or stop.** Until December 2026 the reader of Gaussian basis sets skipped
+  lines that it did not expect. So cc-pVDZ of B, C, O, F and Ne kept one s function of three, and
+  the last shell of the file was lost. `_legacy_basis_shells` now stops at such a line. An energy in
+  the Gaussians alone, compared with PySCF, checks the whole set.
 
 ## Gaussian expansions of 1/r
 

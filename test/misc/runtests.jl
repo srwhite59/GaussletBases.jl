@@ -141,7 +141,8 @@ end
         ("H", "cc-pVQZ", 10, 12),
         ("Be", "cc-pV5Z", 21, 42),
         ("Ne", "cc-pV5Z", 21, 54),
-        ("Cr", "cc-pV5Z", 32, 434),
+        ("Cr", "cc-pV5Z", 33, 435),
+        ("C", "cc-pVDZ", 6, 22),
     ]
     for (atom, basis, shell_count, primitive_count) in expected
         shells, parsed_path = GaussletBases._legacy_basis_shells(
@@ -149,6 +150,42 @@ end
         @test parsed_path == path
         @test length(shells) == shell_count
         @test sum(length(shell[2]) for shell in shells) == primitive_count
+    end
+end
+
+@testset "Gaussian basis sets are read completely" begin
+    RD = GaussletBases.CartesianReferenceDensity
+    # One electron at the nucleus, in the s functions of the sets whose first shell has two columns of coefficients. The energies
+    # are from PySCF, which has its own copy of these sets.
+    for (atom, Z, name, energy) in (("B", 5, "cc-pVDZ", -12.45345023258454), ("C", 6, "cc-pVDZ", -17.95310204436264),
+            ("N", 7, "cc-pVDZ-uncon", -24.451968336519073), ("O", 8, "cc-pVDZ", -31.950664528504536),
+            ("F", 9, "cc-pVDZ", -40.44890871984782), ("Ne", 10, "cc-pVDZ", -49.946808272114794))
+        gaussians = basis_representation(legacy_atomic_gaussian_supplement(atom, name))
+        S, T = RD._supplement_overlap_kinetic(gaussians)
+        attraction = RD._nuclear_matrix(gaussians, Z, (0.0, 0.0, 0.0), coulomb_gaussian_expansion())
+        @test eigvals(Symmetric(T + attraction), Symmetric(S))[1] ≈ energy atol = 1.0e-8 rtol = 0
+    end
+    # Uncontracted, each primitive counts once: 9 s, 4 p and 1 d.
+    for atom in ("C", "N")
+        gaussians = basis_representation(legacy_atomic_gaussian_supplement(atom, "cc-pVDZ"; lmax = 2, uncontracted = true))
+        @test length(gaussians.orbitals) == 9 + 3 * 4 + 6
+    end
+    # A line that does not fit stops the reader.
+    set = "#BASIS SET: He test\nHe    S\n  2.0   0.5   0.1\n  1.0   0.5   0.2\n"
+    mktempdir() do folder
+        path = joinpath(folder, "sets")
+        read_set(text) = (write(path, text); first(GaussletBases._legacy_basis_shells("He", "test"; basisfile = path)))
+        @test read_set(set) == [(0, [2.0, 1.0], [0.5, 0.5]), (0, [2.0, 1.0], [0.1, 0.2])]
+        for line in ("  0.5   0.5", "S   3   1.00", "  0.5   abc", "He    S", "  -0.5   0.5   0.5", "  0.5   0.5   NaN")
+            @test_throws ArgumentError read_set(set * line * "\n")
+        end
+        # The next set of the same element ends this one, whatever its name, and can be read as well.
+        for header in ("#BASIS SET: He 6-31G*", "#BASIS SET: He cc-pV(T+d)Z", "# basis set: He next", "#BASIS SET: (4s) -> [2s]")
+            @test read_set(set * header * "\nHe    S\n  0.3   1.0\n") == read_set(set)
+        end
+        @test read_set("#BASIS SET: He 6-31G*\nHe    S\n  0.3   1.0\n" * set) == read_set(set)
+        write(path, set * "#BASIS SET: He 6-31G*\n#BASIS SET: (4s) -> [1s]\nHe    S\n  0.3   1.0\n")
+        @test first(GaussletBases._legacy_basis_shells("He", "6-31g*"; basisfile = path)) == [(0, [0.3], [1.0])]
     end
 end
 
