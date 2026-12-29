@@ -51,8 +51,9 @@ GTO overlap `S_GG`, spin orbital blocks, and provenance. `S_GG` is used only for
 packet validation and source-orbital orthogonality checks.
 
 Pass `S_GG` from the program that made the orbitals. The import computes the overlap again from the Gaussians
-and stops if the two differ, so this shows a wrong order or normalization. The two fingerprints show less: if you do not
-pass them, they are made from the packet itself, and their check only notices a packet that was changed afterwards.
+and stops if the two differ, so this shows a wrong order or normalization. It cannot show an exchange of directions that is
+the same in all shells of a single atom, such as d_xy for d_xz. The two fingerprints show less: if you do not pass them,
+they are made from the packet itself, and their check only notices a packet that was changed afterwards.
 """
 struct ExternalGTOOrbitalPacket{P, PR}
     probes::P

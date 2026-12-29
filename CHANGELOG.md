@@ -175,7 +175,7 @@
 - The potential of a reference density keeps its digits for atoms away from the origin. For the sharpest Gaussians its
   integrals were off by 1e-6 of their value at 10 bohr, and by 0.3 percent at 1000 bohr.
 - `build_protected_localized_ladder_bundle` warns if the stored file that it continues has another number of Gaussians than
-  the same set gives now.
+  the same set gives now. It cannot notice a set that changed and kept its number, such as cc-pVTZ of Be.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,
