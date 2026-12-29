@@ -158,8 +158,9 @@ nobody has confirmed since. All times were measured once.
   functions passed and the code changed to ``S^{-1/2}``.
 - **Small residual overlaps are differences of numbers near 1.** At an eigenvalue of 10⁻⁸ half of
   the 16 digits are lost. So `_terminal_residual_finalizer` uses function values on one-dimensional
-  grids, QR and SVD. As of December 2026 its memory limits, 12 and 16 GiB, are fixed, and Cr₂
-  exceeds them. With matrices alone, `finalize_residual_gaussian_transform` forms
+  grids, QR and SVD. The grid must be fine enough for the narrowest Gaussian: with 8 points per
+  panel the overlaps in uncontracted cc-pV5Z of Ne were wrong by 1.4 × 10⁻⁸, with 12 points by
+  2 × 10⁻¹³. With matrices alone, `finalize_residual_gaussian_transform` forms
   ``D = T_G + X T_A`` and keeps ``D^T D``. Do not multiply it out.
 - **The list of Gaussians matters, not only its span.** Two files for He span the same space, with
   ten and five primitives in the contracted s function. The energies at q = 4 differ by 0.29 mHa.

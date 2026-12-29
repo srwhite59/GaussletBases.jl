@@ -188,8 +188,9 @@ For ordinary non-injected terminal bases, selected residual functions are
 formed directly from the parent stencils and contracted Gaussians, including
 Gaussian content outside the finite parent. Twice-reprojection and symmetric
 Lowdin normalization precede checks on a fixed sequence of positive quadrature
-grids and an enlarged tail region. Failed rank, physical-overlap, refinement,
-or memory-admission checks reject construction; there is no relaxed fallback.
+grids and an enlarged tail region. If the rank, the overlap or the comparison of
+the grids fails, the construction stops. It also stops if it would need more than
+16 GiB of memory; the keyword `memory_limit_gib` raises this limit.
 Owner selection and its cutoff are unchanged. Matrix-only and injected routes
 retain their separate contracts. Different finalizers need not return bitwise
 identical coefficients; exact one-body comparisons must represent the same

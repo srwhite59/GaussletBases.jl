@@ -231,8 +231,9 @@ Residual-containing interactions retain the existing MWG approximation.
 Ordinary non-injected terminal supplementation validates the actual residual
 functions on refined positive grids with Gaussian tails, after reprojection
 and symmetric Lowdin normalization. It retains owner-local selection and
-rejects failed rank, physical-metric, refinement or memory checks without a
-fallback. Matrix-only and injected constructions retain separate contracts.
+stops if the rank, the overlap or the comparison of the grids fails, or if it
+would need more memory than `memory_limit_gib`, 16 GiB by default. Matrix-only
+and injected constructions retain separate contracts.
 This construction validation is not a full-Hamiltonian or basis-convergence
 certificate; raw transfer still uses the actual returned supplemented basis.
 

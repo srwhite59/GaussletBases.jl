@@ -94,7 +94,7 @@ exist:
 
 - *One atom, two atoms, a row of atoms:* `_terminal_residual_finalizer` (`pqs_terminal_residual_gto.jl`) uses the values
   of the functions at Gauss–Legendre points. It projects out the gausslets twice and takes S_m^(−1/2) from a singular
-  value decomposition. It tests the result with 8, 12 and 16 points per interval, and over a longer range.
+  value decomposition, all with 12 points per interval. It tests the result with 16 points, and over a longer range.
 - *The ladder, and the injected and parent functions below:* `finalize_residual_gaussian_transform`
   (`residual_basis.jl`) uses the formula. For ten hydrogen atoms this left an error of 1.3e-7, more than allowed.
 
@@ -157,8 +157,9 @@ The code also stops in these cases:
 
 - A Gaussian is not exactly on one nucleus, or no atom has a residual Gaussian left.
 - The errors of R change by more than a tenth of their limits from one set of points in step 4 to the next.
-- Step 4 needs more than 12 GiB, or more than 16 GiB together with the largest memory that the process has used so far.
-  Both limits are fixed in the code. Cr₂ exceeds them.
+- Step 4 needs more than `memory_limit_gib` (16 GiB unless the caller says otherwise), together with what Julia holds
+  already. Most of it is one array, with the values of all residual Gaussians on the grid. For Cr₂ with s, p and d
+  functions at q = 5 this array takes 4.8 GiB.
 - The blocks of G cover a site twice or not at all, or O_GG in step 5 changed by more than 1e-10.
 - A variance in step 6 is not positive, an integral w_f is at most 1e-12, or G and the MWGs use different sums for 1/r.
 

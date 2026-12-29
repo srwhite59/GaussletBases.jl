@@ -70,6 +70,13 @@
   gausslets that used values of an older version now use independent ones.
 
 ### Fixed
+- Residual Gaussians of uncontracted sets with very narrow functions, such as cc-pV5Z of Ne, can be built. Before, the call
+  stopped, because the grid on which they are made orthonormal was a little too coarse.
+- Residual Gaussians need much less memory. For Cr₂ with s, p and d functions at q = 5 it is 7 GiB in all. Before, the call
+  expected to need 24 and stopped on every computer, because its limit was fixed in the code. The limit is now an option of
+  `cartesian_residual_gto_mwg_system`, `memory_limit_gib`, with the value 16 unless you choose another. A call that needs
+  more says how much.
+- An unknown or missing entry of `system`, `basis` or `supplement` is named in the error message.
 - The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
   read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 63 Ha instead of 36.
 - Gaussian Coulomb references can run from threaded callers, and concurrent
