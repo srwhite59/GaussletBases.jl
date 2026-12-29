@@ -201,8 +201,8 @@
   integrals were off by 1e-6 of their value at 10 bohr, and by 0.3 percent at 1000 bohr.
 - `build_protected_localized_ladder_bundle` warns if the stored file that it continues has another number of Gaussians than
   the same set gives now. It cannot notice a set that changed and kept its number, such as cc-pVTZ of Be.
-- `basis_diagnostics` of gausslets on a half line uses a finer grid. Before, it gave an `overlap_error` of about 0.01 for every such
-  basis, because its own integrals were too coarse. The right number is below 1e-6.
+- `basis_diagnostics` of gausslets on a half line uses a finer grid. Before, it gave an `overlap_error` of about 0.01 for the
+  usual bases, because its own integrals were too coarse. The right number is below 1e-6.
 - `uhf_scf` finds the ground states of the atoms up to Ca. Before, it started from the orbitals of the bare nucleus, where 2s and 2p
   have the same energy. So lithium with `lmax = 1` ended with a 2p electron in place of the 2s one, 68 mHa too high, and helium with
   two electrons of the same spin 43 mHa too high, and the call said `converged`. In B, C, O and F rounding chose the p orbitals. Now

@@ -18,7 +18,7 @@ in the group `bridge`. A star (*) marks a function that is not exported: call it
   is combined without the integrals. Do not use them.
 - No file holds a Cartesian basis itself, and no Hamiltonian file holds its functions. So nobody can draw an orbital, or
   carry it to another basis, from a Hamiltonian file alone.
-- The library writes uncorrected Hamiltonians. If a program adds a correction (Hartree screening, pair correction) and
+- The library writes uncorrected Hamiltonians. If a program adds a correction, such as Hartree screening, and
   then writes the file, the file does not say so.
 
 | File | How it names itself | Writer | Reader |

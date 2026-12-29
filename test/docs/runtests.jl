@@ -83,9 +83,10 @@ end
             "reference/molecules.md" => ["1.5010"],
         ]
         source = joinpath(_PROJECT_ROOT, "docs", "src")
-        for folder in (".", "manual", "reference"), file in filter(endswith(".md"), readdir(joinpath(source, folder)))
-            occursin(r"^```julia$"m, read(joinpath(source, folder, file), String)) || continue
-            @test any(((page, _),) -> last(split(page, '/')) == file, numbers)     # a page with programs is in this list
+        for folder in ("", "manual", "reference"), file in filter(endswith(".md"), readdir(joinpath(source, folder)))
+            page = joinpath(folder, file)
+            occursin(r"^```julia$"m, read(joinpath(source, page), String)) || continue
+            @test page in first.(numbers)          # a page with programs is in this list
         end
 
         for (page, expected) in numbers
