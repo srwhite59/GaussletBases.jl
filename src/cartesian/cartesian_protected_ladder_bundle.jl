@@ -109,7 +109,7 @@ end
 function _plb_build_inputs(recipe, stages; source_mode_overrides = ())
     base = _plb_stage!(stages, "ns$(recipe.ns) base working basis", () ->
         cartesian_base_working_basis(_plb_system_spec(recipe);
-            basis = _plb_basis_spec(recipe), supplemented = true,
+            basis = _plb_basis_spec(recipe),
             source_mode_overrides))
     supplement_basis = _plb_stage!(stages, "ns$(recipe.ns) supplement basis", () ->
         cartesian_residual_gto_supplement_basis(base, _plb_supplement_spec(recipe)))

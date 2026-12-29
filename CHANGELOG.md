@@ -104,6 +104,10 @@
   constant function, because it left out the integrals of the gausslets. `source_span = :ordinary` is still accepted, and
   version 0.2.1 repeats old runs with the other choice.
 
+### Changed
+- The calls for one atom or two equal atoms say which call takes other nuclei. The keyword `supplemented` of
+  `cartesian_base_working_basis` has no effect any more, because both ways check the input alike.
+
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.
   They replace the earlier rules, permits, roles and logs.

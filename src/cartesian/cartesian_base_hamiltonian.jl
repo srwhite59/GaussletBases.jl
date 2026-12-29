@@ -189,6 +189,9 @@ function _cartesian_base_system_parts(system::NamedTuple)
     return (; symbols, charges, locations, nup, ndn)
 end
 
+const _CALL_FOR_OTHER_NUCLEI = "For other nuclei on the z axis use cartesian_collinear_working_basis. " *
+    "Nuclei that are not on a line are not possible yet."
+
 function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
     base = _cartesian_base_system_parts(system)
     symbols, charges, locations = base.symbols, base.charges, base.locations
@@ -196,7 +199,7 @@ function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
         _cartesian_base_check_basis_keys(
             basis, _CARTESIAN_BASE_H_BASIS_REQUIRED_KEYS, _CARTESIAN_BASE_H_OPTIONAL_BASIS_KEYS)
         locations[1] == (0.0, 0.0, 0.0) ||
-            throw(ArgumentError("one-center atom must be centered at (0,0,0)"))
+            throw(ArgumentError("a single atom must be at (0, 0, 0)"))
         nesting = _cartesian_base_nesting(basis)
         size_parts = _cartesian_base_size_parts(basis, nesting)
         source_span = _cartesian_base_source_span(basis)
@@ -213,17 +216,14 @@ function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
             tail_spacing = _cartesian_base_get_positive(basis, :tail_spacing, 10.0)))
     elseif length(symbols) == 2
         basis_parts = _cartesian_base_diatomic_basis_parts(basis)
-        symbols[1] == symbols[2] ||
-            throw(ArgumentError("base diatomic requires equal atom-symbol labels"))
-        charges[1] == charges[2] ||
-            throw(ArgumentError("homonuclear base diatomic requires equal nuclear charges"))
+        symbols[1] == symbols[2] && charges[1] == charges[2] ||
+            throw(ArgumentError("two atoms must be equal here. $_CALL_FOR_OTHER_NUCLEI"))
         all(location -> location[1] == 0.0 && location[2] == 0.0, locations) ||
-            throw(ArgumentError("base diatomic centers must lie on the Cartesian z axis"))
-        locations[1][3] != locations[2][3] ||
-            throw(ArgumentError("base diatomic centers must be distinct"))
+            throw(ArgumentError("two atoms must lie on the z axis, with x = y = 0"))
+        locations[1][3] != locations[2][3] || throw(ArgumentError("both atoms are at the same place"))
         return merge(base, (; kind = :h2), basis_parts)
     end
-    throw(ArgumentError("only one-center atoms and z-axis homonuclear diatomics are supported"))
+    throw(ArgumentError("this call takes one atom at (0, 0, 0), or two equal atoms on the z axis. $_CALL_FOR_OTHER_NUCLEI"))
 end
 
 function _cartesian_base_route(kind, nesting)
@@ -1051,12 +1051,12 @@ The basis of [`cartesian_base_hamiltonian`](@ref) without its matrices, for one 
 themselves and for your own matrices: [`evaluate_basis`](@ref), [`centers`](@ref), [`integral_weights`](@ref), [`potential_matrix`](@ref),
 [`position_matrices`](@ref) and [`gto_overlap_matrix`](@ref).
 
-The fields of the result, and the keywords `supplemented` and `source_mode_overrides`, belong to the inside of the library and can change.
+The fields of the result and the keyword `source_mode_overrides` belong to the inside of the library and can change. The keyword
+`supplemented` has no effect. Programs still name it.
 """
 function cartesian_base_working_basis(system::NamedTuple; basis::NamedTuple,
     supplemented::Bool = false, source_mode_overrides = ())
-    input = supplemented ? _cartesian_supplemented_inputs(system, basis) :
-        _cartesian_base_inputs(system, basis)
+    input = _cartesian_base_inputs(system, basis)
     coulomb_expansion =
         _cartesian_base_resolve_coulomb_expansion(input.coulomb_accuracy)
     parent, transforms = _cartesian_base_stages(
@@ -1212,29 +1212,6 @@ function cartesian_base_hamiltonian_assembly(base, products, unit_nuclear, vee; 
     return ham
 end
 
-function _cartesian_r3_diatomic_inputs(system::NamedTuple, basis::NamedTuple)
-    basis_parts = _cartesian_base_diatomic_basis_parts(basis)
-    base = _cartesian_base_system_parts(system)
-    symbols, charges, locations = base.symbols, base.charges, base.locations
-    length(symbols) == length(charges) == length(locations) == 2 ||
-        throw(ArgumentError("R3 usability facade supports two-center systems only"))
-    symbols[1] == symbols[2] ||
-        throw(ArgumentError("heteronuclear supplements are unsupported"))
-    charges[1] == charges[2] ||
-        throw(ArgumentError("homonuclear supplemented diatomics require equal nuclear charges"))
-    all(location -> all(isfinite, location) && location[1] == 0.0 && location[2] == 0.0, locations) ||
-        throw(ArgumentError("R3 usability facade supports Cartesian z-axis diatomics only"))
-    locations[1][3] != locations[2][3] ||
-        throw(ArgumentError("diatomic centers must be distinct"))
-    return merge(base, (; kind = :h2), basis_parts)
-end
-
-function _cartesian_supplemented_inputs(system::NamedTuple, basis::NamedTuple)
-    base = _cartesian_base_system_parts(system)
-    length(base.symbols) == 1 && return _cartesian_base_inputs(system, basis)
-    return _cartesian_r3_diatomic_inputs(system, basis)
-end
-
 function _cartesian_r3_supplement_inputs(input, supplement::NamedTuple)
     _cartesian_base_check_keys(supplement, "supplement", (:basis_by_center, :lmax), (:uncontracted, :width_filtering, :basisfile))
     supplement.basis_by_center isa AbstractVector ||
@@ -1243,9 +1220,9 @@ function _cartesian_r3_supplement_inputs(input, supplement::NamedTuple)
         throw(ArgumentError("supplement basis labels must be strings"))
     basis_by_center = String.(supplement.basis_by_center)
     length(basis_by_center) == length(input.symbols) ||
-        throw(ArgumentError("supplement basis count must match centers"))
+        throw(ArgumentError("supplement.basis_by_center needs one name for each nucleus"))
     all(==(first(basis_by_center)), basis_by_center) ||
-        throw(ArgumentError("heteronuclear basis labels are unsupported"))
+        throw(ArgumentError("both atoms must have the same Gaussian set here"))
     supplement.lmax isa Integer && !(supplement.lmax isa Bool) ||
         throw(ArgumentError("supplement.lmax must be an integer"))
     lmax = Int(supplement.lmax)
@@ -1328,7 +1305,7 @@ function _cartesian_residual_gto_mwg_system(
 )
     !(!isnothing(hamfile) && isempty(String(hamfile))) ||
         throw(ArgumentError("hamfile must not be empty"))
-    base = cartesian_base_working_basis(system; basis, supplemented = true)
+    base = cartesian_base_working_basis(system; basis)
     # The residual Gaussians need the most memory, so they come first.
     supplement_basis = cartesian_residual_gto_supplement_basis(base, supplement)
     residual = cartesian_residual_gto_augmentation(base, supplement_basis; memory_limit_gib)
@@ -1543,7 +1520,8 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
         q isa Integer && !(q isa Bool) && 3 <= q <= typemax(Int) ||
             throw(ArgumentError("q must be an integer >= 3, not Bool"))
         q = Int(q)
-        all(==(1.0), Z) || throw(ArgumentError("scientific q requires hydrogen charges"))
+        all(==(1.0), Z) || throw(ArgumentError("with q this call takes hydrogen nuclei only, " *
+            "with the charge 1. For others leave q out and give all settings. The manual shows this for lithium hydride."))
         isnothing(core_spacing) == isnothing(transverse_spacing) ||
             throw(ArgumentError("fixed-parent q comparisons require both spacings"))
         for (value, expected) in ((core_side, isodd(q) ? q : q+1),
