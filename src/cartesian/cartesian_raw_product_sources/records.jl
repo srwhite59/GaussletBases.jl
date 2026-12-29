@@ -1,35 +1,13 @@
 # Metadata-only raw product source records.
 
 """
-    AxisSourceTransformFact
-
-Metadata record for one source-axis transform fact.
-
-This is a status/provenance record, not a numerical transform builder. In the
-current raw-source fact layer, axis coefficient matrices are not materialized:
-default facts use `coefficient_status = :not_materialized` and
-`coefficient_matrix = nothing`.
-
-Future adapters may attach externally built axis transforms, but that numerical
-work belongs outside `CartesianRawProductSources`.
-"""
-struct AxisSourceTransformFact
-    axis::Int
-    source_interval::UnitRange{Int}
-    source_mode_dim::Int
-    coefficient_status::Symbol
-    coefficient_matrix::Any
-    metadata::NamedTuple
-end
-
-"""
     RawProductBoxPlan
 
 Metadata-only raw product-box source facts.
 
 A `RawProductBoxPlan` records the filled/source CPB, explicit source-mode
-dimensions, source-mode ordering, deterministic source-mode order, and per-axis
-transform facts for a raw product source space. Source-mode dimensions are
+dimensions, source-mode ordering, and deterministic source-mode order for a raw
+product source space. Source-mode dimensions are
 total source-mode lengths, not interior counts, and are not inferred from the
 CPB shape.
 
@@ -46,8 +24,6 @@ struct RawProductBoxPlan
     source_mode_indices::Vector{NTuple{3,Int}}
     source_mode_column_indices::Vector{Int}
     source_mode_ordering::Symbol
-    axis_transform_facts::NTuple{3,AxisSourceTransformFact}
-    materialized::Bool
     metadata::NamedTuple
 end
 
@@ -121,14 +97,6 @@ Return source-mode column indices retained by a retained rule.
 retained_column_indices(rule::PQSBoundaryProductModeRetainedRule) =
     rule.retained_column_indices
 
-"""
-    axis_transform_facts(plan)
-
-Return the per-axis metadata-only transform facts. These are not numerical
-axis transforms unless a later adapter explicitly marks them as such.
-"""
-axis_transform_facts(plan::RawProductBoxPlan) = plan.axis_transform_facts
-
 function _normalize_source_mode_dims(dims)
     length(dims) == 3 ||
         throw(ArgumentError("source_mode_dims must contain exactly three dimensions"))
@@ -147,8 +115,6 @@ function raw_product_box_plan(
     source_mode_dims,
     source_key::Symbol = :raw_product_source,
     source_mode_ordering::Symbol = :x_major_y_major_z_fast,
-    axis_transform_matrices = nothing,
-    axis_transform_facts = nothing,
     metadata = (;),
 )
     source_box isa CPB.CoordinateProductBox ||
@@ -157,12 +123,6 @@ function raw_product_box_plan(
     indices = source_mode_indices(normalized_dims; source_mode_ordering)
     count = length(indices)
     intervals = CPB.intervals(source_box)
-    transform_facts = _axis_transform_facts(
-        intervals,
-        normalized_dims;
-        axis_transform_matrices,
-        axis_transform_facts,
-    )
     return RawProductBoxPlan(
         source_key,
         source_box,
@@ -173,8 +133,6 @@ function raw_product_box_plan(
         indices,
         collect(1:count),
         source_mode_ordering,
-        transform_facts,
-        any(fact -> fact.coefficient_status === :materialized, transform_facts),
         NamedTuple(metadata),
     )
 end

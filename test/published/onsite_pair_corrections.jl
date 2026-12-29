@@ -56,7 +56,7 @@ function _lithium_hydride_gausslets(q)
         axis_counts = GB._pqs_route_driver_axis_counts(GB.CartesianParentGaussletBases.parent_axis_counts(lattice)),
         physical_box = setup.parent_box, parent_basis_object = lattice,
         parent_axis_bundle_object = GB._cartesian_axis_bundle_from_parent_basis_object(lattice, parent_inputs))
-    recipe = GB.cartesian_recipe(GB._cartesian_base_route(:h2, :pqs, :ordinary))
+    recipe = GB.cartesian_recipe(GB._cartesian_base_route(:h2, :pqs))
     units = GB.cartesian_units(parent, GB.cartesian_shells(parent, spacing_inputs, recipe), recipe)
     input = (; symbols = ["Li", "H"], charges = Z, locations = nuclei, nup = 2, ndn = 2, nesting = :pqs, q, ns = q, coulomb_accuracy = :high)
     return (; input, parent, terminal_basis = GB.cartesian_transforms(units, recipe).terminal_basis_realization, coulomb_expansion = expansion)

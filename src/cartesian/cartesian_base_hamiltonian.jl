@@ -54,16 +54,12 @@ function _cartesian_base_nesting(basis)
     return nesting
 end
 
-function _cartesian_base_source_span(basis, nesting)
+function _cartesian_base_source_span(basis)
     value = haskey(basis, :source_span) ? basis.source_span : :ordinary
-    (value isa Symbol || value isa AbstractString) ||
-        throw(ArgumentError("basis.source_span must be :ordinary or :mapped_comx"))
-    source_span = Symbol(value)
-    source_span in (:ordinary, :mapped_comx) ||
-        throw(ArgumentError("basis.source_span must be :ordinary or :mapped_comx"))
-    source_span === :mapped_comx && nesting === :wl &&
-        throw(ArgumentError("basis.source_span=:mapped_comx is supported only with nesting=:pqs"))
-    return source_span
+    value isa Union{Symbol,AbstractString} && Symbol(value) === :ordinary ||
+        throw(ArgumentError("basis.source_span can only be :ordinary, so leave it out. The other choice, :mapped_comx, is " *
+            "gone, because it could not reproduce a constant. Version 0.2.1 repeats old runs."))
+    return :ordinary
 end
 
 function _cartesian_base_coulomb_accuracy(basis)
@@ -142,7 +138,7 @@ function _cartesian_base_diatomic_basis_parts(basis)
     size_parts = _cartesian_base_size_parts(basis, nesting)
     nesting === :wl && size_parts.ns < 4 &&
         throw(ArgumentError("basis.ns must be at least 4 for z-axis diatomic nesting=:wl"))
-    source_span = _cartesian_base_source_span(basis, nesting)
+    source_span = _cartesian_base_source_span(basis)
     return (; size_parts...,
         core_spacing = _cartesian_base_positive(basis.core_spacing, "basis.core_spacing"),
         s_factor = _cartesian_base_s_factor(basis),
@@ -198,7 +194,7 @@ function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
             throw(ArgumentError("one-center atom must be centered at (0,0,0)"))
         nesting = _cartesian_base_nesting(basis)
         size_parts = _cartesian_base_size_parts(basis, nesting)
-        source_span = _cartesian_base_source_span(basis, nesting)
+        source_span = _cartesian_base_source_span(basis)
         core_spacing = _cartesian_base_positive(basis.core_spacing, "basis.core_spacing")
         return merge(base, (; kind = :h, size_parts...,
             core_spacing,
@@ -225,7 +221,7 @@ function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
     throw(ArgumentError("only one-center atoms and z-axis homonuclear diatomics are supported"))
 end
 
-function _cartesian_base_route(kind, nesting, source_span)
+function _cartesian_base_route(kind, nesting)
     route_shape = kind === :h ? (:pqs_left, :product, :pqs_right) :
         (:atom_contact_core, :shared_shell_1, :shared_shell_2)
     route_kind = kind === :h ? :one_center_fixed_q_complete_core_shell :
@@ -235,7 +231,6 @@ function _cartesian_base_route(kind, nesting, source_span)
         run_final_basis = false, run_h1 = false, run_h1_j = false)
     nesting === :pqs && return merge(common, (;
         route_family = :pqs_source_box, route_shape,
-        source_span,
         product_body_rule = :centered_single_z_slab,
         pqs_retained_rule = :boundary_comx_product_mode_selection,
         product_retained_rule = :product_doside_retained_unit))
@@ -301,7 +296,7 @@ function _cartesian_base_stages(input, coulomb_expansion::CoulombGaussianExpansi
             parent_axis_counts = nothing, map_backend = :pgdg_localized_experimental)
     end
     system = cartesian_system(system_inputs)
-    recipe = cartesian_recipe(_cartesian_base_route(input.kind, input.nesting, input.source_span))
+    recipe = cartesian_recipe(_cartesian_base_route(input.kind, input.nesting))
     parent = cartesian_parent(system, spacing_inputs, parent_inputs, recipe)
     shells = cartesian_shells(parent, spacing_inputs, recipe)
     units = cartesian_units(parent, shells, recipe; source_mode_overrides)
@@ -1030,13 +1025,13 @@ Shared optional basis keys are:
 - `parent_axis_family = :G10`; no other family is supported;
 - `reference_spacing = 1.0` and `tail_spacing = 10.0`;
 - `nesting = :pqs`, with `:pqs` and `:wl` supported;
-- `source_span = :ordinary`, with `:mapped_comx` supported only for PQS;
+- `source_span = :ordinary`, the only value, accepted for older programs;
 - `s_factor = 1.0`, which must be finite and positive;
 - `coulomb_accuracy = :high`, a sum of 135 Gaussians for 1/r. `:compact` takes
   the 45 terms that were the default until version 0.2.1. They raise the energy
   of a 1s² pair by 0.16 mHa in Ne and by 5.4 mHa in Cr.
 
-The `nesting`, `source_span`, and `coulomb_accuracy` values may also be strings.
+The `nesting` and `coulomb_accuracy` values may also be strings.
 Unknown keys fail. The deprecated compatibility key `d` is accepted only for
 one-center atoms and must equal `core_spacing`; diatomics reject it.
 

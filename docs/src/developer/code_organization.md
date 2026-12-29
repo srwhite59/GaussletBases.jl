@@ -58,8 +58,7 @@ With `GaussletBases.jl` these are 130 files and 73,387 lines. Each of the 12 fol
 on a line, `_collinear_terminal_basis` does steps 4 to 6. Hartree screening is a separate call afterwards,
 `screened_hartree_correction`. Four modules only keep lists of what to build and compute no coefficients:
 `cartesian_route_core`, `cartesian_retained_units`, `cartesian_retained_unit_transform_contracts` and
-`cartesian_raw_product_sources`. `cartesian_pair_block_materialization` only contracts the axes for the choice
-`source_span = :mapped_comx`.
+`cartesian_raw_product_sources`.
 
 **Two generations.** The steps above are the present one. The older one makes a *fixed block*: a whole nested basis with its
 matrices. It is in `cartesian_nested_faces.jl`, `cartesian_nested_diatomic.jl`, `cartesian_nested_atomic.jl` and

@@ -491,10 +491,6 @@ function _plb_build_numerical_complete_additive_reference_member(
     !isempty(placements) || isempty(source_mode_overrides) ||
         throw(ArgumentError(
             "source_mode_overrides require nonempty additive-reference placements"))
-    isempty(source_mode_overrides) ||
-        _plb_get(recipe, :source_span, :ordinary) === :ordinary ||
-        throw(ArgumentError(
-            "source_mode_overrides require source_span=:ordinary"))
     isempty(placements) && return (;
         member = _plb_build_numerical_complete_member(recipe, stages),
         correction = nothing, reference = nothing)
