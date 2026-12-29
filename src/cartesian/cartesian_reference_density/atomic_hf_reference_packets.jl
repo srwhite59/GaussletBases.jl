@@ -658,8 +658,9 @@ function _require_spherical_density(supplement, C_occ, occupations, radii)
         end
     end
     change <= 1.0e-6 * maximum(radii .^ 2 .* along_x) || throw(ArgumentError(
-        "a reference density must be spherical, but this one depends on the direction, because a shell is only partly " *
-        "filled. Take the closed shells alone, for example 2 electrons for C."))
+        "a reference density must be spherical around the origin, but this one depends on the direction. Either the atom is not " *
+        "at the origin, or a shell is only partly filled. Then take the closed shells alone, for example 2 electrons for C, or " *
+        "give all orbitals of that shell the same fractional occupation."))
     return nothing
 end
 

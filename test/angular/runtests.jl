@@ -486,27 +486,28 @@ end
 @testset "Atomic injected angular HF-style benchmark" begin
     benchmark = _atomic_injected_angular_hf_style_benchmark_fixture()
     diagnostics = atomic_injected_angular_hf_style_diagnostics(benchmark)
-    exact_ida = atomic_ida_operators(benchmark.one_body.radial_operators; lmax = benchmark.one_body.exact_common_lmax)
-    exact_shell_major_interaction = atomic_ida_density_interaction_matrix(exact_ida; ordering = :shell_major)
 
     @test benchmark isa AtomicInjectedAngularHFStyleBenchmark
     @test benchmark.one_body isa AtomicInjectedAngularOneBodyBenchmark
     @test benchmark.exact_ida_reference isa AtomicIDAOperators
     @test size(benchmark.interaction) == size(benchmark.one_body.overlap)
-    @test size(benchmark.exact_interaction) == size(benchmark.one_body.exact_overlap)
-    @test benchmark.exact_interaction ≈ exact_shell_major_interaction atol = 1.0e-12 rtol = 1.0e-12
 
     @test diagnostics.interaction_symmetry_error ≤ 1.0e-10
     @test diagnostics.full_converged
     @test diagnostics.exact_converged
     @test diagnostics.full_residual ≤ 1.0e-8
-    @test diagnostics.exact_residual ≤ 1.0e-8 || diagnostics.exact_iterations == 13
+    @test diagnostics.exact_residual ≤ 1.0e-8
     @test diagnostics.full_electron_count_error ≤ 1.0e-10
     @test diagnostics.exact_electron_count_error ≤ 1.0e-10
     @test isfinite(diagnostics.full_energy)
     @test isfinite(diagnostics.exact_energy)
     @test abs(diagnostics.energy_difference_to_exact_reference) ≤ 1.0e-8
     @test diagnostics.ground_orbital_energy_error ≤ 1.0e-8
+
+    # Two steps are too few, for the angular gausslets and for the reference. Both must say so.
+    stopped = @test_logs (:warn,) (:warn,) build_atomic_injected_angular_hf_style_benchmark(
+        benchmark.one_body.radial_operators, benchmark.one_body; maxiter = 2)
+    @test !stopped.scf_result.converged && !stopped.exact_scf_result.converged
 
     hfdmrg = _local_hfdmrg_module()
     if hfdmrg !== nothing
@@ -592,6 +593,7 @@ end
     @test benchmark_diagnostics.solver_mode == :restricted_closed_shell
     @test isfinite(benchmark_diagnostics.benchmark_full_energy)
     @test isfinite(benchmark_diagnostics.benchmark_exact_energy)
+    @test benchmark_diagnostics.benchmark_full_converged && benchmark_diagnostics.benchmark_exact_converged
     @test from_benchmark.route == adapter.route
     @test from_benchmark.nup == adapter.nup
     @test from_benchmark.ndn == adapter.ndn
@@ -819,7 +821,7 @@ end
     other = _paper_style_angular_one_body_benchmark_fixture(10; Z = 2.0, lmax = 2)
     @test ismissing(build_atomic_injected_angular_hfdmrg_payload(other;
         interaction = zeros(size(other.hamiltonian)), hf_style).interaction_lmax_plan.interaction_lmax)
-    hf_args = ntuple(i -> getfield(hf_style, i), 7)
+    hf_args = ntuple(i -> getfield(hf_style, i), 5)
     for legacy in (AtomicInjectedAngularHFStyleBenchmark(hf_args...), typeof(hf_style)(hf_args...))
         @test ismissing(legacy.interaction_lmax_plan.interaction_truncated)
         @test build_atomic_injected_angular_hfdmrg_payload(legacy).interaction_lmax_plan.interaction_lmax_mode == :unknown
