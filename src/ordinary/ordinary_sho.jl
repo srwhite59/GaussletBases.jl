@@ -1,10 +1,8 @@
 function _primitive_x2_matrix(
     set::PrimitiveSet1D,
-    ::_NumericalPrimitiveMatrixBackend;
-    h = nothing,
+    ::_NumericalPrimitiveMatrixBackend,
 )
-    _red_alert_numerical_quadrature("primitive x2 matrix", set; detail = (requested_h = h,))
-    return only(_refine_until_converged(_primitive_set_bounds(set), isnothing(h) ? _primitive_matrix_start_h(set) : h, "x2 matrix") do points, weights
+    return only(_converged_integrals(_primitive_extents(set), "x2 matrix") do points, weights
         values = _primitive_sample_matrix(set, points)
         (_symmetrize_primitive_matrix(transpose(values) * (weights .* points .^ 2 .* values)),)
     end)

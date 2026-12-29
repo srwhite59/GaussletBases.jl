@@ -22,6 +22,9 @@ nobody has confirmed since. All times were measured once.
   `radial_quadrature` makes Gauss–Legendre panels, and `_radial_panel_kernel_matrix` integrates up
   to the kink. Version 0.2.1 summed over points. Its Hartree–Fock energies are too high by up to
   8 µHa in a fine basis, and by more in a small one.
+- **A uniform grid does not suit functions on the half line.** For functions that vanish smoothly at both
+  ends its error falls exponentially. Functions that start at ``r = 0`` make it fall only by four for
+  each halving of the spacing. `_panel_grid` ends a panel at 0 and follows the local width.
 - **Let the library make the radial grid.** As of December 2026 your own grid has no panels and gets
   the old sum. One interaction element was 2 percent too large at L = 0 and 120 percent at L = 6,
   but Hartree–Fock energies moved by only 0.1 to 7 µHa. A good energy does not prove a good grid.
