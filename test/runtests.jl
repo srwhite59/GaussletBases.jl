@@ -945,6 +945,7 @@ end
 
 if _test_group_enabled(:misc)
     include(joinpath(@__DIR__, "misc", "runtests.jl"))
+    include(joinpath(@__DIR__, "pairs", "runtests.jl"))
 end
 
 if _test_group_enabled(:docs)

@@ -188,7 +188,9 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
         gaps = ifelse.(abs.(gaps) .< 0.02, 0.02, gaps)
         U, W = pair.states
         next = _keep_parity(pair, _project(pair, U * ((U' * r * W) ./ gaps) * W'))
-        length(space) < 12 || ((space, images) = ([x], [image]))
+        if length(space) == 12          # go on with the three lowest states, because the next ones can be close
+            space, images = [[sum(vectors[:, k] .* set) for k in 1:3] for set in (space, images)]
+        end
         for _ in 1:2, p in space
             next -= dot(p, next) * p
         end
@@ -231,7 +233,7 @@ function _check_pair_input(h, V, up, down)
 end
 
 """
-    pair_energies(h, V, up, down; corrected = V, tol = 1e-7, maxiter = 100)
+    pair_energies(h, V, up, down; corrected = V, tol = 1e-6, maxiter = 100)
 
 The energy that each pair of electrons gains when the two may move freely in all functions of the basis while the others stay in their orbitals
 (independent electron pairs, IEPA). `up` and `down` hold the occupied Hartree–Fock orbitals of the two spins, one in each column. They may be localized. The
@@ -240,7 +242,7 @@ result is a [`PairEnergies`](@ref).
 `corrected` is the V of an [`onsite_pair_correction`](@ref). It acts between the two electrons of the pair only. The field of the others
 and the energy from which the gain is counted keep V.
 """
-function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-7, maxiter::Integer = 100)
+function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-6, maxiter::Integer = 100)
     orbitals = _check_pair_input(h, V, up, down)
     size(corrected) == size(V) || throw(DimensionMismatch("corrected is $(size(corrected)) and V is $(size(V))"))
     energy(one, two) = (pair = _pair(h, V, orbitals, one, two); _solve(pair, corrected; tol, maxiter).energy - pair.start_energy)
@@ -302,7 +304,7 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
     occupation(set) = sum(sum(abs2, orbitals[spin][:, getfield(group, name)]; dims = 2) for group in set for (spin, name) in ((1, :up), (2, :down)))
     fractions = group_fractions(reduce(hcat, vec.(occupation.(sets))); sites)
     problems = [[_pair(h, V, orbitals, (1, a), (2, c)) for group in set for a in group.up for c in group.down] for set in sets]
-    solve(pair, corrected, x) = _solve(pair, corrected; start = x, tol = 1.0e-7, maxiter = 100)
+    solve(pair, corrected, x) = _solve(pair, corrected; start = x, tol = 1.0e-6, maxiter = 100)
     plain = [[solve(pair, V, pair.start).amplitude for pair in set] for set in problems]
     amplitudes = deepcopy(plain)
 
