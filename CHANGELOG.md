@@ -38,8 +38,9 @@
   (l = 6) was lost. The reader now stops at a line that it cannot read. With `uncontracted = true` each primitive counts
   once, also when two contracted functions share it.
 - `cross_overlap`, `basis_projector` and `transfer_orbitals` are right for the older bases with contracted residual
-  Gaussians (`ordinary_cartesian_qiu_white_operators`). The overlap of these Gaussians with the gausslets came out wrong if
-  the two bases had different Gaussians, or if one had none.
+  Gaussians (`ordinary_cartesian_qiu_white_operators`). Between two bases with the same gausslets, the overlap of these
+  Gaussians with the gausslets came out wrong if the Gaussians differed, or if one basis had none. Two bases that differ in
+  both stopped with an error, and now work.
 
 ### Changed (work on the library)
 - `AGENTS.md` holds new rules, set by Steven White on December 28, 2026, and `GOALS.md` the goals.

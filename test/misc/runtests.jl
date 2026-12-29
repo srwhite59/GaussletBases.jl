@@ -211,6 +211,14 @@ end
     for materialize_projector in (true, false)
         @test transfer_orbitals(orbital, bases...; materialize_projector).coefficients ≈ X' * orbital atol = 1.0e-12
     end
+    # Other gausslets and other Gaussians. Both bases are orthonormal, so no singular value is larger than 1. The first basis holds
+    # the 1s function of STO-3G, so carrying it over gives its overlaps with the second.
+    grid = build_basis(MappedUniformBasisSpec(:G10; count = 9, reference_spacing = 1.0,
+        mapping = fit_asinh_mapping_for_strength(s = 0.4, npoints = 9, xmax = 6.0)))
+    second = basis_representation(ordinary_cartesian_qiu_white_operators(grid, sets[2]; expansion = coulomb_gaussian_expansion(), Z = 1.0))
+    Y = cross_overlap(second, bases[1])
+    @test opnorm(Y) <= 1 + 1.0e-10
+    @test Y * gto_overlap_matrix(bases[1], sets[1]) ≈ gto_overlap_matrix(second, sets[1]) atol = 1.0e-10
 end
 
 @testset "REPL displays" begin
