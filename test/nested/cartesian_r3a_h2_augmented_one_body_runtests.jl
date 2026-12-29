@@ -1366,4 +1366,10 @@ println("cartesian_r3u_h2_facade_elapsed_s=", facade_elapsed)
         basis = GaussletBases._plb_basis_spec(recipe), supplement)
     @test again.kinetic == ham.kinetic
     @test again.electron_electron_ida == ham.electron_electron_ida
+    # Version 0.2.1 read some sets incompletely. A new basis with more Gaussians than the file does not continue it.
+    @test recipe.gaussian_count == 2
+    older = merge(recipe, (; gaussian_count = 1))
+    @test_logs (:warn, r"with 1 Gaussian functions, and the same set STO-3G now gives 2") match_mode = :any begin
+        GaussletBases._plb_build_inputs(older, NamedTuple[])
+    end
 end

@@ -92,6 +92,8 @@
   figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
+- `build_protected_localized_ladder_bundle` warns if the stored file that it continues has another number of Gaussians than
+  the same set gives now.
 - The potential of a reference density keeps its digits for atoms away from the origin. For the sharpest Gaussians its
   integrals were off by 1e-6 of their value at 10 bohr, and by 0.3 percent at 1000 bohr.
 - Gaussian Coulomb references can run from threaded callers, and concurrent

@@ -220,8 +220,9 @@ The packet, import, and determinant-preparation bindings used by the
 [manual workflow](../manual/external_cartesian_gto_transfer.md) are included in
 the curated reference below. The overlap operation is documented separately
 with the ordinary Cartesian probe API.
-External-GTO fingerprints are strict packet-integrity hashes, not numerical-
-equivalence, permutation-, tolerance-, or convention-invariant comparisons.
+The fingerprints of a packet are hashes of its exact numbers. They tell whether two packets are the same,
+not whether a packet is right. A wrong order or normalization of the Gaussians shows in the overlap `S_GG`, which
+the import computes again.
 
 The collinear overload of `cartesian_residual_gto_mwg_system` accepts explicit
 Gaussian candidates and returns complete accumulated operators through

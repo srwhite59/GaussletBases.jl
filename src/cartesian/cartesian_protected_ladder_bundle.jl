@@ -53,6 +53,7 @@ function _plb_recipe_from_artifact(path::AbstractString)
             lmax = Int(file["recipe_provenance/lmax"]),
             uncontracted = Bool(file["recipe_provenance/uncontracted"]),
             width_filtering = file["recipe_provenance/width_filtering"],
+            gaussian_count = Int(file["supplement_provenance/candidate_count"]),
             residual_occupation_cutoff =
                 Float64(file["supplement_provenance/occupation_cutoff"]),
             tau_neg_abs = Float64(file["supplement_provenance/tau_neg_abs"]),
@@ -78,7 +79,7 @@ end
 const _PLB_RECIPE_KEYS = (:source_artifact, :source_commit, :atom_symbols, :nuclear_charges, :atom_locations, :nup, :ndn,
     :ns, :core_spacing, :radius, :xmax_parallel, :xmax_transverse, :nesting, :source_span, :s_factor, :coulomb_accuracy,
     :reference_spacing, :tail_spacing, :parent_axis_family, :basisname, :basis_by_center, :basisfile, :lmax, :uncontracted,
-    :width_filtering, :residual_occupation_cutoff, :tau_neg_abs, :tau_neg_rel, :tau_merge_abs, :tau_merge_rel,
+    :width_filtering, :gaussian_count, :residual_occupation_cutoff, :tau_neg_abs, :tau_neg_rel, :tau_merge_abs, :tau_merge_rel,
     :protected_s_cut, :protected_occ_cut, :source_mode_overrides)
 
 function _plb_basis_spec(recipe)
@@ -108,6 +109,11 @@ function _plb_build_inputs(recipe, stages; source_mode_overrides = ())
     supplement_basis = _plb_stage!(stages, "ns$(recipe.ns) supplement basis", () ->
         cartesian_residual_gto_supplement_basis(base, _plb_supplement_spec(recipe)))
     supplement = supplement_basis.basis
+    stored = _plb_get(recipe, :gaussian_count, nothing)
+    now = length(supplement.orbitals)
+    isnothing(stored) || stored == now || @warn "The file holds a basis with $(stored) Gaussian functions, and the same set " *
+        "$(recipe.basisname) now gives $(now). Versions up to 0.2.1 read some sets incompletely. So the new bases do not " *
+        "continue the stored one." recipe.source_artifact
     X = _plb_stage!(stages, "ns$(recipe.ns) mixed terminal-supplement overlap", () ->
         CartesianFinalBasisRealization._terminal_residual_mixed_overlap(
             base.terminal_basis, base.parent.parent_axis_bundle_object, supplement))
