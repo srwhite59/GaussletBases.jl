@@ -12,7 +12,7 @@
 - `atomic_contact_integrals`, `materialize_atomic_contact_integrals` and `write_atomic_contact_integrals_jld2`: the
   integrals of φ_i² φ_j² and φ_i³ φ_j for an atom in angular gausslets.
 - The pieces of an atom, for programs that build something new from them. `evaluate_basis` gives the values and slopes of
-  the functions of any one-dimensional basis, `real_spherical_harmonic` a harmonic in any direction, with its sign written
+  the functions of a one-dimensional basis, `real_spherical_harmonic` a harmonic in any direction, with its sign written
   down, `angular_moments` the integrals of localized functions on a sphere with the harmonics, and `atomic_interaction` the
   interaction between the electrons. `multipole` now accepts any L, and `SpherePointSet` points of your own.
 - `potential_matrix`: the matrix of any potential U(x, y, z) in a Cartesian basis, also of one that is singular at the
@@ -157,7 +157,7 @@
   more says how much.
 - An unknown or missing entry of `system`, `basis` or `supplement` is named in the error message.
 - `screened_hartree_correction` prints a warning if V gives the reference density a self-repulsion that is more than 10
-  percent from the exact one, as a V does with its functions in reversed order. Before, nothing looked at V. Two checks
+  percent from the exact one, as a V does with its functions in reversed order. Before, no check could see this. Two checks
   that could never fail are gone, and with them the entry `derivative_anchor_error`, which was always zero.
 - The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
   read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 60 Ha instead of 36.

@@ -323,7 +323,7 @@ end
 
 # Values of the functions of a one-dimensional basis, or their derivatives: a row for each point, a column for each function.
 _basis_values_matrix(basis, points; order::Int = 0) =
-    _primitive_sample_matrix(primitive_set(basis), Vector{Float64}(points); derivative_order = order) * stencil_matrix(basis)
+    _primitive_sample_matrix(primitives(basis), Vector{Float64}(points); derivative_order = order) * stencil_matrix(basis)
 _basis_derivative_matrix(basis, points; order::Int = 1) = _basis_values_matrix(basis, points; order)
 const _basis_sample_matrix = _basis_values_matrix   # programs use this older name
 
@@ -331,7 +331,8 @@ const _basis_sample_matrix = _basis_values_matrix   # programs use this older na
     evaluate_basis(basis, points; derivative = 0)
 
 Values of the functions of a one-dimensional basis: one row for each point and one column for each function. With
-`derivative = 1` it returns their first derivatives. The functions of a `RadialBasis` are χ(r) = r R(r).
+`derivative = 1` it returns their first derivatives. Higher ones exist only for a `UniformBasis`. The functions of a
+`RadialBasis` are χ(r) = r R(r).
 
 ```julia
 basis = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.1, s = 0.2)))
