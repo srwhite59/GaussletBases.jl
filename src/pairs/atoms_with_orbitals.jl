@@ -250,8 +250,8 @@ function atomic_gausslet_system(reference::AtomicHartreeFock; radial::RadialBasi
         reduce(vcat, [Y[used, :]' * overlaps[a, :] for (a, Y) in enumerate(harmonics)])
     end for orbital in eachcol(C)]; init = zeros(count, 0))
     integrals = [(chi' * (w .* r))[a] .* sqrt(4pi) .* harmonics[a][1, :] for a in 1:nshells]
-    # Y_1m is √3 Y_00 times y/r, z/r and x/r for m = -1, 0 and 1.
-    positions = [centers(radial)[a] .* harmonics[a][[4, 2, 3], :]' ./ (sqrt(3) .* harmonics[a][1, :]) for a in 1:nshells]
+    # Y_1m is √3 Y_00 times -y/r, z/r and -x/r for m = -1, 0 and 1.
+    positions = [centers(radial)[a] .* harmonics[a][[4, 2, 3], :]' .* [-1 -1 1] ./ (sqrt(3) .* harmonics[a][1, :]) for a in 1:nshells]
     return AtomicGaussletSystem(_symmetric(h), V, [reduce(vcat, integrals); zeros(count - inner)], [reduce(vcat, positions); zeros(count - inner, 3)],
         reduce(vcat, fill.(eachindex(sizes), sizes)), inner, project(reference.up), project(reference.down), harmonics, reference)
 end
