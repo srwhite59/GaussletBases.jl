@@ -1588,7 +1588,7 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
             throw(ArgumentError("q must be an integer >= 3, not Bool"))
         q = Int(q)
         isnothing(core_spacing) == isnothing(transverse_spacing) ||
-            throw(ArgumentError("give both core_spacing and transverse_spacing, or none of them"))
+            throw(ArgumentError("with q, give both core_spacing and transverse_spacing, or none of them"))
         for (value, expected) in ((core_side, isodd(q) ? q : q+1), (angular_reference_count, q), (angular_resolution_scale, 1.4))
             isnothing(value) || (value isa Real && value == expected) ||
                 throw(ArgumentError("core_side, angular_reference_count and angular_resolution_scale follow from q. To choose them, leave q out " *
@@ -1651,6 +1651,8 @@ The Hamiltonian for nuclei on the z axis in the gausslets of [`cartesian_colline
 - `electron_electron_ida`: V, [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions;
 - `nuclear_repulsion`: a number.
 
+`one_body_hamiltonian(result)` and `nuclear_repulsion(result)` give the first and the last one, as for a single atom or two equal atoms.
+
 `z` and `Z` need not be the nuclei for which the basis was made. So one basis can serve several geometries, or one atom of a molecule.
 `expansion` must be the same as for the basis.
 """
@@ -1667,7 +1669,7 @@ end
 
 The same for nuclei on the z axis, in the basis `working` of [`cartesian_collinear_working_basis`](@ref) with added Gaussians.
 `result.hamiltonian` has the fields `one_body`, `electron_electron_ida` and `nuclear_repulsion`, as [`cartesian_collinear_operators`](@ref)
-describes them.
+describes them. [`position_matrices`](@ref), [`potential_matrix`](@ref) and [`centers`](@ref) take this result too.
 
 - `supplement` holds the Gaussians, each centered at one of the nuclei `z`. [`legacy_bond_aligned_heteronuclear_gaussian_supplement`](@ref)
   makes them for two nuclei, and the section [Three and more nuclei on a line](@ref) shows how to make them for any number.
@@ -1682,7 +1684,7 @@ describes them.
 function cartesian_residual_gto_mwg_system(working::_CartesianCollinearWorkingBasis,
     z, Z; supplement, expansion::CoulombGaussianExpansion,
     residual_occupation_cutoff::Real = 1.0e-8, below_cutoff::Symbol = :stop, memory_limit_gib::Real = 16.0)
-    supplement::CartesianGaussianShellSupplementRepresentation3D
+    supplement = basis_representation(supplement)
     cutoff = Float64(residual_occupation_cutoff)
     isfinite(cutoff) && cutoff >= 0 || throw(ArgumentError(
         "residual_occupation_cutoff must be finite and nonnegative as Float64"))
@@ -1695,6 +1697,11 @@ function cartesian_residual_gto_mwg_system(working::_CartesianCollinearWorkingBa
         cartesian_collinear_operators(working, z, Z; expansion)
     end
 end
+
+# The Hamiltonian of nuclei on a line has h and the repulsion of the nuclei as fields.
+const _CollinearHamiltonian = NamedTuple{(:one_body, :electron_electron_ida, :nuclear_repulsion)}
+one_body_hamiltonian(ham::_CollinearHamiltonian) = ham.one_body
+nuclear_repulsion(ham::_CollinearHamiltonian) = ham.nuclear_repulsion
 
 function _validate_terminal_supplement_candidates(supplement)
     isempty(supplement.orbitals) && throw(ArgumentError("supplement must not be empty"))

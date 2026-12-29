@@ -472,7 +472,11 @@ function _legacy_basis_shells(
         found = header(line)
         found !== nothing && lowercase.((found[1], found[2])) == lowercase.((atom, basis_name))
     end
-    start === nothing && throw(ArgumentError("could not find $name"))
+    if start === nothing
+        sets = [String(found[2]) for found in header.(lines) if found !== nothing && lowercase(found[1]) == lowercase(atom)]
+        throw(ArgumentError("could not find $name. " * (isempty(sets) ? "It has no set for $atom" : "It has " * join(unique(sets), ", ")) *
+            ". `basisfile` names a file with sets of your own"))
+    end
 
     shells = Tuple{Int, Vector{Float64}, Vector{Float64}}[]
     l, rows = nothing, Vector{Float64}[]
@@ -561,8 +565,11 @@ function _legacy_atomic_shell_data(
     if uncontracted                 # several contracted functions may share their primitives: take each one once
         seen = Set{Tuple{Int, Float64}}()
         shells_raw = map(shells_raw) do (l, exponents, coefficients)
-            new = [!((l, exponent) in seen) for exponent in exponents]
-            union!(seen, [(l, exponent) for exponent in exponents])
+            new = filter(eachindex(exponents)) do i
+                first_time = !((l, exponents[i]) in seen)
+                push!(seen, (l, exponents[i]))
+                first_time
+            end
             (l, exponents[new], coefficients[new])
         end
     end

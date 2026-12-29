@@ -485,7 +485,8 @@ The matrix `½ l(l + 1) ∫ χ_a χ_b / r² dr`.
 """
 function centrifugal(ops::RadialAtomicOperators, l::Int)
     l >= 0 || throw(ArgumentError("centrifugal requires l >= 0"))
-    l < length(ops.centrifugal_data) || throw(BoundsError(ops.centrifugal_data, l + 1))
+    l < length(ops.centrifugal_data) || throw(ArgumentError("the matrix for l = $l is needed, but these operators end at " *
+        "l = $(length(ops.centrifugal_data) - 1). Make them again with atomic_operators(...; lmax = $l) or more"))
     return ops.centrifugal_data[l + 1]
 end
 
