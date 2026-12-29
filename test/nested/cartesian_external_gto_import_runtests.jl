@@ -83,7 +83,7 @@ function _synthetic_protected_member(working, supplement; final_dimension = 8)
         raw = (; G_L, A_L), H, V, coulomb_expansion = expansion)
 end
 
-function _write_synthetic_protected_artifact(path, member; H1_L = member.H)
+function _write_synthetic_protected_artifact(path, member; H1_L = member.H, without = ())
     n = size(H1_L, 1)
     diagnostics = (; B_min = 1.0, B_median = 1.0, B_max = 1.0,
         F_S_F_identity_error = 0.0, Z_S_M_Qperp_error = 0.0, Qperp_identity_error = 0.0,
@@ -98,10 +98,10 @@ function _write_synthetic_protected_artifact(path, member; H1_L = member.H)
         nuclear_positions = reduce(vcat,
             [reshape(collect(location), 1, :) for location in recipe.atom_locations]),
         sector_counts = (; base = n, compact_R = 0, protected_Z = 0, broad_Z = 0),
-        diagnostics,
+        diagnostics = Base.structdiff(diagnostics, NamedTuple{without}),
         provenance = (; source_artifact = recipe.source_artifact,
             source_commit = recipe.source_commit,
-            current_commit = GaussletBases._plb_current_commit()),
+            current_commit = GaussletBases._library_commit()),
         basis_controls = (; nesting = recipe.nesting, ns = recipe.ns,
             core_spacing = recipe.core_spacing, s_factor = recipe.s_factor,
             basisname = recipe.basisname, lmax = recipe.lmax),
@@ -167,6 +167,9 @@ _replace_jld2!(file, key, value) = (delete!(file, key); file[key] = value)
         value.imported.alpha.density_trace_capture atol = 1.0e-12
 
     member_path = tempname() * ".jld2"
+    # The writer refuses what the reader could not read.
+    @test_throws ArgumentError _write_synthetic_protected_artifact(member_path, member; without = (:B_min,))
+    @test !isfile(member_path)
     _write_synthetic_protected_artifact(member_path, member)
     value = GaussletBases.protected_localized_external_gto_import(
         member, packet; member_artifact = member_path)

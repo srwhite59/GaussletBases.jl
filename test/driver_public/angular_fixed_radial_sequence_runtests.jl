@@ -353,6 +353,7 @@ end
         jldopen(path, "r") do file
             @test file["U"] == full.U && file["T"] == full.T && file["w"] == full.w
             @test file["site_map"] == augmented.site_map && file["provenance"] == source
+            @test haskey(file, "harmonics")
             @test file["factors"].angular.profile_index == augmented.factors.angular.profile_index
         end
         @test_throws ArgumentError write_atomic_contact_integrals_jld2(path, result)

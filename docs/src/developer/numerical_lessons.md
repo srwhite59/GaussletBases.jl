@@ -42,7 +42,7 @@ nobody has confirmed since. All times were measured once.
   `_real_spherical_harmonic` keeps the Condon–Shortley sign, so m = 1 stands for −x and m = −1 for
   −y. `atomic_ida_operators` uses complex harmonics, which give another two-index interaction for
   m ≠ 0. The files written from it say so (`meta/manifest/interaction/harmonics`), and there the
-  sign of a harmonic does not matter. As of December 2026 no other file names its harmonics. When a
+  sign of a harmonic does not matter. Files of contact integrals name their harmonics too. When a
   file changes its meaning, rename the format, or older programs misread it.
 - **Functions with a fixed ``Y_{lm}`` need the full angular coupling.** A two-index interaction
   keeps only terms diagonal in the angular functions. That suits functions localized on the sphere.
