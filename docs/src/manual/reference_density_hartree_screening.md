@@ -67,13 +67,19 @@ No neutrality condition is imposed. Both field routes use these defaults:
 
 | Keyword | Default | Check |
 | --- | --- | --- |
-| `representation_atol` | `1e-8` | Represented orbital orthogonality, trace/occupation agreement, and fitted consistency validation. |
+| `representation_atol` | `1e-8` | The occupied orbitals lie in the basis: they are orthonormal there, and no charge is lost. |
 | `density_nonnegativity_atol` | `1e-12` | Small negative roundoff in `q0`, not negative occupations or density clipping. |
 | `symmetry_atol` | `1e-10` | Input `V_IDA` and field-matrix symmetry. |
-| `closure_atol` | `1e-8` | Exact direct-energy and derivative closure. |
+| `closure_atol` | `1e-8` | For an exact field, `Tr(P0 * J0)` equals `(rho0|rho0)`. |
 
-All four tolerances must be finite and nonnegative. The fitted route also
-checks the derivative anchor; these tolerances do not control fit accuracy.
+All four tolerances must be finite and nonnegative. None of them says how good
+a fitted field is.
+
+The call prints a warning if `q0' * V_IDA * q0` differs from `(rho0|rho0)` by more
+than 10 percent. Both are the self-repulsion of the reference density, once from
+`V_IDA` and once from integrals. For a 1s density they agree to about 2 percent even in
+the coarsest bases with `q = 3`. If not, `V_IDA` probably has its functions in another order, or is not divided by
+their integrals. No other check sees this.
 
 The correction is
 
@@ -97,9 +103,10 @@ The signed consistency convention is
 Tr(P0 * J0) - (rho0|rho0).
 ```
 
-The exact route enforces closure. The fitted route reports a finite nonzero
-consistency error rather than rejecting the field solely for that
-approximation.
+For an exact field this number must be zero to within `closure_atol`. For a fitted
+field nothing tests it, because the right value is not known here. It is of first
+order in the error of the fit and is not the error of an energy: for Be₂ it was
+−1.5 mHa, while the energy was wrong by 0.011 mHa.
 
 ## Example And Boundary
 

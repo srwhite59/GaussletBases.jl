@@ -90,16 +90,6 @@
   figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
-- The numerical integrals behind `backend = :numerical_reference` missed Gaussian factors with exponents above about 10⁵:
-  they gave 0 when no point of the grid met the Gaussian. Now each such Gaussian gets a fine enough grid. The reference
-  energy of H in example 29 goes from −0.4911784 to −0.4911747 Ha, and the example takes a fifth of the time.
-- Several functions stop where they used to go on without a word: numerical integrals that are not converged after four
-  halvings of the grid; the inverse square root of an overlap, in
-  angular bases and for residual Gaussians in the older route, when an eigenvalue is close to zero (before, it was
-  raised); and recipes for series of bases, when they contain an entry that nothing reads. For one atom these recipes
-  used to leave out `nesting`.
-- `ordinary_cartesian_projected_gaussian_target` takes two electrons for each orbital by default instead of one, because
-  the Fock matrix that uses them is that of closed shells.
 - Gaussian Coulomb references can run from threaded callers, and concurrent
   angular calls share synchronized point sets, profiles and overlaps.
 - Residual MWG rejects direct base-space injection rather than applying an
@@ -134,8 +124,8 @@
   normalization `(r_q / r_p)^L` recursion. Independent extended-precision regressions cover
   the same discrete quadrature through L = 132 at a 1e-12 relative limit. This does not certify
   continuum quadrature accuracy or remove all Float64 range and cancellation limitations.
-- The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
-  read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 63 Ha instead of 36.
+- The builder of reference densities stops if `lmax` is too small for the number of electrons, its reader stops at a file of
+  another kind, and the screening of a row of H atoms stops if the row is longer than 100 bohr.
 - `cartesian_base_hamiltonian` and the calls like it say what is wrong if a box does not suit the molecule: it is too
   small, too long in one direction, or the nuclei are too far apart for it. Before, the message was that a "path" is "not
   yet wired to a terminal basis".
@@ -152,6 +142,21 @@
   `cartesian_residual_gto_mwg_system`, `memory_limit_gib`, with the value 16 unless you choose another. A call that needs
   more says how much.
 - An unknown or missing entry of `system`, `basis` or `supplement` is named in the error message.
+- `screened_hartree_correction` prints a warning if V gives the reference density a self-repulsion that is more than 10
+  percent from the exact one, as a V does with its functions in another order. Before, nothing looked at V. Two checks
+  that could never fail are gone, and with them the entry `derivative_anchor_error`, which was always zero.
+- The builder of reference densities for Hartree screening stops for an atom with an open shell, such as C or O. Before, it
+  read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 60 Ha instead of 36.
+- The numerical integrals behind `backend = :numerical_reference` missed Gaussian factors with exponents above about 10⁵:
+  they gave 0 when no point of the grid met the Gaussian. Now each such Gaussian gets a fine enough grid. The reference
+  energy of H in example 29 goes from −0.4911784 to −0.4911747 Ha, and the example takes a fifth of the time.
+- Several functions stop where they used to go on without a word: numerical integrals that are not converged after four
+  halvings of the grid; the inverse square root of an overlap, in
+  angular bases and for residual Gaussians in the older route, when an eigenvalue is close to zero (before, it was
+  raised); and recipes for series of bases, when they contain an entry that nothing reads. For one atom these recipes
+  used to leave out `nesting`.
+- `ordinary_cartesian_projected_gaussian_target` takes two electrons for each orbital by default instead of one, because
+  the Fock matrix that uses them is that of closed shells.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,

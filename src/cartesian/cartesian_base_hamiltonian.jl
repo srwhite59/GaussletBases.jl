@@ -1766,6 +1766,10 @@ function _collinear_atomic_fit_screening(system::_CartesianResidualGTOMWGSystem,
         throw(ArgumentError("atomic-fit consumption requires a collinear supplemented system"))
     _validate_cartesian_residual_gto_mwg_system(system.hamiltonian, system.terminal_basis, system.supplement, system.residual)
     z, _ = _collinear_nuclei(z, ones(length(z)))
+    # The energies between the reference densities and the fitted potential use 45 Gaussians for 1/r. Beyond 100 bohr these die out, but
+    # V does not. A row of 50 atoms 3.6 bohr apart would get about 4 mHa too little.
+    last(z) - first(z) <= 100 || throw(ArgumentError(
+        "the row is $(last(z) - first(z)) bohr long. Screening with fitted atoms is right up to 100 bohr only"))
     fit, potential = D._one_electron_h_reference_fits(atomic_supplement, coefficients, occupations; fit_options...)
     compact = D._atomic_reference_coulomb_expansion(:compact)
     expansion = CoulombGaussianExpansion(potential.coefficients, potential.exponents;
