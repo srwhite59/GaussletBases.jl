@@ -113,9 +113,8 @@ function _dense_gaunt_tensor(
 
     for (l1, l2, entries) in gaunt_each_block(table, L)
         for entry in entries
-            alpha = lookup[(l1, entry.m1)]
-            alphap = lookup[(l2, entry.m2)]
-            tensor[alpha, alphap, entry.M + L + 1] = entry.val
+            alpha, alphap = get(lookup, (l1, entry.m1), 0), get(lookup, (l2, entry.m2), 0)
+            alpha == 0 || alphap == 0 || (tensor[alpha, alphap, entry.M + L + 1] = entry.val)
         end
     end
 
@@ -138,7 +137,7 @@ end
     atomic_ida_operators(radial_operators; lmax)
     atomic_ida_operators(radial_operators, channels::YlmChannelSet)
 
-An atom with several electrons, in radial functions times all harmonics up to `lmax`. `radial_operators` comes from
+An atom with several electrons, in radial functions times all harmonics up to `lmax`, or times those in `channels`. `radial_operators` comes from
 [`atomic_operators`](@ref) and must have the same `lmax` or a larger one. The result is what [`uhf_scf`](@ref) and
 [`atomic_ida_two_electron_problem`](@ref) need. It holds
 

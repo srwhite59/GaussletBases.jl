@@ -144,6 +144,42 @@ in this basis:
 
 [`missing_pair_energy`](@ref) computes it from two sets of [`pair_energies`](@ref). Add it to the total energy.
 
+## An atom
+
+For an atom up to neon the library makes everything itself. [`atomic_hartree_fock`](@ref) computes the Hartree–Fock state in a fine basis of radial functions and spherical
+harmonics. [`atomic_gausslet_system`](@ref) makes h and V in a much smaller basis of radial and [angular gausslets](angular_gausslets.md), together with the
+orbitals of that state. This is beryllium with 12 angular functions for each radial one:
+
+```julia
+beryllium = atomic_hartree_fock(4; nup = 2, ndn = 2)
+atom = atomic_gausslet_system(beryllium; spheres = "Ih_12")
+matched = match_hartree_fock(atom)
+println(length(atom.shells), " functions, Hartree-Fock ", round(matched.energy; digits = 6), " Ha")
+
+h, V, up, down = matched.one_body, matched.interaction, matched.up, matched.down
+pairs = [-42.67482 -2.26085; -2.26085 -46.14370] ./ 1000          # in a complete basis: 1s1s, 1s2s and 2s2s
+fit = fit_onsite_pair_correction(h, V, up, down, integral_weights(atom);
+    gausslets = gausslet_range(atom), sites = atom.shells,
+    groups = [(up = [1], down = [1]), (up = [2], down = [2])], references = [pairs[1, 1], pairs[2, 2]])
+println("strengths ", round.(fit.lambdas; digits = 3))
+
+for V2 in (V, fit.correction.interaction)
+    errors = pair_energies(h, V, up, down; corrected = V2).opposite - pairs
+    println("errors in mHa: ", round.(1000 .* (errors[1, 1], errors[1, 2], errors[2, 2]); digits = 3))
+end
+```
+
+It has 194 functions, and Hartree–Fock gives -14.573023 Ha, the energy of the fine basis. The strengths are 0.817 for the core and 0.635 for the valence electrons. Without the
+correction the pairs 1s1s, 1s2s and 2s2s miss their values in a complete basis by 1.144, 0.046 and 0.239 mHa. With it they miss them by 0.000, 0.007 and 0.000 mHa. The pair 1s2s
+was not fitted.
+
+`sites = atom.shells` gives all functions of one shell the same strength. Without it each function has its own share of the core and of the valence electrons.
+
+Leave out `spheres` for the largest basis of the paper, with 834 functions for beryllium and 12, 32 or 72 points on a shell. If the numbers of electrons of the two spins differ,
+one matrix X cannot be right for both. `match_hartree_fock(atom; spherical = true)` makes the choice of the papers for atoms. Lithium shows how much this matters: the strength of
+its 2s electron comes from a pair of only 1.8 mHa, and it is 1.14 with that choice and 0.5 without it, although at the same strength the pairs differ by less than
+1 µHa.
+
 ## The atomic approximation
 
 For a new molecule the pair energies are not known. Those of its atoms are. So each atom is computed alone in the basis of the molecule, and its strengths are fitted

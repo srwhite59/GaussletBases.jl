@@ -18,7 +18,7 @@ distance of their centers. For two s functions of an atom it is close to one ove
 | Is V divided by `w_i w_j`? | Public functions that return V, or its radial part |
 | :--- | :--- |
 | yes: radial functions, harmonics | `multipole_matrix`, `multipole`, `radial_multipole`, `atomic_operators`, `atomic_ida_operators`, `atomic_ida_density_interaction_matrix`, `atomic_ida_two_electron_problem`, `fullida_dense_payload`, `sliced_ham_payload`, `atomic_hamv6_payload`, `angular_benchmark_exact_hamv6_payload` |
-| yes: angular gausslets | `atomic_interaction`, `build_atomic_injected_angular_hf_style_benchmark`, `build_atomic_injected_angular_hfdmrg_hf_adapter`, `build_atomic_injected_angular_hfdmrg_payload`, `build_atomic_injected_angular_small_ed_benchmark`, `build_atomic_fixed_radial_angular_sequence`, `atomic_fixed_radial_angular_level_dense_payload`, `atomic_fixed_radial_legacy_dmrgatom_payload` |
+| yes: angular gausslets | `atomic_interaction`, `atomic_gausslet_system`, `build_atomic_injected_angular_hf_style_benchmark`, `build_atomic_injected_angular_hfdmrg_hf_adapter`, `build_atomic_injected_angular_hfdmrg_payload`, `build_atomic_injected_angular_small_ed_benchmark`, `build_atomic_fixed_radial_angular_sequence`, `atomic_fixed_radial_angular_level_dense_payload`, `atomic_fixed_radial_legacy_dmrgatom_payload` |
 | yes: Cartesian | `cartesian_base_hamiltonian`, `cartesian_residual_gto_mwg_system`, `cartesian_collinear_operators`, `read_cartesian_ida_hamiltonian`, `ordinary_cartesian_product_operators`, `ordinary_cartesian_qiu_white_operators`, `nested_cartesian_operators`, `apply_ordinary_cartesian_corrections`, `ordinary_cartesian_corrected_branch`; in older nested bases `result.pair_sum` from `one_center_atomic_full_parent_fixed_block` and `one_center_atomic_legacy_profile_fixed_block`, `result.fixed_block.pair_sum` from `bond_aligned_diatomic_nested_fixed_block`, `result.packet.pair_sum` from `build_one_center_atomic_full_parent_shell_sequence` and `build_one_center_atomic_legacy_profile_shell_sequence`, and `source.sequence.packet.pair_sum` from `bond_aligned_diatomic_nested_fixed_source` |
 | yes: along a chain; across it V uses the densities of the functions | `sliced_vee`, `sliced_row!` |
 | yes, and the V that you pass in must be divided too | `egoi_density_density_correction`, `egoi_stationary_hamiltonian_correction`, `ordinary_cartesian_egoi_stationary_correction`, `screened_hartree_correction`, `ordinary_cartesian_vee_expectation`; `density_density_restricted_fock` makes a Fock matrix from a divided V |
@@ -44,7 +44,8 @@ a one-electron matrix:
   have the same center and the same widths. (The older functions for two and more atoms copy its V from the nearest gausslet, if you do not
   choose otherwise.) `gausslet_range` says which functions of a Cartesian basis are gausslets.
 - **`integral_weights` gives w** for Cartesian bases and for radial functions. For the function (a, α) of an atom in angular gausslets
-  w is `integral_weights(radial)[a] * sqrt(4pi) * angular_moments(angular, 0)[α]`.
+  w is `integral_weights(radial)[a] * sqrt(4pi) * angular_moments(angular, 0)[α]`. The pair correction needs the integral over the volume
+  instead, with `∫ χ_a r dr` in place of `∫ χ_a dr`, and `integral_weights` of an [`AtomicGaussletSystem`](@ref) gives that one.
 
 ## The approximation
 

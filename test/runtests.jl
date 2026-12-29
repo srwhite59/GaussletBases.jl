@@ -933,7 +933,7 @@ if _test_group_enabled(:published_atoms) || _test_group_enabled(:published_molec
     include(joinpath(@__DIR__, "published", "hartree_fock.jl"))
 end
 if _test_group_enabled(:published_atoms)
-    for paper in ("radial_gausslets", "angular_gausslets", "angular_gausslets_revisited", "beyond_ccsdt")
+    for paper in ("radial_gausslets", "angular_gausslets", "angular_gausslets_revisited", "beyond_ccsdt", "atoms_of_the_pair_correction")
         include(joinpath(@__DIR__, "published", paper * ".jl"))
     end
 end
@@ -997,6 +997,6 @@ end
 
 end
 
-if !_RUN_SLOW_TESTS && any(_test_group_enabled, (:core, :radial, :ida, :cartesian, :misc, :examples, :published_molecules))
+if !_RUN_SLOW_TESTS && any(_test_group_enabled, (:core, :radial, :ida, :cartesian, :misc, :examples, :published_atoms, :published_molecules))
     @info "The longer tests of these groups were left out. GAUSSLETBASES_SLOW_TESTS=1 runs them too."
 end

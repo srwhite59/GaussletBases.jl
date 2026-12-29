@@ -168,12 +168,12 @@ function _open_d_shell(ops::AtomicIDAOperators, density)
 end
 
 """
-    uhf_scf(operators::AtomicIDAOperators; nalpha, nbeta, maxiter=200, damping=0.25, tol=1e-8)
+    uhf_scf(operators::AtomicIDAOperators; nalpha, nbeta, maxiter=200, damping=0.25, tol=1e-8, start=nothing)
 
 Unrestricted Hartree–Fock for an atom with `nalpha` electrons of one spin and `nbeta` of the other. It starts from a round atom, in which
 each shell holds its electrons evenly. In each step it fills the lowest orbitals and keeps the part `damping` of the old densities, or more
 if that gives a lower energy. It stops when the energy and the densities change by less than `tol`. From N on, rounding does not allow a
-`tol` much below 1e-8.
+`tol` much below 1e-8. `start` replaces the round atom by densities of your own, one matrix for each spin.
 
 **Look at `converged` in the result.** The call does not stop with an error if the iteration did not converge. Other fields are
 `energy`, `density_alpha`, `occupied_coefficients_alpha`, `orbital_energies_alpha`, `fock_alpha`, the same with `beta`, and `iterations`.
@@ -197,6 +197,7 @@ function uhf_scf(
     maxiter::Int = 200,
     damping::Real = 0.25,
     tol::Real = 1.0e-8,
+    start = nothing,
 )
     norbitals = size(ops.one_body.hamiltonian, 1)
     nalpha = _validate_occupation_count(norbitals, nalpha, "nalpha")
@@ -205,7 +206,8 @@ function uhf_scf(
     0 <= damping < 1 || throw(ArgumentError("uhf_scf requires 0 <= damping < 1"))
     tol > 0 || throw(ArgumentError("uhf_scf requires tol > 0"))
 
-    density_alpha, density_beta = _initial_uhf_densities(ops, nalpha, nbeta)
+    density_alpha, density_beta = start === nothing ? _initial_uhf_densities(ops, nalpha, nbeta) :
+        (_validate_spin_density(ops, start[1], "start[1]"), _validate_spin_density(ops, start[2], "start[2]"))
     fock_alpha = fock_matrix_alpha(ops, density_alpha, density_beta)
     fock_beta = fock_matrix_beta(ops, density_alpha, density_beta)
     one_body = ops.one_body.hamiltonian

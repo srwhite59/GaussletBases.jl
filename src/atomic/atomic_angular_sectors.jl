@@ -118,9 +118,8 @@ function _gaunt_entries_by_M(
 
     for (l1, l2, entries) in gaunt_each_block(table, L)
         for entry in entries
-            left = lookup[(l1, entry.m1)]
-            right = lookup[(l2, entry.m2)]
-            push!(entries_by_M[entry.M + L + 1], (left, right, entry.val))
+            left, right = get(lookup, (l1, entry.m1), 0), get(lookup, (l2, entry.m2), 0)
+            left == 0 || right == 0 || push!(entries_by_M[entry.M + L + 1], (left, right, entry.val))
         end
     end
 

@@ -136,7 +136,12 @@ function match_hartree_fock(system::_CartesianResidualGTOMWGSystem, reference::E
         h += screened_hartree_delta_one_body(screening)
         constant += screened_hartree_energy_constant(screening)
     end
-    projected = _reference_orbitals(system, reference, shift)
+    return _match_orbitals(h, V, constant, _reference_orbitals(system, reference, shift), energy)
+end
+
+# `projected` holds for each spin the orbitals of the reference in this basis, as they come out of the projection, and their energies.
+# `common_change` makes one X for both spins from the closest orthonormal orbitals and what is missing in their Fock matrices.
+function _match_orbitals(h, V, constant, projected, energy, common_change = _common_change)
     captures = map(((C, _),) -> size(C, 2) == 0 ? 1.0 : minimum(svdvals(C)), projected)
     minimum(captures) > 0.9 || throw(ArgumentError("the basis holds only $(minimum(captures)) of an orbital of the reference: are the nuclei at the same places?"))
     # The closest orthonormal orbitals, and what the Fock matrix of the reference makes of them.
@@ -145,7 +150,7 @@ function match_hartree_fock(system::_CartesianResidualGTOMWGSystem, reference::E
     actions = map(((C, energies), root) -> C * Diagonal(energies) * root, projected, roots)
     actions = map((C, A) -> (L = C' * A; A + C * (_symmetric(L) - L)), orbitals, actions)
     fock = _spin_fock(h, V, orbitals...)
-    change = _common_change(orbitals, map((A, F, C) -> A - F * C, actions, fock, orbitals))
+    change = common_change(orbitals, map((A, F, C) -> A - F * C, actions, fock, orbitals))
     h += change
     up, down = _relax_orbitals(h, V, orbitals...)
     matching_constant = energy - constant - _determinant_energy(h, V, up, down)

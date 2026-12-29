@@ -10,6 +10,9 @@
 - `match_hartree_fock` changes h so that the Hartree–Fock state of a PySCF calculation is also the solution in a gausslet basis. `neutral_atom_screening` takes the
   repulsion of the neutral atoms of a molecule from their Gaussians. `bin/export_pyscf_cartesian_gto.py` writes the energies for this (format version 2) and accepts
   restricted open shells.
+- The atoms of *Beyond CCSD(T)* and of the pair correction, from Li to Ne. `atomic_hartree_fock` computes the Hartree–Fock state in a fine basis, and `atomic_gausslet_system`
+  makes h and V in radial and angular gausslets together with the 1s, 2s and 2p orbitals of that state. `match_hartree_fock`, `integral_weights` and `gausslet_range`
+  accept the result. `uhf_scf` can begin with densities of your own (`start`), and `atomic_ida_operators` accepts a part of the harmonics of one l.
 - `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` take two unlike nuclei, such as those of LiH. Each nucleus
   has its own spacing and its own Gaussian set. Only `q` is needed now: the spacings and the size of the box have usual values.
   New settings are `padding` (how far the box reaches beyond the nuclei), `keep_within` (gausslets farther than this from all nuclei
