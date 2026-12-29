@@ -283,8 +283,8 @@ end
     recipe = (; ns = 5, core_spacing = 0.3, radius = 4.0, nesting = :wl)
     @test GaussletBases._plb_basis_spec(recipe) == recipe
     @test_throws ArgumentError GaussletBases._plb_basis_spec(merge(recipe, (; tail_spcing = 2.8)))
-    # A midpoint sum that never settles.
-    @test_throws ArgumentError GaussletBases._refine_until_converged((x, w) -> ([Float64(length(x))],), (0.0, 1.0), 0.1, "count of points")
+    # A sum that never settles.
+    @test_throws ArgumentError GaussletBases._converged_integrals((x, w) -> ([Float64(length(x))],), [(0.0, 1.0, 0.1)], "count of points")
 end
 
 @testset "Numerical integrals with narrow Gaussians" begin
@@ -294,9 +294,34 @@ end
     for (integrals, options) in ((GaussletBases._primitive_gaussian_factor_matrices, (; center = 0.123)),
             (GaussletBases._primitive_pair_gaussian_factor_matrices, (;)))
         exact = integrals(set, analytic; exponents, options...)
-        summed = @test_logs (:warn,) integrals(set, numerical; exponents, options...)
+        summed = integrals(set, numerical; exponents, options...)
         @test all(maximum(abs, a - b) <= 1.0e-12 * maximum(abs, a) for (a, b) in zip(exact, summed))
     end
+end
+
+@testset "Numerical integrals on the half line" begin
+    # Two Gaussians cut off at 0 and one x-Gaussian, against the formulas. Integral of x^n exp(-p (x - c)^2) for x > 0.
+    shapes = [(1.0, 0.0), (0.3, 0.4)]
+    moment(p, c) = sqrt(pi / p) / 2 * GaussletBases._erfc(-sqrt(p) * c)
+    set = PrimitiveSet1D([[HalfLineGaussian(center = c, width = w) for (w, c) in shapes]; XGaussian(alpha = 0.05)])
+    exact = zeros(3, 3)
+    for (i, (v, a)) in pairs(shapes), (j, (w, b)) in pairs(shapes)
+        p = (1 / v^2 + 1 / w^2) / 2
+        c = (a / v^2 + b / w^2) / 2p
+        exact[i, j] = exp(-(a - b)^2 / (2 * (v^2 + w^2))) * moment(p, c)
+    end
+    for (i, (w, c)) in pairs(shapes)
+        p = (1 / w^2 + 1 / 0.05^2) / 2
+        q = c / w^2 / 2p
+        exact[i, 3] = exact[3, i] = exp(-c^2 / (2 * w^2) + p * q^2) * (exp(-p * q^2) / 2p + q * moment(p, q))
+    end
+    exact[3, 3] = sqrt(pi) * 0.05^3 / 4
+    @test overlap_matrix(set) ≈ exact atol = 1.0e-14
+    # The kinetic matrix of a radial basis, against the one from the radial quadrature.
+    radial = build_basis(RadialBasisSpec(:G10; rmax = 30.0, mapping = AsinhMapping(c = 0.01, s = 0.2),
+        reference_spacing = 1.0, tails = 6, odd_even_kmax = 6, xgaussians = recommended_xgaussians(2)))
+    kinetic = basis_representation(radial; operators = (:kinetic,)).basis_matrices.kinetic
+    @test kinetic ≈ atomic_operators(radial, radial_quadrature(radial); Z = 10.0, lmax = 0).kinetic rtol = 1.0e-12
 end
 
 @testset "REPL displays" begin

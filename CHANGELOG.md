@@ -50,10 +50,10 @@
   both stopped with an error, and now work.
 - 1/r is a sum of 135 Gaussians everywhere unless you choose another. Before, the functions for atoms and molecules on
   Cartesian products took 45. With 45 the lowest pair of electrons comes out too high, by 0.02 mHa in C, 0.16 mHa in Ne and
-  5.4 mHa in Cr. To repeat an older run, set `coulomb_accuracy = :compact` in `basis`, or pass
-  `expansion = coulomb_gaussian_expansion(doacc = false)` to every call that takes `expansion`. The older functions for atoms
-  and for two atoms stop if the calls differ. A whole build takes 1.7 to 1.9 times as long. The energies of reference
-  densities keep 45.
+  5.4 mHa in Cr. To repeat an older run, set `coulomb_accuracy = :compact` in `basis` or for
+  `bin/cartesian_ham_builder.jl`, which has this new input, or pass `expansion = coulomb_gaussian_expansion(doacc = false)` to
+  every call that takes `expansion`. The older functions for atoms and for two atoms stop if the calls differ. A whole build
+  takes 1.7 to 1.9 times as long. The energies of reference densities keep 45.
 - The lattice and the box of a molecule are measured from the middle between its outer nuclei, no longer from the origin. A
   molecule with its middle at the origin keeps every number. One that was moved along its axis had a box too short on one
   side: H₂ at R = 4 bohr lost 32 of 1,253 functions when moved by 2 bohr, and 1.3 mHa of its Hartree–Fock energy. A row
@@ -73,8 +73,10 @@
 - `ordinary_cartesian_ida_operators`, its result `OrdinaryCartesianIDAOperators` and the examples 26 to 28 and 33 to 37. This
   older product grid took the kinetic energy without the overlaps along the other two axes, so energies were wrong unless the
   functions were orthonormal. `cartesian_base_hamiltonian` gives H and V of an atom or a molecule of two equal atoms. With
-  Gaussians on each axis (`hybrid_mapped_ordinary_basis`) the energies were right. Use `cartesian_residual_gto_mwg_system`
-  or `ordinary_cartesian_qiu_white_operators` instead. Version 0.2.1 repeats old runs.
+  Gaussians on each axis (`hybrid_mapped_ordinary_basis`) the energy of one electron was right, but not the repulsion
+  between electrons. For the 1s pair of He, with 11 gausslets on each axis, it was 1.14 to 1.33 Ha instead of 1.25, and
+  with cc-pVQZ and the default choice millions of Ha. Use `cartesian_residual_gto_mwg_system` or
+  `ordinary_cartesian_qiu_white_operators` instead. Version 0.2.1 repeats old runs.
 - The choice `source_span = :mapped_comx`, another set of polynomials for the sides of a shell. It could not reproduce a
   constant function, because it left out the integrals of the gausslets. `source_span = :ordinary` is still accepted, and
   version 0.2.1 repeats old runs with the other choice.
@@ -90,12 +92,6 @@
   figures. Three comparisons for angular gausslets that used values of an older version now use independent ones.
 
 ### Fixed
-- `basis_representation`, `cross_overlap` and `gto_overlap_matrix` also work for the operators of
-  `ordinary_cartesian_qiu_white_operators` without residual Gaussians. Before, they stopped with an error.
-- `transfer_orbitals` says how much of the orbitals the target basis holds: `result.diagnostics.kept_norm` is 1 if nothing
-  is lost. Before, it made orbitals orthonormal again without a word about their loss. The number replaces six entries of
-  `CartesianBasisTransferDiagnostics`, four of which were always zero or not a number.
-- With Julia 1.13 the installation no longer warns about the version of the package SHA.
 - Gaussian Coulomb references can run from threaded callers, and concurrent
   angular calls share synchronized point sets, profiles and overlaps.
 - Residual MWG rejects direct base-space injection rather than applying an
@@ -155,14 +151,22 @@
   read the density along one axis and took it as spherical, which gave C a self-repulsion of up to 60 Ha instead of 36.
 - The numerical integrals behind `backend = :numerical_reference` missed Gaussian factors with exponents above about 10⁵:
   they gave 0 when no point of the grid met the Gaussian. Now each such Gaussian gets a fine enough grid. The reference
-  energy of H in example 29 goes from −0.4911784 to −0.4911747 Ha, and the example takes a fifth of the time.
-- Several functions stop where they used to go on without a word: numerical integrals that are not converged after four
-  halvings of the grid; the inverse square root of an overlap, in
+  energy of H in example 29 goes from −0.4911784 to −0.4911747 Ha, and the example takes a twentieth of the time.
+- `basis_representation` of a normal radial basis needs seconds and 1 GB. Before, it asked for up to 52 GB, and its
+  integrals on the half line were correct only to about 10⁻⁶.
+- Several functions stop where they used to go on without a word: numerical integrals that are not converged on the
+  finest grid; the inverse square root of an overlap, in
   angular bases and for residual Gaussians in the older route, when an eigenvalue is close to zero (before, it was
   raised); and recipes for series of bases, when they contain an entry that nothing reads. For one atom these recipes
   used to leave out `nesting`.
 - `ordinary_cartesian_projected_gaussian_target` takes two electrons for each orbital by default instead of one, because
   the Fock matrix that uses them is that of closed shells.
+- `transfer_orbitals` says how much of the orbitals the target basis holds: `result.diagnostics.kept_norm` is 1 if nothing
+  is lost. Before, it made orbitals orthonormal again without a word about their loss. The number replaces six entries of
+  `CartesianBasisTransferDiagnostics`, four of which were always zero or not a number.
+- With Julia 1.13 the installation no longer warns about the version of the package SHA.
+- `basis_representation`, `cross_overlap` and `gto_overlap_matrix` also work for the operators of
+  `ordinary_cartesian_qiu_white_operators` without residual Gaussians. Before, they stopped with an error.
 
 ### Changed (numerics of default angular builds)
 - The shell-local angular IDA interaction (`build_atomic_injected_angular_hfdmrg_payload`,

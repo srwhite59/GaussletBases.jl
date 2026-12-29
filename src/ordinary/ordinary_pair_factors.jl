@@ -76,34 +76,28 @@ function _primitive_pair_gaussian_factor_matrices(
     set::PrimitiveSet1D,
     ::_NumericalPrimitiveMatrixBackend;
     exponents::AbstractVector{<:Real},
-    h = nothing,
 )
-    isempty(exponents) && return Matrix{Float64}[]
     all(exponent -> exponent >= 0.0, exponents) ||
         throw(ArgumentError("pair-factor exponents must be >= 0"))
-    _red_alert_numerical_quadrature("primitive pair-factor matrices", set;
-        detail = (; exponent_count = length(exponents), requested_h = h))
-    bounds = _primitive_set_bounds(set)
-    start = isnothing(h) ? _primitive_matrix_start_h(set) : h
-    # One grid for x and x' is fine enough for a Gaussian that is wider than its spacing.
-    wide = findall(exponent -> 0.5 / sqrt(exponent) >= start, exponents)
-    matrices = Vector{Matrix{Float64}}(undef, length(exponents))
-    matrices[wide] = _refine_until_converged(bounds, start, "pair-factor matrix") do points, weights
-        weighted_values = weights .* _primitive_sample_matrix(set, points)
-        [_symmetrize_primitive_matrix(transpose(weighted_values) *
-            (exp.(-exponent .* (points .- transpose(points)) .^ 2) * weighted_values)) for exponent in exponents[wide]]
-    end
-    # For a narrow one, x' = x + t with a fine grid for t.
-    for index in setdiff(eachindex(exponents), wide)
-        exponent = exponents[index]
-        matrices[index] = only(_refine_until_converged(bounds, start, "pair-factor matrix") do points, weights
+    extents = _primitive_extents(set)
+    lower, upper = minimum(first, extents), maximum(extent -> extent[2], extents)
+    narrowest = minimum(last, extents)
+    return map(exponents) do exponent
+        width = 1 / sqrt(2exponent)
+        # The same points for x and x', on panels that are fine enough for the Gaussian too. For one that is narrower than all
+        # functions, x' = x + t with its own points for t.
+        grid = width > narrowest ? [extents; (lower, upper, width)] : extents
+        only(_converged_integrals(grid, "pair-factor matrix") do points, weights
             weighted_values = weights .* _primitive_sample_matrix(set, points)
-            shifts, shift_weights = _make_midpoint_grid(-7 / sqrt(exponent), 7 / sqrt(exponent), 0.5 / sqrt(exponent))
-            partner = sum(w * exp(-exponent * t^2) .* _primitive_sample_matrix(set, points .+ t) for (t, w) in zip(shifts, shift_weights))
+            partner = if width > narrowest
+                exp.(-exponent .* (points .- transpose(points)) .^ 2) * weighted_values
+            else
+                shifts, shift_weights = _make_midpoint_grid(-10width, 10width, 0.55width)
+                sum(w * exp(-exponent * t^2) .* _primitive_sample_matrix(set, points .+ t) for (t, w) in zip(shifts, shift_weights))
+            end
             (_symmetrize_primitive_matrix(transpose(weighted_values) * partner),)
         end)
     end
-    return matrices
 end
 
 function _pair_gaussian_factor_matrices(
