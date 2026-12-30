@@ -68,7 +68,7 @@ The approximation that gives V two indices: the integral over two functions, div
 
     V_ab = ∫∫ χ_a(r) K_L(r, r′) χ_b(r′) dr dr′ / (∫ χ_a dr ∫ χ_b dr),
 
-with the radial part K_L of 1/|r − r′| for each L: the smaller radius to the power L, divided by the larger one to the power L + 1.
+with the radial part `K_L` of 1/|r − r′| for each L: the smaller radius to the power L, divided by the larger one to the power L + 1.
 
 It is the only one in the library, so you never have to name it.
 """

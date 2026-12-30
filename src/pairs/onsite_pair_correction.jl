@@ -7,8 +7,8 @@ const _ONSITE_CONSTANT = 32 * (sqrt(2.0) - 1) / (3pi)
 """
     onsite_shift(V, weights; gausslets)
 
-The change of V_ii for the strength λ = 1, in hartree: `b_i = -κ / (w_i² V_ii³)` with `κ = 32(√2 - 1)/(3π)`. `weights` holds the integrals
-w_i of the functions, from [`integral_weights`](@ref), and V is [already divided by them](@ref "Is V divided by the integrals?").
+The change of `V_ii` for the strength λ = 1, in hartree: `b_i = -κ / (w_i² V_ii³)` with `κ = 32(√2 - 1)/(3π)`. `weights` holds the integrals
+`w_i` of the functions, from [`integral_weights`](@ref), and V is [already divided by them](@ref "Is V divided by the integrals?").
 `gausslets` are the numbers of the gausslets, from [`gausslet_range`](@ref). The other functions get 0, because the formula does not hold for added Gaussians.
 """
 function onsite_shift(V::AbstractMatrix{<:Real}, weights::AbstractVector{<:Real}; gausslets)
@@ -85,8 +85,8 @@ end
 The result of [`onsite_pair_correction`](@ref):
 
 - `interaction`: V with the corrected diagonal;
-- `shifts`: what was added to V_ii;
-- `set_to_zero`: the functions whose corrected V_ii would be negative. It is 0 there.
+- `shifts`: what was added to `V_ii`;
+- `set_to_zero`: the functions whose corrected `V_ii` would be negative. It is 0 there.
 """
 struct OnsitePairCorrection
     interaction::Matrix{Float64}
@@ -100,10 +100,10 @@ Base.show(io::IO, c::OnsitePairCorrection) = print(io, "OnsitePairCorrection(", 
 """
     onsite_pair_correction(V, shifts)
 
-V with `V_ii + d_i` on the diagonal, as an [`OnsitePairCorrection`](@ref). `shifts` holds the d_i, usually `(f * λ) .* b` with f from
+V with `V_ii + d_i` on the diagonal, as an [`OnsitePairCorrection`](@ref). `shifts` holds the `d_i`, usually `(f * λ) .* b` with f from
 [`group_fractions`](@ref) and b from [`onsite_shift`](@ref).
 
-Far from the nuclei the gausslets are wide and V_ii is small. There `V_ii + d_i` can come out negative, and two electrons would be bound
+Far from the nuclei the gausslets are wide and `V_ii` is small. There `V_ii + d_i` can come out negative, and two electrons would be bound
 where there is no nucleus. So it is set to 0 there. For the same reason the call stops if V has a negative element in such a row.
 """
 function onsite_pair_correction(V::AbstractMatrix{<:Real}, shifts::AbstractVector{<:Real})

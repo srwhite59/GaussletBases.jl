@@ -95,7 +95,7 @@ The result of [`match_hartree_fock`](@ref):
 - `constant`: the nuclear repulsion and the constants of the changes, in hartree. Add it to every energy of the electrons;
 - `up` and `down`: the occupied Hartree–Fock orbitals of the two spins, in columns, the lowest first;
 - `energy`: their energy with `constant`, which is that of the reference;
-- `matching`: the part X of the change of h, and `matching_constant`: the part C_HF of the constant;
+- `matching`: the part X of the change of h, and `matching_constant`: the part `C_HF` of the constant;
 - `captures`: the smallest norm that a normalized reference orbital keeps in this basis, for each spin. It should be close to 1.
 """
 struct MatchedHamiltonian

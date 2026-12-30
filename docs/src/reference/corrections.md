@@ -20,7 +20,7 @@ FittedReferenceHartreeField
 ## The pair correction
 
 Two electrons on the same gausslet cannot avoid each other within it. So the energy of a pair comes out too high in a coarse basis. The correction
-lowers V_ii so that a few pairs get the energy that they have in a complete basis. The manual page [The pair correction](../manual/pair_correction.md)
+lowers `V_ii` so that a few pairs get the energy that they have in a complete basis. The manual page [The pair correction](../manual/pair_correction.md)
 shows how.
 
 First h is matched to an accurate Hartree–Fock calculation:
