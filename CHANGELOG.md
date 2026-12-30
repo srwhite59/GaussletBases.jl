@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- The website has a page with [corrections to published papers](docs/src/errata.md). The first one is the energy of the beryllium atom in *Angular gausslets*.
 - `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` take two unlike nuclei, such as those of LiH. Each nucleus
   has its own spacing and its own Gaussian set. Only `q` is needed now, also for a row of atoms with `cartesian_collinear_working_basis`:
   the spacings and the size of the box have usual values.

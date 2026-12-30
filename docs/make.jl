@@ -24,6 +24,7 @@ makedocs(
             "Orbitals from PySCF" => "manual/external_cartesian_gto_transfer.md",
         ],
         "The papers" => "papers.md",
+        "Corrections to the papers" => "errata.md",
         "Examples" => "examples.md",
         "How it works" => [
             "Overview" => "algorithms/index.md",
