@@ -306,7 +306,7 @@ Base.show(io::IO, p::PairEnergies) = print(io, "PairEnergies(opposite spins ", s
 
 function _check_symmetric(name, A)
     eltype(A) <: Real && all(isfinite, A) || throw(ArgumentError("$name must hold finite real numbers"))
-    issymmetric(A) || maximum(abs, A - A') <= 1.0e-10 * maximum(abs, A) || throw(ArgumentError("$name must be symmetric"))
+    issymmetric(A) || eltype(A) <: AbstractFloat && maximum(abs, A - A') <= 1.0e-10 * maximum(abs, A) || throw(ArgumentError("$name must be symmetric"))
 end
 
 function _check_pair_input(h, V, up, down)
@@ -334,6 +334,9 @@ nothing in common with this one, such as a state of another symmetry.
 
 `corrected` is the V of an [`onsite_pair_correction`](@ref), or another symmetric matrix for the same purpose. It acts between the two electrons of the pair only. The field of the others
 and the energy from which the gain is counted keep V.
+
+`tol` is the residual in hartree at which the search for a state stops. The energy is then closer than that to an exact one, usually by far. If two states of a pair
+lie as close together as `tol`, take a smaller value.
 """
 function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-6, maxiter::Integer = 100)
     orbitals = _check_pair_input(h, V, up, down)
@@ -413,7 +416,8 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
         for group in set for part in (group, _others(group)) for (spin, name) in ((1, :up), (2, :down)))
     fractions = group_fractions(reduce(hcat, vec.(occupation.(sets))); sites)
     problems = [[_pair(h, V, orbitals, (1, a), (2, c)) for group in set for a in group.up for c in group.down] for set in sets]
-    solve(pair, corrected, x) = _solve(pair, corrected; start = x, tol = 1.0e-6, maxiter = 100)
+    accuracy = clamp(tol, 1.0e-9, 1.0e-6)           # the residual: an energy is never farther than that from an exact one, and rounding limits it
+    solve(pair, corrected, x) = _solve(pair, corrected; start = x, tol = accuracy, maxiter = 100)
     plain = [[solve(pair, V, pair.start).amplitude for pair in set] for set in problems]
     amplitudes = deepcopy(plain)
 
@@ -434,12 +438,13 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
             # Each step began with the state of the last one. Another state can be lower by now, so the pairs start once more from their Hartree-Fock orbitals.
             fresh = [[solve(pair, correction.interaction, pair.start) for pair in set] for set in problems]
             again = [sum(result.energy - pair.start_energy for (result, pair) in zip(results, set)) for (results, set) in zip(fresh, problems)]
-            maximum(abs, again - sums) < max(10 * tol, 1.0e-8) || throw(ErrorException("with λ = $lambdas a pair has two states of nearly the same energy, and the fit " *
-                "followed the wrong one: the sums are $again Ha and not $references. The correction is too strong for this basis, or a reference energy is wrong"))
+            all(abs.(again - references) .<= tol .+ accuracy .* length.(problems)) || throw(ErrorException("with λ = $lambdas the pairs reach the references " *
+                "$references Ha, but not if they start from their Hartree–Fock orbitals: then the sums are $again Ha. A pair has two states of nearly the same energy. " *
+                "The correction is too strong for this basis, or a reference energy is wrong"))
             kept = minimum(dot(x, result.amplitude)^2 for (one, two) in zip(plain, fresh) for (x, result) in zip(one, two))
             kept > 0.9 || throw(ErrorException("with λ = $lambdas a corrected pair holds only $kept of the uncorrected one. " *
                 "The correction is too strong for this basis, or a reference energy is wrong"))
-            cond(slopes) < 1.0e8 || @warn "The strengths λ = $lambdas are poorly determined: other values give nearly the same " *
+            cond(slopes) < 1.0e8 || @warn "The strengths λ = $lambdas may be poorly determined: other values give nearly the same " *
                 "pair energies. Groups that have the same share on every gausslet belong together in one list"
             all(>=(0), lambdas) || @warn "A strength of the pair correction is negative: λ = $lambdas. Do the references belong to the groups, and in the right order?"
             return (; lambdas, correction, kept)

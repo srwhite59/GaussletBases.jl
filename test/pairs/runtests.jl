@@ -117,15 +117,28 @@ end
     # Two groups with the same share on every function: only the sum of their strengths can be found.
     two = three[:, 1:2]
     same = pair_energies(h, V, two, two; corrected = onsite_pair_correction(V, 0.03 .* b).interaction).opposite
-    @test_logs (:warn, r"poorly determined") fit_onsite_pair_correction(h, V, two, two, weights; groups = [(up = [1], down = [1]), (up = [2], down = [2])],
+    @test_logs (:warn, r"may be poorly determined") fit_onsite_pair_correction(h, V, two, two, weights; groups = [(up = [1], down = [1]), (up = [2], down = [2])],
         references = [same[1, 1], same[2, 2]], gausslets = 1:6, sites = ones(Int, 7), start = [0.03, 0.03])
 
-    # Two sites, where the correction brings another state of the pair just below the first. The two hardly mix, so a fit that goes on from its last state misses the lower one.
-    dimer, repulsion = [-0.52 -2.0e-7; -2.0e-7 0.0], [0.6 0.06; 0.06 0.4]
-    c = sqrt.([43 / 44; 1 / 44;;])                                       # the Hartree-Fock orbital
-    unit = onsite_shift(repulsion, ones(2); gausslets = 1:2)
-    @test_throws "followed the wrong one" fit_onsite_pair_correction(dimer, repulsion, c, c, sqrt.(-unit ./ 0.04); gausslets = 1:2, groups = [(up = [1], down = [1])],
-        references = [only(pair_energies(dimer, repulsion, c, c).opposite)])
+    # Two sites and two states of the pair that hardly mix. A strength of 1 makes `shift` of V_ii.
+    exact(h, W, V, c) = eigmin(Symmetric(kron(h, I(2)) + kron(I(2), h) + Diagonal(vec(W)))) - 2 * dot(c, h, c) - dot(c .^ 2, V, c .^ 2)
+    function two_sites(h, V, c, shift, target; start = 1.0)
+        weights = sqrt.(-onsite_shift(V, ones(2); gausslets = 1:2) ./ shift)
+        fit = fit_onsite_pair_correction(h, V, c, c, weights; gausslets = 1:2, groups = [(up = [1], down = [1])], references = [target], start = [start])
+        return exact(h, fit.correction.interaction, V, c)
+    end
+    # Equal sites and a correction of some microhartree.
+    h2, V2, c2 = [0.0 -1.5e-6; -1.5e-6 0.0], [0.6000044 0.6; 0.6 0.6000044], sqrt.([0.5; 0.5;;])
+    for shift in (2.6e-6, 1.8e-6)
+        target = exact(h2, V2 - shift * I, V2, c2)
+        @test two_sites(h2, V2, c2, shift, target; start = 0.9) ≈ target atol = 2.0e-8
+    end
+    # Here the correction brings the second state just below the first. The fit finds it, or, if the two mix too little, it stops.
+    h2, V2, c2 = [-0.52 -2.0e-7; -2.0e-7 0.0], [0.6 0.06; 0.06 0.4], sqrt.([43 / 44; 1 / 44;;])
+    target = exact(h2, V2, V2, c2)
+    @test two_sites(h2, V2, c2, 0.04, target) ≈ target atol = 2.0e-8
+    h2[1, 2] = h2[2, 1] = -1.0e-9
+    @test_throws "not if they start from their Hartree–Fock orbitals" two_sites(h2, V2, c2, 0.04, exact(h2, V2, V2, c2))
 
     @test_throws "h must be symmetric" pair_energies(h + [i == 1 && j == 2 for i in 1:7, j in 1:7], V, down, down)
     @test_throws "corrected must be symmetric" pair_energies(h, V, down, down; corrected = V + [i == 1 && j == 2 for i in 1:7, j in 1:7])
