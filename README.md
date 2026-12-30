@@ -84,9 +84,6 @@ To change the library, read its [goals](GOALS.md), the [rules](AGENTS.md) and th
 
 ## Acknowledgments
 
-This repository draws on the author's substantial collection of earlier Julia
-modules. Work on the repository itself, as a complete rewrite and
-consolidation, began on March 12, 2026. It was made public on March 19, 2026,
-with development accelerated substantially by OpenAI Codex-style interactive
-coding assistance. Scientific direction, design choices, and final review
-remain author-driven.
+This library grew out of earlier Julia modules by Steven R. White. The rewrite began on March 12, 2026, and has been public since March 19, 2026.
+The methods are his and his coauthors', and he decides on the direction of the library and on each release. Agents write and check most of the
+code: OpenAI's Codex, Anthropic's Claude and Google's Gemini.
