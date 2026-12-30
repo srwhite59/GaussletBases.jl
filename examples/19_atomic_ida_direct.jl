@@ -11,7 +11,7 @@ function dense_direct_reference(ops::AtomicIDAOperators, density::AbstractMatrix
 
     for left_radial in 1:radial_dim, left_channel in 1:nchannels, right_channel in 1:nchannels
         total = 0.0
-        for right_radial in 1:radial_dim, L in 0:2lmax, beta in 1:nchannels, betap in 1:nchannels
+        for right_radial in 1:radial_dim, L in 0:2maximum(channel.l for channel in ops.one_body.channels), beta in 1:nchannels, betap in 1:nchannels
             density_value = density[orbital_index(beta, right_radial), orbital_index(betap, right_radial)]
             total += radial_multipole(ops, L)[left_radial, right_radial] *
                      angular_kernel(ops, L)[left_channel, right_channel, beta, betap] *

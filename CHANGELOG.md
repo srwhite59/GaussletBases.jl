@@ -8,8 +8,10 @@
   and `contract_primitive_matrix(basis, Diagonal(d))`.
 - Use the results of the basis, operator, geometry, projection, correction and angular builders directly.
   Their internal types and intermediate steps no longer enter the caller's namespace.
-  Use `mapped_ordinary_one_body_operators(basis)`, `centers(basis)` and `integral_weights(basis)` for a stretched row, and
-  `one_center_atomic_legacy_profile_fixed_block` for an older atomic block. For hydrogen see examples 24 and 25.
+  For a stretched row, `mapped_ordinary_one_body_operators(basis; backend = :auto)` has the matrices of `mapped_pgdg_localized`, and
+  `backend = :pgdg_experimental` those of `mapped_pgdg_prototype`. The centers and weights of these functions are not public any more. Those
+  from `centers(basis)` and `integral_weights(basis)` belong to the row itself and differ a little.
+  Use `one_center_atomic_legacy_profile_fixed_block` for an older atomic block. For hydrogen see examples 24 and 25.
   For two opposite spins in a normalized real orbital c, its repulsion is `dot(c.^2, V, c.^2)`.
 - Replace `gto_occupancy_matrix` with `B * Diagonal(weights) * B'` for `B` from `gto_overlap_matrix`.
   Where the weights were left at `:uniform`, this is `B * B'`.
@@ -44,8 +46,8 @@
   `atomic_fixed_radial_angular_level_dense_payload`. The file format differs.
 
 ### Numbers
-- What ran before and still runs gives the same numbers. A replacement that adds in another order can differ in the last digits.
-- An atomic basis without any shell around its core stopped with a message. Now it is built, and its shell counts are 0.
+- A call that worked in 0.4.0 and is still there gives the same numbers. A replacement can add in another order and differ in the last digits.
+- `one_center_atomic_nested_structure_diagnostics` stopped for an atomic basis without any shell around its core. Now it returns counts of 0.
 
 ### All 108 names that are no longer public
 - These 39 are still in the library, for its own use. `GaussletBases.` before the name reaches them, but they can change without notice:

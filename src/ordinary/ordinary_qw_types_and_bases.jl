@@ -376,7 +376,8 @@ end
 
 A full lattice of gausslets for two equal nuclei, `bond_length` bohr apart on the axis `bond_axis` and symmetric about the origin.
 
-`core_spacing` is the distance between neighbors at a nucleus and `tail_spacing` the one far away. The lattice reaches at least to
+`core_spacing` is about the distance between neighbors at a nucleus and `tail_spacing` about the one far away, for `reference_spacing = 1`,
+which multiplies both. The real distances at a nucleus can be some percent larger. The lattice reaches at least to
 `xmax_parallel` along the bond and to `xmax_transverse` across it, both from the origin. All lengths are in bohr.
 For new work use [`cartesian_base_hamiltonian`](@ref), which needs far fewer functions.
 """

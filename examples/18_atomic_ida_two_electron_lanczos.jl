@@ -24,7 +24,7 @@ result.converged || error("the Lanczos iteration did not converge; allow more st
 s_functions = findall(orbital -> orbital.channel.l == 0, orbitals(ida))
 s_energy = ground_state_energy(atomic_ida_two_electron_problem(ida; orbital_indices = s_functions))
 
-println("Helium with two electrons, solved exactly in a small basis")
+println("Helium in a small basis: the lowest state of both electrons for this h and V")
 println("harmonics: ", ida.one_body.channels)
 println("radial functions for each harmonic: ", length(rb))
 println("spatial orbitals: ", length(orbitals(problem)))
