@@ -337,10 +337,11 @@ end
     @test hydrogen.energy ≈ -0.5 atol = 1.0e-9
     @test match_hartree_fock(atomic_gausslet_system(hydrogen; spheres = "Ih_12")).energy == hydrogen.energy
     # Three electrons of one spin, one of them in a p orbital: here the matching needs several steps, and the other spin stays empty.
-    lithium = atomic_hartree_fock(3; nup = 3, ndn = 0)
-    matched = match_hartree_fock(atomic_gausslet_system(lithium; spheres = "Ih_12"))
-    @test matched.energy ≈ lithium.energy atol = 1.0e-9
-    @test size(matched.down, 2) == 0 && matched.up' * matched.up ≈ I
+    radial = build_paper_parity_radial_basis(; rmax = 15.0, mapping = AsinhMapping(c = 1.6 / 3, s = 0.8))
+    matched = match_hartree_fock(atomic_gausslet_system(atomic_hartree_fock(3; nup = 3, ndn = 0, lmax = 3, radial); spheres = "Ih_12"))
+    fock, C = GaussletBases._spin_fock(matched.one_body, matched.interaction, matched.up, matched.down)[1], matched.up
+    @test size(matched.down, 2) == 0 && C' * C ≈ I && norm(fock * C - C * (C' * fock * C)) < 1.0e-8
+    @test eigvals(Symmetric(C' * fock * C)) ≈ eigvals(Symmetric(fock))[1:3] atol = 1.0e-9
 
     @test_throws "only the shells 1s, 2s and 2p" atomic_hartree_fock(11; nup = 6, ndn = 5)
     @test_throws "not more down" atomic_hartree_fock(4; nup = 1, ndn = 3)
