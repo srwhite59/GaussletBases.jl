@@ -5,13 +5,13 @@
 const _ONSITE_CONSTANT = 32 * (sqrt(2.0) - 1) / (3pi)
 
 """
-    onsite_shift(V, weights; gausslets = eachindex(weights))
+    onsite_shift(V, weights; gausslets)
 
 The change of V_ii for the strength λ = 1, in hartree: `b_i = -κ / (w_i² V_ii³)` with `κ = 32(√2 - 1)/(3π)`. `weights` holds the integrals
 w_i of the functions, from [`integral_weights`](@ref), and V is [already divided by them](@ref "Is V divided by the integrals?").
-`gausslets` are the numbers of the gausslets, from [`gausslet_range`](@ref). The other functions get 0.
+`gausslets` are the numbers of the gausslets, from [`gausslet_range`](@ref). The other functions get 0, because the formula does not hold for added Gaussians.
 """
-function onsite_shift(V::AbstractMatrix{<:Real}, weights::AbstractVector{<:Real}; gausslets = eachindex(weights))
+function onsite_shift(V::AbstractMatrix{<:Real}, weights::AbstractVector{<:Real}; gausslets)
     size(V) == (length(weights), length(weights)) || throw(DimensionMismatch("V is $(size(V)), but there are $(length(weights)) weights"))
     b = zeros(length(weights))
     for i in gausslets
@@ -349,12 +349,19 @@ What the pairs of `energies` still lack in all, compared with those of `referenc
 """
 missing_pair_energy(reference::PairEnergies, energies::PairEnergies) =
     sum(sum(getfield(reference, name) - getfield(energies, name)) for name in fieldnames(PairEnergies))
-missing_pair_energy(atom::NamedTuple, energies::PairEnergies) = atom.opposite + atom.parallel - sum(sum, (energies.opposite, energies.up, energies.down))
+function missing_pair_energy(atom::NamedTuple, energies::PairEnergies)
+    counted(opposite) = sum(pair.count for pair in atom.pairs if (pair.spins == :opposite) == opposite; init = 0)
+    nup, ndn = size(energies.opposite)
+    theirs, ours = (counted(true), counted(false)), (nup * ndn, nup * (nup - 1) ÷ 2 + ndn * (ndn - 1) ÷ 2)
+    theirs == ours || throw(DimensionMismatch("the atom has $(theirs[1]) pairs with opposite and $(theirs[2]) with parallel spins, " *
+        "but `energies` has $(ours[1]) and $(ours[2])"))
+    return atom.opposite + atom.parallel - sum(sum, (energies.opposite, energies.up, energies.down))
+end
 
 _others(group) = get(group, :others, (up = Int[], down = Int[]))
 
 """
-    fit_onsite_pair_correction(h, V, up, down, weights; groups, references, gausslets = eachindex(weights), sites = nothing,
+    fit_onsite_pair_correction(h, V, up, down, weights; groups, references, gausslets, sites = nothing,
                                start = ones(length(groups)), tol = 1e-8)
 
 The strengths λ for which chosen pairs have given energies.
@@ -375,7 +382,7 @@ The result has the fields `lambdas`, `correction` (an [`OnsitePairCorrection`](@
 the smallest value over all pairs. If it is below 0.9 the correction is too strong for this basis, and the call stops. A negative λ means that a group already has too
 low an energy without the correction. That is a sign of wrong references or groups, so there is a warning.
 """
-function fit_onsite_pair_correction(h, V, up, down, weights; groups, references, gausslets = eachindex(weights), sites = nothing,
+function fit_onsite_pair_correction(h, V, up, down, weights; groups, references, gausslets, sites = nothing,
         start = ones(length(groups)), tol::Real = 1.0e-8, maxiter::Integer = 20)
     orbitals = _check_pair_input(h, V, up, down)
     sets = [group isa AbstractVector ? collect(group) : [group] for group in groups]

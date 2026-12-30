@@ -93,8 +93,10 @@ Write in place of SCRIPT the path of `bin/export_pyscf_cartesian_gto.py`, as the
 import subprocess, sys
 from pyscf import gto, scf
 
-def save(name, method, **molecule):
+def save(name, method, occupied=None, **molecule):
     field = method(gto.M(**({"unit": "Bohr", "basis": "cc-pvtz"} | molecule)))
+    if occupied:
+        field.irrep_nelec = occupied
     field.chkfile = name + ".chk"
     field.kernel()
     subprocess.run([sys.executable, SCRIPT, "--checkpoint", name + ".chk", "--output", name + ".toml"], check=True)
@@ -223,6 +225,15 @@ julia> result = atomic_pair_correction(system, [li, hydride]);
 ```
 
 `result.correction.interaction` is the corrected V. It belongs to `matched.one_body` and `matched.constant`. [`atomic_pair_energies`](@ref) holds the energies of all pairs of electrons in the atoms from He to Ne.
+
+From B to F the valence electrons fill a part of the 2p orbitals. The strengths then depend on their directions, and in B, C, O and F the 2p orbitals of `reference` must lie along x, y and z.
+PySCF chooses other directions if it is not told, and [`match_hartree_fock`](@ref) then does not converge. So give the symmetry and the electrons of each direction, spin up first, here
+for oxygen:
+
+```python
+save("o_uhf", scf.UHF, atom="O 0 0 0", spin=2, symmetry="D2h",
+     occupied={"B3u": (1, 0), "B2u": (1, 0), "B1u": (1, 1)})      # 2p along x, y and z
+```
 
 With the bases of the paper the errors of the pairs in LiH are, in µHa:
 

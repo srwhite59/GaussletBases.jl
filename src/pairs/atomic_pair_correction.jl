@@ -6,13 +6,20 @@ _shells(atom) = haskey(atom, :shells) ? [collect(Int, shell) for shell in atom.s
     [sort(union((getfield(part, spin) for group in (set isa AbstractVector ? set : [set]) for part in (group, _others(group)) for spin in (:up, :down))...))
         for set in atom.groups]
 
+_electrons(set) = sum(length(getfield(part, spin)) for group in (set isa AbstractVector ? set : [set]) for part in (group, _others(group)) for spin in (:up, :down))
+
 # The electrons of a neutral atom on each function of the basis, one column for each group.
-function _shell_occupations(system, neutral::ExternalGTOOrbitalPacket, place, shells)
+function _shell_occupations(system, neutral::ExternalGTOOrbitalPacket, place, shells, groups)
     overlap = gto_overlap_matrix(system, _moved(neutral.probes, place))
     blocks = isnothing(neutral.beta) ? [neutral.alpha] : [neutral.alpha, neutral.beta]
     count = maximum(size(block.coefficients, 2) for block in blocks)
     issubset(1:count, reduce(vcat, shells)) && allunique(reduce(vcat, shells)) ||
         throw(ArgumentError("the groups name the orbitals $shells, but the neutral atom has $count. Name them in `shells`, one list for each group"))
+    inside(shell) = sum(sum(block.occupations[filter(<=(length(block.occupations)), shell)]) for block in blocks)
+    here, there = inside.(shells), _electrons.(groups)
+    # An ion, such as H⁻ for hydrogen, has other numbers.
+    sum(here) ≈ sum(there) && !isapprox(here, there; atol = 1.0e-6) && throw(ArgumentError(
+        "the shells $shells of the neutral atom hold $here electrons, but the groups hold $there. The shells must have the order of the groups"))
     return reduce(hcat, map(shells) do shell
         sum(blocks) do block
             columns = filter(<=(size(block.coefficients, 2)), shell)
@@ -31,8 +38,11 @@ result of [`cartesian_residual_gto_mwg_system`](@ref). `atoms` has one entry for
 - `reference`: the Hartree–Fock calculation in which the pairs are counted. It is the same atom, or for hydrogen the ion H⁻, because a hydrogen atom has no pair;
 - `groups` and `references`: the groups of its electrons and the energies of their pairs in hartree, as in [`fit_onsite_pair_correction`](@ref). The numbers in
   `groups` also count the orbitals of `neutral`. If that atom has other orbitals, as when its p electrons are spread over all three p orbitals, name them in one more
-  field `shells`, one list for each group: `shells = [[1], 2:5]` for a core and a valence shell. If a group has several orbitals of one spin, they must be the 2s and 2p orbitals in the order of
-  their energies. The call makes hybrids of them ([`atomic_hybrids`](@ref)).
+  field `shells`, one list for each group and in the order of `groups`: `shells = [[1], 2:5]` for a core and a valence shell. If a group has several orbitals of one spin, they must be the 2s and 2p orbitals in the order of
+  their energies. The call makes hybrids of them ([`atomic_hybrids`](@ref)). In B, C, O and F the 2p orbitals of `reference` must lie along x, y and z. PySCF gives them
+  so only if it is told to ([The atomic approximation](@ref)).
+
+The ion H⁻ needs many s functions down to very small exponents. With an ordinary set its strength comes out far too large.
 
 For LiH these are
 
@@ -49,7 +59,7 @@ function atomic_pair_correction(system::_CartesianResidualGTOMWGSystem, atoms; s
     places = _system_nuclei(system)
     length(atoms) == length(places) || throw(DimensionMismatch("there are $(length(places)) nuclei, but $(length(atoms)) atoms"))
     V, weights, gausslets = Matrix(system.hamiltonian.electron_electron_ida), integral_weights(system), gausslet_range(system)
-    occupations = reduce(hcat, [_shell_occupations(system, atom.neutral, place, _shells(atom)) for (atom, place) in zip(atoms, places)])
+    occupations = reduce(hcat, [_shell_occupations(system, atom.neutral, place, _shells(atom), atom.groups) for (atom, place) in zip(atoms, places)])
     several = any(length(getfield(group, spin)) > 1 for atom in atoms for set in atom.groups for group in (set isa AbstractVector ? set : [set]) for spin in (:up, :down))
     positions = several ? position_matrices(system) : nothing
     fits = map(eachindex(atoms)) do a

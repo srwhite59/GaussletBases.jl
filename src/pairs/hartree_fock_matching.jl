@@ -80,7 +80,8 @@ function _relax_orbitals(h, V, up, down; tol = 1.0e-9, maxiter = 200)
         mix = (pinv(system) * [zeros(n); 1])[1:n]
         orbitals = ntuple(spin -> eigen(Symmetric(sum(m * F[spin] for (m, F) in zip(mix, focks))), 1:size(orbitals[spin], 2)).vectors, 2)
     end
-    throw(ErrorException("the Hartree-Fock orbitals of the matched Hamiltonian did not converge in $maxiter steps"))
+    throw(ErrorException("the Hartree-Fock orbitals of the matched Hamiltonian did not converge in $maxiter steps. " *
+        "For an atom with a partly filled p shell the 2p orbitals of the reference must lie along x, y and z"))
 end
 
 """
@@ -122,7 +123,7 @@ The change X of h is the same for both spins. If their orbitals differ, it canno
 the occupied orbitals of both. Where an orbital hardly differs between the spins, as the 2s orbitals of nitrogen, only the mean is fitted. So the orbitals of an open shell
 differ a little from the reference, but the energy is still right.
 
-- `system` is the result of [`cartesian_residual_gto_mwg_system`](@ref).
+- `system` is the result of [`cartesian_residual_gto_mwg_system`](@ref) for one or two atoms. A row of atoms is not possible yet.
 - `reference` holds the Hartree–Fock orbitals of an accurate calculation with Gaussians for the same nuclei, from
   [`read_external_cartesian_gto_packet`](@ref).
 - `atoms` lists for each nucleus the calculation of its neutral atom, with the atom at the origin and a density that is a sphere. Their repulsion is then taken from
@@ -173,7 +174,7 @@ end
 """
     neutral_atom_screening(system, atoms)
 
-The [`ScreenedHartreeCorrection`](@ref) for the sum of the densities of neutral atoms. `system` is the result of [`cartesian_residual_gto_mwg_system`](@ref),
+The [`ScreenedHartreeCorrection`](@ref) for the sum of the densities of neutral atoms. `system` is the result of [`cartesian_residual_gto_mwg_system`](@ref) for one or two atoms,
 and `atoms` lists for each nucleus the Hartree–Fock calculation of its atom from [`read_external_cartesian_gto_packet`](@ref), made with
 the atom at the origin and with the Gaussians that were added for this nucleus. The density of each atom must be a sphere. `nothing` stands for a
 nucleus without electrons.
@@ -184,7 +185,8 @@ function neutral_atom_screening(system::_CartesianResidualGTOMWGSystem, atoms)
     R = CartesianReferenceDensity
     places = _system_nuclei(system)
     length(atoms) == length(places) || throw(DimensionMismatch("there are $(length(places)) nuclei, but $(length(atoms)) atoms"))
-    parts = [_neutral_atom(atom, place) for (atom, place) in zip(atoms, places) if !isnothing(atom)]
+    charges = system.hamiltonian.nuclear_charges
+    parts = [_neutral_atom(atom, place, Z) for (atom, place, Z) in zip(atoms, places, charges) if !isnothing(atom)]
     isempty(parts) && throw(ArgumentError("at least one atom must have electrons"))
     base = (; terminal_basis = system.terminal_basis, parent = (; parent_axis_bundle_object = system.parent_axis_bundles))
     final = [system.kept; system.residual.base_dimension .+ (1:system.residual.residual_dimension)]
@@ -203,7 +205,7 @@ function neutral_atom_screening(system::_CartesianResidualGTOMWGSystem, atoms)
 end
 
 # The natural orbitals of an atom, and the fits of its density and its potential.
-function _neutral_atom(packet::ExternalGTOOrbitalPacket, place)
+function _neutral_atom(packet::ExternalGTOOrbitalPacket, place, Z)
     R = CartesianReferenceDensity
     all(orbital -> orbital.center == (0.0, 0.0, 0.0), packet.probes.orbitals) || throw(ArgumentError("the calculation of an atom must have it at the origin"))
     blocks = isnothing(packet.beta) ? [packet.alpha] : [packet.alpha, packet.beta]
@@ -211,8 +213,10 @@ function _neutral_atom(packet::ExternalGTOOrbitalPacket, place)
     natural = eigen(Symmetric(columns' * packet.S_GG * columns))
     used = natural.values .> 1.0e-10
     occupations = natural.values[used]
+    isapprox(sum(occupations), Z; atol = 1.0e-6) ||
+        throw(ArgumentError("the nucleus has the charge $Z, but the calculation of its neutral atom has $(round(sum(occupations); digits = 6)) electrons"))
     orbitals = columns * natural.vectors[:, used] ./ sqrt.(occupations)'
-    spec = R.AtomicHFReferencePacketSpec(; atom = "X", nuclear_charge = Float64(round(sum(occupations))), electron_count = round(Int, sum(occupations)),
+    spec = R.AtomicHFReferencePacketSpec(; atom = "X", nuclear_charge = Float64(Z), electron_count = round(Int, Z),
         basis_name = "from a file", lmax = 1, center = place, core_spacing = 0.2, fill_shell_convention = "from a file")
     density = R._fit_atomic_reference_density(packet.probes, orbitals, occupations, orbitals * Diagonal(occupations) * orbitals', spec;
         options = R.AtomicDensityFitOptions(drop_high = 0))

@@ -26,6 +26,7 @@
   and says which function to leave out. Before, it left out the combination, which changed all other added functions of that atom, and the
   energy could jump by some millihartree along a curve. `below_cutoff = :drop` still does this. With the usual spacing this concerns
   single atoms only from q = 6 on, with cc-pV5Z or cc-pV6Z for Li, C, O and Ne.
+- `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` stop if a chemical symbol and its nuclear charge do not belong together.
 
 ## v0.3.0
 

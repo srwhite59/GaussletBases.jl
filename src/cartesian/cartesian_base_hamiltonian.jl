@@ -29,7 +29,7 @@ function _cartesian_base_check_keys(input, label, required, optional = ())
     message = String[]
     isempty(missing_keys) || push!(message, "$label lacks $(names(missing_keys))")
     isempty(unknown) || push!(message, "$label has the unknown entries $(names(unknown))")
-    push!(message, "it must have $(names(required))" * (isempty(optional) ? "" : ", and can have $(names(optional))"))
+    push!(message, join(["it $verb have $(names(list))" for (verb, list) in (("must", required), ("can", optional)) if !isempty(list)], ", and "))
     throw(ArgumentError(join(message, "; ")))
 end
 
@@ -139,8 +139,8 @@ function _cartesian_base_core_spacings(basis, charges, ns)
 end
 
 # How far the lattice reaches from the middle of the system. `padding` is the distance from the nuclei. The older names count
-# from the middle, and `xmax_parallel` includes half the bond.
-function _cartesian_base_box(basis, locations)
+# from the middle, and `xmax_parallel` includes half the bond. For equal nuclei they also keep the outer shells of the earlier releases.
+function _cartesian_base_box(basis, locations, charges)
     names = length(locations) == 1 ? (:radius,) : (:xmax_parallel, :xmax_transverse)
     given = filter(name -> haskey(basis, name), names)
     isempty(given) || !haskey(basis, :padding) ||
@@ -148,7 +148,7 @@ function _cartesian_base_box(basis, locations)
     length(given) in (0, length(names)) ||
         throw(ArgumentError("basis has only one of $(join(names, " and ")). Give both, or padding in their place"))
     empty = (; radius = nothing, xmax_parallel = nothing, xmax_transverse = nothing, outer_by_layer = false)
-    isempty(given) || return merge(empty,
+    isempty(given) || return merge(empty, (; outer_by_layer = !allequal(charges)),
         NamedTuple{names}(map(name -> _cartesian_base_positive(getproperty(basis, name), "basis.$name"), names)))
     padding = _cartesian_base_get_positive(basis, :padding, 10.0)
     length(locations) == 1 && return merge(empty, (; radius = padding))
@@ -164,6 +164,9 @@ function _cartesian_base_location(value)
     return location
 end
 
+const _ELEMENTS = split("H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd " *
+    "Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U")
+
 function _cartesian_base_system_parts(system::NamedTuple)
     _cartesian_base_check_keys(system, "system", _CARTESIAN_BASE_SYSTEM_KEYS)
     for field in (:atom_symbols, :nuclear_charges, :atom_locations)
@@ -177,6 +180,11 @@ function _cartesian_base_system_parts(system::NamedTuple)
         throw(ArgumentError("center collection lengths must match"))
     all(isfinite, charges) && all(>(0.0), charges) ||
         throw(ArgumentError("nuclear charges must be finite and positive"))
+    for (symbol, charge) in zip(symbols, charges)
+        Z = findfirst(==(symbol), _ELEMENTS)
+        isnothing(Z) || charge == Z || !isinteger(charge) ||
+            throw(ArgumentError("$symbol has the nuclear charge $Z, not $charge: atom_symbols and nuclear_charges must have the same order"))
+    end
     system.nup isa Integer && system.ndn isa Integer &&
         !(system.nup isa Bool) && !(system.ndn isa Bool) ||
         throw(ArgumentError("nup and ndn must be nonnegative integers"))
@@ -216,7 +224,7 @@ function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
     return merge(parts, (; kind = single ? :h : :h2, size_parts..., core_spacing, core_spacings,
         s_factor = _cartesian_base_s_factor(basis),
         d = single ? _cartesian_base_atom_mapping_d(basis, core_spacing) : nothing,
-        _cartesian_base_box(basis, locations)..., nesting,
+        _cartesian_base_box(basis, locations, charges)..., nesting,
         source_span = _cartesian_base_source_span(basis),
         coulomb_accuracy = _cartesian_base_coulomb_accuracy(basis),
         parent_axis_family = _cartesian_base_parent_axis_family(basis),
@@ -1014,7 +1022,8 @@ bohr, and the page [Molecules and chains](@ref) says more about them:
 - `core_spacing`, the distance between neighbors at a nucleus: a number, or a list with one for each nucleus. If it is not given, it is
   1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q. For `nesting = :wl` take `ns` in place of q;
 - `padding = 10.0`, how far the lattice reaches beyond the nuclei. The older names are `radius` for an atom, and for two atoms `xmax_transverse`
-  and `xmax_parallel`, which counts from the middle of the molecule and includes half the bond length;
+  and `xmax_parallel`, which counts from the middle of the molecule and includes half the bond length. For two equal atoms these two also give the
+  outer shells of the earlier releases, which differ a little from those of `padding`;
 - `keep_within`, not given: the gausslets whose mean position is farther from all nuclei than this are left out at the end;
 - `tail_spacing = 10.0`, the limit of the distance between neighbors very far from the nuclei;
 - `angular_resolution_scale = 1.4`, for two atoms: how far apart the functions may stand along a long shell around both, compared with
@@ -1400,7 +1409,7 @@ result = cartesian_residual_gto_mwg_system(hydride; basis = (; q = 3),
 **When the gausslets already describe a Gaussian.** What the Gaussians of a nucleus add to the gausslets is made orthonormal with the inverse
 square root of its overlap matrix. With large q and a large set, one combination of them may add almost nothing. If an eigenvalue of
 the overlap matrix is not above `cutoff`, the call stops and says which function to leave out. On a curve leave it out at every distance.
-`below_cutoff = :drop` leaves out only that combination, as all versions until 0.2.1 did. This changes the other functions, and the energy
+`below_cutoff = :drop` leaves out only that combination, as all versions until 0.3.0 did. This changes the other functions, and the energy
 can jump by some millihartree between two distances.
 
 You can ask the result for the functions themselves and for your own matrices, as [`cartesian_base_working_basis`](@ref) says, and read
@@ -1679,7 +1688,7 @@ describes them. [`position_matrices`](@ref), [`potential_matrix`](@ref) and [`ce
 - `z` and `Z` need not be the nuclei for which the basis was made. A charge of 1e-12 removes a nucleus and keeps its Gaussians.
 - What the gausslets cannot describe of the Gaussians is added to the basis. If the square of the norm of this rest is below
   `residual_occupation_cutoff` for a combination of the Gaussians of one nucleus, the call stops and names the functions that should be
-  left out. `below_cutoff = :drop` leaves out only that combination, as all versions until 0.2.1 did. Then the energy can jump by some
+  left out. `below_cutoff = :drop` leaves out only that combination, as all versions until 0.3.0 did. Then the energy can jump by some
   mHa along a curve.
 - `expansion` must be the one with which `working` was made.
 - `memory_limit_gib` is explained above.

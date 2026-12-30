@@ -33,11 +33,12 @@ end
 @testset "On-site pair correction: the shift, the symmetric sites and the fractions" begin
     # A gausslet like a cube of side a has the integral a^(3/2) and V_ii = 1.88/a, so its shift does not depend on a.
     side = [0.5, 1.0, 3.0]
-    b = onsite_shift(Diagonal(1.88 ./ side), side .^ 1.5)
+    b = onsite_shift(Diagonal(1.88 ./ side), side .^ 1.5; gausslets = eachindex(side))
     @test b ≈ fill(-32 * (sqrt(2) - 1) / (3pi * 1.88^3), 3) rtol = 1.0e-14
     @test onsite_shift(Diagonal(1.88 ./ side), side .^ 1.5; gausslets = 1:2)[3] == 0
-    @test_throws "function 2" onsite_shift([1.0 0.0; 0.0 0.0], [1.0, 1.0])
-    @test_throws DimensionMismatch onsite_shift([1.0 0.0; 0.0 1.0], [1.0])
+    @test_throws "function 2" onsite_shift([1.0 0.0; 0.0 0.0], [1.0, 1.0]; gausslets = 1:2)
+    @test_throws DimensionMismatch onsite_shift([1.0 0.0; 0.0 1.0], [1.0]; gausslets = 1:1)
+    @test_throws "gausslets" onsite_shift([1.0 0.0; 0.0 1.0], [1.0, 1.0])      # added Gaussians must not be forgotten
 
     places = [1.0 0.5 0.7; -0.5 1.0 0.7+1e-9; 0.5 -1.0 -0.7; 1.0 0.5 0.8; 0.0 0.0 0.7]
     @test symmetric_sites(places) == [1, 1, 2, 3, 4]
@@ -78,7 +79,6 @@ end
     @test closed.opposite ≈ [_pair_energy_by_full_diagonalization(h, V, corrected, down, down, (1, a), (2, c)) for a in 1:2, c in 1:2] atol = 1.0e-11
     plain = pair_energies(h, V, down, down)
     @test missing_pair_energy(closed, plain) ≈ sum(closed.opposite - plain.opposite) atol = 1.0e-12
-    @test missing_pair_energy((; opposite = -2.0, parallel = -1.0), plain) ≈ -3 - sum(plain.opposite) - sum(plain.up) - sum(plain.down)
     @test closed.up ≈ plain.up atol = 1.0e-12       # two electrons of one spin are never on the same function
 
     # The fit finds the strengths that made the reference energies. Three groups, two of which share one strength.
@@ -107,8 +107,8 @@ end
     @test alone.lambdas ≈ [0.05] atol = 1.0e-6
     @test alone.correction.shifts ≈ 0.05 .* b atol = 1.0e-7
 
-    @test_throws "must stand in one group" fit_onsite_pair_correction(h, V, three, three, weights; groups = groups[1:1], references = [-0.1])
-    @test_throws "no pair with opposite spins" fit_onsite_pair_correction(h, V, up, down, weights; references = [-0.1, -0.1],
+    @test_throws "must stand in one group" fit_onsite_pair_correction(h, V, three, three, weights; gausslets = 1:6, groups = groups[1:1], references = [-0.1])
+    @test_throws "no pair with opposite spins" fit_onsite_pair_correction(h, V, up, down, weights; gausslets = 1:6, references = [-0.1, -0.1],
         groups = [(up = [1, 2], down = [1, 2]), (up = [3], down = Int[])])
     @test_throws "orthonormal" pair_energies(h, V, 2 .* down, down)
     @test_throws DimensionMismatch pair_energies(h, V, down[1:3, :], down)
@@ -268,6 +268,34 @@ end
     # The orbitals of the neutral atom can be named by themselves.
     @test GaussletBases._shells(lithium) == GaussletBases._shells((; lithium..., shells = [1:2])) == [[1, 2]]
     @test_throws "the neutral atom has 2" atomic_pair_correction(system, [(; lithium..., shells = [[1]]), hydrogen])
+    @test_throws "has 2.0 electrons" atomic_pair_correction(system, [lithium, (; hydrogen..., neutral = h_minus)])
+end
+
+@testset "The pair correction of an atom with a core and a valence shell" begin
+    nucleus = (; atom_symbols = ["Ne"], nuclear_charges = [10.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 5, ndn = 5)
+    system = cartesian_residual_gto_mwg_system(nucleus; basis = (; q = 3, padding = 4.0), supplement = (; basis_by_center = ["cc-pV6Z"], lmax = 1))
+    ne, energies = _pyscf_packet("ne"), atomic_pair_energies("Ne")
+    groups, references = [(up = [1], down = [1]), (up = 2:5, down = 2:5)], [energies.core, energies.valence]
+    neon = (; neutral = ne, reference = ne, groups, references)
+    result = atomic_pair_correction(system, [neon])
+
+    # The same fit step by step, with the hybrids.
+    V, weights, gausslets = system.hamiltonian.electron_electron_ida, integral_weights(system), gausslet_range(system)
+    alone = match_hartree_fock(system, ne; atoms = [ne])
+    orbitals = hcat(alone.up[:, 1], atomic_hybrids(position_matrices(system), alone.up[:, 2:5]))
+    fit = fit_onsite_pair_correction(alone.one_body, V, orbitals, orbitals, weights; gausslets, groups, references)
+    core, valence = fit.lambdas
+    @test only(result.lambdas) ≈ [core, valence] rtol = 1.0e-5
+    println("Ne, strengths of core and valence: ", (core, valence))
+    # Beside the nucleus nearly all electrons are in the core, and far out all are in the valence shell.
+    strengths = result.correction.shifts[gausslets] ./ onsite_shift(V, weights; gausslets)[gausslets]
+    distances = sqrt.(vec(sum(abs2, centers(system)[gausslets, :]; dims = 2)))
+    outside = setdiff(findall(>(1.5), distances), result.correction.set_to_zero)
+    println("beside the nucleus: ", strengths[argmin(distances)], ", outside: ", extrema(strengths[outside]))
+    @test strengths[argmin(distances)] ≈ core rtol = 0.1
+    @test all(isapprox.(strengths[outside], valence; rtol = 0.02))
+
+    @test_throws "must have the order of the groups" atomic_pair_correction(system, [(; neon..., shells = [2:5, [1]])])
 end
 
 @testset "Pair energies of the atoms" begin
@@ -288,6 +316,10 @@ end
     @test hydride.hartree_fock + hydride.core ≈ -0.5277510165 atol = 6.0e-9
     @test beryllium.core ≈ -0.04267482 && beryllium.valence ≈ -0.0461437 && helium.valence == 0
     @test_throws "not for \"Na\"" atomic_pair_energies("Na")
+    # The constant C needs the same pairs on both sides.
+    found = PairEnergies(fill(-0.01, 2, 2), [0.0 -0.001; 0.0 0.0], [0.0 -0.001; 0.0 0.0])
+    @test missing_pair_energy(beryllium, found) ≈ beryllium.opposite + beryllium.parallel + 0.042
+    @test_throws "6 pairs with opposite" missing_pair_energy(atomic_pair_energies("B"), found)
 end
 
 @testset "Atoms in fine radial functions times harmonics" begin
