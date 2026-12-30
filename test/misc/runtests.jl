@@ -222,6 +222,9 @@ end
     counts = one_center_atomic_nested_structure_diagnostics(nested; nside = 5)
     @test (counts.core_side_count, counts.shell_layer_count, counts.expected_shell_increment) == (5, 2, 98) && counts.layers_match_expected
     @test occursin("total_actual_gausslet_count = 321\n", one_center_atomic_nested_structure_report(counts))
+    @test one_center_atomic_nested_structure_diagnostics(basis; nside = 5).total_actual_gausslet_count == 321
+    core = one_center_atomic_legacy_profile_fixed_block(basis; working_box = 3:7, nside = 5)          # a core without shells
+    @test one_center_atomic_nested_structure_diagnostics(core; nside = 5).total_actual_gausslet_count == 125
     @test_throws ArgumentError one_center_atomic_full_parent_fixed_block(basis; nside = 6)
     @test_throws ArgumentError one_center_atomic_nested_structure_diagnostics(9; nside = 6)
     axis = GaussletBases._mapped_ordinary_gausslet_1d_bundle(basis;

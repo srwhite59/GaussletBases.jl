@@ -185,14 +185,10 @@ function build_one_center_atomic_full_parent_shell_sequence(
 end
 
 """
-    one_center_atomic_full_parent_fixed_block(
-        bundle::_MappedOrdinaryGausslet1DBundle;
-        nside,
-        kwargs...,
-    )
+    one_center_atomic_full_parent_fixed_block(basis; nside, kwargs...)
 
 Build the canonical one-center atomic nested fixed block on the full parent
-cube of the supplied mapped 1D gausslet bundle.
+cube. `basis` is the stretched row of gausslets along each axis, a [`MappedUniformBasis`](@ref).
 
 The block holds the functions of the basis and their matrices. `pair_sum` is V,
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. Since residual Gaussians are no longer added to
@@ -261,15 +257,10 @@ function one_center_atomic_full_parent_fixed_block(
 end
 
 """
-    one_center_atomic_legacy_profile_fixed_block(
-        bundle::_MappedOrdinaryGausslet1DBundle;
-        working_box,
-        nside,
-        kwargs...,
-    )
+    one_center_atomic_legacy_profile_fixed_block(basis; working_box, nside, kwargs...)
 
 Build the legacy-profile one-center atomic nested fixed block on an explicit
-inner working box of the supplied parent lattice.
+inner working box, such as `2:8`, of the parent lattice. `basis` is the stretched row of gausslets along each axis, a [`MappedUniformBasis`](@ref).
 
 The block holds the functions of the basis and their matrices. `pair_sum` is V,
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. Since residual Gaussians are no longer added to
@@ -445,9 +436,9 @@ function one_center_atomic_nested_structure_diagnostics(
         )
         push!(layer_structures, _one_center_atomic_nested_layer_structure(shell, layer_index))
     end
-    total_face_retained_count = sum(layer.face_retained_count for layer in layer_structures)
-    total_edge_retained_count = sum(layer.edge_retained_count for layer in layer_structures)
-    total_corner_retained_count = sum(layer.corner_retained_count for layer in layer_structures)
+    total_face_retained_count = sum((layer.face_retained_count for layer in layer_structures); init = 0)
+    total_edge_retained_count = sum((layer.edge_retained_count for layer in layer_structures); init = 0)
+    total_corner_retained_count = sum((layer.corner_retained_count for layer in layer_structures); init = 0)
     retention = _one_center_atomic_complete_shell_retention(nside)
     total_expected = core_side_count^3 + length(layer_structures) * retention.shell_increment
     return OneCenterAtomicNestedStructureDiagnostics(

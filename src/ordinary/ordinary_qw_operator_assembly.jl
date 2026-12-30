@@ -1438,7 +1438,7 @@ diatomic distortion path.
 
 This first molecular pass is intentionally narrow:
 
-- one bond-aligned homonuclear diatomic basis object
+- one basis for two equal nuclei, from [`bond_aligned_homonuclear_qw_basis`](@ref)
 - no nested fixed block yet
 - no molecular Gaussian supplement yet
 - the final basis is the distorted 3D gausslet product basis itself, so the
@@ -2417,7 +2417,7 @@ Build the first bond-aligned diatomic nested fixed-block ordinary QW path.
 
 This is intentionally narrower than the atomic hybrid route:
 
-- it consumes the already-assembled bond-aligned diatomic `_NestedFixedBlock3D`
+- it takes the nested basis for two nuclei from [`bond_aligned_diatomic_nested_fixed_block`](@ref)
 - it keeps the residual-Gaussian sector empty
 - it supports only `interaction_treatment = :ggt_nearest`
 - this pure prebuilt nested fixed-block route accepts
@@ -2464,7 +2464,7 @@ supplement and residual-Gaussian completion.
 
 This first molecular supplement pass is intentionally narrow:
 
-- one bond-aligned diatomic basis
+- one basis for two equal nuclei, from [`bond_aligned_homonuclear_qw_basis`](@ref)
 - one explicit two-center molecular shell supplement built from a named atomic
   basis, with Cartesian shell content through `lmax <= 6`
 - `interaction_treatment = :mwg` as the preferred matched-width residual
@@ -2499,7 +2499,7 @@ function ordinary_cartesian_qiu_white_operators(
 end
 
 """
-    ordinary_cartesian_qiu_white_operators(fixed_block::_NestedFixedBlock3D, gaussian_data; kwargs...)
+    ordinary_cartesian_qiu_white_operators(fixed_block, gaussian_data; kwargs...)
 
 Stop with an error. Until version 0.2.1 this call added residual Gaussians to an older kind of nested basis. With
 `interaction_treatment = :mwg` it left out the integrals w of the gausslets, so that the interaction between gausslets and
