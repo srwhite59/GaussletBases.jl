@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.0
 
 ### Fewer public names
 - Get functions from `basis[i]`, their expansions from `stencil`, and the terms from `terms`. In place of
