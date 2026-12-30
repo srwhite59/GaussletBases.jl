@@ -2,7 +2,7 @@
 
 Two electrons avoid each other. Where they meet, their wave function has a sharp dent, the cusp. Within one gausslet they cannot avoid each other, so in a
 coarse basis the energy of each pair of electrons comes out too high. The error falls slowly as the gausslets get closer.
-The correction on this page is that of S. R. White, *On-site pair corrections for atoms and molecules in gausslet bases*, [arXiv:ARXIV_NUMBER](https://arxiv.org/abs/ARXIV_NUMBER) (ARXIV_YEAR).
+The correction on this page is that of S. R. White, *On-site pair corrections for atoms and molecules in gausslet bases*, [arXiv:2612.47018](https://arxiv.org/abs/2612.47018) (2026).
 
 The on-site pair correction lowers `V_ii`, the repulsion of two electrons on the same gausslet, by the small amount that makes up for this. The other
 `V_ij` stay as they are. So every program that takes h and V can use it, at no extra cost.

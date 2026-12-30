@@ -16,7 +16,7 @@ Errors that were found later are on the page [Corrections to published papers](@
 | S. R. White, *Hartree-Fock Density-Matrix Renormalization Group for Very Long Chains*, [arXiv:2609.16587](https://arxiv.org/abs/2609.16587) (2026) | Hartree–Fock for 100,000 atoms | the chain: [`sliced_hydrogen_chain`](@ref); the method: [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) |
 | S. R. White, *Angular Gausslets Revisited: Exact Moments and Quadrature*, [arXiv:2611.36981](https://arxiv.org/abs/2611.36981) (2026) | quadrature alignment | [`coiflet_angular_profile`](@ref) |
 | S. R. White, *Electron correlation beyond CCSD(T) in atomic gausslet bases*, [arXiv:2612.12281](https://arxiv.org/abs/2612.12281) (2026) | correlation in atoms beyond CCSD(T) | the bases with the added radial functions: [`atomic_gausslet_system`](@ref); without them: [`coiflet_angular_profile`](@ref), [`build_atomic_shell_local_angular_assembly`](@ref) |
-| S. R. White, *On-site pair corrections for atoms and molecules in gausslet bases*, [arXiv:ARXIV_NUMBER](https://arxiv.org/abs/ARXIV_NUMBER) (ARXIV_YEAR) | the right energy for pairs of electrons in a coarse basis | [`onsite_pair_correction`](@ref), [`atomic_pair_correction`](@ref), [`match_hartree_fock`](@ref) |
+| S. R. White, *On-site pair corrections for atoms and molecules in gausslet bases*, [arXiv:2612.47018](https://arxiv.org/abs/2612.47018) (2026) | the right energy for pairs of electrons in a coarse basis | [`onsite_pair_correction`](@ref), [`atomic_pair_correction`](@ref), [`match_hartree_fock`](@ref) |
 
 ## What you can repeat
 
