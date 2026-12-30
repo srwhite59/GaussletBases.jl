@@ -2417,7 +2417,7 @@ Build the first bond-aligned diatomic nested fixed-block ordinary QW path.
 
 This is intentionally narrower than the atomic hybrid route:
 
-- it takes the nested basis for two nuclei from [`bond_aligned_diatomic_nested_fixed_block`](@ref)
+- it takes the nested basis for two nuclei, which is the field `fixed_block` of what [`bond_aligned_diatomic_nested_fixed_block`](@ref) returns
 - it keeps the residual-Gaussian sector empty
 - it supports only `interaction_treatment = :ggt_nearest`
 - this pure prebuilt nested fixed-block route accepts
@@ -2501,7 +2501,7 @@ end
 """
     ordinary_cartesian_qiu_white_operators(fixed_block, gaussian_data; kwargs...)
 
-Stop with an error. Until version 0.2.1 this call added residual Gaussians to an older kind of nested basis. With
+Stop with an error. `fixed_block` is an older nested basis, for one nucleus or two. Until version 0.2.1 this call added residual Gaussians to an older kind of nested basis. With
 `interaction_treatment = :mwg` it left out the integrals w of the gausslets, so that the interaction between gausslets and
 Gaussians came out several times too large. With `:ggt_nearest` it copied this interaction from the nearest gausslet, which is
 crude. Use [`cartesian_residual_gto_mwg_system`](@ref), whose nested basis follows the paper on projected q-shells. It takes
