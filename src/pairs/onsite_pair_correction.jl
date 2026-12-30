@@ -182,7 +182,7 @@ the other spin along z.
 function atomic_hybrids(positions, orbitals::AbstractMatrix{<:Real})
     _check_localization(positions, orbitals)
     n = size(orbitals, 2)
-    n == 1 && return Matrix{Float64}(orbitals)
+    n <= 1 && return Matrix{Float64}(orbitals)
     n <= 4 || throw(ArgumentError("a 2s orbital and one to three 2p orbitals make hybrids, but there are $n orbitals"))
     s, p = orbitals[:, 1], orbitals[:, 2:end]
     U, sizes, W = svd([dot(s, matrix, p[:, k]) for matrix in positions, k in 1:n-1])

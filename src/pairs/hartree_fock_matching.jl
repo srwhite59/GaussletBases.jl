@@ -78,7 +78,9 @@ function _relax_orbitals(h, V, up, down; tol = 1.0e-9, maxiter = 200)
         n = length(focks)
         system = [[dot(a, b) for a in errors, b in errors] ones(n); ones(1, n) 0]
         mix = (pinv(system) * [zeros(n); 1])[1:n]
-        orbitals = ntuple(spin -> eigen(Symmetric(sum(m * F[spin] for (m, F) in zip(mix, focks))), 1:size(orbitals[spin], 2)).vectors, 2)
+        # A spin without electrons keeps its empty matrix, because `eigen` refuses to look for no orbitals.
+        orbitals = ntuple(spin -> isempty(orbitals[spin]) ? orbitals[spin] :
+            eigen(Symmetric(sum(m * F[spin] for (m, F) in zip(mix, focks))), 1:size(orbitals[spin], 2)).vectors, 2)
     end
     throw(ErrorException("the Hartree-Fock orbitals of the matched Hamiltonian did not converge in $maxiter steps. " *
         "For an atom with a partly filled p shell the 2p orbitals of the reference must lie along x, y and z"))
