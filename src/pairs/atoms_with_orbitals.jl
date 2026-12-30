@@ -1,4 +1,4 @@
-# Atoms from lithium to neon in the bases of *Beyond CCSD(T)* and of the paper on the pair correction. Radial gausslets times aligned angular
+# Atoms from lithium to neon in the bases of *Electron correlation beyond CCSD(T)* and of *On-site pair corrections*. Radial gausslets times aligned angular
 # gausslets of moderate spacing miss a part of the occupied orbitals with the norm 1e-3. So the basis also gets these few orbitals from a finer
 # Hartree-Fock calculation. What the radial gausslets already describe is taken out of them first.
 

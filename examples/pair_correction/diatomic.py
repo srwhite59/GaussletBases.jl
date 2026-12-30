@@ -6,7 +6,8 @@ Hartree-Fock calculations with Gaussians (PySCF) for the molecule and its atoms 
 At last PySCF computes the correlation energy with and without the correction: MP2 in all functions, and CCSD(T) in the natural orbitals of MP2
 with the largest occupations. With --pairs, Julia also prints the pair energies, and with --only-pairs the program stops after them.
 
-The bond length is in bohr. The molecule must be a closed shell of two atoms from H to Ne. Needs PySCF, h5py and Julia with GaussletBases.
+The bond length is in bohr. The molecule must be a closed shell of two atoms from H to Ne. Needs PySCF, h5py, basis-set-exchange and Julia with GaussletBases.
+The files of an earlier run in the same folder are replaced.
 """
 import argparse
 import os
@@ -39,8 +40,8 @@ def large(symbol, highest=4):
 
 
 def save(name, folder, mol, energy, levels, orbitals, occupations, kind="Hartree-Fock energy"):
-    for old in folder.glob(name + ".*"):
-        old.unlink()
+    for ending in (".toml", ".f64"):                 # the two files that the exporter writes, from an earlier run
+        (folder / (name + ending)).unlink(missing_ok=True)
     with tempfile.TemporaryDirectory() as scratch:
         checkpoint = scratch + "/scf.chk"
         scf.chkfile.dump_scf(mol, checkpoint, energy, levels, orbitals, occupations)
@@ -160,8 +161,17 @@ def main():
     parser.add_argument("--only-pairs", action="store_true", help="stop after the energies of the pairs, before coupled cluster")
     parser.add_argument("--julia", default="julia", help='the command for Julia, such as "julia +1.13"')
     options = parser.parse_args()
-    options.folder.mkdir(parents=True, exist_ok=True)
     symbols = [options.first, options.second]
+    for symbol in symbols:
+        if symbol not in sets:
+            parser.error(f"{symbol} is not one of the atoms from H to Ne")
+    electrons = sum(gto.charge(symbol) for symbol in symbols)
+    if electrons % 2:
+        parser.error(f"{symbols[0]}{symbols[1]} has {electrons} electrons, but the molecule must be a closed shell")
+    occupied = electrons // 2
+    if not options.only_pairs and options.orbitals <= occupied:
+        parser.error(f"--orbitals {options.orbitals}: coupled cluster needs more than the {occupied} occupied orbitals")
+    options.folder.mkdir(parents=True, exist_ok=True)
     references(options.folder, symbols, options.distance)
     project = [] if "JULIA_PROJECT" in os.environ else ["--project"]
     pairs = options.pairs or options.only_pairs
@@ -172,10 +182,11 @@ def main():
     with h5py.File(options.folder / f"hamiltonian_q{options.q}.jld2") as file:
         h, V, W, C = (np.array(file[name]).T for name in ("h", "V", "W", "orbitals"))         # Julia stores the columns first
         constant = float(file["constant"][()])
-    print(f"energies in Ha, CCSD(T) in {options.orbitals} of {len(h)} orbitals", flush=True)
+    orbitals = min(options.orbitals, len(h))
+    print(f"energies in Ha, CCSD(T) in {orbitals} of {len(h)} orbitals", flush=True)
     print("                          Hartree-Fock   correlation: MP2     CCSD    + (T)   + MP2 left out       CCSD(T) energy")
     for name, repulsion in (("without the correction", V), ("with the correction", W)):
-        reference, full, singles_doubles, triples, rest = correlation(h, repulsion, constant, C, options.orbitals)
+        reference, full, singles_doubles, triples, rest = correlation(h, repulsion, constant, C, orbitals)
         print(f"{name:24s} {reference:14.6f} {full:18.6f} {singles_doubles:11.6f} {triples:9.6f} {rest:12.6f} {reference + singles_doubles + triples + rest:19.6f}", flush=True)
     print("Compare the last column only: the correction also lowers the energy of electrons that stay in their Hartree-Fock orbitals.")
 

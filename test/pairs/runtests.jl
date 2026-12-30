@@ -110,6 +110,46 @@ end
     @test_throws "must stand in one group" fit_onsite_pair_correction(h, V, three, three, weights; gausslets = 1:6, groups = groups[1:1], references = [-0.1])
     @test_throws "no pair with opposite spins" fit_onsite_pair_correction(h, V, up, down, weights; gausslets = 1:6, references = [-0.1, -0.1],
         groups = [(up = [1, 2], down = [1, 2]), (up = [3], down = Int[])])
+    # C counts the pairs with parallel spins of both spins, too.
+    lacking = PairEnergies(plain.opposite .- 0.02, plain.up - [0 0.001; 0 0], plain.down - [0 0.004; 0 0])
+    @test missing_pair_energy(lacking, plain) ≈ -4 * 0.02 - 0.001 - 0.004 atol = 1.0e-14
+
+    # Two groups with the same share on every function: only the sum of their strengths can be found.
+    two = three[:, 1:2]
+    same = pair_energies(h, V, two, two; corrected = onsite_pair_correction(V, 0.03 .* b).interaction).opposite
+    @test_logs (:warn, r"may be poorly determined") fit_onsite_pair_correction(h, V, two, two, weights; groups = [(up = [1], down = [1]), (up = [2], down = [2])],
+        references = [same[1, 1], same[2, 2]], gausslets = 1:6, sites = ones(Int, 7), start = [0.03, 0.03])
+
+    # Orbitals that were rounded in a file give the same energies as those that are orthonormal again.
+    rounded = round.(down[:, 1:1]; digits = 6)
+    @test abs(norm(rounded) - 1) > 1.0e-9
+    @test only(pair_energies(h, V, rounded, rounded).opposite) ≈ only(pair_energies(h, V, normalize(rounded), normalize(rounded)).opposite) atol = 1.0e-11
+
+    # Two sites and two states of the pair that hardly mix. A strength of 1 makes `shift` of V_ii.
+    exact(h, W, V, c) = eigmin(Symmetric(kron(h, I(2)) + kron(I(2), h) + Diagonal(vec(W)))) - 2 * dot(c, h, c) - dot(c .^ 2, V, c .^ 2)
+    function two_sites(h, V, c, shift, target; start = 1.0)
+        weights = sqrt.(-onsite_shift(V, ones(2); gausslets = 1:2) ./ shift)
+        fit = fit_onsite_pair_correction(h, V, c, c, weights; gausslets = 1:2, groups = [(up = [1], down = [1])], references = [target], start = [start])
+        return exact(h, fit.correction.interaction, V, c)
+    end
+    # Equal sites and a correction of some microhartree.
+    h2, V2, c2 = [0.0 -1.5e-6; -1.5e-6 0.0], [0.6000044 0.6; 0.6 0.6000044], sqrt.([0.5; 0.5;;])
+    for shift in (2.6e-6, 1.8e-6)
+        target = exact(h2, V2 - shift * I, V2, c2)
+        @test two_sites(h2, V2, c2, shift, target; start = 0.9) ≈ target atol = 2.0e-8
+    end
+    # Here the correction brings the second state just below the first. The fit finds it, or, if the two mix too little, it stops.
+    h2, V2, c2 = [-0.52 -2.0e-7; -2.0e-7 0.0], [0.6 0.06; 0.06 0.4], sqrt.([43 / 44; 1 / 44;;])
+    target = exact(h2, V2, V2, c2)
+    @test two_sites(h2, V2, c2, 0.04, target) ≈ target atol = 2.0e-8
+    h2[1, 2] = h2[2, 1] = -1.0e-9
+    @test_throws "not if they start from their Hartree–Fock orbitals" two_sites(h2, V2, c2, 0.04, exact(h2, V2, V2, c2))
+
+    @test_throws "h must be symmetric" pair_energies(h + [i == 1 && j == 2 for i in 1:7, j in 1:7], V, down, down)
+    @test_throws "corrected must be symmetric" pair_energies(h, V, down, down; corrected = V + [i == 1 && j == 2 for i in 1:7, j in 1:7])
+    @test_throws "real numbers" pair_energies(complex(h), V, down, down)
+    @test_throws "V must be symmetric" pair_energies(h, Float32.(V) + Float32[1.0e-4 * (i == 1 && j == 2) for i in 1:7, j in 1:7], down, down)
+    @test_throws "V must be symmetric" onsite_pair_correction([1.0 0.2; -1.0 0.1], [0.0, -0.2])
     @test_throws "orthonormal" pair_energies(h, V, 2 .* down, down)
     @test_throws DimensionMismatch pair_energies(h, V, down[1:3, :], down)
 end
@@ -211,6 +251,7 @@ end
 
     @test_throws "not those of the system" match_hartree_fock(system, li)
     @test_throws "not those of the system" match_hartree_fock(system, li; center_weights = [1, 0])
+    @test_throws "has the weight 0" match_hartree_fock(system, li; atoms = [li_atom, h_atom], center_weights = [1, 0], shift = (0, 0, -distance / 2))
     @test_throws "2 nuclei, but 1 atoms" neutral_atom_screening(system, [li_atom])
     @test_throws "at least one atom" neutral_atom_screening(system, [nothing, nothing])
     @test_throws "at the origin" neutral_atom_screening(system, [lih, h_atom])
@@ -294,9 +335,14 @@ end
     @test strengths[argmin(distances)] ≈ core rtol = 0.1
     @test all(isapprox.(strengths[outside], valence; rtol = 0.02))
 
+    # The order of the orbitals in the file of the neutral atom does not matter.
+    turned = ne.alpha
+    turned = ExternalGTOOrbitalSpinBlock(turned.spin, turned.coefficients[:, [2, 1, 3, 4, 5]], turned.occupations[[2, 1, 3, 4, 5]]; energies = turned.energies[[2, 1, 3, 4, 5]])
+    again = atomic_pair_correction(system, [(; neon..., neutral = ExternalGTOOrbitalPacket(ne.probes, ne.S_GG, turned; ne.provenance))])
+    @test again.correction.shifts ≈ result.correction.shifts rtol = 1.0e-6
     @test_throws "must have the order of the groups" atomic_pair_correction(system, [(; neon..., shells = [2:5, [1]])])
     # The numbers of electrons alone do not show it in beryllium, which has two in each shell.
-    closed = (; alpha = (; coefficients = zeros(2, 2), occupations = [2.0, 2.0]), beta = nothing)
+    closed = [(; coefficients = zeros(2, 2), occupations = [2.0, 2.0])]
     pair(k) = (up = [k], down = [k])
     @test isnothing(GaussletBases._check_shells(closed, [[1], [2]], [pair(1), pair(2)]))
     @test_throws "must have the order of the groups" GaussletBases._check_shells(closed, [[2], [1]], [pair(1), pair(2)])

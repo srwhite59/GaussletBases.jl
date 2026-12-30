@@ -12,7 +12,7 @@ packet(name) = read_external_cartesian_gto_packet(joinpath(folder, name * ".toml
 
 distance, charges = 3.015, [3.0, 1.0]
 nuclei = (; atom_symbols = ["Li", "H"], nuclear_charges = charges, atom_locations = [(0.0, 0.0, -distance / 2), (0.0, 0.0, distance / 2)], nup = 2, ndn = 2)
-gaussians = (; basis_by_center = ["cc-pV5Z", "cc-pV6Z"], lmax = 1)
+gaussians = (; basis_by_center = ["cc-pV5Z", "cc-pV6Z"], lmax = 1, below_cutoff = :drop)      # as in the paper; it matters from q = 7 on
 
 # The energies of the pairs in LiH, from a calculation with 4,434 functions (q = 7). The first orbital is the core, the second the bond.
 reference = PairEnergies([-42782.798 -1150.222; -1150.222 -37282.431] * 1e-6, [0 -561.4; 0 0] * 1e-6, [0 -561.4; 0 0] * 1e-6)
