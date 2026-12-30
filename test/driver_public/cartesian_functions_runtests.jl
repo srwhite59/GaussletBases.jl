@@ -224,6 +224,7 @@ end
     @test_throws "padding and radius" cartesian_base_hamiltonian(atom; basis = (; q = 3, padding = 5.0, radius = 5.0))
     @test_throws "only one of" cartesian_base_hamiltonian(hydride; basis = (; q = 3, xmax_parallel = 6.0))
     @test_throws "He has the nuclear charge 2, not 1.0" cartesian_base_hamiltonian(merge(hydride, (; nuclear_charges = [1.0, 2.0])); basis)
+    @test_throws "he has the nuclear charge 2, not 1.0" cartesian_base_hamiltonian(merge(hydride, (; nuclear_charges = [1.0, 2.0], atom_symbols = ["he", "h"])); basis)
     @test_throws "it can have" cartesian_base_hamiltonian(hydride; basis = (; order = 3))
     @test_throws "one number for each nucleus" cartesian_base_hamiltonian(hydride; basis = (; q = 3, core_spacing = [0.3]))
     @test_throws "one name for each nucleus" build(hydride, basis, (; basis_by_center = ["cc-pVTZ"], lmax = 1))

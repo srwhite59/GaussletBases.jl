@@ -139,7 +139,8 @@ function _cartesian_base_core_spacings(basis, charges, ns)
 end
 
 # How far the lattice reaches from the middle of the system. `padding` is the distance from the nuclei. The older names count
-# from the middle, and `xmax_parallel` includes half the bond. For equal nuclei they also keep the outer shells of the earlier releases.
+# from the middle, and `xmax_parallel` includes half the bond. With them and two equal
+# nuclei all layers left over at a side make one slab, as in the earlier releases. That matters only in a box that is longer in one direction.
 function _cartesian_base_box(basis, locations, charges)
     names = length(locations) == 1 ? (:radius,) : (:xmax_parallel, :xmax_transverse)
     given = filter(name -> haskey(basis, name), names)
@@ -148,7 +149,7 @@ function _cartesian_base_box(basis, locations, charges)
     length(given) in (0, length(names)) ||
         throw(ArgumentError("basis has only one of $(join(names, " and ")). Give both, or padding in their place"))
     empty = (; radius = nothing, xmax_parallel = nothing, xmax_transverse = nothing, outer_by_layer = false)
-    isempty(given) || return merge(empty, (; outer_by_layer = !allequal(charges)),
+    isempty(given) || return merge(empty, (; outer_by_layer = !allequal(charges) || !allequal(get(basis, :core_spacing, 1))),
         NamedTuple{names}(map(name -> _cartesian_base_positive(getproperty(basis, name), "basis.$name"), names)))
     padding = _cartesian_base_get_positive(basis, :padding, 10.0)
     length(locations) == 1 && return merge(empty, (; radius = padding))
@@ -181,7 +182,7 @@ function _cartesian_base_system_parts(system::NamedTuple)
     all(isfinite, charges) && all(>(0.0), charges) ||
         throw(ArgumentError("nuclear charges must be finite and positive"))
     for (symbol, charge) in zip(symbols, charges)
-        Z = findfirst(==(symbol), _ELEMENTS)
+        Z = findfirst(==(titlecase(symbol)), _ELEMENTS)
         isnothing(Z) || charge == Z || !isinteger(charge) ||
             throw(ArgumentError("$symbol has the nuclear charge $Z, not $charge: atom_symbols and nuclear_charges must have the same order"))
     end
@@ -1022,8 +1023,7 @@ bohr, and the page [Molecules and chains](@ref) says more about them:
 - `core_spacing`, the distance between neighbors at a nucleus: a number, or a list with one for each nucleus. If it is not given, it is
   1.2/(Z(q − 1)) for odd q and 1.2/(Zq) for even q. For `nesting = :wl` take `ns` in place of q;
 - `padding = 10.0`, how far the lattice reaches beyond the nuclei. The older names are `radius` for an atom, and for two atoms `xmax_transverse`
-  and `xmax_parallel`, which counts from the middle of the molecule and includes half the bond length. For two equal atoms these two also give the
-  outer shells of the earlier releases, which differ a little from those of `padding`;
+  and `xmax_parallel`, which counts from the middle of the molecule and includes half the bond length;
 - `keep_within`, not given: the gausslets whose mean position is farther from all nuclei than this are left out at the end;
 - `tail_spacing = 10.0`, the limit of the distance between neighbors very far from the nuclei;
 - `angular_resolution_scale = 1.4`, for two atoms: how far apart the functions may stand along a long shell around both, compared with

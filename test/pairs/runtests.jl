@@ -286,16 +286,19 @@ end
     fit = fit_onsite_pair_correction(alone.one_body, V, orbitals, orbitals, weights; gausslets, groups, references)
     core, valence = fit.lambdas
     @test only(result.lambdas) ≈ [core, valence] rtol = 1.0e-5
-    println("Ne, strengths of core and valence: ", (core, valence))
     # Beside the nucleus nearly all electrons are in the core, and far out all are in the valence shell.
     strengths = result.correction.shifts[gausslets] ./ onsite_shift(V, weights; gausslets)[gausslets]
     distances = sqrt.(vec(sum(abs2, centers(system)[gausslets, :]; dims = 2)))
     outside = setdiff(findall(>(1.5), distances), result.correction.set_to_zero)
-    println("beside the nucleus: ", strengths[argmin(distances)], ", outside: ", extrema(strengths[outside]))
     @test strengths[argmin(distances)] ≈ core rtol = 0.1
     @test all(isapprox.(strengths[outside], valence; rtol = 0.02))
 
     @test_throws "must have the order of the groups" atomic_pair_correction(system, [(; neon..., shells = [2:5, [1]])])
+    # The numbers of electrons alone do not show it in beryllium, which has two in each shell.
+    closed = (; alpha = (; coefficients = zeros(2, 2), occupations = [2.0, 2.0]), beta = nothing)
+    pair(k) = (up = [k], down = [k])
+    @test isnothing(GaussletBases._check_shells(closed, [[1], [2]], [pair(1), pair(2)]))
+    @test_throws "must have the order of the groups" GaussletBases._check_shells(closed, [[2], [1]], [pair(1), pair(2)])
 end
 
 @testset "Pair energies of the atoms" begin

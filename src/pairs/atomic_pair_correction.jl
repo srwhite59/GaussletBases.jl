@@ -6,20 +6,27 @@ _shells(atom) = haskey(atom, :shells) ? [collect(Int, shell) for shell in atom.s
     [sort(union((getfield(part, spin) for group in (set isa AbstractVector ? set : [set]) for part in (group, _others(group)) for spin in (:up, :down))...))
         for set in atom.groups]
 
-_electrons(set) = sum(length(getfield(part, spin)) for group in (set isa AbstractVector ? set : [set]) for part in (group, _others(group)) for spin in (:up, :down))
-
-# The electrons of a neutral atom on each function of the basis, one column for each group.
-function _shell_occupations(system, neutral::ExternalGTOOrbitalPacket, place, shells, groups)
-    overlap = gto_overlap_matrix(system, _moved(neutral.probes, place))
+# The orbitals that `shells` names must exist, and each list must belong to its group. Both count from the lowest orbital up, and they hold the same numbers of
+# electrons, except when the reference is an ion, such as H⁻ for hydrogen.
+function _check_shells(neutral, shells, groups)
     blocks = isnothing(neutral.beta) ? [neutral.alpha] : [neutral.alpha, neutral.beta]
     count = maximum(size(block.coefficients, 2) for block in blocks)
     issubset(1:count, reduce(vcat, shells)) && allunique(reduce(vcat, shells)) ||
         throw(ArgumentError("the groups name the orbitals $shells, but the neutral atom has $count. Name them in `shells`, one list for each group"))
-    inside(shell) = sum(sum(block.occupations[filter(<=(length(block.occupations)), shell)]) for block in blocks)
-    here, there = inside.(shells), _electrons.(groups)
-    # An ion, such as H⁻ for hydrogen, has other numbers.
-    sum(here) ≈ sum(there) && !isapprox(here, there; atol = 1.0e-6) && throw(ArgumentError(
+    numbers(set) = [k for group in (set isa AbstractVector ? set : [set]) for part in (group, _others(group)) for spin in (:up, :down) for k in getfield(part, spin)]
+    here = [sum(sum(block.occupations[filter(<=(length(block.occupations)), shell)]) for block in blocks) for shell in shells]
+    there = length.(numbers.(groups))
+    same_atom = isapprox(sum(here), sum(there); atol = 1.0e-6)
+    sortperm(minimum.(shells)) == sortperm(minimum.(numbers.(groups))) && (!same_atom || isapprox(here, there; atol = 1.0e-6)) || throw(ArgumentError(
         "the shells $shells of the neutral atom hold $here electrons, but the groups hold $there. The shells must have the order of the groups"))
+    return nothing
+end
+
+# The electrons of a neutral atom on each function of the basis, one column for each group.
+function _shell_occupations(system, neutral::ExternalGTOOrbitalPacket, place, shells, groups)
+    _check_shells(neutral, shells, groups)
+    overlap = gto_overlap_matrix(system, _moved(neutral.probes, place))
+    blocks = isnothing(neutral.beta) ? [neutral.alpha] : [neutral.alpha, neutral.beta]
     return reduce(hcat, map(shells) do shell
         sum(blocks) do block
             columns = filter(<=(size(block.coefficients, 2)), shell)
