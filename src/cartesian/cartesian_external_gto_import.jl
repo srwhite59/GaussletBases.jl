@@ -1,15 +1,17 @@
 """
-    ExternalGTOOrbitalSpinBlock(spin, coefficients, occupations)
+    ExternalGTOOrbitalSpinBlock(spin, coefficients, occupations; energies = nothing)
 
 Orbitals of another program: a column of `coefficients` for each orbital, in the order of that program's Gaussians, and the number of
-electrons in each. `spin` is `:restricted` for orbitals that both spins share, `:alpha` or `:beta`.
+electrons in each. `spin` is `:restricted` for orbitals that both spins share, `:alpha` or `:beta`. `energies` are the energies of the
+orbitals in hartree.
 """
 struct ExternalGTOOrbitalSpinBlock
     spin::Symbol
     coefficients::Matrix{Float64}
     occupations::Vector{Float64}
+    energies::Union{Nothing,Vector{Float64}}
 
-    function ExternalGTOOrbitalSpinBlock(spin::Symbol, C::Matrix{Float64}, occ::Vector{Float64})
+    function ExternalGTOOrbitalSpinBlock(spin::Symbol, C::Matrix{Float64}, occ::Vector{Float64}; energies = nothing)
         size(C, 2) == length(occ) || throw(
             DimensionMismatch(
                 "external GTO spin block $(spin) has $(size(C, 2)) orbitals but $(length(occ)) occupations",
@@ -20,7 +22,9 @@ struct ExternalGTOOrbitalSpinBlock
         )
         all(isfinite, C) || throw(ArgumentError("external GTO MO coefficients for $(spin) are not finite"))
         all(isfinite, occ) || throw(ArgumentError("external GTO occupations for $(spin) are not finite"))
-        return new(spin, C, occ)
+        isnothing(energies) || (length(energies) == length(occ) && all(isfinite, energies)) ||
+            throw(ArgumentError("external GTO orbital energies for $(spin) must be finite, one for each orbital"))
+        return new(spin, C, occ, energies)
     end
 end
 

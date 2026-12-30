@@ -1,0 +1,302 @@
+# The pair correction
+
+Two electrons avoid each other. Where they meet, their wave function has a sharp dent, the cusp. Within one gausslet they cannot avoid each other, so in a
+coarse basis the energy of each pair of electrons comes out too high. The error falls slowly as the gausslets get closer.
+
+The on-site pair correction lowers V_ii, the repulsion of two electrons on the same gausslet, by the small amount that makes up for this. The other
+V_ij stay as they are. So every program that takes h and V can use it, at no extra cost.
+
+## The formulas
+
+    V_ii → V_ii + λ_i b_i,        b_i = −κ / (w_i² V_ii³),        κ = 32 (√2 − 1) / (3π) ≈ 1.406
+
+w_i is the integral of gausslet i. The shape b_i follows from what the cusp costs on gausslets of different sizes, so it needs no fit
+([`onsite_shift`](@ref)). Only the strengths λ are fitted: one for each group of electrons, such as a core or a bond. On a gausslet that several
+groups share, λ_i is the average of their strengths, weighted by the electrons that each group has there ([`group_fractions`](@ref)). The functions that
+were added from Gaussians get no correction.
+
+## Pair energies fix the strengths
+
+The energy of a pair is what two electrons gain when they may move freely, while all others stay in their Hartree–Fock orbitals. For two electrons
+the answer can be computed to all digits, in this basis and in a much larger one. The strengths are chosen so that the pairs of opposite spin within each
+group get the energy that they have in the larger basis.
+
+The correction acts only between the two electrons of the pair. It lowers the energy even if they stay in their Hartree–Fock orbitals. This is a part of the missing
+pair energy too, so the Hartree–Fock energy itself is counted with the original V.
+
+## An example: H₂
+
+H₂ has a single pair, and its energy is known: −40.846 mHa at 1.4 bohr. That fixes the strength for q = 4:
+
+```julia
+using GaussletBases, LinearAlgebra
+set_timing_live!(false)
+
+function hydrogen_molecule(R; q = 4)
+    nuclei = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
+              atom_locations = [(0.0, 0.0, -R/2), (0.0, 0.0, R/2)], nup = 1, ndn = 1)
+    system = cartesian_residual_gto_mwg_system(nuclei; basis = (; q),
+        supplement = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1))
+    h, V = one_body_hamiltonian(system.hamiltonian), system.hamiltonian.electron_electron_ida
+    return (; h, V, weights = integral_weights(system), gausslets = gausslet_range(system))
+end
+
+function lowest_orbital(h, V)
+    c = eigen(Symmetric(h), 1:1).vectors
+    for _ in 1:80
+        c = eigen(Symmetric(h + Diagonal(vec(V * c .^ 2))), 1:1).vectors
+    end
+    return c                                  # one column: the occupied orbital
+end
+
+m = hydrogen_molecule(1.4)
+c = lowest_orbital(m.h, m.V)
+fit = fit_onsite_pair_correction(m.h, m.V, c, c, m.weights; gausslets = m.gausslets,
+    groups = [(up = [1], down = [1])], references = [-0.040846])
+println(round(only(fit.lambdas); digits = 3))
+```
+
+It prints 3.544. With this strength the pair energy at another distance is much better too:
+
+```julia
+m = hydrogen_molecule(2.0)
+c = lowest_orbital(m.h, m.V)
+shifts = only(fit.lambdas) .* onsite_shift(m.V, m.weights; gausslets = m.gausslets)
+corrected = onsite_pair_correction(m.V, shifts).interaction
+
+for V in (m.V, corrected)
+    pair = only(pair_energies(m.h, m.V, c, c; corrected = V).opposite)
+    println(round(1000 * pair; digits = 2), " mHa")
+end
+```
+
+This prints −45.74 and −46.30 mHa. The exact value is −46.52. These are the errors of the pair energy in mHa, with the strength of each q taken from
+1.4 bohr:
+
+| q | Strength | 1.0 bohr | corrected | 2.0 bohr | corrected |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 3 | 0.975 | 0.68 | −0.21 | 1.44 | 1.01 |
+| 4 | 3.544 | 0.60 | −0.17 | 0.78 | 0.21 |
+| 5 | 1.982 | 0.21 | −0.12 | 0.20 | 0.00 |
+
+## Start from the right Hartree–Fock state
+
+The pairs are counted on top of a Hartree–Fock state. In a coarse basis h and V give a wrong one: at q = 3 the energy of LiH is off by some millihartree.
+[`match_hartree_fock`](@ref) repairs h, so that the orbitals of an accurate calculation with Gaussians are also the solution here, with the same energy. It takes two
+steps. The repulsion of the neutral atoms, whose densities are known, comes from their Gaussians ([Hartree screening](@ref)). For what is left, h gets a small matrix X,
+and the energy a constant.
+
+The accurate calculation comes from PySCF, and so do the atoms. An atom sits at the origin, with the Gaussian set that you add to the gausslets, and its density must be a sphere.
+Write in place of SCRIPT the path of `bin/export_pyscf_cartesian_gto.py`, as the page [Orbitals from PySCF](@ref) says:
+
+```python
+import subprocess, sys
+from pyscf import gto, scf
+
+def save(name, method, occupied=None, **molecule):
+    field = method(gto.M(**({"unit": "Bohr", "basis": "cc-pvtz"} | molecule)))
+    if occupied:
+        field.irrep_nelec = occupied
+    field.chkfile = name + ".chk"
+    field.kernel()
+    subprocess.run([sys.executable, SCRIPT, "--checkpoint", name + ".chk", "--output", name + ".toml"], check=True)
+
+save("lih", scf.RHF, atom="Li 0 0 -1.5075; H 0 0 1.5075")
+save("li", scf.ROHF, atom="Li 0 0 0", spin=1)
+save("h", scf.UHF, atom="H 0 0 0", spin=1)
+```
+
+```julia-repl
+julia> nuclei = (; atom_symbols = ["Li", "H"], nuclear_charges = [3.0, 1.0],
+                   atom_locations = [(0.0, 0.0, -1.5075), (0.0, 0.0, 1.5075)], nup = 2, ndn = 2);
+
+julia> system = cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 3),
+                    supplement = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1));
+
+julia> molecule, lithium, hydrogen = read_external_cartesian_gto_packet.(["lih.toml", "li.toml", "h.toml"]);
+
+julia> matched = match_hartree_fock(system, molecule; atoms = [lithium, hydrogen])
+MatchedHamiltonian(463 functions, 2 + 2 electrons, Hartree-Fock energy -7.986634146723986 Ha)
+```
+
+`matched.one_body` and `matched.interaction` are the h and V to go on with, `matched.up` and `matched.down` the occupied orbitals, and `matched.constant` belongs to
+every energy. A larger Gaussian set for the molecule gives a better reference. The papers take the uncontracted cc-pV5Z and cc-pV6Z sets with one more
+diffuse function of each kind.
+
+If a neutral atom has a partly filled p shell, as carbon has, take the average over its directions, for example with `get_atm_nrhf` from
+`pyscf.scf.atom_hf`. For the others take a restricted calculation, as above. The choice matters a little: with half a 2s electron of each spin instead of a whole one in
+lithium, the bond pair of LiH at q = 3 changes by 0.05 mHa after the correction.
+
+## Several groups
+
+Localize the occupied orbitals first, with the core apart from the rest ([`localize_orbitals`](@ref)), and give each group its columns. For LiH with the Li core in the first column and
+the bond in the second, for both spins:
+
+    groups = [(up = [1], down = [1]), (up = [2], down = [2])]
+
+`references` holds one number for each group. Two groups that symmetry makes equal, such as the cores of Be₂, get one strength: put them in a list of
+their own and give the sum of their reference energies. [`symmetric_sites`](@ref) makes the weights symmetric.
+
+An electron without a partner of the other spin, such as the 2s electron of the lithium atom, gives no pair to fit. It takes the strength of another group:
+`(up = [1], down = [1], others = (up = [2], down = Int[]))`.
+
+Pairs of electrons in different groups, and pairs with parallel spins, are not fitted. What they still lack is one number, the same for every state that you compute
+in this basis:
+
+    C = sum over all pairs of (reference − corrected energy)
+
+[`missing_pair_energy`](@ref) computes it from two sets of [`pair_energies`](@ref). Add it to the total energy.
+
+## An atom
+
+For an atom up to neon the library makes everything itself. [`atomic_hartree_fock`](@ref) computes the Hartree–Fock state in a fine basis of radial functions and spherical
+harmonics. [`atomic_gausslet_system`](@ref) makes h and V in a much smaller basis of radial and [angular gausslets](angular_gausslets.md), together with the
+orbitals of that state. This is beryllium with 12 angular functions for each radial one:
+
+```julia
+beryllium = atomic_hartree_fock(4; nup = 2, ndn = 2)
+atom = atomic_gausslet_system(beryllium; spheres = "Ih_12")
+matched = match_hartree_fock(atom)                              # with the Hartree-Fock energy of the fine basis
+println(length(atom.shells), " functions, Hartree-Fock ", round(matched.energy; digits = 6), " Ha")
+
+h, V, up, down = matched.one_body, matched.interaction, matched.up, matched.down
+exact = atomic_pair_energies("Be")                               # in a complete basis
+mixed = only(pair.energy for pair in exact.pairs if pair.orbitals == ("1s", "2s") && pair.spins == :opposite)
+fit = fit_onsite_pair_correction(h, V, up, down, integral_weights(atom);
+    gausslets = gausslet_range(atom), sites = atom.shells,
+    groups = [(up = [1], down = [1]), (up = [2], down = [2])], references = [exact.core, exact.valence])
+println("strengths ", round.(fit.lambdas; digits = 3))
+
+for V2 in (V, fit.correction.interaction)
+    errors = pair_energies(h, V, up, down; corrected = V2).opposite - [exact.core mixed; mixed exact.valence]
+    println("errors in mHa: ", round.(1000 .* (errors[1, 1], errors[1, 2], errors[2, 2]); digits = 3))
+end
+```
+
+It has 194 functions. The Hartree–Fock energy is -14.573023 Ha, that of the fine basis, because the matching gives the small basis this energy. The strengths are 0.817 for the core and 0.635 for the valence electrons. Without the
+correction the pairs 1s1s, 1s2s and 2s2s miss their values in a complete basis by 1.144, 0.046 and 0.239 mHa. With it they miss them by 0.000, 0.007 and 0.000 mHa. The pair 1s2s
+was not fitted.
+
+`sites = atom.shells` gives all functions of one shell the same strength. Without it each function has its own share of the core and of the valence electrons.
+
+Leave out `spheres` for a larger basis, with 834 functions for beryllium and 12, 32 or 72 points on a shell.
+
+**From B to Ne the reference energies belong to hybrids of the valence orbitals** ([`atomic_hybrids`](@ref)). Make them before the fit. In carbon the three valence orbitals of
+spin up become hybrids. The only one of spin down stays as it is:
+
+```julia-repl
+julia> carbon = atomic_gausslet_system(atomic_hartree_fock(6; nup = 4, ndn = 2); spheres = "Ih_12");
+
+julia> state = match_hartree_fock(carbon);
+
+julia> hybrids = atomic_hybrids(Diagonal.(eachcol(centers(carbon))), state.up[:, 2:4]);
+
+julia> exact = atomic_pair_energies("C");
+
+julia> fit = fit_onsite_pair_correction(state.one_body, state.interaction, hcat(state.up[:, 1], hybrids), state.down, integral_weights(carbon);
+           gausslets = gausslet_range(carbon), sites = carbon.shells, references = [exact.core, exact.valence],
+           groups = [(up = [1], down = [1]), (up = [2, 3, 4], down = [2])]);
+```
+
+The strengths are 0.804 and 0.778. Without the hybrids the same call gives 0.609 and 3.772, and nothing warns.
+
+## The atomic approximation
+
+For a new molecule the pair energies are not known. Those of its atoms are. So each atom is computed alone in the basis of the molecule, and its strengths are fitted
+there. A gausslet then gets the average of all strengths, weighted by the electrons of the neutral atoms. [`atomic_pair_correction`](@ref) does this in one call. For
+the molecule `system` of the section on the starting state this needs two more PySCF calculations. A hydrogen atom has no pair, so its strength comes from the ion H⁻. Use many
+s functions for it, down to very small exponents, because its electrons reach far out. Lithium needs full orbitals for each spin:
+
+```python
+save("li_uhf", scf.UHF, atom="Li 0 0 0", spin=1)
+save("h_minus", scf.RHF, atom="H 0 0 0", charge=-1, basis={"H": [[0, [0.00012 * 1.75**k, 1.0]] for k in range(43)]})
+```
+
+```julia-repl
+julia> packet(name) = read_external_cartesian_gto_packet(name * ".toml");
+
+julia> li = (; neutral = packet("li"), reference = packet("li_uhf"), references = [atomic_pair_energies("Li").core],
+              groups = [(up = [1], down = [1], others = (up = [2], down = Int[]))]);
+
+julia> hydride = (; neutral = packet("h"), reference = packet("h_minus"), references = [atomic_pair_energies("H-").core],
+                   groups = [(up = [1], down = [1])]);
+
+julia> result = atomic_pair_correction(system, [li, hydride]);
+```
+
+`result.correction.interaction` is the corrected V. It belongs to `matched.one_body` and `matched.constant`. [`atomic_pair_energies`](@ref) holds the energies of all pairs of electrons in the atoms from He to Ne.
+
+From B to F the valence electrons fill a part of the 2p orbitals. The strengths then depend on their directions, and in B, C, O and F the 2p orbitals of `reference` must lie along x, y and z.
+PySCF chooses other directions if it is not told, and [`match_hartree_fock`](@ref) then does not converge. So give the symmetry and the electrons of each direction, spin up first, here
+for oxygen:
+
+```python
+save("o_uhf", scf.UHF, atom="O 0 0 0", spin=2, symmetry="D2h",
+     occupied={"B3u": (1, 0), "B2u": (1, 0), "B1u": (1, 1)})      # 2p along x, y and z
+```
+
+With the bases of the paper the errors of the pairs in LiH are, in µHa:
+
+| q | | Core | Core–bond | Bond |
+| :--- | :--- | :--- | :--- | :--- |
+| 3 | without | 3,630 | 60 | 2,845 |
+| 3 | from the atoms | −1 | −4 | 158 |
+| 4 | without | 1,204 | 31 | 1,335 |
+| 4 | from the atoms | 5 | 2 | 29 |
+| 5 | without | 404 | 6 | 311 |
+| 5 | from the atoms | −1 | −1 | 86 |
+
+The bond is the weakest point, because neither atom has a pair like it. How well the approximation works depends on the molecule. In LiH the hydrogen is almost an ion H⁻.
+In H₂ it is not, and the strength from H⁻ is too large there. The pair energy of H₂ at 1.4 bohr has these errors, in mHa:
+
+| q | without | from H⁻ |
+| :--- | :--- | :--- |
+| 3 | 0.44 | −1.01 |
+| 4 | 0.45 | −0.36 |
+| 5 | 0.27 | −0.06 |
+
+So compare two values of q before you trust it for a new molecule.
+
+## Two programs
+
+The folder [`examples/pair_correction`](https://github.com/srwhite59/GaussletBases.jl/tree/main/examples/pair_correction) has two programs that need PySCF.
+
+`lih_references.py` and `lih.jl` compute the table above, with the strengths, the constant C, and a second fit to the pairs of LiH itself:
+
+```bash
+python examples/pair_correction/lih_references.py lih
+julia --project examples/pair_correction/lih.jl lih 3 4 5
+```
+
+`diatomic.py` goes from the two atoms and their distance all the way to coupled cluster. It makes the Hartree–Fock calculations, calls Julia for h, V and the corrected V,
+and solves for the correlation energy with PySCF:
+
+```bash
+python examples/pair_correction/diatomic.py Li H 3.015 --q 3 --pairs
+```
+
+For LiH in 498 functions it takes about two minutes. The energies are −8.06392 Ha without and −8.07034 Ha with the correction. The exact one is −8.07055 Ha (W.-C. Tung,
+M. Pavanello and L. Adamowicz, J. Chem. Phys. 134, 064117 (2011)). Compare only these totals. The program repeats Hartree–Fock with the corrected V, and that energy alone is
+11.8 mHa lower, because the correction also acts between two electrons that stay in their Hartree–Fock orbitals.
+
+The program accepts every closed-shell molecule of two atoms from H to Ne, but only LiH and H₂ have been compared with exact energies here. With `--only-pairs` it stops before
+coupled cluster. For N₂ at 2.0743 bohr and q = 3, in 537 functions, the pairs with opposite spins have −380.3 mHa in all without the correction and −497.4 mHa with it.
+
+The interaction in gausslets is a matrix, V_ik for (ij|kl) with i = j and k = l. `diatomic.py` shows how to give it to a program that wants all four indices: first find
+the most important orbitals, then transform V to them. CCSD(T) sees 160 orbitals (`--orbitals`), and MP2 supplies the small rest.
+
+## What to know before you use it
+
+- **The sum of the pair energies is not the correlation energy.** In each pair two electrons move while all others stay at rest. In a molecule with many electrons the sum is
+  usually too large. Take it to compare two calculations, and coupled cluster for the energy.
+- **Small bases are possible with p electrons, but not proven.** [The table of Hartree–Fock errors](molecules.md) asks for q = 5 or more there. The matching takes this error away,
+  so a smaller q can work. How large the error of the correlation energy is then has not been measured for molecules such as N₂. Compute q = 3 and 4, or 4 and 5, and compare.
+- **A strength belongs to one kind of basis.** Another q, another spacing or another set of Gaussians needs its own fit. In the table above the strength does not
+  grow or fall steadily with q.
+- **It does not repair Hartree–Fock.** The error of h and V in the Hartree–Fock energy stays. In H₂ at q = 3 it happens to cancel the error of the pair, so the
+  total energy is better without the correction.
+- **Two electrons must not stick together.** If λ_i b_i is larger than V_ii, the repulsion would become an attraction. The library sets V_ii to zero there, and
+  `set_to_zero` lists these gausslets. For LiH and Be₂ they lie far from the nuclei, where there are almost no electrons. In N₂ at q = 3 they are 122 of 537
+  functions, but hold only 0.00005 of the 14 electrons. `diatomic.py` prints both numbers.
+- **A right energy is not enough.** `kept` says how much of the uncorrected pair is still in the corrected one. A value close to 1 means that the
+  correction only shifted the energy. For LiH it is above 0.999.

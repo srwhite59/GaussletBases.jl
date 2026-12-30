@@ -42,6 +42,7 @@ julia --project=. examples/04_hydrogen_ground_state.jl
 | `41_pqs_h2plus_table1.jl` | the table of H₂⁺ from *Projected q-Shells for Nested Gausslet Bases*. It takes about a minute. |
 | `40_screened_hartree_fixed_density.jl` | the correction of [Hartree screening](manual/reference_density_hartree_screening.md) for two Gaussian orbitals |
 | `38_qiu_white_reference_vee.jl` | helium with residual Gaussians on a full lattice, as in the paper of Qiu and White |
+| `pair_correction/lih.jl`, `pair_correction/diatomic.py` | the [pair correction](manual/pair_correction.md) for LiH, and for any two atoms on to coupled cluster. Both need PySCF. |
 
 ## What is inside a basis
 

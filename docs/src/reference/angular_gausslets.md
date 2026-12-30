@@ -46,6 +46,19 @@ AtomicInjectedAngularCartesianMomentBundle
 atomic_injected_angular_one_body_diagnostics
 ```
 
+## An atom with its Hartree–Fock orbitals
+
+The bases of *Beyond CCSD(T)* and of the pair correction, for atoms up to neon. A finer Hartree–Fock calculation gives a few orbitals that are added to the gausslets.
+The results go to [`match_hartree_fock`](@ref), [`integral_weights`](@ref) and [`gausslet_range`](@ref), and from there to
+[the pair correction](../manual/pair_correction.md).
+
+```@docs
+atomic_hartree_fock
+AtomicHartreeFock
+atomic_gausslet_system
+AtomicGaussletSystem
+```
+
 ## For HFDMRG.jl
 
 ```@docs

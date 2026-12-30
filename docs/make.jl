@@ -21,9 +21,11 @@ makedocs(
             "Angular gausslets" => "manual/angular_gausslets.md",
             "Molecules and chains" => "manual/molecules.md",
             "Hartree screening" => "manual/reference_density_hartree_screening.md",
+            "The pair correction" => "manual/pair_correction.md",
             "Orbitals from PySCF" => "manual/external_cartesian_gto_transfer.md",
         ],
         "The papers" => "papers.md",
+        "Corrections to the papers" => "errata.md",
         "Examples" => "examples.md",
         "How it works" => [
             "Overview" => "algorithms/index.md",

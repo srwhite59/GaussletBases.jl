@@ -1,0 +1,251 @@
+[format]
+kind = "gaussletbases.external_cartesian_gto"
+version = 2
+
+[encoding]
+scalar_type = "ieee754_float64"
+byte_order = "little_endian"
+array_order = "column_major"
+
+[units]
+length = "bohr"
+exponent = "bohr_inverse_square"
+
+[producer]
+name = "PySCF"
+version = "2.13.1"
+python_version = "3.9.6"
+numpy_version = "2.0.2"
+exporter = "export_pyscf_cartesian_gto.py"
+exporter_version = "1.0.0"
+
+[state]
+kind = "uhf"
+source_ao_representation = "spherical"
+exported_ao_representation = "cartesian"
+cartesian_normalization = "pyscf_libcint_sp"
+spherical_conversion = "mol.cart2sph_coeff(normalized=sp)"
+hamiltonian_kind = "all_electron_nuclear_coulomb"
+molecular_charge = 0
+spin_2s = 1
+electron_count = 3
+nalpha = 2
+nbeta = 1
+ao_count = 13
+energy_hartree = -7.432702051224542
+
+[source]
+checkpoint_sha256 = "2cb45c64cf372ff759ea7452e8fbc47f8ef51f1496bea59c0804e3a52bee3f5d"
+
+[payload]
+basename = "li.f64"
+byte_count = 1712
+sha256 = "77aa68f91a350fec36434f362a7e919ad3d140ee98b2e4e69bd8b70d7d8b3398"
+
+[[nuclei]]
+atom_index_1based = 1
+symbol = "Li"
+nuclear_charge = 3.0
+center_bohr = [0.0, 0.0, 0.0]
+
+[[aos]]
+ao_index_1based = 1
+label = "0 Li 1s    "
+atom_index_1based = 1
+shell_index_1based = 1
+contraction_index_1based = 1
+angular_powers = [0, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [5988.0, 898.9, 205.9, 59.24, 19.87, 7.406, 2.93, 1.189, 0.4798]
+contraction_coefficients = [0.0001331958064617389, 0.0010265090347615217, 0.005279761591475846, 0.020959812281486717, 0.06643766767422374, 0.16601905876838172, 0.31550180809092704, 0.3941023559867885, 0.19115100435603088]
+
+[[aos]]
+ao_index_1based = 2
+label = "0 Li 2s    "
+atom_index_1based = 1
+shell_index_1based = 1
+contraction_index_1based = 2
+angular_powers = [0, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [5988.0, 898.9, 205.9, 59.24, 19.87, 7.406, 2.93, 1.189, 0.4798]
+contraction_coefficients = [-7.765625929060635e-05, -0.0005953646545613156, -0.0030322920294427245, -0.012299272304788417, -0.03889839007037564, -0.10390037701372223, -0.20684669141330272, -0.366970200153424, -0.4148656225501827]
+
+[[aos]]
+ao_index_1based = 3
+label = "0 Li 3s    "
+atom_index_1based = 1
+shell_index_1based = 2
+contraction_index_1based = 1
+angular_powers = [0, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.07509]
+contraction_coefficients = [1.0]
+
+[[aos]]
+ao_index_1based = 4
+label = "0 Li 4s    "
+atom_index_1based = 1
+shell_index_1based = 3
+contraction_index_1based = 1
+angular_powers = [0, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.02832]
+contraction_coefficients = [1.0]
+
+[[aos]]
+ao_index_1based = 5
+label = "0 Li 2px   "
+atom_index_1based = 1
+shell_index_1based = 4
+contraction_index_1based = 1
+angular_powers = [1, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [3.266, 0.6511, 0.1696]
+contraction_coefficients = [0.03554468855661239, 0.19579645476294782, 0.86399541227088]
+
+[[aos]]
+ao_index_1based = 6
+label = "0 Li 2py   "
+atom_index_1based = 1
+shell_index_1based = 4
+contraction_index_1based = 1
+angular_powers = [0, 1, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [3.266, 0.6511, 0.1696]
+contraction_coefficients = [0.03554468855661239, 0.19579645476294782, 0.86399541227088]
+
+[[aos]]
+ao_index_1based = 7
+label = "0 Li 2pz   "
+atom_index_1based = 1
+shell_index_1based = 4
+contraction_index_1based = 1
+angular_powers = [0, 0, 1]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [3.266, 0.6511, 0.1696]
+contraction_coefficients = [0.03554468855661239, 0.19579645476294782, 0.86399541227088]
+
+[[aos]]
+ao_index_1based = 8
+label = "0 Li 3px   "
+atom_index_1based = 1
+shell_index_1based = 5
+contraction_index_1based = 1
+angular_powers = [1, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.05578]
+contraction_coefficients = [1.0]
+
+[[aos]]
+ao_index_1based = 9
+label = "0 Li 3py   "
+atom_index_1based = 1
+shell_index_1based = 5
+contraction_index_1based = 1
+angular_powers = [0, 1, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.05578]
+contraction_coefficients = [1.0]
+
+[[aos]]
+ao_index_1based = 10
+label = "0 Li 3pz   "
+atom_index_1based = 1
+shell_index_1based = 5
+contraction_index_1based = 1
+angular_powers = [0, 0, 1]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.05578]
+contraction_coefficients = [1.0]
+
+[[aos]]
+ao_index_1based = 11
+label = "0 Li 4px   "
+atom_index_1based = 1
+shell_index_1based = 6
+contraction_index_1based = 1
+angular_powers = [1, 0, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.0205]
+contraction_coefficients = [1.0]
+
+[[aos]]
+ao_index_1based = 12
+label = "0 Li 4py   "
+atom_index_1based = 1
+shell_index_1based = 6
+contraction_index_1based = 1
+angular_powers = [0, 1, 0]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.0205]
+contraction_coefficients = [1.0]
+
+[[aos]]
+ao_index_1based = 13
+label = "0 Li 4pz   "
+atom_index_1based = 1
+shell_index_1based = 6
+contraction_index_1based = 1
+angular_powers = [0, 0, 1]
+center_bohr = [0.0, 0.0, 0.0]
+exponents_bohr_inverse_square = [0.0205]
+contraction_coefficients = [1.0]
+
+[[orbital_blocks]]
+spin = "alpha"
+mo_indices_1based = [1, 2]
+metric_error_inf = 3.466738884085839e-15
+
+[[orbital_blocks]]
+spin = "beta"
+mo_indices_1based = [1]
+metric_error_inf = 2.220446049250313e-16
+
+[[arrays]]
+name = "source_overlap"
+shape = [13, 13]
+byte_offset = 0
+element_count = 169
+sha256 = "6ce18edd9e9fd6f6bef9716d971a3ebda99f79dbbc7800d84503707e4478a47f"
+
+[[arrays]]
+name = "alpha_coefficients"
+shape = [13, 2]
+byte_offset = 1352
+element_count = 26
+sha256 = "02fdfdc097bbc450b05ddf7015a6a659bdc3b6d2d630df632a0ebbbaf11e7c42"
+
+[[arrays]]
+name = "alpha_occupations"
+shape = [2]
+byte_offset = 1560
+element_count = 2
+sha256 = "5f07eef034c5a21fedede8ef2f970fefbcc8ea44c02fd970117dacbee5483005"
+
+[[arrays]]
+name = "alpha_energies"
+shape = [2]
+byte_offset = 1576
+element_count = 2
+sha256 = "78d57a89d8e02036aba0cf4d4de85e22e228814a15903768ec52be9b0d84c51e"
+
+[[arrays]]
+name = "beta_coefficients"
+shape = [13, 1]
+byte_offset = 1592
+element_count = 13
+sha256 = "4648a7388dce0685e611c74490cf479dade9af8c2592554d5305730c29cfc230"
+
+[[arrays]]
+name = "beta_occupations"
+shape = [1]
+byte_offset = 1696
+element_count = 1
+sha256 = "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712"
+
+[[arrays]]
+name = "beta_energies"
+shape = [1]
+byte_offset = 1704
+element_count = 1
+sha256 = "21ca89e86efe171e12ca3e3aca8dc9eeff1021a0351edb0c473f37ea2a37a5c9"

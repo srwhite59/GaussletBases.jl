@@ -34,12 +34,10 @@ function _plb_recipe_from_artifact(path::AbstractString)
         basisfile = file["recipe_provenance/basisfile"]
         haskey(file, "recipe_provenance/tail_spacing") || @warn "This file is from version 0.2.1 or before and does not give " *
             "the spacing of the lattice far from the nuclei. The new basis takes the default, 10 bohr." path
-        # `padding` lets the outer box grow layer by layer, the older settings do not.
-        box = if haskey(file, "recipe_provenance/outer_by_layer") && file["recipe_provenance/outer_by_layer"]
-            (; padding = Float64(file["recipe_provenance/xmax_transverse"]))
-        else
-            (; xmax_parallel = Float64(file["recipe_provenance/xmax_parallel"]), xmax_transverse = Float64(file["recipe_provenance/xmax_transverse"]))
-        end
+        # `padding` lets the outer box grow layer by layer. For two equal atoms the older settings do not.
+        along, across = Float64.((file["recipe_provenance/xmax_parallel"], file["recipe_provenance/xmax_transverse"]))
+        by_layer = haskey(file, "recipe_provenance/outer_by_layer") && file["recipe_provenance/outer_by_layer"]
+        box = by_layer && along ≈ across + norm(locations[2, :] - locations[1, :]) / 2 ? (; padding = across) : (; xmax_parallel = along, xmax_transverse = across)
         recipe = (;
             source_artifact = String(path),
             source_commit = haskey(file, "library_commit") ? file["library_commit"] : "unknown",
