@@ -152,7 +152,8 @@ function _match_orbitals(h, V, constant, projected, energy, common_change = _com
     captures = map(((C, _),) -> size(C, 2) == 0 ? 1.0 : minimum(svdvals(C)), projected)
     minimum(captures) > 0.9 || throw(ArgumentError("the basis holds only $(minimum(captures)) of an orbital of the reference: are the nuclei at the same places?"))
     # The closest orthonormal orbitals, and what the Fock matrix of the reference makes of them.
-    roots = map(((C, _),) -> _symmetric(inv(sqrt(Symmetric(C' * C)))), projected)
+    # Without an electron of one spin its matrix is empty, and Julia 1.10 cannot invert that.
+    roots = map(((C, _),) -> isempty(C) ? zeros(0, 0) : _symmetric(inv(sqrt(Symmetric(C' * C)))), projected)
     orbitals = map(((C, _), root) -> C * root, projected, roots)
     actions = map(((C, energies), root) -> C * Diagonal(energies) * root, projected, roots)
     actions = map((C, A) -> (L = C' * A; A + C * (_symmetric(L) - L)), orbitals, actions)
