@@ -18,8 +18,8 @@
   and the number of even functions in *Radial gausslets*.
 - `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` take two unlike nuclei, such as those of LiH. Each nucleus
   has its own spacing and its own Gaussian set. Only `q` is needed now, also for a row of atoms with `cartesian_collinear_working_basis`:
-  the spacings and the size of the box have usual values. A shell around one nucleus that is more than three times as long as it is wide gets more
-  functions along the bond.
+  the spacings and the size of the box have usual values. In a basis for two unlike nuclei, a shell around one nucleus that is more than
+  three times as long as wide can get more functions along the bond.
   New settings are `padding` (how far the box reaches beyond the nuclei), `keep_within` (gausslets farther than this from all nuclei
   are left out) and `angular_resolution_scale` (1.0 instead of 1.4 puts more functions along the bond, for molecules with p electrons),
   and for the Gaussians `leave_out`, `cutoff` and `below_cutoff`.
