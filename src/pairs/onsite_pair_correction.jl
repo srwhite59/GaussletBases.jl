@@ -319,7 +319,8 @@ function _check_pair_input(h, V, up, down)
         size(C, 1) == n || throw(DimensionMismatch("the orbitals have $(size(C, 1)) coefficients, but there are $n functions"))
         norm(C' * C - I) < 1.0e-6 || throw(ArgumentError("the orbitals of one spin must be orthonormal"))
     end
-    return (Matrix{Float64}(up), Matrix{Float64}(down))
+    # Orbitals from a file can be rounded. The closest orthonormal ones differ from them by no more than that.
+    return map(C -> isempty(C) ? Matrix{Float64}(C) : (parts = svd(Matrix{Float64}(C)); parts.U * parts.Vt), (up, down))
 end
 
 """
@@ -390,7 +391,7 @@ The strengths λ for which chosen pairs have given energies.
   They are negative, and they belong to certain orbitals. For those of [`atomic_pair_energies`](@ref) from B to Ne the valence orbitals must be the hybrids of
   [`atomic_hybrids`](@ref). With other orbitals the strengths come out wrong, and nothing warns.
 - `sites` is explained at [`group_fractions`](@ref).
-- `tol` is the largest error of a sum in hartree at which the fit stops.
+- `tol` is the largest error of a sum in hartree at which the fit stops. A last check from the Hartree–Fock orbitals allows the same error once more for each pair.
 
 The result has the fields `lambdas`, `correction` (an [`OnsitePairCorrection`](@ref)), and `kept`: how much of the uncorrected pair the corrected one still holds
 (the squared overlap of the two states), the smallest value over all fitted pairs. If it is below 0.9 the correction is too strong for this basis, and the call stops. A negative λ means that a group already has too
@@ -439,7 +440,7 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
             fresh = [[solve(pair, correction.interaction, pair.start) for pair in set] for set in problems]
             again = [sum(result.energy - pair.start_energy for (result, pair) in zip(results, set)) for (results, set) in zip(fresh, problems)]
             all(abs.(again - references) .<= tol .+ accuracy .* length.(problems)) || throw(ErrorException("with λ = $lambdas the pairs reach the references " *
-                "$references Ha, but not if they start from their Hartree–Fock orbitals: then the sums are $again Ha. A pair has two states of nearly the same energy. " *
+                "$references Ha, but not if they start from their Hartree–Fock orbitals: then the sums are $again Ha. Perhaps a pair has a second state close by. " *
                 "The correction is too strong for this basis, or a reference energy is wrong"))
             kept = minimum(dot(x, result.amplitude)^2 for (one, two) in zip(plain, fresh) for (x, result) in zip(one, two))
             kept > 0.9 || throw(ErrorException("with λ = $lambdas a corrected pair holds only $kept of the uncorrected one. " *

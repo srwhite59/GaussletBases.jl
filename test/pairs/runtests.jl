@@ -120,6 +120,11 @@ end
     @test_logs (:warn, r"may be poorly determined") fit_onsite_pair_correction(h, V, two, two, weights; groups = [(up = [1], down = [1]), (up = [2], down = [2])],
         references = [same[1, 1], same[2, 2]], gausslets = 1:6, sites = ones(Int, 7), start = [0.03, 0.03])
 
+    # Orbitals that were rounded in a file give the same energies as those that are orthonormal again.
+    rounded = round.(down[:, 1:1]; digits = 6)
+    @test abs(norm(rounded) - 1) > 1.0e-9
+    @test only(pair_energies(h, V, rounded, rounded).opposite) ≈ only(pair_energies(h, V, normalize(rounded), normalize(rounded)).opposite) atol = 1.0e-11
+
     # Two sites and two states of the pair that hardly mix. A strength of 1 makes `shift` of V_ii.
     exact(h, W, V, c) = eigmin(Symmetric(kron(h, I(2)) + kron(I(2), h) + Diagonal(vec(W)))) - 2 * dot(c, h, c) - dot(c .^ 2, V, c .^ 2)
     function two_sites(h, V, c, shift, target; start = 1.0)
