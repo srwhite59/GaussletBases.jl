@@ -627,7 +627,7 @@ end
 
 """
     bond_aligned_diatomic_nested_geometry_diagnostics(source)
-    bond_aligned_diatomic_nested_geometry_diagnostics(basis::BondAlignedDiatomicQWBasis3D; kwargs...)
+    bond_aligned_diatomic_nested_geometry_diagnostics(basis; kwargs...)
 
 Inspect route-specific nested-diatomic geometry, child/shared-shell retention,
 shell counts and dimensions, actual shared-shell provenance, fixed dimension,

@@ -547,7 +547,7 @@ function _assemble_one_body_hamiltonian(
 end
 
 """
-    assembled_one_body_hamiltonian(operators::OrdinaryCartesianOperators3D;
+    assembled_one_body_hamiltonian(operators;
                                    nuclear_charges = operators.nuclear_charges)
 
 Reassemble the final-basis one-body Hamiltonian from stored kinetic and
@@ -1425,7 +1425,7 @@ end
 
 """
     ordinary_cartesian_qiu_white_operators(
-        basis::BondAlignedDiatomicQWBasis3D;
+        basis;
         nuclear_charges = basis.nuclear_charges,
         expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :ggt_nearest,
@@ -2325,7 +2325,7 @@ end
 """
     ordinary_cartesian_qiu_white_operators(
         basis::MappedUniformBasis,
-        gaussian_data::LegacyAtomicGaussianSupplement;
+        gaussian_data;
         expansion = coulomb_gaussian_expansion(),
         Z = 2.0,
         interaction_treatment = :mwg,
@@ -2405,7 +2405,7 @@ end
 
 """
     ordinary_cartesian_qiu_white_operators(
-        fixed_block::_NestedFixedBlock3D{<:BondAlignedDiatomicQWBasis3D};
+        fixed_block;
         nuclear_charges = fixed_block.parent_basis.nuclear_charges,
         expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :ggt_nearest,
@@ -2450,8 +2450,8 @@ end
 
 """
     ordinary_cartesian_qiu_white_operators(
-        basis::BondAlignedDiatomicQWBasis3D,
-        gaussian_data::LegacyBondAlignedDiatomicGaussianSupplement;
+        basis,
+        gaussian_data;
         nuclear_charges = basis.nuclear_charges,
         expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :mwg,
