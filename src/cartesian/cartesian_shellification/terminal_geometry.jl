@@ -175,7 +175,7 @@ function raw_terminal_geometry(
     length(nuclei) in (1, 2) ||
         throw(
             ArgumentError(
-                "_cartesian_terminal_shellification_geometry supports one atom or a diatomic",
+                "the shells can be built for one atom or for two",
             ),
         )
 

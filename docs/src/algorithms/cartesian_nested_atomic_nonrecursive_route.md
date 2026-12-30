@@ -48,11 +48,8 @@ numbered because comments in the code name the numbers.
 
 6. Assemble the nonrecursive nested fixed source from those shell layers plus
    the retained core.
-   The current landed atomic line has two important nonrecursive states:
-   - shell-plus-core
-   - corrected complete-shell
-   The corrected complete-shell line is the first trusted reduced atomic
-   anchor beyond shell-plus-core.
+   Every shell is complete: it has faces, edges and corners. An older source without edges and corners
+   (shell-plus-core) is gone. Release 0.4.0 still has it.
    Code: `src/cartesian/cartesian_nested_faces.jl`
 
 7. Propagate the fixed-fixed operator packet through the same contraction maps.
@@ -96,7 +93,7 @@ numbered because comments in the code name the numbers.
     - finite positive transformed weights
     - projected fixed-only interaction transfer
     - parent low-energy one-body capture
-    - dimension/runtime against the unnested and shell-plus-core anchors
+    - dimension/runtime against the unnested basis
 
 ## References
 
@@ -129,7 +126,7 @@ this page:
 - primitive `doside` and face-product pieces
 - complete shell layers including faces, edges, and corners
 - coverage enforcement on the working cube
-- shell-plus-core and corrected complete-shell fixed sources
+- complete-shell fixed sources
 - nested fixed-block adapters
 - weight-aware fixed-block IDA transfer
 
