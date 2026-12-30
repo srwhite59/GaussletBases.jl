@@ -64,6 +64,9 @@ shells = build_atomic_shell_local_angular_assembly(centers(radial),
 
 It has 828 functions instead of 1,728, and the error is 0.07 mHa.
 
+**The orbitals of Hartree–Fock can be added.** For an atom up to neon, [`atomic_gausslet_system`](@ref) makes h and V in 16 to 18 radial functions with 12 to 72 points, and
+adds the 1s, 2s and 2p orbitals of a much finer calculation. With them a coarse radial basis is enough. [The pair correction](pair_correction.md) shows an example.
+
 ## Two kinds of point sets
 
 **Aligned sets,** from the second paper. `coiflet_angular_profile(name)` makes them for the names that `cubature_sphere_point_set_names()`

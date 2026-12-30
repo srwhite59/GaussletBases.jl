@@ -17,6 +17,38 @@ ExactRepresentedHartreeField
 FittedReferenceHartreeField
 ```
 
+## The pair correction
+
+Two electrons on the same gausslet cannot avoid each other within it. So the energy of a pair comes out too high in a coarse basis. The correction
+lowers `V_ii` so that a few pairs get the energy that they have in a complete basis. The manual page [The pair correction](../manual/pair_correction.md)
+shows how.
+
+First h is matched to an accurate Hartree–Fock calculation:
+
+```@docs
+match_hartree_fock
+MatchedHamiltonian
+neutral_atom_screening
+```
+
+Then the strengths are fitted:
+
+```@docs
+onsite_shift
+symmetric_sites
+group_fractions
+onsite_pair_correction
+OnsitePairCorrection
+localize_orbitals
+atomic_hybrids
+pair_energies
+PairEnergies
+missing_pair_energy
+fit_onsite_pair_correction
+atomic_pair_correction
+atomic_pair_energies
+```
+
 ## Exact repulsion for chosen orbitals
 
 A few orbitals are chosen, for example those of the core. V is changed so that their products get the exact repulsion. This is called EGOI, for exact Gaussian

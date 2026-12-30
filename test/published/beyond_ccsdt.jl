@@ -1,7 +1,7 @@
 # "Beyond CCSD(T)": the bare Ne bases with 18 radial shells. On every shell the angular functions have exact moments up to l = 2 or
 # more, so all three grids give the Hartree-Fock energy of spherical harmonics with the same radial functions. The energy is the
 # value stored with the paper's Hamiltonians of 216 and 576 functions, whose radial integrals came from a program of their own.
-# The larger bases of this paper contain fitted radial orbitals and the correction X, which the library cannot make yet.
+# The larger bases of this paper, with orbitals and the correction X, are those of the pair correction: see atoms_of_the_pair_correction.jl.
 
 @testset "Beyond CCSD(T): bare Ne bases" begin
     Z = 10

@@ -92,11 +92,11 @@ each shell the 45-degree rule may lengthen the box. The rest of the lattice beco
 
 Beyond a light atom the spacing of the lattice is wider than beyond a heavy one. So for two unlike atoms the shells reach the
 side of the light atom first, and several layers are left over at the other sides. The box then goes on by one layer at a time on
-the sides that have room, and each new layer on a side is an outer slab (`outer_by_layer`). With the older settings
-`xmax_parallel` and `xmax_transverse` everything that is left over at a side is one slab, as in version 0.2.1. All its layers then
-cover the whole width of the lattice with n\_s × n\_s functions, also the ones close to the nuclei. In NeH with n\_s = 5, 2s and 2p
-levels of a charge of 1 at one of the nuclei are then 1 to 12 mHa too high, and 0.6 to 5 mHa with single layers. For two equal
-atoms there is at most one layer, so both ways give the same.
+the sides that have room, and each new layer on a side is an outer slab (`outer_by_layer`). One slab for everything left over at a side
+would be worse: all its layers would cover the whole width of the lattice with n\_s × n\_s functions, also the ones close to the nuclei. In NeH with n\_s = 5,
+2s and 2p levels of a charge of 1 at one of the nuclei would then be 1 to 12 mHa too high, and they are 0.6 to 5 mHa too high with single layers. For two
+equal atoms with the same `padding` on all sides and the usual settings there is at most one layer, so both ways give the same. With `xmax_parallel` and `xmax_transverse` two equal atoms
+still get one slab, as in the earlier releases.
 
 One case fails. In a narrow lattice with a long bond, the side of the lattice stops the atoms' shells while the gap is
 still n\_s or more. Then the run stops with the message that the nuclei are too far apart for this box.

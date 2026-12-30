@@ -108,14 +108,15 @@ SHA-256 sums of the matrices they belong to.
 Two files with the same stem: `name.toml` describes, `name.f64` holds the numbers (Float64, little-endian, by columns).
 Run `python bin/export_pyscf_cartesian_gto.py --checkpoint in.chk --output name.toml`.
 
-- `[state]`: `kind` is `rhf`, `uhf` or `alpha_only` (no β electrons), with charge and numbers of electrons.
+- `[state]`: `kind` is `rhf`, `uhf`, `alpha_only` (no β electrons) or `restricted_open` (ROHF, or a density averaged over a shell), with charge,
+  numbers of electrons and, since format version 2, the energy (`energy_hartree`).
 - `[[nuclei]]`: symbol, charge, position. `closest_external_gto_determinant` compares them with the Hamiltonian.
 - `[[aos]]`: one Cartesian Gaussian each, with its powers of x, y, z, center, exponents in bohr⁻², and contraction
   coefficients. The coefficients multiply normalized primitives. Within a shell the power of x falls first, then that
   of y: xx, xy, xz, yy, yz, zz.
 - `[[orbital_blocks]]` and `[[arrays]]`: which orbitals are there, and where each matrix starts in `name.f64`. The
-  matrices are `source_overlap`, `alpha_coefficients`, `alpha_occupations`, and the same for β. RHF orbitals are in the
-  α matrices, with occupation 2.
+  matrices are `source_overlap`, `alpha_coefficients`, `alpha_occupations`, `alpha_energies`, and the same for β. RHF and ROHF orbitals are in the
+  α matrices, with the electrons of both spins. Files of format version 1 lack the energies, and still can be read.
 
 *Normalization.* PySCF and this library normalize d and higher Cartesian functions differently. The reader therefore
 rescales each Gaussian until its norm agrees with `source_overlap`. Then the whole overlap must agree to 1e-10 plus

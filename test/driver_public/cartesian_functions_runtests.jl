@@ -138,20 +138,20 @@ end
     @test 0 < level(whole.hamiltonian; center_weights = [0, 1]) + 0.5 < 2.0e-3
 
     # Beyond the light atom the lattice has fewer layers, so the shells stop there first. At the other sides the box goes on layer by layer.
-    # The older settings make one thick slab there, which describes electrons far out worse (n = 2 levels of a charge of 1 at neon).
+    # One thick slab there would describe electrons far out worse: the n = 2 levels of a charge of 1 at neon would be up to 30 mHa too high.
+    # The older names of the box give the same.
     neon_hydride = molecule(["Ne", "H"], [10.0, 1.0], [0.0, 1.9])
     by_layer = cartesian_base_hamiltonian(neon_hydride; basis = (; q = 3))
-    one_slab = cartesian_base_hamiltonian(neon_hydride; basis = (; q = 3, xmax_parallel = 10.95, xmax_transverse = 10.0))
+    @test matrices(by_layer) == gausslets(neon_hydride; xmax_parallel = 10.95, xmax_transverse = 10.0)
     far(H) = eigen(Symmetric(H.kinetic + H.nuclear_attraction_unit_by_center[1]), 2:5).values .+ 0.125
-    @test all(0 .< far(by_layer) .< 0.017) && maximum(far(one_slab)) > 0.028
+    @test all(0 .< far(by_layer) .< 0.017)
     # The lattice across the bond is as fine as neon needs it. So the shells around hydrogen are long and thin, and get more functions along
     # the bond. With 3 there, as across it, the 1s level of hydrogen would be 44 mHa too high.
     @test 0 < level(by_layer; center_weights = [0, 1]) + 0.5 < 0.025
     # The number of functions is from this library, so it only shows a change.
     chromium_hydride = molecule(["Cr", "H"], [24.0, 1.0], [0.0, 3.13])
     @test cartesian_base_working_basis(chromium_hydride; basis = (; q = 3)).terminal_basis.final_dimension == 787
-    @test_throws "a slab can have at most" cartesian_base_working_basis(chromium_hydride;
-        basis = (; q = 3, xmax_parallel = 11.565, xmax_transverse = 10.0))
+    @test_throws "a slab can have at most" cartesian_base_working_basis(hydrogen; basis = (; q = 3, xmax_parallel = 30.0, xmax_transverse = 10.0))
 
     # The cut takes functions out at the end. So the others, and all that the basis says about them, stay the same.
     distance(r) = minimum(norm(r .- nucleus) for nucleus in hydride.atom_locations)
@@ -223,6 +223,9 @@ end
     # What does not fit together stops.
     @test_throws "padding and radius" cartesian_base_hamiltonian(atom; basis = (; q = 3, padding = 5.0, radius = 5.0))
     @test_throws "only one of" cartesian_base_hamiltonian(hydride; basis = (; q = 3, xmax_parallel = 6.0))
+    @test_throws "He has the nuclear charge 2, not 1.0" cartesian_base_hamiltonian(merge(hydride, (; nuclear_charges = [1.0, 2.0])); basis)
+    @test_throws "he has the nuclear charge 2, not 1.0" cartesian_base_hamiltonian(merge(hydride, (; nuclear_charges = [1.0, 2.0], atom_symbols = ["he", "h"])); basis)
+    @test_throws "it can have" cartesian_base_hamiltonian(hydride; basis = (; order = 3))
     @test_throws "one number for each nucleus" cartesian_base_hamiltonian(hydride; basis = (; q = 3, core_spacing = [0.3]))
     @test_throws "one name for each nucleus" build(hydride, basis, (; basis_by_center = ["cc-pVTZ"], lmax = 1))
     @test_throws "list of names for each nucleus" build(hydride, basis, merge(supplement, (; leave_out = ["s3"])))

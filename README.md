@@ -59,6 +59,7 @@ exactly, a molecule in an electric field, and which settings give which error.
 | An atom in [spherical harmonics](https://srwhite59.github.io/GaussletBases.jl/stable/manual/atoms/) | its matrices, and Hartree–Fock | helium and neon within 10⁻⁷ Ha of the Hartree–Fock limit, with 36 and 44 radial functions |
 | An atom in [angular gausslets](https://srwhite59.github.io/GaussletBases.jl/stable/manual/angular_gausslets/), which are localized on the sphere too | h and V | helium with both electrons exact: 0.07 mHa with 828 functions |
 | One atom, or [nuclei on a line](https://srwhite59.github.io/GaussletBases.jl/stable/manual/molecules/) | h and V, the positions of the functions, and the matrix of any potential U(x, y, z) | H₂ with 945 functions: 0.4 mHa in Hartree–Fock, 0.7 mHa with both electrons exact |
+| Pairs of electrons in a coarse basis, with [the pair correction](https://srwhite59.github.io/GaussletBases.jl/stable/manual/pair_correction/) | a corrected V, with strengths from the atoms of the molecule | LiH with 498 functions in coupled cluster: 0.2 mHa from the exact energy, and 6.6 mHa without the correction |
 | Chains of hundreds of hydrogen atoms | h and V in a compact form | a small basis, made for studying the method |
 
 There are also a [correction for the core electrons](https://srwhite59.github.io/GaussletBases.jl/stable/manual/reference_density_hartree_screening/) and a way to
@@ -74,7 +75,7 @@ There are also a [correction for the core electrons](https://srwhite59.github.io
   [angular gausslets](https://srwhite59.github.io/GaussletBases.jl/stable/manual/angular_gausslets/),
   [molecules and chains](https://srwhite59.github.io/GaussletBases.jl/stable/manual/molecules/)
 - [The papers](https://srwhite59.github.io/GaussletBases.jl/stable/papers/), and which function belongs to which. Please cite those whose methods you use.
-  Known errors in them are on the page [Corrections to published papers](https://srwhite59.github.io/GaussletBases.jl/dev/errata/).
+  Known errors in them are on the page [Corrections to published papers](https://srwhite59.github.io/GaussletBases.jl/stable/errata/).
 - [Examples](https://srwhite59.github.io/GaussletBases.jl/stable/examples/) and the [reference](https://srwhite59.github.io/GaussletBases.jl/stable/reference/)
 - [What changed](CHANGELOG.md) from version to version, and which numbers moved
 

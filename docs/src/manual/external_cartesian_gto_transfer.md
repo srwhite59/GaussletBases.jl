@@ -99,7 +99,8 @@ Gaussians: [`CartesianGaussianShellSupplementRepresentation3D`](@ref) describes 
 ## What works and what does not
 
 - Real orbitals from ordinary Hartree–Fock for a molecule: RHF, or UHF with separate orbitals for the two spins.
-- No restricted open-shell orbitals (ROHF), no complex or spinor orbitals (GHF), no periodic systems and no effective core potentials. The script refuses them.
+- Restricted open-shell orbitals (ROHF), also with fractions of electrons, only for their density, as [`neutral_atom_screening`](@ref) needs it.
+- No complex or spinor orbitals (GHF), no periodic systems and no effective core potentials. The script refuses them.
 - **The file cannot show that the orbitals come from a different calculation**, such as density-functional theory or a changed Hamiltonian. You have to
   know that.
 - `closest_external_gto_determinant` wants occupations of 2, or of 1 for each spin. Orbitals with other occupations can be projected, but no single
