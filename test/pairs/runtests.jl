@@ -140,6 +140,7 @@ end
     @test sp2' * sp2 ≈ I && places(sp2) ≈ (sqrt(8) / 3) .* [1 0 0; -1/2 sqrt(3)/2 0; -1/2 -sqrt(3)/2 0]
     @test places(atomic_hybrids(positions, [1.0 0; 0 0; 0 0; 0 -1])) ≈ [0 0 1; 0 0 -1]          # p_z
     @test atomic_hybrids(positions, [1.0; 0; 0; 0;;]) == [1.0; 0; 0; 0;;]
+    @test atomic_hybrids(positions, zeros(4, 0)) == zeros(4, 0)        # one spin of lithium has no valence orbital
     @test_throws "first orbital must be the 2s" atomic_hybrids(positions, Matrix(1.0I, 4, 4)[:, [2, 1, 3]])
     @test_throws "first orbital must be the 2s" atomic_hybrids(1.0e-5 .* positions, Matrix(1.0I, 4, 4)[:, 1:2])       # such as 1s and 2s
 
@@ -335,6 +336,11 @@ end
     hydrogen = atomic_hartree_fock(1; nup = 1, ndn = 0)
     @test hydrogen.energy ≈ -0.5 atol = 1.0e-9
     @test match_hartree_fock(atomic_gausslet_system(hydrogen; spheres = "Ih_12")).energy == hydrogen.energy
+    # Three electrons of one spin, one of them in a p orbital: here the matching needs several steps, and the other spin stays empty.
+    lithium = atomic_hartree_fock(3; nup = 3, ndn = 0)
+    matched = match_hartree_fock(atomic_gausslet_system(lithium; spheres = "Ih_12"))
+    @test matched.energy ≈ lithium.energy atol = 1.0e-9
+    @test size(matched.down, 2) == 0 && matched.up' * matched.up ≈ I
 
     @test_throws "only the shells 1s, 2s and 2p" atomic_hartree_fock(11; nup = 6, ndn = 5)
     @test_throws "not more down" atomic_hartree_fock(4; nup = 1, ndn = 3)
