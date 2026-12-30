@@ -117,12 +117,20 @@ end
     # Two groups with the same share on every function: only the sum of their strengths can be found.
     two = three[:, 1:2]
     same = pair_energies(h, V, two, two; corrected = onsite_pair_correction(V, 0.03 .* b).interaction).opposite
-    @test_logs (:warn, r"cannot be told apart") fit_onsite_pair_correction(h, V, two, two, weights; groups = [(up = [1], down = [1]), (up = [2], down = [2])],
+    @test_logs (:warn, r"poorly determined") fit_onsite_pair_correction(h, V, two, two, weights; groups = [(up = [1], down = [1]), (up = [2], down = [2])],
         references = [same[1, 1], same[2, 2]], gausslets = 1:6, sites = ones(Int, 7), start = [0.03, 0.03])
+
+    # Two sites, where the correction brings another state of the pair just below the first. The two hardly mix, so a fit that goes on from its last state misses the lower one.
+    dimer, repulsion = [-0.52 -2.0e-7; -2.0e-7 0.0], [0.6 0.06; 0.06 0.4]
+    c = sqrt.([43 / 44; 1 / 44;;])                                       # the Hartree-Fock orbital
+    unit = onsite_shift(repulsion, ones(2); gausslets = 1:2)
+    @test_throws "followed the wrong one" fit_onsite_pair_correction(dimer, repulsion, c, c, sqrt.(-unit ./ 0.04); gausslets = 1:2, groups = [(up = [1], down = [1])],
+        references = [only(pair_energies(dimer, repulsion, c, c).opposite)])
 
     @test_throws "h must be symmetric" pair_energies(h + [i == 1 && j == 2 for i in 1:7, j in 1:7], V, down, down)
     @test_throws "corrected must be symmetric" pair_energies(h, V, down, down; corrected = V + [i == 1 && j == 2 for i in 1:7, j in 1:7])
     @test_throws "real numbers" pair_energies(complex(h), V, down, down)
+    @test_throws "V must be symmetric" pair_energies(h, Float32.(V) + Float32[1.0e-4 * (i == 1 && j == 2) for i in 1:7, j in 1:7], down, down)
     @test_throws "V must be symmetric" onsite_pair_correction([1.0 0.2; -1.0 0.1], [0.0, -0.2])
     @test_throws "orthonormal" pair_energies(h, V, 2 .* down, down)
     @test_throws DimensionMismatch pair_energies(h, V, down[1:3, :], down)

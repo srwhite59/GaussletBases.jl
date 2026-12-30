@@ -254,7 +254,7 @@ function _apply(pair, V, x)
     return y + _project(pair, V .* x)
 end
 
-# The lowest state of the pair with Davidson's method. It is exact in the given functions.
+# The lowest state that the pair reaches from `start`, with Davidson's method. It needs no approximation beyond the given functions.
 function _solve(pair, V; start = pair.start, tol, maxiter)
     x = _keep_parity(pair, _project(pair, start))
     x /= norm(x)
@@ -306,7 +306,7 @@ Base.show(io::IO, p::PairEnergies) = print(io, "PairEnergies(opposite spins ", s
 
 function _check_symmetric(name, A)
     eltype(A) <: Real && all(isfinite, A) || throw(ArgumentError("$name must hold finite real numbers"))
-    issymmetric(A) || A ≈ A' || throw(ArgumentError("$name must be symmetric"))
+    issymmetric(A) || maximum(abs, A - A') <= 1.0e-10 * maximum(abs, A) || throw(ArgumentError("$name must be symmetric"))
 end
 
 function _check_pair_input(h, V, up, down)
@@ -332,7 +332,7 @@ must belong to the functions of h and V, in the same order. The result is a [`Pa
 The search starts with the two electrons in their Hartree–Fock orbitals and goes to the lowest state that it reaches from there. It does not look for a lower state that has
 nothing in common with this one, such as a state of another symmetry.
 
-`corrected` is the V of an [`onsite_pair_correction`](@ref). It acts between the two electrons of the pair only. The field of the others
+`corrected` is the V of an [`onsite_pair_correction`](@ref), or another symmetric matrix for the same purpose. It acts between the two electrons of the pair only. The field of the others
 and the energy from which the gain is counted keep V.
 """
 function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-6, maxiter::Integer = 100)
@@ -389,9 +389,9 @@ The strengths λ for which chosen pairs have given energies.
 - `sites` is explained at [`group_fractions`](@ref).
 - `tol` is the largest error of a sum in hartree at which the fit stops.
 
-The result has the fields `lambdas`, `correction` (an [`OnsitePairCorrection`](@ref)), and `kept`: how much of the uncorrected pair the corrected one still holds,
-the smallest value over all fitted pairs. If it is below 0.9 the correction is too strong for this basis, and the call stops. A negative λ means that a group already has too
-low an energy without the correction. That is a sign of wrong references or groups, so there is a warning. There is another one if two strengths cannot be told apart, because their groups have the same share on all gausslets.
+The result has the fields `lambdas`, `correction` (an [`OnsitePairCorrection`](@ref)), and `kept`: how much of the uncorrected pair the corrected one still holds
+(the squared overlap of the two states), the smallest value over all fitted pairs. If it is below 0.9 the correction is too strong for this basis, and the call stops. A negative λ means that a group already has too
+low an energy without the correction. That is a sign of wrong references or groups, so there is a warning. There is another one if other strengths would give nearly the same energies, for example because two groups have the same share on all gausslets.
 """
 function fit_onsite_pair_correction(h, V, up, down, weights; groups, references, gausslets, sites = nothing,
         start = ones(length(groups)), tol::Real = 1.0e-8, maxiter::Integer = 20)
@@ -431,10 +431,16 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
         end
         errors = sums - references
         if maximum(abs, errors) < tol
-            kept = minimum(dot(x, y)^2 for (one, two) in zip(plain, amplitudes) for (x, y) in zip(one, two))
+            # Each step began with the state of the last one. Another state can be lower by now, so the pairs start once more from their Hartree-Fock orbitals.
+            fresh = [[solve(pair, correction.interaction, pair.start) for pair in set] for set in problems]
+            again = [sum(result.energy - pair.start_energy for (result, pair) in zip(results, set)) for (results, set) in zip(fresh, problems)]
+            maximum(abs, again - sums) < max(10 * tol, 1.0e-8) || throw(ErrorException("with λ = $lambdas a pair has two states of nearly the same energy, and the fit " *
+                "followed the wrong one: the sums are $again Ha and not $references. The correction is too strong for this basis, or a reference energy is wrong"))
+            kept = minimum(dot(x, result.amplitude)^2 for (one, two) in zip(plain, fresh) for (x, result) in zip(one, two))
             kept > 0.9 || throw(ErrorException("with λ = $lambdas a corrected pair holds only $kept of the uncorrected one. " *
                 "The correction is too strong for this basis, or a reference energy is wrong"))
-            cond(slopes) < 1.0e8 || @warn "The strengths λ = $lambdas cannot be told apart: other values give the same pair energies. Put these groups together in one list"
+            cond(slopes) < 1.0e8 || @warn "The strengths λ = $lambdas are poorly determined: other values give nearly the same " *
+                "pair energies. Groups that have the same share on every gausslet belong together in one list"
             all(>=(0), lambdas) || @warn "A strength of the pair correction is negative: λ = $lambdas. Do the references belong to the groups, and in the right order?"
             return (; lambdas, correction, kept)
         end

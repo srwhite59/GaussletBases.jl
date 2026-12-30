@@ -5,7 +5,7 @@ coarse basis the energy of each pair of electrons comes out too high. The error 
 The correction on this page is that of S. R. White, *On-site pair corrections for atoms and molecules in gausslet bases*, [arXiv:2612.47018](https://arxiv.org/abs/2612.47018) (2026).
 
 The on-site pair correction lowers `V_ii`, the repulsion of two electrons on the same gausslet, by the small amount that makes up for this. The other
-`V_ij` stay as they are. So every program that takes h and V can use it, and its calculations take no longer than before.
+`V_ij` stay as they are. So every program that takes h and V can use it.
 
 ## The formulas
 
@@ -76,15 +76,15 @@ This prints −45.74 and −46.30 mHa. The exact value is −46.51, and at 1.0 b
 
 | q | Strength | 1.0 bohr | corrected | 2.0 bohr | corrected |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 3 | 0.975 | 0.68 | −0.21 | 1.44 | 1.01 |
-| 4 | 3.544 | 0.60 | −0.17 | 0.78 | 0.21 |
-| 5 | 1.982 | 0.21 | −0.12 | 0.20 | 0.00 |
+| 3 | 0.975 | 0.68 | −0.21 | 1.44 | 1.00 |
+| 4 | 3.544 | 0.60 | −0.17 | 0.77 | 0.21 |
+| 5 | 1.981 | 0.21 | −0.12 | 0.19 | 0.00 |
 
 ## Start from the right Hartree–Fock state
 
 The pairs are counted on top of a Hartree–Fock state. In a coarse basis h and V give a wrong one: at q = 3 the energy of LiH is off by some millihartree.
-[`match_hartree_fock`](@ref) repairs h, so that the orbitals of an accurate calculation with Gaussians are also the solution here, with the same energy. It takes two
-steps. The repulsion of the neutral atoms, whose densities are known, comes from their Gaussians ([Hartree screening](@ref)). For what is left, h gets a small matrix X,
+[`match_hartree_fock`](@ref) repairs h, so that the orbitals of an accurate calculation with Gaussians are also the solution here, with the same energy. In an open
+shell only the energy is exact, and the orbitals differ a little. It takes two steps. The repulsion of the neutral atoms, whose densities are known, comes from their Gaussians ([Hartree screening](@ref)). For what is left, h gets a small matrix X,
 and the energy a constant.
 
 The accurate calculation comes from PySCF, and so do the atoms. An atom sits at the origin, with the Gaussian set that you add to the gausslets, and its density must be a sphere.
@@ -101,7 +101,8 @@ def save(name, method, occupied=None, **molecule):
         field.irrep_nelec = occupied
     field.chkfile = name + ".chk"
     field.kernel()
-    assert field.converged, name + " did not converge"
+    if not field.converged:
+        sys.exit(name + " did not converge")
     subprocess.run([sys.executable, SCRIPT, "--checkpoint", name + ".chk", "--output", name + ".toml"], check=True)
 
 save("lih", scf.RHF, atom="Li 0 0 -1.5075; H 0 0 1.5075")
@@ -138,7 +139,8 @@ the bond in the second, for both spins:
     groups = [(up = [1], down = [1]), (up = [2], down = [2])]
 
 `references` holds one number for each group. Two groups that symmetry makes equal, such as the cores of Be₂, get one strength: put them in a list of
-their own and give the sum of their reference energies. [`symmetric_sites`](@ref) makes the weights symmetric.
+their own and give the sum of their reference energies. For a molecule of two equal atoms with its center at zero,
+`sites = symmetric_sites(centers(system); mirror = true)` makes the weights symmetric ([`symmetric_sites`](@ref)).
 
 An electron without a partner of the other spin, such as the 2s electron of the lithium atom, gives no pair to fit. It takes the strength of another group:
 `(up = [1], down = [1], others = (up = [2], down = Int[]))`.
@@ -238,7 +240,7 @@ save("o_uhf", scf.UHF, atom="O 0 0 0", spin=2, symmetry="D2h",
      occupied={"B3u": (1, 0), "B2u": (1, 0), "B1u": (1, 1)})      # 2p along x, y and z
 ```
 
-With the bases of the paper (its table for LiH) the errors of the pairs are, in µHa:
+With the bases of the paper the errors of the pairs in LiH are as follows, in µHa. They agree with the table of the paper to about 1 µHa:
 
 | q | | Core | Core–bond | Bond |
 | :--- | :--- | :--- | :--- | :--- |
@@ -301,7 +303,7 @@ the most important orbitals, then transform V to them. CCSD(T) sees 160 orbitals
 - **Two electrons must not stick together.** If the correction `λ_i b_i`, which is negative, is larger in size than `V_ii`, the repulsion would become an attraction. The library sets `V_ii` to zero there, and
   `set_to_zero` lists these gausslets. For LiH and Be₂ they lie far from the nuclei, where there are almost no electrons. In N₂ at q = 3 they are 122 of 537
   functions, but hold only 0.00005 of the 14 electrons. `diatomic.py` prints both numbers.
-- **A right energy is not enough.** `kept` says how much of the uncorrected pair is still in the corrected one, for the worst of the fitted pairs. A value close to 1 means that the
+- **A right energy is not enough.** `kept` is the squared overlap of the uncorrected and the corrected pair, for the worst of the fitted pairs. A value close to 1 means that the
   correction only shifted the energy. For LiH it is above 0.999. In the atomic approximation the pairs are those of the atoms.
 - **The pair starts from Hartree–Fock.** [`pair_energies`](@ref) follows the two electrons from their Hartree–Fock orbitals to the lowest state that they reach from there. If some other
   state of the two is lower and has nothing in common with this one, for example because of another symmetry, the call does not look for it.
