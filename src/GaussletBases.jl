@@ -149,7 +149,6 @@ export AbstractFunction1D,
        CubatureSpherePointSet, cubature_sphere_point_set_names, cubature_sphere_point_set,
        coiflet_angular_profile,
        ShellLocalInjectedAngularBasis,
-       ShellLocalAngularProfileKey,
        ShellLocalAngularProfile,
        AtomicFixedRadialAngularSequenceLevel,
        AtomicFixedRadialAngularSequenceOverlapSidecar,
@@ -425,7 +424,21 @@ function bond_aligned_diatomic_nested_geometry_diagnostics end
 function build_one_center_atomic_full_parent_shell_sequence end
 function one_center_atomic_full_parent_fixed_block end
 function one_center_atomic_legacy_profile_fixed_block end
+"""
+    one_center_atomic_nested_structure_diagnostics(basis; nside)
+    one_center_atomic_nested_structure_diagnostics(fixed_block; nside)
+
+Counts the functions of a nested basis for one atom: those of the core, and those on the faces, edges and corners of each shell, beside the numbers that `nside`
+gives for complete shells. `basis` is the stretched row of functions, and `fixed_block` the result of
+[`one_center_atomic_full_parent_fixed_block`](@ref) or [`one_center_atomic_legacy_profile_fixed_block`](@ref).
+[`one_center_atomic_nested_structure_report`](@ref) writes the result as text.
+"""
 function one_center_atomic_nested_structure_diagnostics end
+"""
+    one_center_atomic_nested_structure_report(diagnostics)
+
+The result of [`one_center_atomic_nested_structure_diagnostics`](@ref) as text, with one count in each line.
+"""
 function one_center_atomic_nested_structure_report end
 """
     bond_aligned_diatomic_geometry_payload(object...)

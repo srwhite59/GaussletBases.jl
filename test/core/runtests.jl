@@ -827,6 +827,9 @@ end
 
     @test mapped isa MappedUniformBasis
     @test length(mapped) == 5
+    expansion = coulomb_gaussian_expansion()
+    row = mapped_ordinary_one_body_operators(mapped; exponents = expansion.exponents)
+    @test -0.5 < mapped_cartesian_hydrogen_energy(mapped) == mapped_cartesian_hydrogen_energy(row, expansion) < 0.0
     @test length(primitives(mapped)) == size(stencil_matrix(mapped), 1)
     @test reference_centers(mapped) == [-2.0, -1.0, 0.0, 1.0, 2.0]
     @test first(centers(mapped)) ≈ -6.0 atol = 1.0e-10 rtol = 0.0

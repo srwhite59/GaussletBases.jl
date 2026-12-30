@@ -149,7 +149,7 @@ function _mapped_pgdg_primitive_data(basis::MappedUniformBasis)
 
             mapped_center = center(primitive)
             local_density = dudx(primitive.mapping, mapped_center)
-            local_density > 0.0 || throw(ArgumentError("the map must grow at the center of every Gaussian"))
+            local_density > 0.0 || throw(ArgumentError("the derivative of the map must be positive at the center of every Gaussian"))
 
             width_value = primitive.primitive.width / local_density
             amplitude_value = sqrt(local_density)
