@@ -74,6 +74,7 @@ There are also a [correction for the core electrons](https://srwhite59.github.io
   [angular gausslets](https://srwhite59.github.io/GaussletBases.jl/stable/manual/angular_gausslets/),
   [molecules and chains](https://srwhite59.github.io/GaussletBases.jl/stable/manual/molecules/)
 - [The papers](https://srwhite59.github.io/GaussletBases.jl/stable/papers/), and which function belongs to which. Please cite those whose methods you use.
+  Known errors in them are on the page [Corrections to published papers](https://srwhite59.github.io/GaussletBases.jl/dev/errata/).
 - [Examples](https://srwhite59.github.io/GaussletBases.jl/stable/examples/) and the [reference](https://srwhite59.github.io/GaussletBases.jl/stable/reference/)
 - [What changed](CHANGELOG.md) from version to version, and which numbers moved
 
