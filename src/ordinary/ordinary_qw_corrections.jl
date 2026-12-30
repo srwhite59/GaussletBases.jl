@@ -109,7 +109,7 @@ interaction matrix after any optional ESOI corrections, `one_body_delta` and
 deltas, and `diagnostics` is a branch-level `NamedTuple` containing branch
 nuclear charges, correction count, overlap error, corrected center indices, and
 a tuple of per-correction diagnostic `NamedTuple`s. This result deliberately
-does not claim to be a new [`OrdinaryCartesianOperators3D`](@ref) payload.
+does not claim to be a new `OrdinaryCartesianOperators3D` payload.
 """
 struct OrdinaryCartesianBranchCorrectionResult
     one_body_hamiltonian::Matrix{Float64}
@@ -665,8 +665,7 @@ end
     ordinary_cartesian_corrected_branch(operators; nuclear_charges=nothing, corrections,
         overlap_tol=1e-8)
 
-Apply a narrow branch-level hydrogenic correction to an
-[`OrdinaryCartesianOperators3D`](@ref) payload and return corrected matrices.
+Apply a hydrogenic correction to the result of [`ordinary_cartesian_qiu_white_operators`](@ref).
 The one-body branch matrix is assembled with `assembled_one_body_hamiltonian`
 using explicit `nuclear_charges` or `operators.nuclear_charges`, then one or more
 [`HydrogenicCoreBranchCorrectionSpec`](@ref)s are applied sequentially.
@@ -675,9 +674,8 @@ This is the intended public entry point for branch/counterpoise correction
 work. The default `orbital_selector = :localized_lowest` uses the selected
 center-local subspace. `orbital_selector = :global_lowest` remains available
 only for single-correction debug/reference calls. Multi-correction calls reject
-duplicate localized center indices. The result is a matrix-level
-[`OrdinaryCartesianBranchCorrectionResult`](@ref), not a transformed
-`OrdinaryCartesianOperators3D`. Its interaction is, like the one in `operators`,
+duplicate localized center indices. The corrected matrices are `one_body_hamiltonian`
+and `interaction_matrix`. The interaction is, like the one in `operators`,
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function ordinary_cartesian_corrected_branch(

@@ -226,10 +226,10 @@ function _mapped_pgdg_1d_fixture()
             reference_spacing = 1.0,
         ))
         representation = basis_representation(basis; operators = (:overlap, :kinetic))
-        prototype = mapped_pgdg_prototype(basis)
-        localized = mapped_pgdg_localized(prototype)
+        prototype = GaussletBases.mapped_pgdg_prototype(basis)
+        localized = GaussletBases.mapped_pgdg_localized(prototype)
         refined = GaussletBases.mapped_pgdg_logfit_prototype(basis)
-        refined_localized = mapped_pgdg_localized(refined)
+        refined_localized = GaussletBases.mapped_pgdg_localized(refined)
         exponent = 0.35
         factor_numeric = gaussian_factor_matrix(basis; exponent = exponent, center = 0.0)
         factor_pgdg = gaussian_factor_matrix(prototype; exponent = exponent, center = 0.0)

@@ -184,91 +184,6 @@ function build_one_center_atomic_full_parent_shell_sequence(
     )
 end
 
-function build_one_center_atomic_full_parent_shell_sequence(
-    basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
-    exponents::AbstractVector{<:Real} = expansion.exponents,
-    center::Real = 0.0,
-    gausslet_backend::Symbol = :auto,
-    refinement_levels::Integer = 0,
-    kwargs...,
-)
-    bundle = _mapped_ordinary_gausslet_1d_bundle(
-        basis;
-        exponents = exponents,
-        center = center,
-        backend = gausslet_backend,
-        refinement_levels = refinement_levels,
-    )
-    return build_one_center_atomic_full_parent_shell_sequence(
-        bundle;
-        expansion = expansion,
-        kwargs...,
-    )
-end
-
-"""
-    build_one_center_atomic_legacy_profile_shell_sequence(
-        bundle::_MappedOrdinaryGausslet1DBundle;
-        working_box,
-        nside,
-    )
-
-Build the explicit legacy-profile one-center atomic nested shell sequence on a
-chosen inner working box of the supplied parent lattice. Its `packet.pair_sum` is V,
-[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
-
-This helper is intentionally separate from the modern canonical full-parent
-path. It keeps the same exact complete-shell retention contract:
-
-- shell increment `= nside^3 - (nside - 2)^3`
-- faces retain `(nside - 2) × (nside - 2)`
-- edges retain `nside - 2`
-- corners are carried directly
-
-but applies it on the explicit inner working box supplied by the caller, for
-example `(2:28, 2:28, 2:28)` on a `29^3` parent lattice.
-"""
-function build_one_center_atomic_legacy_profile_shell_sequence(
-    bundle::_MappedOrdinaryGausslet1DBundle;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
-    working_box::Union{UnitRange{Int},NTuple{3,UnitRange{Int}}},
-    nside::Int,
-)
-    n = length(bundle.basis)
-    normalized_working_box = _one_center_atomic_legacy_profile_working_box(n, working_box)
-    term_coefficients = _one_center_atomic_term_coefficients(bundle, expansion)
-    return _build_one_center_atomic_shell_sequence(
-        bundle,
-        normalized_working_box;
-        nside = nside,
-        term_coefficients = term_coefficients,
-    )
-end
-
-function build_one_center_atomic_legacy_profile_shell_sequence(
-    basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
-    exponents::AbstractVector{<:Real} = expansion.exponents,
-    center::Real = 0.0,
-    gausslet_backend::Symbol = :auto,
-    refinement_levels::Integer = 0,
-    kwargs...,
-)
-    bundle = _mapped_ordinary_gausslet_1d_bundle(
-        basis;
-        exponents = exponents,
-        center = center,
-        backend = gausslet_backend,
-        refinement_levels = refinement_levels,
-    )
-    return build_one_center_atomic_legacy_profile_shell_sequence(
-        bundle;
-        expansion = expansion,
-        kwargs...,
-    )
-end
-
 """
     one_center_atomic_full_parent_fixed_block(
         bundle::_MappedOrdinaryGausslet1DBundle;
@@ -278,10 +193,6 @@ end
 
 Build the canonical one-center atomic nested fixed block on the full parent
 cube of the supplied mapped 1D gausslet bundle.
-
-This is a thin convenience wrapper around
-[`build_one_center_atomic_full_parent_shell_sequence`](@ref) followed by
-`_nested_fixed_block(...)`.
 
 The block holds the functions of the basis and their matrices. `pair_sum` is V,
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. Since residual Gaussians are no longer added to
@@ -359,10 +270,6 @@ end
 
 Build the legacy-profile one-center atomic nested fixed block on an explicit
 inner working box of the supplied parent lattice.
-
-This is a thin convenience wrapper around
-[`build_one_center_atomic_legacy_profile_shell_sequence`](@ref) followed by
-`_nested_fixed_block(...)`.
 
 The block holds the functions of the basis and their matrices. `pair_sum` is V,
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. Since residual Gaussians are no longer added to

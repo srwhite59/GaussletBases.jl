@@ -643,32 +643,6 @@ function _mapped_cartesian_hydrogen_energy(
     return minimum(eigen(Hermitian(hamiltonian)).values)
 end
 
-"""
-    mapped_cartesian_hydrogen_energy(
-        basis::MappedUniformBasis;
-        expansion = coulomb_gaussian_expansion(),
-        Z = 1.0,
-        backend = :pgdg_experimental,
-    )
-
-Build the current mapped Cartesian hydrogen one-body Hamiltonian with the
-chosen backend and return its ground-state energy.
-"""
-function mapped_cartesian_hydrogen_energy(
-    basis::MappedUniformBasis;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
-    Z::Real = 1.0,
-    backend::Symbol = :pgdg_experimental,
-)
-    operators = mapped_ordinary_one_body_operators(
-        basis;
-        exponents = expansion.exponents,
-        center = 0.0,
-        backend = backend,
-    )
-    return _mapped_cartesian_hydrogen_energy(operators, expansion; Z = Z)
-end
-
 function mapped_cartesian_hydrogen_energy(
     basis::HybridMappedOrdinaryBasis1D;
     expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),

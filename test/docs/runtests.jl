@@ -3,9 +3,7 @@
 # Public names that the reference leaves out. Nothing uses them, and they go with the
 # other unused names.
 const _NAMES_NOT_IN_REFERENCE = (
-    :OneCenterAtomicNestedStructureDiagnostics,
     :ShellLocalAngularProfileKey,
-    :diagnose_qwrg_residual_space,
     :one_center_atomic_nested_structure_diagnostics,
     :one_center_atomic_nested_structure_report,
 )
@@ -61,6 +59,7 @@ end
         listed = _names_in_reference()
         public = filter(!=(:GaussletBases), names(GaussletBases))
         @test allunique(listed)
+        @test isempty(setdiff(listed, public))
         @test issetequal(setdiff(public, listed), _NAMES_NOT_IN_REFERENCE)
     end
 

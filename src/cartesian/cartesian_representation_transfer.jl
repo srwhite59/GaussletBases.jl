@@ -49,7 +49,7 @@ end
     CartesianOrbitalTransferResult
 
 The result of [`transfer_orbitals`](@ref): the orbitals in the new basis (`coefficients`), the matrix that was used (`projector`, or
-`nothing`), and `diagnostics`, a [`CartesianBasisTransferDiagnostics`](@ref).
+`nothing`), and `diagnostics`, a `CartesianBasisTransferDiagnostics`.
 """
 struct CartesianOrbitalTransferResult{CT <: Union{Vector{Float64},Matrix{Float64}}}
     coefficients::CT
@@ -222,7 +222,7 @@ end
 Takes orbitals from one Cartesian basis to another: C′ = S C, with the overlaps S between the two bases. The orbitals are the columns of
 `coefficients`. `source` and `target` are [`CartesianBasisRepresentation3D`](@ref), which exist for the older bases only, and `projector`
 comes from [`basis_projector`](@ref).
-The result is a [`CartesianOrbitalTransferResult`](@ref).
+The orbitals in the new basis are in `result.coefficients`.
 
 If there are two or more source orbitals and they are orthonormal, the returned ones are made orthonormal again, and the call stops if one
 of them is lost completely. A single orbital, or orbitals that are not orthonormal, are returned as they come out. In both cases

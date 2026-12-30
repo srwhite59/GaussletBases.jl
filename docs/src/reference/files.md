@@ -29,8 +29,6 @@ write_atomic_fixed_radial_angular_level_jld2
 atomic_fixed_radial_angular_level_dense_payload
 write_atomic_fixed_radial_angular_overlap_sidecar_jld2
 atomic_fixed_radial_angular_overlap_sidecar_payload
-write_angular_benchmark_exact_hamv6_jld2
-angular_benchmark_exact_hamv6_payload
 ```
 
 ## How long a step takes

@@ -1,6 +1,5 @@
 @testset "Vendored angular sphere-point access" begin
     orders = sphere_point_set_orders()
-    curated_orders = curated_sphere_point_set_orders()
 
     @test first(orders) == 10
     @test last(orders) == 580
@@ -19,7 +18,8 @@
     set100 = sphere_point_set(100)
     set580 = sphere_point_set(580)
 
-    for set in (set10, set15_full, set100, set580)
+    set15, set32, set51 = set15_full, sphere_point_set(32), sphere_point_set(51)
+    for set in (set10, set15, set32, set51, set100, set580)
         @test set isa SpherePointSet
         @test set.cardinality == set.order
         @test size(set.coordinates) == (set.cardinality, 3)
@@ -34,84 +34,29 @@
         @test maximum(abs.(norms .- 1.0)) < 1.0e-12
     end
 
-    @test all(order in orders for order in curated_orders)
-    @test set15_full.coordinates ≈ curated_sphere_point_set(15).coordinates atol = 0.0 rtol = 1.0e-14
-    @test set15_full.nn_ratio ≈ curated_sphere_point_set(15).nn_ratio atol = 0.0 rtol = 1.0e-14
-end
-
-@testset "Curated angular sphere-point access" begin
-    orders = curated_sphere_point_set_orders()
-
-    @test orders == [15, 32, 51]
-    @test_throws ArgumentError curated_sphere_point_set(14)
-
-    set15 = curated_sphere_point_set(15)
-    set32 = curated_sphere_point_set(32)
-    set51 = curated_sphere_point_set(51)
-
-    for set in (set15, set32, set51)
-        @test set isa CuratedSpherePointSet
-        @test set.cardinality == set.order
-        @test size(set.coordinates) == (set.cardinality, 3)
-        @test all(isfinite, set.coordinates)
-        @test set.nn_ratio >= 1.0
-        @test set.provenance.source_tag == "optimized_sphere_points_curated_subset"
-        @test set.provenance.source_project == "GaussletModules/Radial"
-        @test occursin("SpherePoints.jld2", set.provenance.source_artifact)
-        @test occursin("xyzsets", set.provenance.source_note)
-
-        norms = sqrt.(sum(abs2, set.coordinates; dims = 2))
-        @test maximum(abs.(norms .- 1.0)) < 1.0e-12
-    end
-
     @test set15.nn_ratio ≈ 1.1233641689852316 atol = 0.0 rtol = 1.0e-14
     @test set32.nn_ratio ≈ 1.0000000159730313 atol = 0.0 rtol = 1.0e-14
     @test set51.nn_ratio ≈ 1.0802896662822246 atol = 0.0 rtol = 1.0e-14
-    @test set15.coordinates[1, :] ≈ [0.5449408412377406, -0.022962554521322145, 0.838160008972606] atol = 0.0 rtol = 1.0e-14
+    # The first 15-point table must still agree with the full collection.
+    expected15 = [
+        0.5449408412377406 -0.022962554521322145 0.838160008972606
+        -0.28984207679209356 -0.4565171130055759 0.8411799427315777
+        -0.24792181410000072 0.48320710440842063 0.839669975849199
+        0.4183181658282536 -0.8024824917114274 0.425478275161852
+        -0.902852608087424 0.04096316212925796 0.42799437778796656
+        0.48817115233091307 0.7634081000240248 0.42296217188965834
+        -0.5380954112138001 -0.8428793497451874 0.0027803244021646053
+        -0.4609070247134726 0.887448429245201 -4.878506625422915e-15
+        0.9990024359088738 -0.04456907946497281 -0.002780324402159609
+        -0.9052770817184317 0.039703985528413796 -0.4229621718883611
+        0.4857466811253835 0.7621489187530621 -0.42799437778925725
+        0.41589368946687383 -0.8037416726952347 -0.425478275161844
+        -0.252706446717119 0.48072214786194595 -0.8396699758492054
+        0.5401562070684833 -0.025447512874800692 -0.8411799427315636
+        -0.294626711780132 -0.4590020697825372 -0.8381600089726149
+    ]
+    @test set15.coordinates ≈ expected15 atol = 0.0 rtol = 1.0e-14
     @test set32.coordinates[1, :] ≈ [0.40002938831494556, -0.0010525966270966628, 0.9165017078678638] atol = 0.0 rtol = 1.0e-14
-end
-
-@testset "Explicit angular Fibonacci and optimization paths" begin
-    fib10_a = fibonacci_sphere_point_set(10)
-    fib10_b = fibonacci_sphere_point_set(10)
-    fib15 = fibonacci_sphere_point_set(15)
-    optimized10 = optimize_sphere_point_set(fib10_a; beta = 2.0, iters = 20, gtol = 1.0e-8)
-
-    @test fib10_a isa SpherePointSet
-    @test fib15 isa SpherePointSet
-    @test fib10_a.order == fib10_a.cardinality == 10
-    @test fib15.order == fib15.cardinality == 15
-    @test fib10_a.coordinates ≈ fib10_b.coordinates atol = 0.0 rtol = 0.0
-    @test fib10_a.nn_ratio == fib10_b.nn_ratio
-    @test fib10_a.provenance.source_tag == "deterministic_fibonacci_seed"
-    @test fib10_a.provenance.source_project == "GaussletBases"
-    @test fib10_a.provenance.source_artifact == "in_memory_generation"
-    @test occursin("Fibonacci sphere seed", fib10_a.provenance.source_note)
-    @test occursin("no randomization", fib10_a.provenance.source_note)
-
-    fib10_kappa = GaussletBases._sphere_point_kappa_from_beta(fib10_a.order, 2.0)
-    fib10_initial_logdet =
-        GaussletBases._sphere_point_logdet(
-            GaussletBases._sphere_point_gaussian_gram(fib10_a.coordinates, fib10_kappa),
-        )
-    fib10_optimized_logdet =
-        GaussletBases._sphere_point_logdet(
-            GaussletBases._sphere_point_gaussian_gram(optimized10.coordinates, fib10_kappa),
-        )
-
-    @test optimized10 isa SpherePointSet
-    @test optimized10.order == fib10_a.order
-    @test optimized10.cardinality == fib10_a.cardinality
-    @test optimized10.provenance.source_tag == "optimized_from_input_point_set"
-    @test optimized10.provenance.source_project == "GaussletBases"
-    @test optimized10.provenance.source_artifact == "in_memory_optimization"
-    @test occursin("deterministic_fibonacci_seed", optimized10.provenance.source_note)
-    @test occursin("beta=2.0", optimized10.provenance.source_note)
-    @test occursin("iters=20", optimized10.provenance.source_note)
-    @test occursin("gtol=1.0e-8", optimized10.provenance.source_note)
-    @test maximum(abs.(sqrt.(sum(abs2, optimized10.coordinates; dims = 2)) .- 1.0)) < 1.0e-12
-    @test optimized10.nn_ratio >= 1.0
-    @test fib10_optimized_logdet ≥ fib10_initial_logdet - 1.0e-10
 end
 
 @testset "Shell-local injected angular basis" begin
@@ -257,7 +202,7 @@ end
         @test profile15.basis.grand_coefficients[idx, mixed_offset + j] > 0.0
     end
 
-    @test overlap15_32 isa ShellLocalAngularProfileOverlap
+    @test overlap15_32 isa GaussletBases.ShellLocalAngularProfileOverlap
     @test overlap15_32 === overlap15_32_again
     @test size(overlap15_32.overlap) == (profile15.basis.final_count, profile32.basis.final_count)
     @test overlap15_32.source_labels == profile15.labels
@@ -271,7 +216,6 @@ end
 
 @testset "Atomic shell-local angular assembly" begin
     assembly = _atomic_shell_local_angular_fixture()
-    diagnostics = atomic_shell_local_angular_diagnostics(assembly)
     scheduled_orders = assign_atomic_angular_shell_orders(
         [0.05, 0.5, 1.2, 3.0, 8.0];
         ord_min = 15,
@@ -303,30 +247,31 @@ end
     @test assembly.shells[2] === assembly.shells[4]
     @test size(assembly.overlap) == (130, 130)
     @test size(assembly.kinetic) == (130, 130)
-    @test diagnostics.nshells == 4
-    @test diagnostics.total_dim == 130
-    @test diagnostics.max_shell_overlap_error ≤ 1.0e-10
-    @test diagnostics.max_shell_injected_exactness_error ≤ 1.0e-10
-    @test diagnostics.max_shell_injected_kinetic_error ≤ 1.0e-9
-    @test diagnostics.max_diagonal_overlap_error ≤ 1.0e-10
-    @test diagnostics.max_diagonal_injected_kinetic_error ≤ 1.0e-9
-    @test diagnostics.max_pair_overlap_symmetry_error ≤ 1.0e-10
-    @test diagnostics.max_pair_kinetic_symmetry_error ≤ 1.0e-10
-    @test all(
-        diagnostics.shell_interaction_lcap[i] ≥
-        diagnostics.shell_interaction_lexpand[i] ≥
-        diagnostics.shell_exact_lmax[i] for i in eachindex(diagnostics.shell_exact_lmax)
-    )
-    @test diagnostics.interaction_pair_plan ≥ diagnostics.interaction_exact_lower_bound
-    @test diagnostics.max_shell_interaction_tail ≤ 1.0e-6
+    @test length(assembly.shells) == 4
+    for (a, shell) in enumerate(assembly.shells)
+        d = shell_local_injected_angular_diagnostics(shell)
+        @test d.overlap_error ≤ 1.0e-10
+        @test d.injected_exactness_error ≤ 1.0e-10
+        @test d.injected_kinetic_error ≤ 1.0e-9
+        ia = assembly.shell_offsets[a] .+ (0:assembly.shell_dimensions[a]-1)
+        @test opnorm(assembly.overlap[ia, ia] - I, Inf) ≤ 1.0e-10
+        expected = Diagonal([GaussletBases._kinetic_eigenvalue(c) for c in shell.injected_channels])
+        @test opnorm(shell.injected_kinetic - expected, Inf) ≤ 1.0e-9
+        for blocks in (assembly.overlap_blocks, assembly.kinetic_blocks), b in a:length(assembly.shells)
+            @test opnorm(blocks[a, b] - transpose(blocks[b, a]), Inf) ≤ 1.0e-10
+        end
+        @test assembly.shell_interaction_lcap[a] ≥ assembly.shell_interaction_lexpand[a] ≥ assembly.shell_exact_lmax[a]
+    end
+    @test 2 * maximum(assembly.shell_interaction_lexpand) ≥ 2 * maximum(assembly.shell_exact_lmax)
+    @test maximum(assembly.shell_interaction_tail) ≤ 1.0e-6
 
     @test scheduled_orders[1] == 15
     @test scheduled_orders[end] == 15
     @test all(order in sphere_point_set_orders() for order in scheduled_orders)
-    @test any(order ∉ curated_sphere_point_set_orders() for order in scheduled_orders)
+    @test any(order ∉ (15, 32, 51) for order in scheduled_orders)
     @test maximum(scheduled_orders) ≥ 32
     @test all(order in sphere_point_set_orders() for order in scheduled_orders_full)
-    @test any(order ∉ curated_sphere_point_set_orders() for order in scheduled_orders_full)
+    @test any(order ∉ (15, 32, 51) for order in scheduled_orders_full)
 end
 
 @testset "Estimated angular correlation allocation" begin
@@ -485,24 +430,22 @@ end
 
 @testset "Atomic injected angular HF-style benchmark" begin
     benchmark = _atomic_injected_angular_hf_style_benchmark_fixture()
-    diagnostics = atomic_injected_angular_hf_style_diagnostics(benchmark)
+    full, exact = benchmark.scf_result, benchmark.exact_scf_result
 
-    @test benchmark isa AtomicInjectedAngularHFStyleBenchmark
+    @test benchmark isa GaussletBases.AtomicInjectedAngularHFStyleBenchmark
     @test benchmark.one_body isa AtomicInjectedAngularOneBodyBenchmark
     @test benchmark.exact_ida_reference isa AtomicIDAOperators
     @test size(benchmark.interaction) == size(benchmark.one_body.overlap)
 
-    @test diagnostics.interaction_symmetry_error ≤ 1.0e-10
-    @test diagnostics.full_converged
-    @test diagnostics.exact_converged
-    @test diagnostics.full_residual ≤ 1.0e-8
-    @test diagnostics.exact_residual ≤ 1.0e-8
-    @test diagnostics.full_electron_count_error ≤ 1.0e-10
-    @test diagnostics.exact_electron_count_error ≤ 1.0e-10
-    @test isfinite(diagnostics.full_energy)
-    @test isfinite(diagnostics.exact_energy)
-    @test abs(diagnostics.energy_difference_to_exact_reference) ≤ 1.0e-8
-    @test diagnostics.ground_orbital_energy_error ≤ 1.0e-8
+    @test opnorm(benchmark.interaction - transpose(benchmark.interaction), Inf) ≤ 1.0e-10
+    for solution in (full, exact)
+        @test solution.converged
+        @test last(solution.residuals) ≤ 1.0e-8
+        @test solution.electron_count_error ≤ 1.0e-10
+        @test isfinite(solution.energy)
+    end
+    @test abs(full.energy - exact.energy) ≤ 1.0e-8
+    @test abs(full.orbital_energies[1] - exact.orbital_energies[1]) ≤ 1.0e-8
 
     # One step is too few, for the angular gausslets and for the reference. Both must say so.
     stopped = @test_logs (:warn,) (:warn,) build_atomic_injected_angular_hf_style_benchmark(
@@ -533,7 +476,7 @@ end
         @test hfdmrg_result.solver_mode == :restricted_closed_shell
         @test hfdmrg_result.nblockcenter == 1
         @test hfdmrg_result.blocksize == min(size(payload.hamiltonian, 1), 64)
-        @test abs(diagnostics.full_energy - hfdmrg_result.energy) ≤ 1.0e-8
+        @test abs(full.energy - hfdmrg_result.energy) ≤ 1.0e-8
     end
 end
 
@@ -547,7 +490,7 @@ end
         build_atomic_injected_angular_hfdmrg_hf_adapter(_atomic_injected_angular_small_ed_benchmark_fixture())
     benchmark_diagnostics = atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(from_benchmark)
     open_shell_seeds =
-        build_atomic_injected_angular_hfdmrg_hf_seeds(benchmark; nup = 2, ndn = 1)
+        GaussletBases.build_atomic_injected_angular_hfdmrg_hf_seeds(benchmark; nup = 2, ndn = 1)
     explicit_psiup0 = open_shell_seeds.psiup0[:, [2, 1]]
     explicit_psidn0 = open_shell_seeds.psidn0
     open_shell_adapter = build_atomic_injected_angular_hfdmrg_hf_adapter(
@@ -810,7 +753,7 @@ end
     @test legacy_payload.interaction == V_stored
     @test atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(legacy_payload).interaction_truncated
     hf_style = build_atomic_injected_angular_hf_style_benchmark(radial_ops, benchmark; nelec = 2)
-    @test atomic_injected_angular_hf_style_diagnostics(hf_style).interaction_lmax == lcap
+    @test hf_style.interaction_lmax_plan.interaction_lmax == lcap
     @test build_atomic_injected_angular_hfdmrg_payload(hf_style).interaction_lmax_plan == plan
     for external in (V_stored, copy(hf_style.interaction))
         adapter = build_atomic_injected_angular_hfdmrg_payload(benchmark; interaction = external, hf_style)
@@ -825,7 +768,7 @@ end
     @test ismissing(build_atomic_injected_angular_hfdmrg_payload(other;
         interaction = zeros(size(other.hamiltonian)), hf_style).interaction_lmax_plan.interaction_lmax)
     hf_args = ntuple(i -> getfield(hf_style, i), 5)
-    for legacy in (AtomicInjectedAngularHFStyleBenchmark(hf_args...), typeof(hf_style)(hf_args...))
+    for legacy in (GaussletBases.AtomicInjectedAngularHFStyleBenchmark(hf_args...), typeof(hf_style)(hf_args...))
         @test ismissing(legacy.interaction_lmax_plan.interaction_truncated)
         @test build_atomic_injected_angular_hfdmrg_payload(legacy).interaction_lmax_plan.interaction_lmax_mode == :unknown
     end
@@ -886,8 +829,8 @@ end
     diagnostics = atomic_injected_angular_small_ed_diagnostics(benchmark)
     exact_problem = benchmark.exact_reference_problem
 
-    @test benchmark isa AtomicInjectedAngularSmallEDBenchmark
-    @test benchmark.hf_style isa AtomicInjectedAngularHFStyleBenchmark
+    @test benchmark isa GaussletBases.AtomicInjectedAngularSmallEDBenchmark
+    @test benchmark.hf_style isa GaussletBases.AtomicInjectedAngularHFStyleBenchmark
     @test benchmark.orbital_count == size(benchmark.hf_style.one_body.overlap, 1)
     @test benchmark.state_count == benchmark.orbital_count^2
     @test size(benchmark.orbital_overlap) == (benchmark.orbital_count, benchmark.orbital_count)

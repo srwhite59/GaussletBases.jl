@@ -1,8 +1,9 @@
 # How the code is organized
 
 This page is a map of `src` for someone who opens it for the first time and wants to change something.
-`src/GaussletBases.jl` lists the public names and then includes the other files. A name that is not in its list is private.
-Call it as `GaussletBases.name`, or as `GaussletBases.Module.name` if a module holds it.
+`src/GaussletBases.jl` lists the public names and then includes the other files. To work with a result, call the
+function that makes it. Most of the types that store results are private. Tests refer to them as
+`GaussletBases.name`, or as `GaussletBases.Module.name` if a module holds them.
 
 ## The path of a calculation
 
@@ -150,7 +151,6 @@ The page [For developers](index.md) says how to run a group of tests.
 | `write_cartesian_ida_hamiltonian` | the kinetic matrix; for each nucleus, the attraction to a unit charge there; V; charges, positions and numbers of electrons. `read_cartesian_ida_hamiltonian` computes the nuclear repulsion. With the keyword `hamfile`, `cartesian_base_hamiltonian` writes this file and adds the input and a center for each function |
 | `write_fullida_dense_jld2` | H, V and the number of harmonics for each radial function |
 | `write_sliced_ham_jld2`, `write_atomic_hamv6_jld2` | H, its kinetic and nuclear parts, and V, in blocks, one for each pair of radial functions, with l and m. The two list the harmonics in different orders |
-| `write_angular_benchmark_exact_hamv6_jld2` | the same, only for the harmonics that an angular basis contains exactly |
 | `write_atomic_fixed_radial_angular_level_jld2` | H, V and orbitals to start from |
 | `write_atomic_fixed_radial_angular_overlap_sidecar_jld2` | the overlap of two angular bases |
 | `write_atomic_contact_integrals_jld2` | ∫ φ\_i² φ\_j², ∫ φ\_i³ φ\_j and w\_i² |

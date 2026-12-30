@@ -672,33 +672,33 @@ end
 end
 
 @testset "Cartesian occupied transfer rejects lost rank before QR" begin
-    diagnostics = CartesianBasisTransferDiagnostics(2, 2, :test, nothing)
+    diagnostics = GaussletBases.CartesianBasisTransferDiagnostics(2, 2, :test, nothing)
     occupied = Matrix{Float64}(I, 2, 2)
-    projector = CartesianBasisProjector3D([1.0 0.0; 0.0 0.0], diagnostics)
+    projector = GaussletBases.CartesianBasisProjector3D([1.0 0.0; 0.0 0.0], diagnostics)
     @test transfer_orbitals(occupied[:, 2], projector).coefficients == zeros(2)
     @test transfer_orbitals(occupied[:, 2:2], projector).coefficients == zeros(2, 1)
     @test_throws ArgumentError transfer_orbitals(occupied, projector)
     @test transfer_orbitals(2occupied, projector).coefficients == 2projector.matrix
-    nonfinite = CartesianBasisProjector3D([1.0 0.0; 0.0 Inf], diagnostics)
+    nonfinite = GaussletBases.CartesianBasisProjector3D([1.0 0.0; 0.0 Inf], diagnostics)
     @test_throws ArgumentError transfer_orbitals(occupied, nonfinite)
 
-    contraction = CartesianBasisProjector3D([1.0 0.0; 0.0 0.8], diagnostics)
+    contraction = GaussletBases.CartesianBasisProjector3D([1.0 0.0; 0.0 0.8], diagnostics)
     cleaned = transfer_orbitals(occupied, contraction)
     @test cleaned.coefficients == occupied
     @test cleaned.diagnostics.kept_norm ≈ 0.8 atol = 1.0e-14
     @test transfer_orbitals([3.0 1.0; 4.0 -2.0], contraction).diagnostics.kept_norm ≈ 0.8 atol = 1.0e-14
     @test transfer_orbitals([3.0, 4.0], contraction).diagnostics.kept_norm ≈ hypot(0.6, 0.64) atol = 1.0e-14
     # The scale of an orbital does not matter: the target below has nothing of the second one.
-    first_only = CartesianBasisProjector3D([1.0 0.0; 0.0 0.0], diagnostics)
+    first_only = GaussletBases.CartesianBasisProjector3D([1.0 0.0; 0.0 0.0], diagnostics)
     @test all(transfer_orbitals([1.0 0.0; 0.0 scale], first_only).diagnostics.kept_norm == 0 for scale in (1.0e-8, 1.0e-13))
     @test transfer_orbitals([1.5e308, 1.5e308], first_only).diagnostics.kept_norm ≈ sqrt(0.5) atol = 1.0e-14
     # The third orbital is nearly the sum of the others, and the small rest is lost. An orbital that stands there twice loses nothing.
-    plane = CartesianBasisProjector3D([1.0 0.0 0.0; 0.0 1.0 0.0], CartesianBasisTransferDiagnostics(3, 2, :test, nothing))
+    plane = GaussletBases.CartesianBasisProjector3D([1.0 0.0 0.0; 0.0 1.0 0.0], GaussletBases.CartesianBasisTransferDiagnostics(3, 2, :test, nothing))
     @test transfer_orbitals([1.0 0.0 1.0; 0.0 1.0 1.0; 0.0 0.0 1.0e-13], plane).diagnostics.kept_norm == 0
     @test transfer_orbitals([0.6 1.8 1.0; 0.8 2.4 0.0; 0.0 0.0 0.0], plane).diagnostics.kept_norm ≈ 1 atol = 1.0e-14
     @test transfer_orbitals([1.0 1.0; 1.0 1.0+5.0e-12; 0.0 0.0], plane).diagnostics.kept_norm ≈ 1 atol = 1.0e-14
     # Two orbitals in a target with one function: one combination is lost, whatever the overlap.
-    one_function = CartesianBasisProjector3D([0.6 0.8], CartesianBasisTransferDiagnostics(2, 1, :test, nothing))
+    one_function = GaussletBases.CartesianBasisProjector3D([0.6 0.8], GaussletBases.CartesianBasisTransferDiagnostics(2, 1, :test, nothing))
     @test transfer_orbitals([1.0 1.0; 0.0 1.0], one_function).diagnostics.kept_norm == 0
 
     axis = build_basis(MappedUniformBasisSpec(:G10; count=3,

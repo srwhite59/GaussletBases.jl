@@ -1,7 +1,7 @@
 """
     StencilTerm
 
-One term of a [`FunctionStencil`](@ref): a coefficient and a simple function.
+One term of a `FunctionStencil`: a coefficient and a simple function.
 """
 struct StencilTerm
     coefficient::Float64

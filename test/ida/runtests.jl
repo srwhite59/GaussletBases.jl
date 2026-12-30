@@ -444,63 +444,17 @@ end
 end
 
 if _RUN_SLOW_TESTS
-@testset "Angular benchmark exact HamV6 bridge export" begin
+@testset "The low-l reference of the angular benchmark in HamV6 order" begin
     benchmark = _atomic_injected_angular_small_ed_benchmark_fixture()
-    hf_payload = angular_benchmark_exact_hamv6_payload(
-        benchmark.hf_style;
-        nelec = 2,
-        meta = (example = "test_angular_bridge_export",),
-    )
-    payload = angular_benchmark_exact_hamv6_payload(
-        benchmark;
-        nelec = 2,
-        meta = (example = "test_angular_bridge_export",),
-    )
-    reference_payload = atomic_hamv6_payload(
-        benchmark.hf_style.exact_ida_reference;
-        nelec = 2,
-        meta = (example = "test_angular_bridge_export",),
-    )
-
-    @test payload.layout_values == reference_payload.layout_values
-    @test payload.basis_values == reference_payload.basis_values
-    @test payload.ordering_values == reference_payload.ordering_values
-    @test payload.onebody_values == reference_payload.onebody_values
-    @test payload.twobody_values == reference_payload.twobody_values
-    @test payload.layout_values == hf_payload.layout_values
-    @test payload.basis_values == hf_payload.basis_values
-    @test payload.ordering_values == hf_payload.ordering_values
-    @test payload.onebody_values == hf_payload.onebody_values
-    @test payload.twobody_values == hf_payload.twobody_values
-
+    reference = benchmark.hf_style.exact_ida_reference
+    payload = atomic_hamv6_payload(reference; nelec = 2)
     @test payload.meta_values["Z"] == 2.0
     @test payload.meta_values["consumer_shape"] == "slicedmrgutils.HamIO/HamV6"
-    @test payload.meta_values["angular_bridge_kind"] == "exact_common_low_l_reference"
-    @test payload.meta_values["angular_bridge_scope"] == "exact_common_low_l_reference_only"
-    @test payload.meta_values["angular_bridge_consumer_language"] == "slicedmrgutils.HamIO/HamV6"
-    @test payload.meta_values["angular_exact_common_lmax"] == benchmark.hf_style.one_body.exact_common_lmax
-    @test payload.meta_values["angular_shell_orders"] == benchmark.hf_style.one_body.angular_assembly.shell_orders
-    @test payload.meta_values["producer"] == "GaussletBases.write_angular_benchmark_exact_hamv6_jld2"
-    @test payload.meta_values["producer_type"] == "AtomicInjectedAngularSmallEDBenchmark"
-    @test hf_payload.meta_values["producer_type"] == "AtomicInjectedAngularHFStyleBenchmark"
-
     mktempdir() do dir
-        path = joinpath(dir, "angular_exact_hamv6_bridge_test.jld2")
-        @test write_angular_benchmark_exact_hamv6_jld2(
-            path,
-            benchmark;
-            nelec = 2,
-            meta = (example = "test_angular_bridge_export",),
-        ) == path
-
+        path = joinpath(dir, "reference.jld2")
+        @test write_atomic_hamv6_jld2(path, reference; nelec = 2) == path
         jldopen(path, "r") do file
             @test String(file["ordering/within_slice"]) == "mzigzag_then_l"
-            @test String(file["meta/producer"]) == "GaussletBases.write_angular_benchmark_exact_hamv6_jld2"
-            @test String(file["meta/producer_type"]) == "AtomicInjectedAngularSmallEDBenchmark"
-            @test String(file["meta/angular_bridge_kind"]) == "exact_common_low_l_reference"
-            @test String(file["meta/angular_bridge_scope"]) == "exact_common_low_l_reference_only"
-            @test Int(file["meta/angular_exact_common_lmax"]) == benchmark.hf_style.one_body.exact_common_lmax
-            @test Int.(file["meta/angular_shell_orders"]) == benchmark.hf_style.one_body.angular_assembly.shell_orders
             @test Float64(file["meta/Z"]) == 2.0
             @test file["layout/dims"] == payload.layout_values["dims"]
             @test file["basis/l_flat"] == payload.basis_values["l_flat"]

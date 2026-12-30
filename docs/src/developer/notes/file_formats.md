@@ -168,8 +168,7 @@ nonzero elements. In `Vblocks`, V between function p of slice n and function q o
 matrix of pairs: row and column are both (p − 1) · dims[m] + q.
 
 *Order in a slice.* Sliced file: l = 0, then the other l from the largest down, each with m = 0, −1, 1, −2, 2, …
-HamV6 file: m = 0, −1, 1, −2, 2, …, each with rising l. `write_angular_benchmark_exact_hamv6_jld2` writes a HamV6 file
-too, but only for the low-l reference basis of a test, not for the angular gausslets.
+HamV6 file: m = 0, −1, 1, −2, 2, …, each with rising l.
 
 ## Atoms: radial gausslets times angular gausslets
 
@@ -194,7 +193,7 @@ that belong to one spherical harmonic. The file has neither a name nor a version
 
 - `data/angular/SpherePoints.jld2`, read by `sphere_point_set`: `xyzsets[N]` is `(points, ratio)` for N points, or
   `nothing`. The points are N × 3 unit vectors, and the ratio is the largest over the smallest distance between nearest
-  neighbors. There are 122 sets from 10 to 580 points, without weights. `curated_sphere_points.toml` repeats three.
+  neighbors. There are 122 sets from 10 to 580 points, without weights.
 - `data/angular/cubature_sphere_points.toml`, read by `cubature_sphere_point_set`: 15 symmetric sets with positive
   weights that add up to 4π, the degree up to which they integrate exactly, and the default `l_inject`, `l_flat`, β.
 - `data/radial/paper_parity_g10_k6_x2.jld2`, read by `radial_boundary_prototype`: the 32 innermost radial functions of

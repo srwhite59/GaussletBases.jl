@@ -55,39 +55,6 @@ function _gto_block_indices(final_dimension::Int, block_indices)
     )
 end
 
-function _gto_weight_vector(weights::Symbol, norbitals::Int)
-    weights == :uniform && return ones(Float64, norbitals)
-    weights == :shell_equalized && throw(
-        ArgumentError(
-            "gto_occupancy_matrix weights = :shell_equalized is not implemented yet; pass :uniform or an explicit weight vector",
-        ),
-    )
-    throw(
-        ArgumentError(
-            "unsupported gto_occupancy_matrix weights :$(weights); supported first-pass modes are :uniform and explicit vectors",
-        ),
-    )
-end
-
-function _gto_weight_vector(weights::AbstractVector{<:Real}, norbitals::Int)
-    length(weights) == norbitals || throw(
-        DimensionMismatch(
-            "explicit GTO weights length $(length(weights)) does not match probe dimension $(norbitals)",
-        ),
-    )
-    values = Float64[Float64(weight) for weight in weights]
-    all(isfinite, values) || throw(ArgumentError("explicit GTO weights must be finite"))
-    return values
-end
-
-function _gto_weight_vector(weights, norbitals::Int)
-    throw(
-        ArgumentError(
-            "gto_occupancy_matrix weights must be :uniform or an explicit real vector; got $(typeof(weights))",
-        ),
-    )
-end
-
 # The overlap of a final basis with the orbitals of another Gaussian basis. raw_to_final makes the final basis from the
 # functions of `working` and the Gaussians `supplement`.
 function _cartesian_final_gto_cross_overlap(working, supplement, raw_to_final::AbstractMatrix{<:Real}, probes)
@@ -169,34 +136,6 @@ function gto_overlap_matrix(
     block_indices::AbstractVector{<:Integer},
 )
     return gto_overlap_matrix(working, probes; block_indices = block_indices)
-end
-
-"""
-    gto_occupancy_matrix(working, gaussians; weights = :uniform, block_indices = nothing)
-
-S W Sᵀ with the overlaps S from [`gto_overlap_matrix`](@ref) and a weight for each Gaussian. Its eigenvectors with large eigenvalues are the
-combinations of the basis functions that these Gaussians need most. This helps to design smaller bases. It is not a density matrix.
-`weights` is `:uniform` or a list of numbers.
-"""
-function gto_occupancy_matrix(working, probes; weights = :uniform, block_indices = nothing)
-    overlap = gto_overlap_matrix(working, probes; block_indices = block_indices)
-    weight_vector = _gto_weight_vector(weights, size(overlap, 2))
-    weighted_overlap = overlap .* reshape(weight_vector, 1, :)
-    return Matrix{Float64}(weighted_overlap * transpose(overlap))
-end
-
-function gto_occupancy_matrix(
-    working,
-    probes,
-    block_indices::AbstractVector{<:Integer};
-    weights = :uniform,
-)
-    return gto_occupancy_matrix(
-        working,
-        probes;
-        weights = weights,
-        block_indices = block_indices,
-    )
 end
 
 function _cartesian_empty_centers()

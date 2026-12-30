@@ -234,7 +234,7 @@ end
     check = GaussletBases.ordinary_cartesian_1s2_check(he)
     @test -2 <= check.orbital_energy <= -2 + 6.0e-4 # exact: -Z²/2
     @test check.vee_expectation ≈ 1.25 rtol = 0.03 # exact: 5Z/8
-    @test ordinary_cartesian_vee_expectation(he, 3 .* check.orbital) ≈ check.vee_expectation rtol = 1.0e-12
+    @test GaussletBases.ordinary_cartesian_vee_expectation(he, 3 .* check.orbital) ≈ check.vee_expectation rtol = 1.0e-12
 
     # The 1s orbital of the Gaussians: V gets its exact self-repulsion, and with two electrons in it the Fock matrix of the corrected
     # Hamiltonian couples it to nothing else.
@@ -271,7 +271,9 @@ end
         @test_throws ArgumentError ordinary_cartesian_projected_gaussian_target(he, probes, orbital; expansion = changed)
     end
     @test 1.0e-10 < abs(only(ordinary_cartesian_projected_gaussian_target(compact, probes, orbital).exact_target) - only(target.exact_target)) < 1.0e-6
-    corrected = ordinary_cartesian_egoi_stationary_correction(he; target)
+    @test norm(he.overlap - I, Inf) ≤ 1.0e-8
+    corrected = egoi_stationary_hamiltonian_correction(assembled_one_body_hamiltonian(he), he.interaction_matrix,
+        target.projected_orbitals, target.exact_target, target.occupations)
     q = target.projected_orbitals[:, 1]
     exact = only(target.exact_target)
     @test exact ≈ 1.25 rtol = 5.0e-3
@@ -402,5 +404,5 @@ end
         print(length(tables), " ", all(name -> getfield(GaussletBases, name)[] === nothing, tables), " ", timing_enabled(), " ",
             timing_live_enabled())
         """
-    @test readchomp(`$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $program`) == "6 true true true"
+    @test readchomp(`$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $program`) == "5 true true true"
 end

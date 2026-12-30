@@ -38,6 +38,6 @@ end
     withenv(_common_calls, "GAUSSLETBASES_BASISSETS_PATH" => nothing)
     # The package starts as if nothing had been called.
     set_timing!(true)
-    foreach(table -> table[] = nothing, (_SPHERE_POINT_SET_CACHE, _CURATED_SPHERE_POINT_SET_CACHE, _CUBATURE_SPHERE_CACHE,
+    foreach(table -> table[] = nothing, (_SPHERE_POINT_SET_CACHE, _CUBATURE_SPHERE_CACHE,
         _SHELL_LOCAL_ANGULAR_PROFILE_CACHE, _SHELL_LOCAL_ANGULAR_PROFILE_OVERLAP_CACHE, _RADIAL_BOUNDARY_PROTOTYPE_CACHE))
 end

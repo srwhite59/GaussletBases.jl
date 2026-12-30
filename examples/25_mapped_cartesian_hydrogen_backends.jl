@@ -22,8 +22,8 @@ reference = mapped_ordinary_one_body_operators(
     backend = :numerical_reference,
 )
 
-energy_analytic = mapped_cartesian_hydrogen_energy(analytic, expansion; Z = Z)
-energy_reference = mapped_cartesian_hydrogen_energy(reference, expansion; Z = Z)
+energy_analytic = GaussletBases.mapped_cartesian_hydrogen_energy(analytic, expansion; Z = Z)
+energy_reference = GaussletBases.mapped_cartesian_hydrogen_energy(reference, expansion; Z = Z)
 
 println("Mapped Cartesian hydrogen with backend comparison")
 println("  basis: ", basis)

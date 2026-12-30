@@ -44,9 +44,6 @@ export AbstractFunction1D,
        cartesian_collinear_working_basis,
        cartesian_collinear_operators,
        cartesian_residual_gto_mwg_system,
-       CartesianBasisTransferDiagnostics,
-       CartesianBasisProjector3D,
-       CartesianOrbitalTransferResult,
        @timeg,
        timing_enabled,
        timing_live_enabled,
@@ -58,7 +55,6 @@ export AbstractFunction1D,
        timing_report,
        cross_overlap,
        gto_overlap_matrix,
-       gto_occupancy_matrix,
        ExternalGTOOrbitalSpinBlock,
        ExternalGTOOrbitalPacket,
        ExternalGTOOrbitalSpinImport,
@@ -73,45 +69,21 @@ export AbstractFunction1D,
        gaussian_coulomb_pair_index,
        gaussian_coulomb_pair_matrix,
        EGOIDensityDensityCorrectionResult,
-       StationaryFockCorrectionResult,
        HamiltonianCorrectionResult,
-       OrdinaryProjectedHamiltonianCorrectionTarget,
        egoi_target_product_matrix,
        egoi_target_coulomb_matrix,
        egoi_density_density_correction,
        projected_orbital_density,
        density_density_restricted_fock,
-       occupied_virtual_fock_residual,
        stationary_fock_one_body_correction,
        egoi_stationary_hamiltonian_correction,
        ordinary_cartesian_projected_gaussian_target,
-       ordinary_cartesian_egoi_stationary_correction,
-       CartesianGTOSubspaceProjectionResult,
-       RadialYlmSolidHarmonicGTOFit,
-       RadialYlmCartesianGTOAdapter,
-       RadialYlmCartesianProjectionResult,
        fit_radial_ylm_to_solid_harmonic_gto,
-       evaluate_radial_ylm_gto_fit,
        radial_ylm_fit_cartesian_gto_adapter,
        project_radial_ylm_gto_adapter_to_cartesian,
-       project_cartesian_gto_to_supplement_subspace,
        UniformBasisSpec,
        MappedUniformBasisSpec,
-       LegacyAtomicGaussianShell,
-       LegacyAtomicGaussianSupplement,
-       LegacyBondAlignedDiatomicGaussianSupplement,
        LegacyBondAlignedHeteronuclearGaussianSupplement,
-       BondAlignedDiatomicQWBasis3D,
-       BondAlignedDiatomicGeometryPoint3D,
-       BondAlignedDiatomicGeometryNucleus3D,
-       BondAlignedDiatomicGeometryBox3D,
-       BondAlignedDiatomicGeometryPayload3D,
-       BondAlignedDiatomicGeometryPlaneSlice3D,
-       MappedOrdinaryOneBody1D,
-       CartesianProductOrbital3D,
-       OrdinaryCartesianOrbital3D,
-       QWRGResidualSpaceDiagnostics,
-       OrdinaryCartesianOperators3D,
        HalfLineBasisSpec,
        RadialBasisSpec,
        RadialBoundaryPrototype,
@@ -124,15 +96,9 @@ export AbstractFunction1D,
        Gausslet,
        UniformBasis,
        MappedUniformBasis,
-       MappedPGDGPrototype1D,
-       MappedPGDGLocalized1D,
        HalfLineBasis,
        RadialBasis,
-       MappedGausslet,
-       BoundaryGausslet,
        RadialGausslet,
-       StencilTerm,
-       FunctionStencil,
        value,
        direct_value,
        derivative,
@@ -155,8 +121,6 @@ export AbstractFunction1D,
        centers,
        reference_centers,
        integral_weights,
-       contract_primitive_vector,
-       contract_primitive_diagonal,
        contract_primitive_matrix,
        CoulombGaussianExpansion,
        coulomb_gaussian_expansion,
@@ -166,8 +130,6 @@ export AbstractFunction1D,
        sliced_h1_bandwidth,
        sliced_vee,
        sliced_row!,
-       mapped_pgdg_prototype,
-       mapped_pgdg_localized,
        legacy_atomic_gaussian_supplement,
        legacy_bond_aligned_diatomic_gaussian_supplement,
        legacy_bond_aligned_heteronuclear_gaussian_supplement,
@@ -176,42 +138,28 @@ export AbstractFunction1D,
        bond_aligned_diatomic_nested_fixed_source,
        bond_aligned_diatomic_nested_fixed_block,
        bond_aligned_diatomic_nested_geometry_diagnostics,
-       build_one_center_atomic_full_parent_shell_sequence,
        one_center_atomic_full_parent_fixed_block,
-       build_one_center_atomic_legacy_profile_shell_sequence,
        one_center_atomic_legacy_profile_fixed_block,
-       TimedNestedFixedBlockBuild,
-       OneCenterAtomicNestedLayerStructure,
-       OneCenterAtomicNestedStructureDiagnostics,
        one_center_atomic_nested_structure_diagnostics,
        one_center_atomic_nested_structure_report,
        bond_aligned_diatomic_geometry_payload,
        bond_aligned_diatomic_source_geometry_payload,
-       bond_aligned_diatomic_plane_slice,
        SpherePointSetProvenance,
        SpherePointSet,
-       CuratedSpherePointSet,
        CubatureSpherePointSet, cubature_sphere_point_set_names, cubature_sphere_point_set,
        coiflet_angular_profile,
        ShellLocalInjectedAngularBasis,
        ShellLocalAngularProfileKey,
        ShellLocalAngularProfile,
-       ShellLocalAngularProfileOverlap,
        AtomicFixedRadialAngularSequenceLevel,
        AtomicFixedRadialAngularSequenceOverlapSidecar,
        AtomicFixedRadialAngularSequence,
        AtomicShellLocalInjectedAngularAssembly,
        AtomicInjectedAngularOneBodyBenchmark,
        AtomicInjectedAngularCartesianMomentBundle,
-       AtomicInjectedAngularHFStyleBenchmark,
        AtomicInjectedAngularHFDMRGHFAdapter,
-       AtomicInjectedAngularSmallEDBenchmark,
-       fibonacci_sphere_point_set,
-       optimize_sphere_point_set,
        sphere_point_set,
        sphere_point_set_orders,
-       curated_sphere_point_set,
-       curated_sphere_point_set_orders,
        shell_local_angular_profile,
        adjacent_shell_local_angular_profile_overlap,
        build_atomic_fixed_radial_angular_sequence,
@@ -225,30 +173,21 @@ export AbstractFunction1D,
        build_atomic_injected_angular_hf_style_benchmark,
        build_atomic_injected_angular_hfdmrg_payload,
        build_atomic_injected_angular_hfdmrg_hf_adapter,
-       build_atomic_injected_angular_hfdmrg_hf_seeds,
        build_atomic_injected_angular_small_ed_benchmark,
        shell_local_injected_angular_diagnostics,
-       atomic_shell_local_angular_diagnostics,
        atomic_injected_angular_one_body_diagnostics,
-       atomic_injected_angular_hf_style_diagnostics,
        atomic_injected_angular_hfdmrg_hf_adapter_diagnostics,
        atomic_injected_angular_small_ed_diagnostics,
        run_atomic_injected_angular_hfdmrg_hf,
        mapped_ordinary_one_body_operators,
-       mapped_cartesian_hydrogen_energy,
        ordinary_cartesian_qiu_white_operators,
        HydrogenicCoreBranchCorrectionSpec,
-       OrdinaryCartesianBranchCorrectionResult,
        ordinary_cartesian_corrected_branch,
        assembled_one_body_hamiltonian,
-       diagnose_qwrg_residual_space,
-       ordinary_cartesian_vee_expectation,
-       angular_benchmark_exact_hamv6_payload,
        atomic_hamv6_payload,
        atomic_ida_density_interaction_matrix,
        fullida_dense_payload,
        sliced_ham_payload,
-       write_angular_benchmark_exact_hamv6_jld2,
        write_atomic_fixed_radial_angular_level_jld2,
        write_atomic_fixed_radial_angular_overlap_sidecar_jld2,
        write_atomic_hamv6_jld2,
@@ -413,7 +352,7 @@ function integral_weight end
 """
     stencil(f)
 
-The function f as a sum of simple functions, a `FunctionStencil`.
+The function f as a sum of simple functions. Use [`terms`](@ref) to inspect each term.
 """
 function stencil end
 function stencil_matrix end
@@ -429,7 +368,6 @@ function basis_metadata end
 function basis_representation end
 function cross_overlap end
 function gto_overlap_matrix end
-function gto_occupancy_matrix end
 function basis_projector end
 function transfer_orbitals end
 function primitive_set end
@@ -475,8 +413,6 @@ function reference_centers end
 The integral `w_i` of each function of a basis. V is divided by them. They are not the weights of a grid.
 """
 function integral_weights end
-function contract_primitive_vector end
-function contract_primitive_diagonal end
 function contract_primitive_matrix end
 function coulomb_gaussian_expansion end
 function mapped_pgdg_prototype end
@@ -487,7 +423,6 @@ function bond_aligned_diatomic_nested_fixed_block end
 function bond_aligned_diatomic_nested_geometry_diagnostics end
 function build_one_center_atomic_full_parent_shell_sequence end
 function one_center_atomic_full_parent_fixed_block end
-function build_one_center_atomic_legacy_profile_shell_sequence end
 function one_center_atomic_legacy_profile_fixed_block end
 function one_center_atomic_nested_structure_diagnostics end
 function one_center_atomic_nested_structure_report end
@@ -511,24 +446,20 @@ or stable serialization format.
 """
 function bond_aligned_diatomic_geometry_payload end
 function bond_aligned_diatomic_source_geometry_payload end
-function bond_aligned_diatomic_plane_slice end
 function _qwrg_bond_aligned_axis_bundles end
 function mapped_ordinary_one_body_operators end
 function mapped_cartesian_hydrogen_energy end
 function ordinary_cartesian_qiu_white_operators end
 function ordinary_cartesian_corrected_branch end
 function assembled_one_body_hamiltonian end
-function diagnose_qwrg_residual_space end
 function ordinary_cartesian_1s2_check end
 function ordinary_cartesian_vee_expectation end
-function angular_benchmark_exact_hamv6_payload end
 function build_atomic_fixed_radial_angular_sequence end
 function atomic_fixed_radial_angular_level_dense_payload end
 function atomic_fixed_radial_angular_overlap_sidecar_payload end
 function build_atomic_injected_angular_cartesian_moments end
 function fullida_dense_payload end
 function sliced_ham_payload end
-function write_angular_benchmark_exact_hamv6_jld2 end
 function write_atomic_fixed_radial_angular_level_jld2 end
 function write_atomic_fixed_radial_angular_overlap_sidecar_jld2 end
 function write_fullida_dense_jld2 end
@@ -540,16 +471,12 @@ function egoi_target_coulomb_matrix end
 function egoi_density_density_correction end
 function projected_orbital_density end
 function density_density_restricted_fock end
-function occupied_virtual_fock_residual end
 function stationary_fock_one_body_correction end
 function egoi_stationary_hamiltonian_correction end
 function ordinary_cartesian_projected_gaussian_target end
-function ordinary_cartesian_egoi_stationary_correction end
 function fit_radial_ylm_to_solid_harmonic_gto end
-function evaluate_radial_ylm_gto_fit end
 function radial_ylm_fit_cartesian_gto_adapter end
 function project_radial_ylm_gto_adapter_to_cartesian end
-function project_cartesian_gto_to_supplement_subspace end
 function radial_quadrature end
 function quadrature_points end
 function quadrature_weights end
@@ -671,7 +598,7 @@ function primitives end
 """
     terms(stencil)
 
-The parts of a sum of functions, each a `StencilTerm` with a coefficient and a simple function.
+The terms of the sum. Each has a `coefficient` and a simple function, `primitive`.
 """
 function terms end
 

@@ -54,7 +54,7 @@ Every gausslet is a sum of Gaussians, and all integrals are done with these. Thi
 | `08_basis_representation.jl` | functions, coefficients and matrices together in one object |
 | `14_radial_primitive_operators.jl` | the same for radial functions |
 | `23_cartesian_hydrogen_coulomb_expansion.jl`, `24_mapped_cartesian_hydrogen.jl` | hydrogen in products of gausslets, written out by hand: 1/r becomes a sum of Gaussians, and each one is a product of three factors |
-| `25_mapped_cartesian_hydrogen_backends.jl` | the integrals of stretched gausslets, once with a sum of Gaussians and once numerically |
+| `25_mapped_cartesian_hydrogen_backends.jl` | `mapped_ordinary_one_body_operators` for stretched gausslets, with a Gaussian sum and with numerical integration |
 
 ## Older experiments
 

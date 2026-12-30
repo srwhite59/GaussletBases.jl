@@ -20,18 +20,10 @@
     end
 end
 
-@testset "v0.2 compatibility bindings" begin
-    @test all(name -> name in names(GaussletBases), (:OneCenterAtomicNestedLayerStructure, :TimedNestedFixedBlockBuild))
-    @test fieldnames(OneCenterAtomicNestedLayerStructure) == (:layer_index,
+@testset "One-center shell record" begin
+    @test fieldnames(GaussletBases.OneCenterAtomicNestedLayerStructure) == (:layer_index,
         :face_retained_count, :edge_retained_count, :corner_retained_count,
         :retained_dimension, :provenance)
-    report = GaussletBases.TimeG.TimingReport(GaussletBases.TimeG.TimingNode[])
-    block = zeros(1, 1)
-    timed = TimedNestedFixedBlockBuild(block, report)
-    @test typeof(timed) === TimedNestedFixedBlockBuild{Matrix{Float64}}
-    @test fieldnames(typeof(timed)) == (:fixed_block, :timings)
-    @test fieldtypes(typeof(timed)) == (Matrix{Float64}, GaussletBases.TimeG.TimingReport)
-    @test timed.fixed_block === block && timed.timings === report
 end
 
 @testset "Uniform basis" begin
@@ -169,7 +161,7 @@ end
         @test all(matrix -> isapprox(matrix, transpose(matrix); atol = 1.0e-10, rtol = 1.0e-10), values(axis.basis_matrices))
     end
 
-    @test basis isa BondAlignedDiatomicQWBasis3D
+    @test basis isa GaussletBases.BondAlignedDiatomicQWBasis3D
     @test mapping(basis.basis_x) === mapping(basis.basis_y)
     @test mapping(basis.basis_z) isa CombinedInvsqrtMapping
     @test centers(basis.basis_z) ≈ -reverse(centers(basis.basis_z)) atol = 1.0e-12 rtol = 1.0e-12
@@ -310,7 +302,7 @@ if _RUN_SLOW_TESTS
 
         @test hb isa HalfLineBasis
         @test length(hb) >= 3
-        @test hb[1] isa BoundaryGausslet
+        @test hb[1] isa GaussletBases.BoundaryGausslet
         @test hb[1](0.2) == value(hb[1], 0.2)
         @test hb[1](-0.5) ≈ 0.0 atol = 1.0e-12
         @test sum(coefficient_matrix[mu, 2] * primitive_data[mu](0.3) for mu in eachindex(primitive_data)) ≈
@@ -451,8 +443,8 @@ end
     dmu = collect(range(1.0, step = 0.1, length = nprimitive))
     Amunu = [1.0 / (i + j) for i in 1:nprimitive, j in 1:nprimitive]
 
-    @test contract_primitive_vector(rb, vmu) ≈ coefficient_matrix' * vmu atol = 1.0e-12 rtol = 1.0e-12
-    @test contract_primitive_diagonal(rb, dmu) ≈ coefficient_matrix' * Diagonal(dmu) * coefficient_matrix atol = 1.0e-12 rtol = 1.0e-12
+    @test coefficient_matrix' * vmu ≈ [dot(column, vmu) for column in eachcol(coefficient_matrix)] atol = 1.0e-12 rtol = 1.0e-12
+    @test contract_primitive_matrix(rb, Diagonal(dmu)) ≈ coefficient_matrix' * Diagonal(dmu) * coefficient_matrix atol = 1.0e-12 rtol = 1.0e-12
     @test contract_primitive_matrix(rb, Amunu) ≈ coefficient_matrix' * Amunu * coefficient_matrix atol = 1.0e-12 rtol = 1.0e-12
 end
 
@@ -852,7 +844,7 @@ end
         reference_spacing = 1.0,
     ))
     identity_representation = basis_representation(identity_mapped; operators = (:overlap, :kinetic))
-    identity_proto = mapped_pgdg_prototype(identity_mapped)
+    identity_proto = GaussletBases.mapped_pgdg_prototype(identity_mapped)
     identity_refined = GaussletBases.mapped_pgdg_logfit_prototype(identity_mapped)
 
     basis, mapping_value, representation, prototype, localized, refined, refined_localized, exponent, factor_numeric, factor_pgdg, factor_localized, factor_refined, factor_refined_localized =
@@ -872,7 +864,7 @@ end
     shifted_error_refined = _projection_error(refined, shifted_gaussian)
     xgaussian_error_refined = _projection_error(refined, xgaussian_like)
 
-    @test identity_proto isa MappedPGDGPrototype1D
+    @test identity_proto isa GaussletBases.MappedPGDGPrototype1D
     @test identity_refined isa GaussletBases.MappedPGDGLogFitPrototype1D
     @test length(identity_proto) == length(uniform)
     @test overlap_matrix(identity_proto) ≈ uniform_representation.basis_matrices.overlap atol = 1.0e-12 rtol = 1.0e-12
@@ -883,10 +875,10 @@ end
     @test kinetic_matrix(identity_refined) ≈ uniform_representation.basis_matrices.kinetic atol = 1.0e-12 rtol = 1.0e-12
 
     @test mapping_value isa AsinhMapping
-    @test prototype isa MappedPGDGPrototype1D
-    @test localized isa MappedPGDGLocalized1D
+    @test prototype isa GaussletBases.MappedPGDGPrototype1D
+    @test localized isa GaussletBases.MappedPGDGLocalized1D
     @test refined isa GaussletBases.MappedPGDGLogFitPrototype1D
-    @test refined_localized isa MappedPGDGLocalized1D
+    @test refined_localized isa GaussletBases.MappedPGDGLocalized1D
     @test occursin("experimental", sprint(show, prototype))
     @test occursin("experimental", sprint(show, localized))
     @test occursin("experimental", sprint(show, refined))

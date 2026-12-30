@@ -16,6 +16,28 @@
   energy could jump by some millihartree along a curve. `below_cutoff = :drop` still does this. With the usual spacing this concerns
   single atoms only from q = 6 on, with cc-pV5Z or cc-pV6Z for Li, C, O and Ne.
 
+### Fewer public names
+- Get functions from `basis[i]`, their expansions from `stencil`, and the terms from `terms`. In place of
+  `contract_primitive_vector` and `contract_primitive_diagonal`, use `stencil_matrix(basis)' * v`
+  and `contract_primitive_matrix(basis, Diagonal(d))`.
+- Use the results of the basis, operator, geometry, projection, correction and angular builders directly.
+  Their internal types and intermediate steps no longer enter the caller's namespace.
+  Use `mapped_ordinary_one_body_operators` for a stretched row, `centers` for a picture and
+  `one_center_atomic_legacy_profile_fixed_block` for an older atomic block. For hydrogen see examples 24 and 25.
+  For two opposite spins in a normalized real orbital c, its repulsion is `dot(c.^2, V, c.^2)`.
+- Replace `gto_occupancy_matrix` with `B * Diagonal(weights) * B'` for `B` from `gto_overlap_matrix`.
+  To evaluate a radial fit use `coefficients(fit)` and the radial Gaussians. Use
+  `project_radial_ylm_gto_adapter_to_cartesian` for a projection onto a working basis.
+  The separate `project_cartesian_gto_to_supplement_subspace` has no direct replacement.
+- In place of `ordinary_cartesian_egoi_stationary_correction`, pass h, V and the three arrays from
+  `ordinary_cartesian_projected_gaussian_target` to `egoi_stationary_hamiltonian_correction` in an orthonormal basis.
+  For a symmetric F and orthonormal occupied columns Q, `occupied_virtual_fock_residual` was
+  `(I - P) * F * P` with `P = Q * Q'`.
+- Replace `curated_sphere_point_set` and its list with `sphere_point_set` and `sphere_point_set_orders`.
+  For your own points use `SpherePointSet`. The spiral generator and point optimizer are gone.
+  Inspect the assembly and the two SCF results directly. Use `build_atomic_injected_angular_hfdmrg_payload`
+  for starting orbitals and `write_atomic_hamv6_jld2` on the benchmark's `exact_ida_reference` for its low-l reference.
+
 ### Removed
 - The experimental partitions and leaf Gaussians of examples 09–13 have no direct successor.
   For one row use `build_basis` and `basis_representation`. For nested regions in space use `cartesian_base_hamiltonian`.
