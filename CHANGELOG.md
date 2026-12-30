@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.0
 
 ### Added
 - The on-site pair correction, which lowers `V_ii` a little so that pairs of electrons get the right energy in a coarse basis. [The manual](docs/src/manual/pair_correction.md)

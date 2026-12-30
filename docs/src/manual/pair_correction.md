@@ -2,6 +2,7 @@
 
 Two electrons avoid each other. Where they meet, their wave function has a sharp dent, the cusp. Within one gausslet they cannot avoid each other, so in a
 coarse basis the energy of each pair of electrons comes out too high. The error falls slowly as the gausslets get closer.
+The correction on this page is that of S. R. White, *On-site pair corrections for atoms and molecules in gausslet bases*, [arXiv:ARXIV_NUMBER](https://arxiv.org/abs/ARXIV_NUMBER) (ARXIV_YEAR).
 
 The on-site pair correction lowers `V_ii`, the repulsion of two electrons on the same gausslet, by the small amount that makes up for this. The other
 `V_ij` stay as they are. So every program that takes h and V can use it, at no extra cost.
@@ -120,7 +121,7 @@ MatchedHamiltonian(463 functions, 2 + 2 electrons, Hartree-Fock energy -7.986634
 ```
 
 `matched.one_body` and `matched.interaction` are the h and V to go on with, `matched.up` and `matched.down` the occupied orbitals, and `matched.constant` belongs to
-every energy. A larger Gaussian set for the molecule gives a better reference. The papers take the uncontracted cc-pV5Z and cc-pV6Z sets with one more
+every energy. A larger Gaussian set for the molecule gives a better reference. The paper takes the uncontracted cc-pV5Z and cc-pV6Z sets with one more
 diffuse function of each kind.
 
 If a neutral atom has a partly filled p shell, as carbon has, take the average over its directions, for example with `get_atm_nrhf` from
@@ -235,7 +236,7 @@ save("o_uhf", scf.UHF, atom="O 0 0 0", spin=2, symmetry="D2h",
      occupied={"B3u": (1, 0), "B2u": (1, 0), "B1u": (1, 1)})      # 2p along x, y and z
 ```
 
-With the bases of the paper the errors of the pairs in LiH are, in µHa:
+With the bases of the paper (its table for LiH) the errors of the pairs are, in µHa:
 
 | q | | Core | Core–bond | Bond |
 | :--- | :--- | :--- | :--- | :--- |

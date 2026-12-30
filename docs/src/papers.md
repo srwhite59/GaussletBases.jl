@@ -16,6 +16,7 @@ Errors that were found later are on the page [Corrections to published papers](@
 | S. R. White, *Hartree-Fock Density-Matrix Renormalization Group for Very Long Chains*, [arXiv:2609.16587](https://arxiv.org/abs/2609.16587) (2026) | Hartree–Fock for 100,000 atoms | the chain: [`sliced_hydrogen_chain`](@ref); the method: [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl) |
 | S. R. White, *Angular Gausslets Revisited: Exact Moments and Quadrature*, [arXiv:2611.36981](https://arxiv.org/abs/2611.36981) (2026) | quadrature alignment | [`coiflet_angular_profile`](@ref) |
 | S. R. White, *Electron correlation beyond CCSD(T) in atomic gausslet bases*, [arXiv:2612.12281](https://arxiv.org/abs/2612.12281) (2026) | correlation in atoms beyond CCSD(T) | the bases with the added radial functions: [`atomic_gausslet_system`](@ref); without them: [`coiflet_angular_profile`](@ref), [`build_atomic_shell_local_angular_assembly`](@ref) |
+| S. R. White, *On-site pair corrections for atoms and molecules in gausslet bases*, [arXiv:ARXIV_NUMBER](https://arxiv.org/abs/ARXIV_NUMBER) (ARXIV_YEAR) | the right energy for pairs of electrons in a coarse basis | [`onsite_pair_correction`](@ref), [`atomic_pair_correction`](@ref), [`match_hartree_fock`](@ref) |
 
 ## What you can repeat
 
@@ -28,6 +29,7 @@ Errors that were found later are on the page [Corrections to published papers](@
 | Very long chains | the Hamiltonians | the energies need HFDMRG.jl |
 | Angular Gausslets Revisited | 14 of the 16 point sets, and Ne | |
 | Beyond CCSD(T) | the bases, with and without the added radial functions, and the Hartree–Fock matching | the correlated energies, which need programs of their own |
+| On-site pair corrections | the bases, the pair energies of the atoms and their strengths; for LiH the strengths, the constant C and the errors of the pairs; for two atoms also coupled cluster, with PySCF | the correlated energies of the atoms, which need programs of their own |
 
 [`test/published`](https://github.com/srwhite59/GaussletBases.jl/tree/main/test/published) holds programs that compute numbers of these papers
 with the library. They run before every release, so they also show how the numbers are made.
