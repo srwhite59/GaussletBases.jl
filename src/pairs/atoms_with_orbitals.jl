@@ -35,7 +35,7 @@ The unrestricted Hartree–Fock state of an atom or ion up to neon, with `nup` e
 gausslets times spherical harmonics. The result is an [`AtomicHartreeFock`](@ref). [`atomic_gausslet_system`](@ref) starts from it.
 
 With the usual `radial` (`s = 0.15` and the spacing 0.075/Z at the nucleus) the energies agree with the Hartree–Fock limits to a few 1e-9 Ha. If a p shell is
-partly filled, as in B, C, O and F, the state is round about the z axis: a single p electron of a spin is in p_z, and two are in p_x and p_y. The
+partly filled, as in B, C, O and F, the state is round about the z axis: a single p electron of a spin is in `p_z`, and two are in `p_x` and `p_y`. The
 orbitals then have parts with higher l, up to `lmax`, and the call takes half a minute. For all other atoms the s and p functions are enough, `lmax` does not matter,
 and it takes seconds.
 
@@ -179,7 +179,7 @@ calculation. `reference` is that calculation, from [`atomic_hartree_fock`](@ref)
 - `orbitals` names the orbitals to add, among `"1s"`, `"2s"` and `"2p"`. The usual choice is all that are occupied, and `String[]` adds none.
 
 An added orbital keeps its angular part, so a p orbital adds three functions. Of its radial part only what is orthogonal to the radial gausslets and to the other added
-ones is used. All elements of h are exact integrals. In V an added function R(r)/r Y_lm stands for its density, `R² Y_lm²`, just as a gausslet stands for a point. Products of two
+ones is used. All elements of h are exact integrals. In V an added function R(r)/r `Y_lm` stands for its density, `R² Y_lm²`, just as a gausslet stands for a point. Products of two
 different functions are left out, as always in V.
 
 ```julia

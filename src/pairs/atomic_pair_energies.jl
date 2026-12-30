@@ -76,8 +76,8 @@ beryllium = atomic_pair_energies("Be")
 references = [beryllium.core, beryllium.valence]
 ```
 
-He, Be and Ne are closed shells. The others are unrestricted Hartree–Fock states with all unpaired electrons up: in B the electron in p_z, in C those in p_x and p_y, in O the
-down-spin p electron in p_z, and in F those in p_x and p_y. The valence orbitals are localized from B on: `h` stands for sp hybrids (B, O) or sp² hybrids (C, F), `t` for
+He, Be and Ne are closed shells. The others are unrestricted Hartree–Fock states with all unpaired electrons up: in B the electron in `p_z`, in C those in `p_x` and `p_y`, in O the
+down-spin p electron in `p_z`, and in F those in `p_x` and `p_y`. The valence orbitals are localized from B on: `h` stands for sp hybrids (B, O) or sp² hybrids (C, F), `t` for
 the four sp³ hybrids, and `t t'` in Ne for the two electrons in the same one. For O and F `t h` and `t t` are averages.
 """
 function atomic_pair_energies(symbol::AbstractString)

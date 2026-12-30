@@ -38,12 +38,21 @@ function _as_on_the_page(printed, expected, page...)
     end
 end
 
-# The programs in the description of a public name.
-function _programs_in_description(name)
+# The description of a public name, one text for each method that has its own.
+function _descriptions(name)
     binding = Base.Docs.Binding(GaussletBases, name)
     haskey(Base.Docs.meta(GaussletBases), binding) || return String[]
-    return [String(program[1]) for description in values(Base.Docs.meta(GaussletBases)[binding].docs)
-            for program in eachmatch(r"^```julia\n(.*?)^```"ms, join(description.text))]
+    return [join(description.text) for description in values(Base.Docs.meta(GaussletBases)[binding].docs)]
+end
+
+# The programs in the description of a public name.
+_programs_in_description(name) = [String(program[1]) for text in _descriptions(name) for program in eachmatch(r"^```julia\n(.*?)^```"ms, text)]
+
+# Words such as V_ii in running text, outside code, formulas and addresses. On the website the text between two underscores comes out in italics, and links
+# break.
+function _bare_underscores(text)
+    running = replace(text, r"^```.*?^```"ms => "", r"``[^`]+``" => "", r"`[^`]*`" => "", r"^    .*$"m => "", r"\]\([^)]*\)" => "", r"https?://\S+" => "")
+    return [word.match for word in eachmatch(r"\w+_\w+", running)]
 end
 
 @testset "Documents" begin
@@ -53,6 +62,15 @@ end
         @test allunique(listed)
         @test isempty(setdiff(listed, public))
         @test isempty(setdiff(public, listed))
+    end
+
+    @testset "No underscores in running text" begin
+        for name in names(GaussletBases), text in _descriptions(name)
+            @test isempty(_bare_underscores(text))
+        end
+        for (folder, _, files) in walkdir(joinpath(_PROJECT_ROOT, "docs", "src")), file in filter(endswith(".md"), files)
+            @test isempty(_bare_underscores(read(joinpath(folder, file), String)))
+        end
     end
 
     live = timing_live_enabled()

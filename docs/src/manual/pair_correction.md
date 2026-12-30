@@ -3,16 +3,16 @@
 Two electrons avoid each other. Where they meet, their wave function has a sharp dent, the cusp. Within one gausslet they cannot avoid each other, so in a
 coarse basis the energy of each pair of electrons comes out too high. The error falls slowly as the gausslets get closer.
 
-The on-site pair correction lowers V_ii, the repulsion of two electrons on the same gausslet, by the small amount that makes up for this. The other
-V_ij stay as they are. So every program that takes h and V can use it, at no extra cost.
+The on-site pair correction lowers `V_ii`, the repulsion of two electrons on the same gausslet, by the small amount that makes up for this. The other
+`V_ij` stay as they are. So every program that takes h and V can use it, at no extra cost.
 
 ## The formulas
 
     V_ii → V_ii + λ_i b_i,        b_i = −κ / (w_i² V_ii³),        κ = 32 (√2 − 1) / (3π) ≈ 1.406
 
-w_i is the integral of gausslet i. The shape b_i follows from what the cusp costs on gausslets of different sizes, so it needs no fit
+`w_i` is the integral of gausslet i. The shape `b_i` follows from what the cusp costs on gausslets of different sizes, so it needs no fit
 ([`onsite_shift`](@ref)). Only the strengths λ are fitted: one for each group of electrons, such as a core or a bond. On a gausslet that several
-groups share, λ_i is the average of their strengths, weighted by the electrons that each group has there ([`group_fractions`](@ref)). The functions that
+groups share, `λ_i` is the average of their strengths, weighted by the electrons that each group has there ([`group_fractions`](@ref)). The functions that
 were added from Gaussians get no correction.
 
 ## Pair energies fix the strengths
@@ -282,7 +282,7 @@ M. Pavanello and L. Adamowicz, J. Chem. Phys. 134, 064117 (2011)). Compare only 
 The program accepts every closed-shell molecule of two atoms from H to Ne, but only LiH and H₂ have been compared with exact energies here. With `--only-pairs` it stops before
 coupled cluster. For N₂ at 2.0743 bohr and q = 3, in 537 functions, the pairs with opposite spins have −380.3 mHa in all without the correction and −497.4 mHa with it.
 
-The interaction in gausslets is a matrix, V_ik for (ij|kl) with i = j and k = l. `diatomic.py` shows how to give it to a program that wants all four indices: first find
+The interaction in gausslets is a matrix, `V_ik` for (ij|kl) with i = j and k = l. `diatomic.py` shows how to give it to a program that wants all four indices: first find
 the most important orbitals, then transform V to them. CCSD(T) sees 160 orbitals (`--orbitals`), and MP2 supplies the small rest.
 
 ## What to know before you use it
@@ -295,7 +295,7 @@ the most important orbitals, then transform V to them. CCSD(T) sees 160 orbitals
   grow or fall steadily with q.
 - **It does not repair Hartree–Fock.** The error of h and V in the Hartree–Fock energy stays. In H₂ at q = 3 it happens to cancel the error of the pair, so the
   total energy is better without the correction.
-- **Two electrons must not stick together.** If λ_i b_i is larger than V_ii, the repulsion would become an attraction. The library sets V_ii to zero there, and
+- **Two electrons must not stick together.** If `λ_i b_i` is larger than `V_ii`, the repulsion would become an attraction. The library sets `V_ii` to zero there, and
   `set_to_zero` lists these gausslets. For LiH and Be₂ they lie far from the nuclei, where there are almost no electrons. In N₂ at q = 3 they are 122 of 537
   functions, but hold only 0.00005 of the 14 electrons. `diatomic.py` prints both numbers.
 - **A right energy is not enough.** `kept` says how much of the uncorrected pair is still in the corrected one. A value close to 1 means that the
