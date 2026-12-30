@@ -440,7 +440,8 @@ function one_center_atomic_nested_structure_diagnostics end
 """
     one_center_atomic_nested_structure_report(diagnostics)
 
-The result of [`one_center_atomic_nested_structure_diagnostics`](@ref) as text, one item per line: the counts, and the box of points from which each shell is made.
+The result of [`one_center_atomic_nested_structure_diagnostics`](@ref) as text, one item per line: the counts, whether they
+are as expected, and the outer and inner box of points of each shell.
 """
 function one_center_atomic_nested_structure_report end
 """
