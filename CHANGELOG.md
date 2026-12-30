@@ -18,7 +18,8 @@
   and the number of even functions in *Radial gausslets*.
 - `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` take two unlike nuclei, such as those of LiH. Each nucleus
   has its own spacing and its own Gaussian set. Only `q` is needed now, also for a row of atoms with `cartesian_collinear_working_basis`:
-  the spacings and the size of the box have usual values.
+  the spacings and the size of the box have usual values. A shell around one nucleus that is more than three times as long as it is wide gets more
+  functions along the bond.
   New settings are `padding` (how far the box reaches beyond the nuclei), `keep_within` (gausslets farther than this from all nuclei
   are left out) and `angular_resolution_scale` (1.0 instead of 1.4 puts more functions along the bond, for molecules with p electrons),
   and for the Gaussians `leave_out`, `cutoff` and `below_cutoff`.
@@ -27,7 +28,7 @@
 - If the gausslets already describe a combination of the added Gaussians (an eigenvalue of 10⁻⁸ or less), the call stops
   and says which function to leave out. Before, it left out the combination, which changed all other added functions of that atom, and the
   energy could jump by some millihartree along a curve. `below_cutoff = :drop` still does this. With the usual spacing this concerns
-  single atoms only from q = 6 on, with cc-pV5Z or cc-pV6Z for Li, C, O and Ne.
+  single atoms only from q = 6 on, with cc-pV5Z or cc-pV6Z for Li, C, O and Ne, and molecules with these atoms, such as LiH at q = 7.
 - `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` stop if a chemical symbol and its nuclear charge do not belong together.
 
 ## v0.3.0

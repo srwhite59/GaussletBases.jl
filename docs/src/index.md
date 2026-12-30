@@ -30,6 +30,7 @@ DMRG, coupled cluster and other methods can start from them. The library is made
 | An atom in [spherical harmonics](manual/atoms.md) | its matrices, and Hartree–Fock | helium and neon within 10⁻⁷ Ha of the Hartree–Fock limit, with 36 and 44 radial functions |
 | An atom in [angular gausslets](manual/angular_gausslets.md), which are localized on the sphere too | h and V | helium with both electrons exact: 0.07 mHa with 828 functions |
 | One atom, or [nuclei on a line](manual/molecules.md) | h and V, the positions of the functions, and the matrix of any potential U(x, y, z) | H₂ with 945 functions: 0.4 mHa in Hartree–Fock, 0.7 mHa with both electrons exact |
+| Pairs of electrons in a coarse basis, with [the pair correction](manual/pair_correction.md) | a corrected V, with strengths from the atoms of the molecule | LiH with 498 functions in coupled cluster: 0.2 mHa from the exact energy, and 6.6 mHa without the correction |
 | Chains of hundreds of hydrogen atoms | h and V in a compact form | a small basis, made for studying the method |
 
 There are also a [correction for the core electrons](manual/reference_density_hartree_screening.md) and a way to

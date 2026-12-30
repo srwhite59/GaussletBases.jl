@@ -52,8 +52,8 @@ end
 # The description of a public name, one text for each method that has its own.
 function _descriptions(name)
     binding = Base.Docs.Binding(GaussletBases, name)
-    haskey(Base.Docs.meta(GaussletBases), binding) || return String[]
-    return [join(description.text) for description in values(Base.Docs.meta(GaussletBases)[binding].docs)]
+    stored = Base.Docs.meta(binding.mod)                    # a part of the library that is a module of its own keeps its own descriptions
+    return haskey(stored, binding) ? [join(description.text) for description in values(stored[binding].docs)] : String[]
 end
 
 # The programs in the description of a public name.
@@ -63,7 +63,7 @@ _programs_in_description(name) = [String(program[1]) for text in _descriptions(n
 # break.
 function _bare_underscores(text)
     running = replace(text, r"^```.*?^```"ms => "", r"``[^`]+``" => "", r"`[^`]*`" => "", r"^    .*$"m => "", r"\]\([^)]*\)" => "", r"https?://\S+" => "")
-    return [word.match for word in eachmatch(r"\w+_\w+", running)]
+    return [word.match for word in eachmatch(r"[\w)]+_[\w({]+", running)]
 end
 
 @testset "Documents" begin
