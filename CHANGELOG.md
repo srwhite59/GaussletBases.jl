@@ -14,6 +14,8 @@
 - The atoms of *Beyond CCSD(T)* and of the pair correction, from Li to Ne. `atomic_hartree_fock` computes the Hartree–Fock state in a fine basis, and `atomic_gausslet_system`
   makes h and V in radial and angular gausslets together with the 1s, 2s and 2p orbitals of that state. `match_hartree_fock`, `integral_weights` and `gausslet_range`
   accept the result. `uhf_scf` can begin with densities of your own (`start`), and `atomic_ida_operators` accepts a part of the harmonics of one l.
+- The website has a page with [corrections to published papers](docs/src/errata.md). The first two are the energy of the beryllium atom in *Angular gausslets*
+  and the number of even functions in *Radial gausslets*.
 - `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` take two unlike nuclei, such as those of LiH. Each nucleus
   has its own spacing and its own Gaussian set. Only `q` is needed now, also for a row of atoms with `cartesian_collinear_working_basis`:
   the spacings and the size of the box have usual values.

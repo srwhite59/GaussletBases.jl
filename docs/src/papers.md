@@ -1,6 +1,7 @@
 # The papers
 
 Each paper added one piece to the method. This page says what the piece is, and which functions of the library belong to it.
+Errors that were found later are on the page [Corrections to published papers](@ref).
 
 | Paper | What it added | In the library |
 | :--- | :--- | :--- |
