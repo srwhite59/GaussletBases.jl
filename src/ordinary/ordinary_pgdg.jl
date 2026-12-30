@@ -145,11 +145,11 @@ function _mapped_pgdg_primitive_data(basis::MappedUniformBasis)
 
     for primitive in primitives(basis)
         if primitive isa Distorted
-            primitive.primitive isa Gaussian || throw(ArgumentError("mapped_pgdg_prototype currently requires distorted full-line Gaussian primitives"))
+            primitive.primitive isa Gaussian || throw(ArgumentError("the stretched functions of this basis must be sums of Gaussians on the whole line"))
 
             mapped_center = center(primitive)
             local_density = dudx(primitive.mapping, mapped_center)
-            local_density > 0.0 || throw(ArgumentError("mapped_pgdg_prototype requires a positive local mapping density"))
+            local_density > 0.0 || throw(ArgumentError("the map must grow at the center of every Gaussian"))
 
             width_value = primitive.primitive.width / local_density
             amplitude_value = sqrt(local_density)
@@ -161,7 +161,7 @@ function _mapped_pgdg_primitive_data(basis::MappedUniformBasis)
             push!(primitive_widths, primitive.width)
             push!(primitive_amplitudes, 1.0)
         else
-            throw(ArgumentError("mapped_pgdg_prototype currently requires full-line Gaussian primitives"))
+            throw(ArgumentError("the functions of this basis must be sums of Gaussians on the whole line"))
         end
     end
 

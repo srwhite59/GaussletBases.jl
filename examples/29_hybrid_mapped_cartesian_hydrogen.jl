@@ -42,12 +42,12 @@ factor_error = maximum(
     for index in eachindex(analytic_1d.gaussian_factors)
 )
 
-energy_reference = GaussletBases.mapped_cartesian_hydrogen_energy(
+energy_reference = mapped_cartesian_hydrogen_energy(
     hybrid_reference;
     expansion = hydrogen_expansion,
     Z = 1.0,
 )
-energy_analytic = GaussletBases.mapped_cartesian_hydrogen_energy(
+energy_analytic = mapped_cartesian_hydrogen_energy(
     hybrid_analytic;
     expansion = hydrogen_expansion,
     Z = 1.0,

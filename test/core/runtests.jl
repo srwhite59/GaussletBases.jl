@@ -480,6 +480,8 @@ end
     @test length(plain_set) == length(primitives(stencil(g)))
     @test overlap_analytic ≈ overlap_numerical atol = 1.0e-9 rtol = 1.0e-9
     @test position_analytic ≈ position_numerical atol = 1.0e-9 rtol = 1.0e-9
+    @test GaussletBases._x2_matrix(plain_set) ≈
+        GaussletBases._primitive_x2_matrix(plain_set, GaussletBases._NumericalPrimitiveMatrixBackend()) atol = 1.0e-9 rtol = 1.0e-9
     @test kinetic_analytic ≈ kinetic_numerical atol = 1.0e-9 rtol = 1.0e-9
     @test all(isfinite, distorted_overlap)
     @test distorted_overlap ≈ transpose(distorted_overlap) atol = 1.0e-10 rtol = 1.0e-10

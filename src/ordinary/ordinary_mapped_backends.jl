@@ -643,6 +643,28 @@ function _mapped_cartesian_hydrogen_energy(
     return minimum(eigen(Hermitian(hamiltonian)).values)
 end
 
+"""
+    mapped_cartesian_hydrogen_energy(basis; expansion = coulomb_gaussian_expansion(), Z = 1.0, backend = :pgdg_experimental)
+    mapped_cartesian_hydrogen_energy(operators, expansion; Z = 1.0)
+
+The lowest energy of one electron at a nucleus of charge `Z`, in hartree. The basis is the product of one stretched row of functions along x, y and
+z. `operators` are the integrals of the row from [`mapped_ordinary_one_body_operators`](@ref), made with the exponents of `expansion`.
+"""
+function mapped_cartesian_hydrogen_energy(
+    basis::MappedUniformBasis;
+    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
+    Z::Real = 1.0,
+    backend::Symbol = :pgdg_experimental,
+)
+    operators = mapped_ordinary_one_body_operators(
+        basis;
+        exponents = expansion.exponents,
+        center = 0.0,
+        backend = backend,
+    )
+    return _mapped_cartesian_hydrogen_energy(operators, expansion; Z = Z)
+end
+
 function mapped_cartesian_hydrogen_energy(
     basis::HybridMappedOrdinaryBasis1D;
     expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),

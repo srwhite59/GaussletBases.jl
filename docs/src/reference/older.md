@@ -59,4 +59,5 @@ Examples 25 and 29 use these matrices to compare two calculations of the energy 
 
 ```@docs
 mapped_ordinary_one_body_operators
+mapped_cartesian_hydrogen_energy
 ```
