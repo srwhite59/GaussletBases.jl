@@ -140,7 +140,7 @@ end
 
 # How far the lattice reaches from the middle of the system. `padding` is the distance from the nuclei. The older names count
 # from the middle, and `xmax_parallel` includes half the bond. With them and two equal
-# nuclei all layers left over at a side make one slab, as in the earlier releases. That matters only in a box that is longer in one direction.
+# nuclei all layers left over at a side make one slab, as in the earlier releases. With the usual settings that matters only in a box that is longer in one direction.
 function _cartesian_base_box(basis, locations, charges)
     names = length(locations) == 1 ? (:radius,) : (:xmax_parallel, :xmax_transverse)
     given = filter(name -> haskey(basis, name), names)

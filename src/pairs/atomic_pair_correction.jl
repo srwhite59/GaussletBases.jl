@@ -11,7 +11,7 @@ _shells(atom) = haskey(atom, :shells) ? [collect(Int, shell) for shell in atom.s
 function _check_shells(neutral, shells, groups)
     blocks = isnothing(neutral.beta) ? [neutral.alpha] : [neutral.alpha, neutral.beta]
     count = maximum(size(block.coefficients, 2) for block in blocks)
-    issubset(1:count, reduce(vcat, shells)) && allunique(reduce(vcat, shells)) ||
+    !any(isempty, shells) && issubset(1:count, reduce(vcat, shells)) && allunique(reduce(vcat, shells)) ||
         throw(ArgumentError("the groups name the orbitals $shells, but the neutral atom has $count. Name them in `shells`, one list for each group"))
     numbers(set) = [k for group in (set isa AbstractVector ? set : [set]) for part in (group, _others(group)) for spin in (:up, :down) for k in getfield(part, spin)]
     here = [sum(sum(block.occupations[filter(<=(length(block.occupations)), shell)]) for block in blocks) for shell in shells]
