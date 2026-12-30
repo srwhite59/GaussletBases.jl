@@ -157,8 +157,6 @@ This helper is the supported atomic one-center backbone:
 - it always uses full parent coverage
 - it always uses `working_box = (1:n, 1:n, 1:n)`
 - it peels complete shells until the direct inner cube reaches `nside`
-- `gausslet_backend = :auto` resolves to `:pgdg_localized_experimental`;
-  pass `:numerical_reference` explicitly only for validation/debug fixtures
 - it uses the legacy/W&L complete-shell contract
   - shell increment `= nside^3 - (nside - 2)^3`
   - faces retain `(nside - 2) × (nside - 2)`

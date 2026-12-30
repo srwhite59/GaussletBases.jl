@@ -56,6 +56,8 @@
         -0.294626711780132 -0.4590020697825372 -0.8381600089726149
     ]
     @test set15.coordinates ≈ expected15 atol = 0.0 rtol = 1.0e-14
+    @test all(set15.coordinates[i, :] ≈ expected15[i, :] for i in 1:15)     # each point by itself, too
+    @test set15.coordinates[1, :] ≈ [0.5449408412377406, -0.022962554521322145, 0.838160008972606] atol = 0.0 rtol = 1.0e-14
     @test set32.coordinates[1, :] ≈ [0.40002938831494556, -0.0010525966270966628, 0.9165017078678638] atol = 0.0 rtol = 1.0e-14
 end
 

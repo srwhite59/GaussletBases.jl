@@ -42,7 +42,8 @@ _cartesian_functions(base::NamedTuple) = _cartesian_functions(_working_basis(bas
 
 function _working_basis(base::NamedTuple)
     haskey(base, :terminal_basis) && haskey(base, :parent) ||
-        throw(ArgumentError("this named tuple does not come from cartesian_base_working_basis"))
+        throw(ArgumentError(haskey(base, :fixed_block) ? "pass the field fixed_block of this result, which is the basis" :
+            "this named tuple does not come from cartesian_base_working_basis"))
     return _CartesianCollinearWorkingBasis(base.terminal_basis, base.parent.parent_axis_bundle_object)
 end
 

@@ -371,14 +371,14 @@ function _qwrg_bond_aligned_homonuclear_nuclei(
 end
 
 """
-    bond_aligned_homonuclear_qw_basis(; ...)
+    bond_aligned_homonuclear_qw_basis(; bond_length, nuclear_charge = 1.0, core_spacing = 0.5, tail_spacing = 10.0,
+                                      xmax_parallel = 8.0, xmax_transverse = 6.0, bond_axis = :z, family = :G10, reference_spacing = 1.0)
 
-Build the first bond-aligned homonuclear diatomic 3D product basis for the
-ordinary QW reference line.
+A full lattice of gausslets for two equal nuclei, `bond_length` bohr apart on the axis `bond_axis` and symmetric about the origin.
 
-The bond axis uses a combined multi-center inverse-sqrt-density mapping, while
-the two transverse axes share a single-center inverse-sqrt mapping at the
-common transverse projection.
+`core_spacing` is the distance between neighbors at a nucleus and `tail_spacing` the one far away. The lattice reaches at least to
+`xmax_parallel` along the bond and to `xmax_transverse` across it, both from the origin. All lengths are in bohr.
+For new work use [`cartesian_base_hamiltonian`](@ref), which needs far fewer functions.
 """
 function bond_aligned_homonuclear_qw_basis(;
     family = :G10,

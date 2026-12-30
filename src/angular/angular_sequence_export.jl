@@ -489,7 +489,8 @@ end
 """
     atomic_fixed_radial_angular_level_dense_payload(level; meta = nothing)
 
-What [`write_atomic_fixed_radial_angular_level_jld2`](@ref) writes, without a file. Its interaction `Vee` is
+What [`write_atomic_fixed_radial_angular_level_jld2`](@ref) writes, without a file. The matrices are in the field `payload`, a dictionary
+with the names of the file, such as `result.payload["H1"]`. The interaction `Vee` is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function atomic_fixed_radial_angular_level_dense_payload(

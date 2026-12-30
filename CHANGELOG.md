@@ -8,28 +8,30 @@
   and `contract_primitive_matrix(basis, Diagonal(d))`.
 - Use the results of the basis, operator, geometry, projection, correction and angular builders directly.
   Their internal types and intermediate steps no longer enter the caller's namespace.
-  Use `mapped_ordinary_one_body_operators` for a stretched row, `centers` for a picture and
+  Use `mapped_ordinary_one_body_operators(basis)`, `centers(basis)` and `integral_weights(basis)` for a stretched row, and
   `one_center_atomic_legacy_profile_fixed_block` for an older atomic block. For hydrogen see examples 24 and 25.
   For two opposite spins in a normalized real orbital c, its repulsion is `dot(c.^2, V, c.^2)`.
 - Replace `gto_occupancy_matrix` with `B * Diagonal(weights) * B'` for `B` from `gto_overlap_matrix`.
-  To evaluate a radial fit use `coefficients(fit)` and the radial Gaussians. Use
+  Where the weights were left at `:uniform`, this is `B * B'`.
+  A radial fit is the sum over k of `fit.coefficients[k, i] * r^(fit.l + 1) * exp(-fit.exponents[k] * r^2)` for u(r) = r R(r) of orbital i. Use
   `project_radial_ylm_gto_adapter_to_cartesian` for a projection onto a working basis.
   The separate `project_cartesian_gto_to_supplement_subspace` has no direct replacement.
-- In place of `ordinary_cartesian_egoi_stationary_correction`, pass h, V and the three arrays from
+- In place of `ordinary_cartesian_egoi_stationary_correction`, pass h, V and then `projected_orbitals`, `exact_target` and `occupations` from
   `ordinary_cartesian_projected_gaussian_target` to `egoi_stationary_hamiltonian_correction` in an orthonormal basis.
   For a symmetric F and orthonormal occupied columns Q, `occupied_virtual_fock_residual` was
   `(I - P) * F * P` with `P = Q * Q'`.
 - Replace `curated_sphere_point_set` and its list with `sphere_point_set` and `sphere_point_set_orders`.
   For your own points use `SpherePointSet`. The spiral generator and point optimizer are gone.
-  Inspect the assembly and the two SCF results directly. Use `build_atomic_injected_angular_hfdmrg_payload`
-  for starting orbitals and `write_atomic_hamv6_jld2` on the benchmark's `exact_ida_reference` for its low-l reference.
+  Read `overlap` and `kinetic` of the assembly and the two SCF results directly. Use `build_atomic_injected_angular_hfdmrg_payload`
+  for starting orbitals and `write_atomic_hamv6_jld2` for its low-l reference, on the field `exact_ida_reference` of the
+  Hartree–Fock benchmark, which is `hf_style.exact_ida_reference` of the one for two electrons.
 
 ### Removed
 - The experimental partitions and leaf Gaussians of examples 09–13 have no direct successor.
   For one row use `build_basis` and `basis_representation`. For nested regions in space use `cartesian_base_hamiltonian`.
 - For unlike atoms use `cartesian_base_hamiltonian`. For chains use `cartesian_collinear_working_basis` and
   `cartesian_collinear_operators`. The older full lattices, including squares and their geometry reports, are gone.
-  There is no current builder for a square.
+  There is no public builder for a square.
 - Use `ordinary_cartesian_qiu_white_operators` in place of `ordinary_cartesian_product_operators` and
   `nested_cartesian_operators`. Use the objects returned by that call, `orbitals` and `legacy_s_gaussian_data`
   in place of the aliases `QiuWhiteResidualGaussianOperators`, `QiuWhiteHybridOrbital3D` and `LegacySGaussianData`.
@@ -39,7 +41,43 @@
 - For the oscillator use the kinetic matrix and a quadratic `potential_matrix` in a Cartesian basis.
   See example 42. The one-dimensional `ordinary_sho_hamiltonian` and `ordinary_sho_spectrum` of example 30 are gone.
 - Replace the old dmrgatom file and payload with `write_atomic_fixed_radial_angular_level_jld2` and
-  `atomic_fixed_radial_angular_level_dense_payload`. The file format differs. No surviving calculation changes.
+  `atomic_fixed_radial_angular_level_dense_payload`. The file format differs.
+
+### Numbers
+- What ran before and still runs gives the same numbers. A replacement that adds in another order can differ in the last digits.
+- An atomic basis without any shell around its core stopped with a message. Now it is built, and its shell counts are 0.
+
+### All 108 names that are no longer public
+- These 39 are still in the library, for its own use. `GaussletBases.` before the name reaches them, but they can change without notice:
+  `AtomicInjectedAngularHFStyleBenchmark`, `AtomicInjectedAngularSmallEDBenchmark`, `BondAlignedDiatomicGeometryBox3D`,
+  `BondAlignedDiatomicGeometryNucleus3D`, `BondAlignedDiatomicGeometryPayload3D`, `BondAlignedDiatomicGeometryPoint3D`,
+  `BondAlignedDiatomicQWBasis3D`, `BoundaryGausslet`, `build_atomic_injected_angular_hfdmrg_hf_seeds`,
+  `build_one_center_atomic_full_parent_shell_sequence`, `CartesianBasisProjector3D`, `CartesianBasisTransferDiagnostics`,
+  `CartesianOrbitalTransferResult`, `CartesianProductOrbital3D`, `FunctionStencil`, `LegacyAtomicGaussianShell`, `LegacyAtomicGaussianSupplement`,
+  `LegacyBondAlignedDiatomicGaussianSupplement`, `mapped_pgdg_localized`, `mapped_pgdg_prototype`, `MappedGausslet`, `MappedOrdinaryOneBody1D`,
+  `MappedPGDGLocalized1D`, `MappedPGDGPrototype1D`, `OneCenterAtomicNestedLayerStructure`, `OneCenterAtomicNestedStructureDiagnostics`,
+  `ordinary_cartesian_vee_expectation`, `OrdinaryCartesianBranchCorrectionResult`, `OrdinaryCartesianOperators3D`, `OrdinaryCartesianOrbital3D`,
+  `OrdinaryProjectedHamiltonianCorrectionTarget`, `QWRGResidualSpaceDiagnostics`, `RadialYlmCartesianGTOAdapter`,
+  `RadialYlmCartesianProjectionResult`, `RadialYlmSolidHarmonicGTOFit`, `ShellLocalAngularProfileKey`, `ShellLocalAngularProfileOverlap`,
+  `StationaryFockCorrectionResult`, `StencilTerm`.
+- These 69 are gone:
+  `angular_benchmark_exact_hamv6_payload`, `apply_ordinary_cartesian_corrections`, `atomic_fixed_radial_legacy_dmrgatom_payload`,
+  `atomic_injected_angular_hf_style_diagnostics`, `atomic_shell_local_angular_diagnostics`, `augment_leaf_pgdg`,
+  `axis_aligned_homonuclear_square_lattice_geometry_diagnostics`, `axis_aligned_homonuclear_square_lattice_qw_basis`,
+  `AxisAlignedHomonuclearSquareLatticeQWBasis3D`, `basis_partition`, `BasisBox1D`, `BasisPartition1D`, `bond_aligned_diatomic_plane_slice`,
+  `bond_aligned_heteronuclear_qw_basis`, `bond_aligned_homonuclear_chain_geometry_diagnostics`, `bond_aligned_homonuclear_chain_qw_basis`,
+  `BondAlignedDiatomicGeometryPlaneSlice3D`, `BondAlignedHomonuclearChainQWBasis3D`, `box_block`, `box_children`, `box_coupling`, `box_indices`,
+  `box_level`, `box_parent`, `boxes`, `build_global_mapped_primitive_layer`, `build_leaf_pgdg`,
+  `build_one_center_atomic_legacy_profile_shell_sequence`, `CartesianGTOSubspaceProjectionResult`, `contract_leaf_boxes`,
+  `contract_primitive_diagonal`, `contract_primitive_vector`, `curated_sphere_point_set`, `curated_sphere_point_set_orders`, `CuratedSpherePointSet`,
+  `diagnose_qwrg_residual_space`, `evaluate_radial_ylm_gto_fit`, `fibonacci_sphere_point_set`, `GlobalMappedPrimitiveLayer1D`, `gto_occupancy_matrix`,
+  `hierarchical_partition`, `HierarchicalBasisBox1D`, `HierarchicalBasisPartition1D`, `HydrogenicCoreProjectorCorrectionSpec`, `leaf_boxes`,
+  `leaf_contractions`, `leaf_primitive_indices`, `LeafBoxContraction1D`, `LeafBoxContractionLayer1D`, `LeafGaussianSpec1D`, `LeafLocalPGDG1D`,
+  `LegacySGaussianData`, `nested_cartesian_operators`, `occupied_virtual_fock_residual`, `optimize_sphere_point_set`,
+  `ordinary_cartesian_egoi_stationary_correction`, `ordinary_cartesian_product_operators`, `ordinary_sho_hamiltonian`, `ordinary_sho_spectrum`,
+  `OrdinaryCartesianCorrectionResult`, `primitive_leaf_boxes`, `primitive_origins`, `project_cartesian_gto_to_supplement_subspace`,
+  `QiuWhiteHybridOrbital3D`, `QiuWhiteResidualGaussianOperators`, `refine_partition`, `TimedNestedFixedBlockBuild`,
+  `write_angular_benchmark_exact_hamv6_jld2`, `write_atomic_fixed_radial_legacy_dmrgatom_jld2`.
 
 ## v0.4.0
 

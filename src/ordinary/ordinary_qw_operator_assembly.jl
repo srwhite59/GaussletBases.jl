@@ -2366,9 +2366,6 @@ This path now uses the explicit atomic-centered 3D Cartesian shell route for
 all active atomic supplement content up to `lmax <= 6`, including pure `s`
 shells.
 
-`nested_profile` selects the shell/working-box geometry contract. It is
-independent of supplement residual retention.
-
 `residual_keep_policy = :near_null_only` is now the canonical atomic
 supplement keep contract. It keeps orthogonalized residual directions with
 residual-overlap eigenvalue `> 1e-7`.
@@ -2420,9 +2417,8 @@ This is intentionally narrower than the atomic hybrid route:
 - it takes the nested basis for two nuclei, which is the field `fixed_block` of what [`bond_aligned_diatomic_nested_fixed_block`](@ref) returns
 - it keeps the residual-Gaussian sector empty
 - it supports only `interaction_treatment = :ggt_nearest`
-- this pure prebuilt nested fixed-block route accepts
-  `gausslet_backend = :pgdg_localized_experimental` when the nested
-  representation remains a pure Cartesian parent space
+- it accepts `gausslet_backend = :pgdg_localized_experimental` for the operators. The nested basis itself is always made with
+  `:numerical_reference`
 
 The point of this first pass is to validate the diatomic fixed-block geometry
 and transferred packet cleanly before molecular Gaussian completion is added.

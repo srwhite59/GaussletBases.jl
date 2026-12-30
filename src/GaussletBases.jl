@@ -516,8 +516,9 @@ function channel_overlap end
 """
     orbitals(operators)
 
-The functions of an atom in the order of its matrices, each an [`AtomicOrbital`](@ref): first all radial functions with the first harmonic,
-then all with the second, and so on. Do not change the list.
+The functions of a basis in the order of its matrices. For an atom each is an [`AtomicOrbital`](@ref): first all radial functions with the first
+harmonic, then all with the second, and so on. For the operators of [`ordinary_cartesian_qiu_white_operators`](@ref) each has a `kind`, a
+`label` and a center `x`, `y`, `z`. Do not change the list.
 """
 function orbitals end
 
@@ -608,7 +609,8 @@ function multipole end
 """
     coefficients(object)
 
-The stored coefficients of a sum of functions, in the order of `primitives(object)`.
+The stored coefficients of a sum of functions. For a function of a basis they are in the order of `primitives(object)`, and for the result
+of [`fit_radial_ylm_to_solid_harmonic_gto`](@ref) in the order of its `exponents`, with a column for each orbital.
 """
 function coefficients end
 function primitives end
