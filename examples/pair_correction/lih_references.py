@@ -1,5 +1,5 @@
 # Hartree-Fock calculations for lih.jl: python lih_references.py FOLDER
-# Needs PySCF. Writes the molecule LiH, the lithium atom, the ion H- and the neutral atoms.
+# Needs PySCF, h5py and basis-set-exchange. Writes the molecule LiH, the lithium atom, the ion H- and the neutral atoms, and replaces these files of an earlier run.
 import subprocess
 import sys
 import tempfile
@@ -36,10 +36,12 @@ for name, method, atoms, spin, charge, basis in [
 ]:
     field = method(gto.M(atom=atoms, unit="Bohr", spin=spin, charge=charge, basis=basis, verbose=0))
     field.conv_tol = 1e-12
-    for old in folder.glob(name + ".*"):
-        old.unlink()
     with tempfile.TemporaryDirectory() as scratch:
         field.chkfile = scratch + "/scf.chk"
         guess = field.get_init_guess(key="1e") if name == "h_minus" else None
         print(name, field.kernel(guess), "Ha")
+        if not field.converged:
+            sys.exit(f"Hartree-Fock for {name} did not converge")
+        for ending in (".toml", ".f64"):
+            (folder / (name + ending)).unlink(missing_ok=True)
         subprocess.run([sys.executable, exporter, "--checkpoint", field.chkfile, "--output", folder / (name + ".toml")], check=True)

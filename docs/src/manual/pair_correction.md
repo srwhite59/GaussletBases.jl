@@ -5,14 +5,14 @@ coarse basis the energy of each pair of electrons comes out too high. The error 
 The correction on this page is that of S. R. White, *On-site pair corrections for atoms and molecules in gausslet bases*, [arXiv:2612.47018](https://arxiv.org/abs/2612.47018) (2026).
 
 The on-site pair correction lowers `V_ii`, the repulsion of two electrons on the same gausslet, by the small amount that makes up for this. The other
-`V_ij` stay as they are. So every program that takes h and V can use it, at no extra cost.
+`V_ij` stay as they are. So every program that takes h and V can use it, and its calculations take no longer than before.
 
 ## The formulas
 
     V_ii → V_ii + λ_i b_i,        b_i = −κ / (w_i² V_ii³),        κ = 32 (√2 − 1) / (3π) ≈ 1.406
 
-`w_i` is the integral of gausslet i. The shape `b_i` follows from what the cusp costs on gausslets of different sizes, so it needs no fit
-([`onsite_shift`](@ref)). Only the strengths λ are fitted: one for each group of electrons, such as a core or a bond. On a gausslet that several
+`w_i` is the integral of gausslet i. The shape `b_i` is a largely empirical rule for what the cusp costs on gausslets of different shapes and sizes.
+It needs no fit ([`onsite_shift`](@ref)). Only the strengths λ are fitted: one for each group of electrons, such as a core or a bond. On a gausslet that several
 groups share, `λ_i` is the average of their strengths, weighted by the electrons that each group has there ([`group_fractions`](@ref)). The functions that
 were added from Gaussians get no correction.
 
@@ -22,7 +22,7 @@ The energy of a pair is what two electrons gain when they may move freely, while
 the answer can be computed to all digits, in this basis and in a much larger one. The strengths are chosen so that the pairs of opposite spin within each
 group get the energy that they have in the larger basis.
 
-The correction acts only between the two electrons of the pair. It lowers the energy even if they stay in their Hartree–Fock orbitals. This is a part of the missing
+In a pair energy the correction acts only between the two electrons of the pair. In the final calculation of the whole molecule it acts between all electrons with opposite spins. It lowers the energy even if they stay in their Hartree–Fock orbitals. This is a part of the missing
 pair energy too, so the Hartree–Fock energy itself is counted with the original V.
 
 ## An example: H₂
@@ -71,7 +71,7 @@ for V in (m.V, corrected)
 end
 ```
 
-This prints −45.74 and −46.30 mHa. The exact value is −46.52. These are the errors of the pair energy in mHa, with the strength of each q taken from
+This prints −45.74 and −46.30 mHa. The exact value is −46.51, and at 1.0 bohr it is −39.40. These are the errors of the pair energy in mHa, with the strength of each q taken from
 1.4 bohr:
 
 | q | Strength | 1.0 bohr | corrected | 2.0 bohr | corrected |
@@ -88,6 +88,7 @@ steps. The repulsion of the neutral atoms, whose densities are known, comes from
 and the energy a constant.
 
 The accurate calculation comes from PySCF, and so do the atoms. An atom sits at the origin, with the Gaussian set that you add to the gausslets, and its density must be a sphere.
+The programs on this page need the Python packages `pyscf`, `h5py` and `basis-set-exchange`; the last one supplies large sets such as cc-pV6Z.
 Write in place of SCRIPT the path of `bin/export_pyscf_cartesian_gto.py`, as the page [Orbitals from PySCF](@ref) says:
 
 ```python
@@ -100,6 +101,7 @@ def save(name, method, occupied=None, **molecule):
         field.irrep_nelec = occupied
     field.chkfile = name + ".chk"
     field.kernel()
+    assert field.converged, name + " did not converge"
     subprocess.run([sys.executable, SCRIPT, "--checkpoint", name + ".chk", "--output", name + ".toml"], check=True)
 
 save("lih", scf.RHF, atom="Li 0 0 -1.5075; H 0 0 1.5075")
@@ -142,7 +144,7 @@ An electron without a partner of the other spin, such as the 2s electron of the 
 `(up = [1], down = [1], others = (up = [2], down = Int[]))`.
 
 Pairs of electrons in different groups, and pairs with parallel spins, are not fitted. What they still lack is one number, the same for every state that you compute
-in this basis:
+in this basis with the same h and corrected V:
 
     C = sum over all pairs of (reference − corrected energy)
 
@@ -225,10 +227,10 @@ julia> hydride = (; neutral = packet("h"), reference = packet("h_minus"), refere
 julia> result = atomic_pair_correction(system, [li, hydride]);
 ```
 
-`result.correction.interaction` is the corrected V. It belongs to `matched.one_body` and `matched.constant`. [`atomic_pair_energies`](@ref) holds the energies of all pairs of electrons in the atoms from He to Ne.
+`result.correction.interaction` is the corrected V. It belongs to `matched.one_body` and `matched.constant`. There is no C here, because that needs the pair energies of the molecule. [`atomic_pair_energies`](@ref) holds the energies of all pairs of electrons in the atoms from He to Ne.
 
 From B to F the valence electrons fill a part of the 2p orbitals. The strengths then depend on their directions, and in B, C, O and F the 2p orbitals of `reference` must lie along x, y and z.
-PySCF chooses other directions if it is not told, and [`match_hartree_fock`](@ref) then does not converge. So give the symmetry and the electrons of each direction, spin up first, here
+PySCF chooses other directions if it is not told. Then [`match_hartree_fock`](@ref) may not converge, or the hybrids are not those to which the pair energies belong. So give the symmetry and the electrons of each direction, spin up first, here
 for oxygen:
 
 ```python
@@ -256,7 +258,7 @@ In H₂ it is not, and the strength from H⁻ is too large there. The pair energ
 | 4 | 0.45 | −0.36 |
 | 5 | 0.27 | −0.06 |
 
-So compare two values of q before you trust it for a new molecule.
+So compare two values of q before you trust it for a new molecule. These numbers come from the program `diatomic.py` of the next section, for example with `H H 1.4 --q 3 --only-pairs`, minus −40.846 mHa.
 
 ## Two programs
 
@@ -296,8 +298,10 @@ the most important orbitals, then transform V to them. CCSD(T) sees 160 orbitals
   grow or fall steadily with q.
 - **It does not repair Hartree–Fock.** The error of h and V in the Hartree–Fock energy stays. In H₂ at q = 3 it happens to cancel the error of the pair, so the
   total energy is better without the correction.
-- **Two electrons must not stick together.** If `λ_i b_i` is larger than `V_ii`, the repulsion would become an attraction. The library sets `V_ii` to zero there, and
+- **Two electrons must not stick together.** If the correction `λ_i b_i`, which is negative, is larger in size than `V_ii`, the repulsion would become an attraction. The library sets `V_ii` to zero there, and
   `set_to_zero` lists these gausslets. For LiH and Be₂ they lie far from the nuclei, where there are almost no electrons. In N₂ at q = 3 they are 122 of 537
   functions, but hold only 0.00005 of the 14 electrons. `diatomic.py` prints both numbers.
-- **A right energy is not enough.** `kept` says how much of the uncorrected pair is still in the corrected one. A value close to 1 means that the
-  correction only shifted the energy. For LiH it is above 0.999.
+- **A right energy is not enough.** `kept` says how much of the uncorrected pair is still in the corrected one, for the worst of the fitted pairs. A value close to 1 means that the
+  correction only shifted the energy. For LiH it is above 0.999. In the atomic approximation the pairs are those of the atoms.
+- **The pair starts from Hartree–Fock.** [`pair_energies`](@ref) follows the two electrons from their Hartree–Fock orbitals to the lowest state that they reach from there. If some other
+  state of the two is lower and has nothing in common with this one, for example because of another symmetry, the call does not look for it.

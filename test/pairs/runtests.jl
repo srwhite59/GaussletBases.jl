@@ -110,6 +110,20 @@ end
     @test_throws "must stand in one group" fit_onsite_pair_correction(h, V, three, three, weights; gausslets = 1:6, groups = groups[1:1], references = [-0.1])
     @test_throws "no pair with opposite spins" fit_onsite_pair_correction(h, V, up, down, weights; gausslets = 1:6, references = [-0.1, -0.1],
         groups = [(up = [1, 2], down = [1, 2]), (up = [3], down = Int[])])
+    # C counts the pairs with parallel spins of both spins, too.
+    lacking = PairEnergies(plain.opposite .- 0.02, plain.up - [0 0.001; 0 0], plain.down - [0 0.004; 0 0])
+    @test missing_pair_energy(lacking, plain) ≈ -4 * 0.02 - 0.001 - 0.004 atol = 1.0e-14
+
+    # Two groups with the same share on every function: only the sum of their strengths can be found.
+    two = three[:, 1:2]
+    same = pair_energies(h, V, two, two; corrected = onsite_pair_correction(V, 0.03 .* b).interaction).opposite
+    @test_logs (:warn, r"cannot be told apart") fit_onsite_pair_correction(h, V, two, two, weights; groups = [(up = [1], down = [1]), (up = [2], down = [2])],
+        references = [same[1, 1], same[2, 2]], gausslets = 1:6, sites = ones(Int, 7), start = [0.03, 0.03])
+
+    @test_throws "h must be symmetric" pair_energies(h + [i == 1 && j == 2 for i in 1:7, j in 1:7], V, down, down)
+    @test_throws "corrected must be symmetric" pair_energies(h, V, down, down; corrected = V + [i == 1 && j == 2 for i in 1:7, j in 1:7])
+    @test_throws "real numbers" pair_energies(complex(h), V, down, down)
+    @test_throws "V must be symmetric" onsite_pair_correction([1.0 0.2; -1.0 0.1], [0.0, -0.2])
     @test_throws "orthonormal" pair_energies(h, V, 2 .* down, down)
     @test_throws DimensionMismatch pair_energies(h, V, down[1:3, :], down)
 end
@@ -211,6 +225,7 @@ end
 
     @test_throws "not those of the system" match_hartree_fock(system, li)
     @test_throws "not those of the system" match_hartree_fock(system, li; center_weights = [1, 0])
+    @test_throws "has the weight 0" match_hartree_fock(system, li; atoms = [li_atom, h_atom], center_weights = [1, 0], shift = (0, 0, -distance / 2))
     @test_throws "2 nuclei, but 1 atoms" neutral_atom_screening(system, [li_atom])
     @test_throws "at least one atom" neutral_atom_screening(system, [nothing, nothing])
     @test_throws "at the origin" neutral_atom_screening(system, [lih, h_atom])
@@ -294,9 +309,14 @@ end
     @test strengths[argmin(distances)] ≈ core rtol = 0.1
     @test all(isapprox.(strengths[outside], valence; rtol = 0.02))
 
+    # The order of the orbitals in the file of the neutral atom does not matter.
+    turned = ne.alpha
+    turned = ExternalGTOOrbitalSpinBlock(turned.spin, turned.coefficients[:, [2, 1, 3, 4, 5]], turned.occupations[[2, 1, 3, 4, 5]]; energies = turned.energies[[2, 1, 3, 4, 5]])
+    again = atomic_pair_correction(system, [(; neon..., neutral = ExternalGTOOrbitalPacket(ne.probes, ne.S_GG, turned; ne.provenance))])
+    @test again.correction.shifts ≈ result.correction.shifts rtol = 1.0e-6
     @test_throws "must have the order of the groups" atomic_pair_correction(system, [(; neon..., shells = [2:5, [1]])])
     # The numbers of electrons alone do not show it in beryllium, which has two in each shell.
-    closed = (; alpha = (; coefficients = zeros(2, 2), occupations = [2.0, 2.0]), beta = nothing)
+    closed = [(; coefficients = zeros(2, 2), occupations = [2.0, 2.0])]
     pair(k) = (up = [k], down = [k])
     @test isnothing(GaussletBases._check_shells(closed, [[1], [2]], [pair(1), pair(2)]))
     @test_throws "must have the order of the groups" GaussletBases._check_shells(closed, [[2], [1]], [pair(1), pair(2)])

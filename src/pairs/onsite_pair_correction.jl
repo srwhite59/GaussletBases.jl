@@ -109,6 +109,7 @@ where there is no nucleus. So it is set to 0 there. For the same reason the call
 function onsite_pair_correction(V::AbstractMatrix{<:Real}, shifts::AbstractVector{<:Real})
     size(V) == (length(shifts), length(shifts)) || throw(DimensionMismatch("V is $(size(V)), but there are $(length(shifts)) shifts"))
     all(isfinite, shifts) || throw(ArgumentError("the shifts must be finite numbers"))
+    _check_symmetric("V", V)
     corrected, added = Matrix{Float64}(V), Vector{Float64}(shifts)
     negative = [i for i in eachindex(added) if added[i] < 0 && V[i, i] + added[i] < 0]
     for i in negative
@@ -303,12 +304,18 @@ end
 Base.show(io::IO, p::PairEnergies) = print(io, "PairEnergies(opposite spins ", sum(p.opposite), " Ha, parallel spins ",
     sum(p.up) + sum(p.down), " Ha)")
 
+function _check_symmetric(name, A)
+    eltype(A) <: Real && all(isfinite, A) || throw(ArgumentError("$name must hold finite real numbers"))
+    issymmetric(A) || A ≈ A' || throw(ArgumentError("$name must be symmetric"))
+end
+
 function _check_pair_input(h, V, up, down)
     n = size(h, 1)
     size(h) == (n, n) == size(V) || throw(DimensionMismatch("h is $(size(h)) and V is $(size(V))"))
-    issymmetric(h) || h ≈ h' || throw(ArgumentError("h must be symmetric"))
-    issymmetric(V) || V ≈ V' || throw(ArgumentError("V must be symmetric"))
+    _check_symmetric("h", h)
+    _check_symmetric("V", V)
     for C in (up, down)
+        eltype(C) <: Real || throw(ArgumentError("the orbitals must be real"))
         size(C, 1) == n || throw(DimensionMismatch("the orbitals have $(size(C, 1)) coefficients, but there are $n functions"))
         norm(C' * C - I) < 1.0e-6 || throw(ArgumentError("the orbitals of one spin must be orthonormal"))
     end
@@ -319,8 +326,11 @@ end
     pair_energies(h, V, up, down; corrected = V, tol = 1e-6, maxiter = 100)
 
 The energy that each pair of electrons gains when the two may move freely in all functions of the basis while the others stay in their orbitals
-(independent electron pairs, IEPA). `up` and `down` hold the occupied Hartree–Fock orbitals of the two spins, one in each column. They may be localized. The
-result is a [`PairEnergies`](@ref).
+(independent electron pairs, IEPA). h and V are real matrices in hartree. `up` and `down` hold the occupied Hartree–Fock orbitals of the two spins, one in each column. They may be localized, but all of them
+must belong to the functions of h and V, in the same order. The result is a [`PairEnergies`](@ref).
+
+The search starts with the two electrons in their Hartree–Fock orbitals and goes to the lowest state that it reaches from there. It does not look for a lower state that has
+nothing in common with this one, such as a state of another symmetry.
 
 `corrected` is the V of an [`onsite_pair_correction`](@ref). It acts between the two electrons of the pair only. The field of the others
 and the energy from which the gain is counted keep V.
@@ -328,6 +338,7 @@ and the energy from which the gain is counted keep V.
 function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-6, maxiter::Integer = 100)
     orbitals = _check_pair_input(h, V, up, down)
     size(corrected) == size(V) || throw(DimensionMismatch("corrected is $(size(corrected)) and V is $(size(V))"))
+    _check_symmetric("corrected", corrected)
     energy(one, two) = (pair = _pair(h, V, orbitals, one, two); _solve(pair, corrected; tol, maxiter).energy - pair.start_energy)
     nup, ndn = size(up, 2), size(down, 2)
     mirror = nup == ndn && orbitals[1] ≈ orbitals[2]
@@ -379,8 +390,8 @@ The strengths λ for which chosen pairs have given energies.
 - `tol` is the largest error of a sum in hartree at which the fit stops.
 
 The result has the fields `lambdas`, `correction` (an [`OnsitePairCorrection`](@ref)), and `kept`: how much of the uncorrected pair the corrected one still holds,
-the smallest value over all pairs. If it is below 0.9 the correction is too strong for this basis, and the call stops. A negative λ means that a group already has too
-low an energy without the correction. That is a sign of wrong references or groups, so there is a warning.
+the smallest value over all fitted pairs. If it is below 0.9 the correction is too strong for this basis, and the call stops. A negative λ means that a group already has too
+low an energy without the correction. That is a sign of wrong references or groups, so there is a warning. There is another one if two strengths cannot be told apart, because their groups have the same share on all gausslets.
 """
 function fit_onsite_pair_correction(h, V, up, down, weights; groups, references, gausslets, sites = nothing,
         start = ones(length(groups)), tol::Real = 1.0e-8, maxiter::Integer = 20)
@@ -423,6 +434,7 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
             kept = minimum(dot(x, y)^2 for (one, two) in zip(plain, amplitudes) for (x, y) in zip(one, two))
             kept > 0.9 || throw(ErrorException("with λ = $lambdas a corrected pair holds only $kept of the uncorrected one. " *
                 "The correction is too strong for this basis, or a reference energy is wrong"))
+            cond(slopes) < 1.0e8 || @warn "The strengths λ = $lambdas cannot be told apart: other values give the same pair energies. Put these groups together in one list"
             all(>=(0), lambdas) || @warn "A strength of the pair correction is negative: λ = $lambdas. Do the references belong to the groups, and in the right order?"
             return (; lambdas, correction, kept)
         end

@@ -127,9 +127,10 @@ differ a little from the reference, but the energy is still right.
 
 - `system` is the result of [`cartesian_residual_gto_mwg_system`](@ref) for one or two atoms. A row of atoms is not possible yet.
 - `reference` holds the Hartree–Fock orbitals of an accurate calculation with Gaussians for the same nuclei, from
-  [`read_external_cartesian_gto_packet`](@ref).
+  [`read_external_cartesian_gto_packet`](@ref). It alone decides how many electrons of each spin the result has. So a file of the ion H⁻ gives two electrons.
 - `atoms` lists for each nucleus the calculation of its neutral atom, with the atom at the origin and a density that is a sphere. Their repulsion is then taken from
-  the Gaussians before the rest is matched ([Hartree screening](@ref)). `nothing` in the list stands for a nucleus without electrons.
+  the Gaussians before the rest is matched ([Hartree screening](@ref)). `nothing` in the list stands for a nucleus without electrons, and it must stand for every nucleus whose
+  `center_weights` is 0.
 - `energy` replaces the energy of the reference, for example by a value for a complete basis.
 - `center_weights` is 0 for a nucleus whose charge is left out. So `center_weights = [1, 0]` with `atoms = [lithium, nothing]` is the lithium atom alone in
   the basis of LiH. `shift` moves the reference, here from the origin to the place of the nucleus.
@@ -141,6 +142,10 @@ function match_hartree_fock(system::_CartesianResidualGTOMWGSystem, reference::E
     h, V = one_body_hamiltonian(system.hamiltonian; center_weights), Matrix(system.hamiltonian.electron_electron_ida)
     constant = Float64(nuclear_repulsion(system.hamiltonian; center_weights))
     if !isnothing(atoms)
+        for (k, (atom, weight)) in enumerate(zip(atoms, center_weights))
+            iszero(weight) && !isnothing(atom) && throw(ArgumentError(
+                "nucleus $k has the weight 0, so its atom has no place in `atoms`: write `nothing` there"))
+        end
         screening = neutral_atom_screening(system, atoms)
         h += screened_hartree_delta_one_body(screening)
         constant += screened_hartree_energy_constant(screening)
@@ -218,6 +223,9 @@ function _neutral_atom(packet::ExternalGTOOrbitalPacket, place, Z)
     occupations = natural.values[used]
     isapprox(sum(occupations), Z; atol = 1.0e-6) ||
         throw(ArgumentError("the nucleus has the charge $Z, but the calculation of its neutral atom has $(round(sum(occupations); digits = 6)) electrons"))
+    identity = get(packet.provenance, :external_cartesian_gto, nothing)
+    isnothing(identity) || isapprox(sum(identity.nuclear_charges), Z; atol = 1.0e-6) ||
+        throw(ArgumentError("the nucleus has the charge $Z, but the calculation of its neutral atom has a nucleus with $(sum(identity.nuclear_charges))"))
     orbitals = columns * natural.vectors[:, used] ./ sqrt.(occupations)'
     spec = R.AtomicHFReferencePacketSpec(; atom = "X", nuclear_charge = Float64(Z), electron_count = round(Int, Z),
         basis_name = "from a file", lmax = 1, center = place, core_spacing = 0.2, fill_shell_convention = "from a file")

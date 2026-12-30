@@ -6,10 +6,19 @@ _shells(atom) = haskey(atom, :shells) ? [collect(Int, shell) for shell in atom.s
     [sort(union((getfield(part, spin) for group in (set isa AbstractVector ? set : [set]) for part in (group, _others(group)) for spin in (:up, :down))...))
         for set in atom.groups]
 
+# The orbitals of a neutral atom from the lowest energy up, whatever their order in the file is. `groups` and `shells` count them so.
+function _blocks_in_order(neutral::ExternalGTOOrbitalPacket)
+    return map(isnothing(neutral.beta) ? [neutral.alpha] : [neutral.alpha, neutral.beta]) do block
+        isnothing(block.energies) && throw(ArgumentError(
+            "the file of a neutral atom has no orbital energies. Write it again with this version of bin/export_pyscf_cartesian_gto.py"))
+        order = sortperm(block.energies)
+        (; coefficients = block.coefficients[:, order], occupations = block.occupations[order])
+    end
+end
+
 # The orbitals that `shells` names must exist, and each list must belong to its group. Both count from the lowest orbital up, and they hold the same numbers of
 # electrons, except when the reference is an ion, such as H⁻ for hydrogen.
-function _check_shells(neutral, shells, groups)
-    blocks = isnothing(neutral.beta) ? [neutral.alpha] : [neutral.alpha, neutral.beta]
+function _check_shells(blocks, shells, groups)
     count = maximum(size(block.coefficients, 2) for block in blocks)
     !any(isempty, shells) && issubset(1:count, reduce(vcat, shells)) && allunique(reduce(vcat, shells)) ||
         throw(ArgumentError("the groups name the orbitals $shells, but the neutral atom has $count. Name them in `shells`, one list for each group"))
@@ -24,9 +33,9 @@ end
 
 # The electrons of a neutral atom on each function of the basis, one column for each group.
 function _shell_occupations(system, neutral::ExternalGTOOrbitalPacket, place, shells, groups)
-    _check_shells(neutral, shells, groups)
+    blocks = _blocks_in_order(neutral)
+    _check_shells(blocks, shells, groups)
     overlap = gto_overlap_matrix(system, _moved(neutral.probes, place))
-    blocks = isnothing(neutral.beta) ? [neutral.alpha] : [neutral.alpha, neutral.beta]
     return reduce(hcat, map(shells) do shell
         sum(blocks) do block
             columns = filter(<=(size(block.coefficients, 2)), shell)
@@ -44,7 +53,7 @@ result of [`cartesian_residual_gto_mwg_system`](@ref). `atoms` has one entry for
 - `neutral`: the Hartree–Fock calculation of the neutral atom, at the origin and with a density that is a sphere, from [`read_external_cartesian_gto_packet`](@ref);
 - `reference`: the Hartree–Fock calculation in which the pairs are counted. It is the same atom, or for hydrogen the ion H⁻, because a hydrogen atom has no pair;
 - `groups` and `references`: the groups of its electrons and the energies of their pairs in hartree, as in [`fit_onsite_pair_correction`](@ref). The numbers in
-  `groups` also count the orbitals of `neutral`. If that atom has other orbitals, as when its p electrons are spread over all three p orbitals, name them in one more
+  `groups` also count the orbitals of `neutral`, from the lowest energy up. If that atom has other orbitals, as when its p electrons are spread over all three p orbitals, name them in one more
   field `shells`, one list for each group and in the order of `groups`: `shells = [[1], 2:5]` for a core and a valence shell. If a group has several orbitals of one spin, they must be the 2s and 2p orbitals in the order of
   their energies. The call makes hybrids of them ([`atomic_hybrids`](@ref)). In B, C, O and F the 2p orbitals of `reference` must lie along x, y and z. PySCF gives them
   so only if it is told to ([The atomic approximation](@ref)).

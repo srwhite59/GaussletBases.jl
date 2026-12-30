@@ -8,7 +8,8 @@
   `fit_onsite_pair_correction` finds the strengths, `missing_pair_energy` gives the constant for the pairs that are not fitted, and `atomic_pair_correction` takes the
   strengths from the atoms of a molecule. `atomic_pair_energies` holds the energies of all pairs of electrons in the atoms from He to Ne, `atomic_hybrids`
   makes the hybrids to which they belong, and `localize_orbitals` localizes the orbitals of a molecule. Two programs in `examples/pair_correction` go from PySCF through the correction and, for two atoms, on to coupled cluster.
-- `match_hartree_fock` changes h so that the Hartree–Fock state of a PySCF calculation is also the solution in a gausslet basis. `neutral_atom_screening` takes the
+- `match_hartree_fock` changes h so that the Hartree–Fock state of a PySCF calculation is also the solution in a gausslet basis, with the same energy. In open shells its
+  orbitals agree approximately. `neutral_atom_screening` takes the
   repulsion of the neutral atoms of a molecule from their Gaussians. `bin/export_pyscf_cartesian_gto.py` writes the energies for this (format version 2) and accepts
   restricted open shells.
 - The atoms of *Beyond CCSD(T)* and of the pair correction, from Li to Ne. `atomic_hartree_fock` computes the Hartree–Fock state in a fine basis, and `atomic_gausslet_system`
@@ -29,7 +30,7 @@
   and says which function to leave out. Before, it left out the combination, which changed all other added functions of that atom, and the
   energy could jump by some millihartree along a curve. `below_cutoff = :drop` still does this. With the usual spacing this concerns
   single atoms only from q = 6 on, with cc-pV5Z or cc-pV6Z for Li, C, O and Ne, and molecules with these atoms, such as LiH at q = 7.
-- `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` stop if a chemical symbol and its nuclear charge do not belong together.
+- `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` stop if a chemical symbol and its nuclear charge do not belong together, for the elements up to uranium and whole charges.
 
 ## v0.3.0
 
