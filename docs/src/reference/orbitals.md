@@ -1,6 +1,6 @@
 # Orbitals from elsewhere
 
-How to bring orbitals into a gausslet basis. From one Cartesian basis to another this works only for the [older bases](older.md).
+How to bring orbitals into a gausslet basis. The library can also carry orbitals between [full lattices](older.md).
 
 ## Overlaps
 
@@ -31,7 +31,8 @@ external_gto_overlap_fingerprint
 
 ## From one Cartesian basis to another
 
-These functions work only for the [older bases](older.md). For the results of `cartesian_base_working_basis`,
+Pass `basis_representation(operators)` for each atom on a full lattice made with [`ordinary_cartesian_qiu_white_operators`](@ref).
+For the results of `cartesian_base_working_basis`,
 `cartesian_residual_gto_mwg_system` and `cartesian_collinear_working_basis` the library has no such function yet.
 
 ```@docs

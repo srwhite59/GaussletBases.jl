@@ -964,17 +964,3 @@ function _qwrg_gaussian_analytic_blocks(
         pair_aa = _tensor_to_matrix_vector(pair_terms),
     )
 end
-
-function _qwrg_same_nuclei(
-    left::AbstractVector{<:NTuple{3,<:Real}},
-    right::AbstractVector{<:NTuple{3,<:Real}};
-    tol::Real = 1.0e-12,
-)
-    length(left) == length(right) || return false
-    for index in eachindex(left, right)
-        for axis in 1:3
-            abs(Float64(left[index][axis]) - Float64(right[index][axis])) <= tol || return false
-        end
-    end
-    return true
-end

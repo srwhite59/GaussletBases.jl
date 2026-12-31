@@ -970,28 +970,3 @@ function ordinary_cartesian_qiu_white_operators(
         timing = timing,
     )
 end
-
-"""
-    ordinary_cartesian_qiu_white_operators(fixed_block, gaussian_data; kwargs...)
-
-Stop with an error. `fixed_block` is an older nested basis, for one nucleus or two. Until version 0.2.1 this call added residual Gaussians to an older kind of nested basis. With
-`interaction_treatment = :mwg` it left out the integrals w of the gausslets, so that the interaction between gausslets and
-Gaussians came out several times too large. With `:ggt_nearest` it copied this interaction from the nearest gausslet, which is
-crude. Use [`cartesian_residual_gto_mwg_system`](@ref), whose nested basis follows the paper on projected q-shells. It takes
-other arguments: `cartesian_residual_gto_mwg_system(system; basis, supplement)`, three named tuples.
-"""
-function ordinary_cartesian_qiu_white_operators(
-    ::_NestedFixedBlock3D,
-    ::Union{
-        LegacyAtomicGaussianSupplement,
-        LegacyBondAlignedDiatomicGaussianSupplement,
-        LegacyBondAlignedHeteronuclearGaussianSupplement,
-    };
-    kwargs...,
-)
-    throw(ArgumentError(
-        "residual Gaussians can no longer be added to this older kind of nested basis. With interaction_treatment = :mwg " *
-        "their interaction with the gausslets came out several times too large, and :ggt_nearest is a crude approximation. " *
-        "Use cartesian_residual_gto_mwg_system(system; basis, supplement). Its documentation shows the three arguments. " *
-        "Version 0.2.1 repeats old runs."))
-end

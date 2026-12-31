@@ -206,7 +206,12 @@ end
     Y = cross_overlap(second, bases[1])
     @test opnorm(Y) <= 1 + 1.0e-10
     @test Y * gto_overlap_matrix(bases[1], sets[1]) ≈ gto_overlap_matrix(second, sets[1]) atol = 1.0e-10
-    pure = GaussletBases._cartesian_direct_product_representation(grid)
+    # A molecule's gausslets without Gaussians.
+    h2 = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
+        atom_locations = [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)], nup = 1, ndn = 1)
+    parent = cartesian_base_working_basis(h2; basis = (; q = 3, core_spacing = 0.7, xmax_parallel = 4.0,
+        xmax_transverse = 3.0, tail_spacing = 10.0)).parent.parent_basis_object
+    pure = GaussletBases._cartesian_direct_product_representation(map(GaussletBases._cartesian_axis_representation, parent.axes))
     @test cross_overlap(pure, pure) ≈ I atol = 1.0e-12
 end
 
@@ -215,8 +220,8 @@ end
     basis = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = map, reference_spacing = 1.0))
     axis = GaussletBases._mapped_ordinary_gausslet_1d_bundle(basis;
         exponents = coulomb_gaussian_expansion().exponents, center = 0.0, backend = :auto, refinement_levels = 0)
-    @test GaussletBases._nested_doside_1d(axis, 1:9, 3).retained_count == 3
-    @test_throws ArgumentError GaussletBases._nested_doside_1d(axis, 1:9, 4)
+    @test GaussletBases._nested_doside_1d(axis.pgdg_intermediate, 1:9, 3).retained_count == 3
+    @test_throws ArgumentError GaussletBases._nested_doside_1d(axis.pgdg_intermediate, 1:9, 4)
 end
 
 @testset "Older residual Gaussians: He and a corrected 1s orbital" begin

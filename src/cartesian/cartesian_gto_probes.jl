@@ -10,7 +10,7 @@ function _gto_working_representation(working)
     )
     _cartesian_supports_exact_hybrid_overlap(representation) || throw(
         ArgumentError(
-            "gto_overlap_matrix takes a product basis, a nested basis, or one of these with residual Gaussians of one atom or of two atoms on an axis; got parent_kind :$(representation.metadata.parent_kind)",
+            "gto_overlap_matrix takes a product basis or a contraction of one, with or without residual Gaussians; got parent_kind :$(representation.metadata.parent_kind)",
         ),
     )
     return representation

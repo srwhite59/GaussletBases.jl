@@ -13,7 +13,7 @@ end
 
 # What the functions of this file take. A Hamiltonian is refused with a hint.
 const _CartesianBasis = Union{_CartesianResidualGTOMWGSystem,_CartesianCollinearWorkingBasis,CartesianBasisRepresentation3D,
-    OrdinaryCartesianOperators3D,_NestedFixedBlock3D,AbstractBondAlignedOrdinaryQWBasis3D,CartesianIDAHamiltonian,NamedTuple}
+    OrdinaryCartesianOperators3D,CartesianIDAHamiltonian,NamedTuple}
 
 # The mapping makes the lattice even. This is the distance between its functions there.
 _lattice_step(mapping, centers) = (uofx(mapping, last(centers)) - uofx(mapping, first(centers))) / (length(centers) - 1)
@@ -42,8 +42,7 @@ _cartesian_functions(base::NamedTuple) = _cartesian_functions(_working_basis(bas
 
 function _working_basis(base::NamedTuple)
     haskey(base, :terminal_basis) && haskey(base, :parent) ||
-        throw(ArgumentError(haskey(base, :fixed_block) ? "pass the field fixed_block of this result, which is the basis" :
-            "this named tuple does not come from cartesian_base_working_basis"))
+        throw(ArgumentError("this named tuple does not come from cartesian_base_working_basis"))
     return _CartesianCollinearWorkingBasis(base.terminal_basis, base.parent.parent_axis_bundle_object)
 end
 

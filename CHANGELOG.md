@@ -8,6 +8,10 @@
   `one_center_atomic_legacy_profile_fixed_block`) and their shell counts and report are gone. Use
   `cartesian_base_working_basis` for the functions and `cartesian_base_hamiltonian` for h and V.
   Choose `nesting = :wl` for White–Lindsey shells. The old shell report has no equivalent.
+- The full lattice for two like atoms (`bond_aligned_homonuclear_qw_basis`) and the older nested
+  diatomic source, block and geometry reports are gone. Use `cartesian_base_working_basis` or
+  `cartesian_base_hamiltonian` with `nesting = :pqs` or `:wl`. For pictures use `centers` and `evaluate_basis`.
+  The old source boxes and end caps have no equivalent.
 - `ordinary_cartesian_qiu_white_operators` no longer takes a diatomic basis or a nested block. Use
   `cartesian_residual_gto_mwg_system` with added Gaussians or `cartesian_base_hamiltonian` without them.
   The call for one atom on a full lattice stays.

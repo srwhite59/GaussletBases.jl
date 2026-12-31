@@ -29,8 +29,8 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 | `radial` | 2 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
 | `atomic` | 2 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
 | `angular` | 5 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
-| `ordinary` | 11 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, older product and Qiu–White bases | `ordinary_mapped_backends.jl` |
-| `cartesian` | 33 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
+| `ordinary` | 6 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, older product and Qiu–White bases | `ordinary_mapped_backends.jl` |
+| `cartesian` | 25 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
 
 Each folder inside `cartesian` is one module.
 
@@ -61,24 +61,19 @@ on a line, `_collinear_terminal_basis` does steps 4 to 6. Hartree screening is a
 `cartesian_route_core`, `cartesian_retained_units`, `cartesian_retained_unit_transform_contracts` and
 `cartesian_raw_product_sources`.
 
-**Two generations.** The steps above are the present one. The older one makes a *fixed block*: a whole nested basis with its
-matrices. It is in `cartesian_nested_faces.jl`, `cartesian_nested_diatomic.jl` and
-`cartesian_nested_owned_units.jl`, and `ordinary/ordinary_qw_*.jl` compute its Hamiltonian. Its public calls include
-`bond_aligned_diatomic_nested_fixed_block` and `ordinary_cartesian_qiu_white_operators`. Do
-not build anything new on it. The present one still uses about 2,000 lines of these older files:
+**Shared functions.** Both PQS and White–Lindsey use `cartesian_nested_diatomic.jl` to choose the number of functions
+along a bond. In `cartesian_nested_faces.jl` they number the lattice points and contract intervals on each axis.
+White–Lindsey also uses the products on faces and edges.
 
-| File | Lines used | What they do | How they are called |
-| :--- | :--- | :--- | :--- |
-| `cartesian_nested_faces.jl` | 980 | number the lattice points, contract one axis (`_nested_doside_1d`), combine the axes on faces and edges (`_nested_face_product`) | mostly directly |
-| `cartesian_nested_diatomic.jl` | 520 | choose the number of functions along a bond | directly |
-| `ordinary/ordinary_qw_*.jl` | 420 | integrals of added Gaussians, V of matched-width Gaussians (`_qwrg_split_block_matrices`) | mostly by name, looked up while the code runs |
-| `cartesian_cross_overlap.jl` | 80 | overlaps of two sets of Gaussians (`_cartesian_supplement_cross_overlap`) | mostly by name, looked up while the code runs |
+Example 38 builds an atom on a full lattice with residual Gaussians. The code in `ordinary/ordinary_qw_*.jl` also supplies
+integrals to the nested bases. The calculation of V looks up `_qwrg_split_block_matrices` by name. Reference densities
+use `_cartesian_supplement_cross_overlap` from `cartesian_cross_overlap.jl` in the same way.
 
 Such a lookup is written `getfield(parent, :name)`. Before you rename or remove a function there, search for `:name` too. A
 missing name shows up only in a calculation that needs it.
 
-**Other files.** The files with `representation` or `cross_overlap` in their names write a product basis or an older nested
-basis as coefficients on its parent lattice, and carry orbitals between two such bases (`transfer_orbitals`).
+**Other files.** The files with `representation` or `cross_overlap` in their names describe a Cartesian product basis
+with or without added Gaussians and carry orbitals between two such bases (`transfer_orbitals`).
 `cartesian_gto_probes.jl` and `cartesian_external_gto_*.jl` compute overlaps with Gaussians and import orbitals from PySCF.
 `gaussian_coulomb_reference.jl` and `hamiltonian_corrections.jl` hold exact Coulomb integrals of Gaussians and corrections
 made from them. `cartesian_protected_ladder_bundle.jl` makes series of bases that contain chosen Gaussians exactly, and

@@ -1,44 +1,15 @@
 # Older constructions
 
-Programs from before the summer of 2026 use these functions. For new work there are better ones, which are named here. A later version of the library will no
-longer have most of the names on this page.
-
-## Bases for two like atoms on a full lattice
-
-Today: [`cartesian_base_hamiltonian`](@ref) for two atoms and [`cartesian_collinear_working_basis`](@ref) for more.
-
-```@docs
-bond_aligned_homonuclear_qw_basis
-```
+These calls are used in examples 25, 29 and 38.
 
 ## Residual Gaussians on a full lattice
 
-Today: [`cartesian_residual_gto_mwg_system`](@ref). The page [The construction of Qiu and White](../algorithms/qiu_white_residual_gaussian_route.md) describes the older
-way.
+Example 38 builds the Hamiltonian of one atom by [the method of Qiu and White](../algorithms/qiu_white_residual_gaussian_route.md).
+For a nested basis with added Gaussians use [`cartesian_residual_gto_mwg_system`](@ref).
 
 ```@docs
 ordinary_cartesian_qiu_white_operators
 legacy_s_gaussian_data
-```
-
-## Nested bases of 2025 and early 2026
-
-Today: [`cartesian_base_hamiltonian`](@ref) with `nesting = :pqs` or `:wl`. The older functions give a nested basis with its matrices, but no function of the
-library makes a Hamiltonian with residual Gaussians from it.
-
-```@docs
-bond_aligned_diatomic_nested_fixed_block
-bond_aligned_diatomic_nested_fixed_source
-bond_aligned_diatomic_nested_geometry_diagnostics
-```
-
-## Positions for pictures
-
-Today: [`centers`](@ref) gives the positions of any basis.
-
-```@docs
-bond_aligned_diatomic_geometry_payload
-bond_aligned_diatomic_source_geometry_payload
 ```
 
 ## Matrices of one stretched row
