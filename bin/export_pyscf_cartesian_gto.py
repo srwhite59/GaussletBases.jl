@@ -234,7 +234,7 @@ def main():
     if args.output.suffix != ".toml":
         raise ValueError("output must have .toml extension")
     payload_path = args.output.with_suffix(".f64")
-    if args.checkpoint.resolve() in (args.output.resolve(), payload_path.resolve()):
+    if any(path.exists() and path.samefile(args.checkpoint) for path in (args.output, payload_path)):
         raise ValueError("the output would overwrite the checkpoint")
     if args.output.is_dir() or payload_path.is_dir():
         raise IsADirectoryError(f"{args.output} or {payload_path} is a folder")
