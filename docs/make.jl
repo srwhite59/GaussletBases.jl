@@ -37,7 +37,6 @@ makedocs(
             "Matrices from one-dimensional tables" => "algorithms/cartesian_low_dimensional_operator_assembly.md",
             "The Hamiltonian" => "algorithms/ida_hamiltonian_and_counterpoise.md",
             hide("Faces of a shell" => "algorithms/cartesian_nested_face_construction.md"),
-            hide("Nested bases for one atom" => "algorithms/cartesian_nested_atomic_nonrecursive_route.md"),
             hide("Nested bases for two atoms: the boxes" => "algorithms/cartesian_nested_diatomic_box_policy.md"),
             hide("Nested bases for two atoms: end caps and panels" => "algorithms/cartesian_nested_endcap_panel_shared_shell.md"),
             hide("Maps for two atoms" => "algorithms/cartesian_nested_diatomic_coordinate_distortion.md"),

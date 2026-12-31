@@ -213,20 +213,9 @@ end
     @test cross_overlap(pure, pure) ≈ I atol = 1.0e-12
 end
 
-@testset "Older atomic bases refuse an even shell size" begin
+@testset "A side centered at zero needs an odd number of functions" begin
     map = white_lindsey_atomic_mapping(Z = 2.0, d = 0.2, tail_spacing = 10.0)
     basis = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = map, reference_spacing = 1.0))
-    # a core of 5³ functions and two shells of 5³ − 3³ each
-    nested = one_center_atomic_full_parent_fixed_block(basis; nside = 5)
-    @test size(nested.coefficient_matrix, 2) == 125 + 2 * 98
-    counts = one_center_atomic_nested_structure_diagnostics(nested; nside = 5)
-    @test (counts.core_side_count, counts.shell_layer_count, counts.expected_shell_increment) == (5, 2, 98) && counts.layers_match_expected
-    @test occursin("total_actual_gausslet_count = 321\n", one_center_atomic_nested_structure_report(counts))
-    @test one_center_atomic_nested_structure_diagnostics(basis; nside = 5).total_actual_gausslet_count == 321
-    core = one_center_atomic_legacy_profile_fixed_block(basis; working_box = 3:7, nside = 5)          # a core without shells
-    @test one_center_atomic_nested_structure_diagnostics(core; nside = 5).total_actual_gausslet_count == 125
-    @test_throws ArgumentError one_center_atomic_full_parent_fixed_block(basis; nside = 6)
-    @test_throws ArgumentError one_center_atomic_nested_structure_diagnostics(9; nside = 6)
     axis = GaussletBases._mapped_ordinary_gausslet_1d_bundle(basis;
         exponents = coulomb_gaussian_expansion().exponents, center = 0.0, backend = :auto, refinement_levels = 0)
     @test GaussletBases._nested_doside_1d(axis, 1:9, 3).retained_count == 3

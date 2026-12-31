@@ -73,7 +73,7 @@ using Test
     wide = cartesian_residual_gto_mwg_system(molecule, z, Z; supplement = far_apart, expansion)
     @test norm(potential_matrix(wide, (x, y, z) -> 1.0) - I) < 2.0e-7
 
-    # The older bases: lattice functions with residual Gaussians, a molecule, and a nested atom.
+    # The older bases: lattice functions with residual Gaussians, and a molecule.
     lattice(map) = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = map, reference_spacing = 1.0))
     older = ordinary_cartesian_qiu_white_operators(lattice(fit_asinh_mapping_for_strength(s = 0.4, npoints = 9, xmax = 6.0)),
         legacy_atomic_gaussian_supplement("He", "cc-pVDZ"; lmax = 1); expansion, Z = 2.0)
@@ -81,10 +81,6 @@ using Test
     check_division(older.interaction_matrix, older)       # a Gaussian
     check_division(older.interaction_matrix, older, 1)
     check(bond_aligned_homonuclear_qw_basis(bond_length = 1.4, core_spacing = 0.7, xmax_parallel = 4.0, xmax_transverse = 3.0, bond_axis = :z), 441, 441)
-    nested = lattice(white_lindsey_atomic_mapping(Z = 2.0, d = 0.2, tail_spacing = 10.0))
-    block = one_center_atomic_full_parent_fixed_block(nested; nside = 5)
-    check(block, 321, 321)
-    check_division(block.pair_sum, block)
 
     # A potential that grows outward counts far beyond the last centers. In a basis of products X_i(x) X_j(y) X_k(z), the matrix of
     # x⁴ + y⁴ + z⁴ follows from integrals over one line, here the x axis, where j and k are the function in the middle.

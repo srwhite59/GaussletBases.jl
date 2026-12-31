@@ -265,6 +265,11 @@ function _cartesian_working_box_profile(
     return working_box == _cartesian_full_parent_box(axis_counts) ? :full_parent : :explicit_inner_box
 end
 
+function _one_center_atomic_shell_increment(nside::Int)
+    nside >= 3 || throw(ArgumentError("one-center atomic shell contract requires nside >= 3"))
+    return nside^3 - (nside - 2)^3
+end
+
 function _cartesian_maybe_complete_shell_nside(shell)
     shell isa _CartesianNestedShellSequence3D || return nothing
     working_box = shell.working_box

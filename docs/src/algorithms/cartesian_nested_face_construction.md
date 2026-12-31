@@ -57,8 +57,6 @@ construction](cartesian_ida_overview.md). The steps are numbered because comment
    - `doside`
    - tangential face products
    - first shell packet
-   The full landed atomic nonrecursive route now lives in:
-   [Cartesian nested atomic nonrecursive route](cartesian_nested_atomic_nonrecursive_route.md)
 
 ## References
 
@@ -73,41 +71,6 @@ scientific provenance only.
   - `getside(...)`
   - `getsidexyznew(...)`
   - face branches around the `x-y face`, `x-z face`, and `y-z face` code
-- Landed nonrecursive atomic route:
-  [Cartesian nested atomic nonrecursive route](cartesian_nested_atomic_nonrecursive_route.md)
-
-## What This Frames
-
-This page records the local primitive language for Cartesian nesting:
-
-- one-dimensional `doside`
-- two-dimensional tangential face products
-- one first shell packet with transferred operator data
-
-It is no longer the source-of-truth page for the whole landed atomic nonrecursive
-route.
-
-## Current Repo Status
-
-The repo now has the primitive pieces described on this page:
-
-- dedicated one-dimensional `doside` helpers
-- tangential face-product constructors
-- first shell packet propagation on those face pieces
-
-The repo has moved beyond this primitive stage for the active atomic line. For
-the landed nonrecursive fixed-block route, coverage rule,
-complete-shell source, and fixed-block adapter, use:
-[Cartesian nested atomic nonrecursive route](cartesian_nested_atomic_nonrecursive_route.md)
-
-## Relation To Other Pages
-
-- This page is the primitive local-contraction page.
-- [Cartesian nested atomic nonrecursive route](cartesian_nested_atomic_nonrecursive_route.md)
-  records the landed nonrecursive atomic fixed-block route built from these
-  primitives.
-- [Qiu-White residual-Gaussian route](qiu_white_residual_gaussian_route.md)
-  records how residual Gaussians are added on the full product grid.
 
 ## Implementation Notes
 
@@ -117,11 +80,3 @@ Recommended code-comment style:
 # Alg Nested-Face step 3: Build a local 1D doside contraction on one interval.
 # See docs/src/algorithms/cartesian_nested_face_construction.md.
 ```
-
-Guidelines:
-
-- keep this page focused on local primitives
-- do not use it as the source-of-truth page for the full atomic nonrecursive
-  nesting route
-- keep later fixed-block assembly and residual-Gaussian completion on their own
-  algorithm pages

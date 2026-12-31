@@ -62,9 +62,9 @@ on a line, `_collinear_terminal_basis` does steps 4 to 6. Hartree screening is a
 `cartesian_raw_product_sources`.
 
 **Two generations.** The steps above are the present one. The older one makes a *fixed block*: a whole nested basis with its
-matrices. It is in `cartesian_nested_faces.jl`, `cartesian_nested_diatomic.jl`, `cartesian_nested_atomic.jl` and
+matrices. It is in `cartesian_nested_faces.jl`, `cartesian_nested_diatomic.jl` and
 `cartesian_nested_owned_units.jl`, and `ordinary/ordinary_qw_*.jl` compute its Hamiltonian. Its public calls include
-`bond_aligned_diatomic_nested_fixed_block`, `one_center_atomic_full_parent_fixed_block` and `ordinary_cartesian_qiu_white_operators`. Do
+`bond_aligned_diatomic_nested_fixed_block` and `ordinary_cartesian_qiu_white_operators`. Do
 not build anything new on it. The present one still uses about 2,000 lines of these older files:
 
 | File | Lines used | What they do | How they are called |

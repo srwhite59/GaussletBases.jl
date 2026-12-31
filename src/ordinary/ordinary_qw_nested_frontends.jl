@@ -437,38 +437,6 @@ function _nested_glass_box_leaf_count(
     return _nested_source_leaf_count(source)
 end
 
-function _nested_glass_box_fixed_dimension(
-    diagnostics::OneCenterAtomicNestedStructureDiagnostics,
-)
-    return diagnostics.total_actual_gausslet_count
-end
-
-function _nested_glass_box_contract_audit(
-    diagnostics::OneCenterAtomicNestedStructureDiagnostics,
-)
-    return diagnostics
-end
-
-function _nested_glass_box_layer_dimensions(
-    diagnostics::OneCenterAtomicNestedStructureDiagnostics,
-)
-    return Int[layer.retained_dimension for layer in diagnostics.layer_structures]
-end
-
-function _nested_glass_box_layer_provenance(
-    diagnostics::OneCenterAtomicNestedStructureDiagnostics,
-)
-    return _CartesianNestedShellLayerProvenance3D[
-        layer.provenance for layer in diagnostics.layer_structures
-    ]
-end
-
-function _nested_glass_box_leaf_count(
-    ::OneCenterAtomicNestedStructureDiagnostics,
-)
-    return nothing
-end
-
 """
     bond_aligned_diatomic_nested_fixed_source(basis; kwargs...)
 

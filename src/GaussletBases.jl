@@ -141,10 +141,6 @@ export AbstractFunction1D,
        bond_aligned_diatomic_nested_fixed_source,
        bond_aligned_diatomic_nested_fixed_block,
        bond_aligned_diatomic_nested_geometry_diagnostics,
-       one_center_atomic_full_parent_fixed_block,
-       one_center_atomic_legacy_profile_fixed_block,
-       one_center_atomic_nested_structure_diagnostics,
-       one_center_atomic_nested_structure_report,
        bond_aligned_diatomic_geometry_payload,
        bond_aligned_diatomic_source_geometry_payload,
        SpherePointSetProvenance,
@@ -421,26 +417,6 @@ function hybrid_mapped_ordinary_basis end
 function bond_aligned_diatomic_nested_fixed_source end
 function bond_aligned_diatomic_nested_fixed_block end
 function bond_aligned_diatomic_nested_geometry_diagnostics end
-function build_one_center_atomic_full_parent_shell_sequence end
-function one_center_atomic_full_parent_fixed_block end
-function one_center_atomic_legacy_profile_fixed_block end
-"""
-    one_center_atomic_nested_structure_diagnostics(basis; nside)
-    one_center_atomic_nested_structure_diagnostics(fixed_block; nside)
-
-Counts the functions of a nested basis for one atom: those on the faces, edges and corners of each shell, and all together, beside the numbers that `nside`
-gives for complete shells. The core is a cube with `core_side_count` functions along each side. `basis` is the stretched row of functions, and `fixed_block` the result of
-[`one_center_atomic_full_parent_fixed_block`](@ref) or [`one_center_atomic_legacy_profile_fixed_block`](@ref).
-[`one_center_atomic_nested_structure_report`](@ref) returns the result as text.
-"""
-function one_center_atomic_nested_structure_diagnostics end
-"""
-    one_center_atomic_nested_structure_report(diagnostics)
-
-The result of [`one_center_atomic_nested_structure_diagnostics`](@ref) as text, one item per line: the counts, whether they
-are as expected, and the outer and inner box of points of each shell.
-"""
-function one_center_atomic_nested_structure_report end
 """
     bond_aligned_diatomic_geometry_payload(object...)
 
@@ -702,7 +678,6 @@ include("ordinary/ordinary_mapped_backends.jl")
 include("ordinary/ordinary_pair_factors.jl")
 include("cartesian/cartesian_nested_faces.jl")
 include("cartesian/cartesian_nested_owned_units.jl")
-include("cartesian/cartesian_nested_atomic.jl")
 include("cartesian/cartesian_nested_diatomic.jl")
 include("cartesian/cartesian_cpb/CartesianCPB.jl")
 include("cartesian/cartesian_raw_product_sources/CartesianRawProductSources.jl")

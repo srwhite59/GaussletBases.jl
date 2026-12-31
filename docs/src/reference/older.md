@@ -30,10 +30,6 @@ library makes a Hamiltonian with residual Gaussians from it.
 bond_aligned_diatomic_nested_fixed_block
 bond_aligned_diatomic_nested_fixed_source
 bond_aligned_diatomic_nested_geometry_diagnostics
-one_center_atomic_full_parent_fixed_block
-one_center_atomic_legacy_profile_fixed_block
-one_center_atomic_nested_structure_diagnostics
-one_center_atomic_nested_structure_report
 ```
 
 ## Positions for pictures

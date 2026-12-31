@@ -178,8 +178,6 @@ owners; the historical material remains scientific provenance.
 
 - Primitive shell language:
   [Cartesian nested face construction](cartesian_nested_face_construction.md)
-- Landed atomic subtree route:
-  [Cartesian nested atomic nonrecursive route](cartesian_nested_atomic_nonrecursive_route.md)
 - Historical provenance:
   - White-Lindsey run-provenance review
   - nested PGDG 3D family-map review

@@ -4,6 +4,10 @@
 
 ### Removed
 
+- The two older nested bases for one atom (`one_center_atomic_full_parent_fixed_block` and
+  `one_center_atomic_legacy_profile_fixed_block`) and their shell counts and report are gone. Use
+  `cartesian_base_working_basis` for the functions and `cartesian_base_hamiltonian` for h and V.
+  Choose `nesting = :wl` for White–Lindsey shells. The old shell report has no equivalent.
 - The hydrogenic 1s shift (`HydrogenicCoreBranchCorrectionSpec` and `ordinary_cartesian_corrected_branch`) and
   `assembled_one_body_hamiltonian` are gone. Use `one_body_hamiltonian` for a current Hamiltonian. For a Qiu–White atom read
   `operators.one_body_hamiltonian`. Added Gaussians or `screened_hartree_correction` can improve the energy near a nucleus.

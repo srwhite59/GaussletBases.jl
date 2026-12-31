@@ -20,12 +20,6 @@
     end
 end
 
-@testset "One-center shell record" begin
-    @test fieldnames(GaussletBases.OneCenterAtomicNestedLayerStructure) == (:layer_index,
-        :face_retained_count, :edge_retained_count, :corner_retained_count,
-        :retained_dimension, :provenance)
-end
-
 @testset "Uniform basis" begin
     ub = build_basis(UniformBasisSpec(:G10; xmin = -2.0, xmax = 2.0, spacing = 1.0))
     primitive_data = primitives(ub)
@@ -194,10 +188,6 @@ end
     # Residual Gaussians are refused on these blocks: with `:mwg` their coupling was combined without the integrals of the gausslets.
     supplement = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", basis.nuclei; lmax = 0)
     @test_throws ArgumentError ordinary_cartesian_qiu_white_operators(result.fixed_block, supplement)
-    atom = one_center_atomic_full_parent_fixed_block(
-        build_basis(MappedUniformBasisSpec(:G10; count = 7, mapping = AsinhMapping(c = 0.3, s = 1.0))); nside = 5)
-    supplement = legacy_atomic_gaussian_supplement("He", "cc-pVDZ")
-    @test_throws "cartesian_residual_gto_mwg_system" ordinary_cartesian_qiu_white_operators(atom, supplement)
     # The block holds V, so it must get the same sum for 1/r as the attraction to the nuclei. In a box of 25 bohr the gausslets at the
     # corners are so wide that both sums give them the same repulsion.
     large_box = bond_aligned_diatomic_nested_fixed_block(bond_aligned_diatomic_nested_fixed_source(bond_aligned_homonuclear_qw_basis(
