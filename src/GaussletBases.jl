@@ -184,9 +184,6 @@ export AbstractFunction1D,
        mapped_ordinary_one_body_operators,
        mapped_cartesian_hydrogen_energy,
        ordinary_cartesian_qiu_white_operators,
-       HydrogenicCoreBranchCorrectionSpec,
-       ordinary_cartesian_corrected_branch,
-       assembled_one_body_hamiltonian,
        atomic_hamv6_payload,
        atomic_ida_density_interaction_matrix,
        fullida_dense_payload,
@@ -468,8 +465,6 @@ function _qwrg_bond_aligned_axis_bundles end
 function mapped_ordinary_one_body_operators end
 function mapped_cartesian_hydrogen_energy end
 function ordinary_cartesian_qiu_white_operators end
-function ordinary_cartesian_corrected_branch end
-function assembled_one_body_hamiltonian end
 function ordinary_cartesian_1s2_check end
 function ordinary_cartesian_vee_expectation end
 function build_atomic_fixed_radial_angular_sequence end
@@ -743,7 +738,6 @@ include("ordinary/ordinary_qw_nested_frontends.jl")
 include("ordinary/ordinary_qw_residuals.jl")
 include("ordinary/ordinary_qw_raw_blocks.jl")
 include("ordinary/ordinary_qw_operator_assembly.jl")
-include("ordinary/ordinary_qw_corrections.jl")
 include("cartesian/cartesian_basis_representation.jl")
 include("cartesian/cartesian_cross_overlap.jl")
 include("cartesian/cartesian_representation_constructors.jl")

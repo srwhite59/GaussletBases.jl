@@ -279,7 +279,7 @@ end
     end
     @test 1.0e-10 < abs(only(ordinary_cartesian_projected_gaussian_target(compact, probes, orbital).exact_target) - only(target.exact_target)) < 1.0e-6
     @test norm(he.overlap - I, Inf) ≤ 1.0e-8
-    corrected = egoi_stationary_hamiltonian_correction(assembled_one_body_hamiltonian(he), he.interaction_matrix,
+    corrected = egoi_stationary_hamiltonian_correction(he.one_body_hamiltonian, he.interaction_matrix,
         target.projected_orbitals, target.exact_target, target.occupations)
     q = target.projected_orbitals[:, 1]
     exact = only(target.exact_target)

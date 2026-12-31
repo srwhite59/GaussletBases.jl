@@ -18,7 +18,6 @@ way.
 
 ```@docs
 ordinary_cartesian_qiu_white_operators
-assembled_one_body_hamiltonian
 legacy_s_gaussian_data
 ```
 
@@ -44,15 +43,6 @@ Today: [`centers`](@ref) gives the positions of any basis.
 ```@docs
 bond_aligned_diatomic_geometry_payload
 bond_aligned_diatomic_source_geometry_payload
-```
-
-## A correction for the energy of the 1s electron
-
-It shifts h so that the 1s level of a bare nucleus has the exact energy −Z²/2. Today: added Gaussians, or [Hartree screening](corrections.md).
-
-```@docs
-ordinary_cartesian_corrected_branch
-HydrogenicCoreBranchCorrectionSpec
 ```
 
 ## Matrices of one stretched row

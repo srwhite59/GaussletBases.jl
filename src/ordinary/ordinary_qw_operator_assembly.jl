@@ -518,19 +518,6 @@ function _normalized_atomic_build_context(
     )
 end
 
-function _same_nuclear_charge_configuration(
-    left::Union{Nothing,AbstractVector{<:Real}},
-    right::Union{Nothing,AbstractVector{<:Real}};
-    tol::Real = 1.0e-12,
-)
-    (left === nothing || right === nothing) && return left === right
-    length(left) == length(right) || return false
-    for index in eachindex(left, right)
-        abs(Float64(left[index]) - Float64(right[index])) <= tol || return false
-    end
-    return true
-end
-
 function _assemble_one_body_hamiltonian(
     kinetic_one_body::AbstractMatrix{<:Real},
     nuclear_one_body_by_center::AbstractVector{<:AbstractMatrix{<:Real}},
@@ -544,46 +531,6 @@ function _assemble_one_body_hamiltonian(
         matrix .+= Float64(charge) .* nuclear_matrix
     end
     return Matrix{Float64}(0.5 .* (matrix .+ transpose(matrix)))
-end
-
-"""
-    assembled_one_body_hamiltonian(operators;
-                                   nuclear_charges = operators.nuclear_charges)
-
-Reassemble the final-basis one-body Hamiltonian from stored kinetic and
-per-center nuclear-attraction terms when available.
-
-This reassembly uses the kinetic matrix carried by the operator payload itself.
-For nested fixed-block routes, that kinetic follows the fixed-block packet
-contract and should not be assumed to equal a later contraction of some
-separate parent-space ordinary one-body path.
-
-If the operator payload does not retain per-center nuclear terms, the stored
-`one_body_hamiltonian` can only be returned for the original nuclear charges;
-requesting modified charges then throws an `ArgumentError`.
-"""
-function assembled_one_body_hamiltonian(
-    operators::OrdinaryCartesianOperators3D;
-    nuclear_charges = operators.nuclear_charges,
-)
-    if isnothing(operators.kinetic_one_body) || isnothing(operators.nuclear_one_body_by_center)
-        if nuclear_charges === operators.nuclear_charges ||
-           _same_nuclear_charge_configuration(nuclear_charges, operators.nuclear_charges)
-            return Matrix{Float64}(operators.one_body_hamiltonian)
-        end
-        throw(
-            ArgumentError(
-                "this operator payload does not retain per-center nuclear one-body terms; rebuild with nuclear_term_storage = :by_center",
-            ),
-        )
-    end
-    charges = isnothing(nuclear_charges) ? operators.nuclear_charges : nuclear_charges
-    isnothing(charges) && return Matrix{Float64}(operators.one_body_hamiltonian)
-    return _assemble_one_body_hamiltonian(
-        operators.kinetic_one_body,
-        operators.nuclear_one_body_by_center,
-        charges,
-    )
 end
 
 """
