@@ -17,9 +17,6 @@ function _qwrg_atomic_residual_keep_policy(keep_policy::Symbol)
     throw(ArgumentError("QW residual keep policy must be :near_null_only or the compatibility alias :legacy_profile"))
 end
 
-_qwrg_atomic_residual_keep_tol() = _QWRG_ATOMIC_RESIDUAL_KEEP_ABS_TOL
-_qwrg_atomic_residual_accept_tol() = _QWRG_ATOMIC_RESIDUAL_ACCEPT_TOL
-
 function _qwrg_stabilize_residual_coefficients(
     raw_overlap::AbstractMatrix{<:Real},
     residual_coefficients::AbstractMatrix{<:Real},
@@ -33,7 +30,6 @@ function _qwrg_stabilize_residual_coefficients(
         decomposition = eigen(Symmetric(overlap_sym))
         values = Float64[decomposition.values...]
         return (
-            matrix = overlap_value,
             symmetrized = overlap_sym,
             vectors = Matrix{Float64}(decomposition.vectors),
             values = values,
@@ -43,32 +39,10 @@ function _qwrg_stabilize_residual_coefficients(
             ),
             symmetry_defect = norm(overlap_value - transpose(overlap_value), Inf),
             min_eigenvalue = isempty(values) ? 1.0 : minimum(values),
-            max_eigenvalue = isempty(values) ? 1.0 : maximum(values),
             negative_count = count(<(-null_tol), values),
-            near_null_count = count(<=(null_tol), values),
         )
     end
 
-    nresidual = size(residual_coefficients, 2)
-    nresidual == 0 && return (
-        coefficients = Matrix{Float64}(residual_coefficients),
-        pre_overlap = Matrix{Float64}(I, 0, 0),
-        post_overlap = Matrix{Float64}(I, 0, 0),
-        pre_error = 0.0,
-        post_error = 0.0,
-        pre_symmetry_defect = 0.0,
-        post_symmetry_defect = 0.0,
-        pre_min_eigenvalue = 1.0,
-        pre_max_eigenvalue = 1.0,
-        post_min_eigenvalue = 1.0,
-        post_max_eigenvalue = 1.0,
-        pre_negative_count = 0,
-        post_negative_count = 0,
-        pre_near_null_count = 0,
-        post_near_null_count = 0,
-        null_tol = _QWRG_RESIDUAL_NULL_ABS_TOL,
-        correction_passes = 0,
-    )
     raw_overlap_value = Matrix{Float64}(raw_overlap)
     stabilized_coefficients = Matrix{Float64}(residual_coefficients)
 
@@ -108,25 +82,7 @@ function _qwrg_stabilize_residual_coefficients(
         )
     end
 
-    return (
-        coefficients = stabilized_coefficients,
-        pre_overlap = pre_summary.symmetrized,
-        post_overlap = current_summary.symmetrized,
-        pre_error = pre_summary.overlap_error,
-        post_error = current_summary.overlap_error,
-        pre_symmetry_defect = pre_summary.symmetry_defect,
-        post_symmetry_defect = current_summary.symmetry_defect,
-        pre_min_eigenvalue = pre_summary.min_eigenvalue,
-        pre_max_eigenvalue = pre_summary.max_eigenvalue,
-        post_min_eigenvalue = current_summary.min_eigenvalue,
-        post_max_eigenvalue = current_summary.max_eigenvalue,
-        pre_negative_count = pre_summary.negative_count,
-        post_negative_count = current_summary.negative_count,
-        pre_near_null_count = pre_summary.near_null_count,
-        post_near_null_count = current_summary.near_null_count,
-        null_tol = null_tol,
-        correction_passes = correction_passes,
-    )
+    return stabilized_coefficients
 end
 
 # Alg QW-RG step 4: Define residual Gaussians by orthogonalizing 3D GTOs
@@ -135,17 +91,12 @@ end
 # bundle, so this fixed block should already be orthonormal to numerical
 # precision before the residual construction.
 # See docs/src/algorithms/qiu_white_residual_gaussian_route.md.
-function _qwrg_residual_space_analysis(
+function _qwrg_residual_space(
     gausslet_overlap::AbstractMatrix{<:Real},
     overlap_ga::AbstractMatrix{<:Real},
-    overlap_aa::AbstractMatrix{<:Real},
-    ;
-    keep_policy::Symbol = :near_null_only,
+    overlap_aa::AbstractMatrix{<:Real};
     keep_abs_tol::Real,
-    accept_tol::Real,
 )
-    keep_policy_value = _qwrg_atomic_residual_keep_policy(keep_policy)
-    accept_tol_value = Float64(accept_tol)
     gausslet_overlap_value = Matrix{Float64}(gausslet_overlap)
     overlap_error = norm(
         gausslet_overlap_value - Matrix{Float64}(I, size(gausslet_overlap_value, 1), size(gausslet_overlap_value, 2)),
@@ -173,111 +124,25 @@ function _qwrg_residual_space_analysis(
         Matrix{Float64}(I, ngaussian, ngaussian),
     )
     residual_overlap = Matrix{Float64}(transpose(seed_projector) * raw_overlap * seed_projector)
-    supplement_decomposition = eigen(Symmetric(overlap_aa_value))
     residual_decomposition = eigen(Symmetric(residual_overlap))
-
-    supplement_null_rank_tol = _qwrg_residual_null_rank_tol(supplement_decomposition.values)
-    supplement_numerical_rank = count(>(supplement_null_rank_tol), supplement_decomposition.values)
-    residual_null_rank_tol = _qwrg_residual_null_rank_tol(residual_decomposition.values)
-    residual_numerical_rank = count(>(residual_null_rank_tol), residual_decomposition.values)
-    keep_tol = Float64(keep_abs_tol)
-    keep = findall(>(keep_tol), residual_decomposition.values)
-    discarded = setdiff(collect(1:length(residual_decomposition.values)), keep)
-    kept_residual_coefficients = isempty(keep) ? zeros(Float64, size(seed_projector, 1), 0) :
-        Matrix{Float64}(
-            seed_projector *
-            residual_decomposition.vectors[:, keep] *
-            Diagonal(1.0 ./ sqrt.(residual_decomposition.values[keep])),
-        )
-    stabilization = _qwrg_stabilize_residual_coefficients(raw_overlap, kept_residual_coefficients)
-
-    diagnostics = QWRGResidualSpaceDiagnostics(
-        ngausslet,
-        ngaussian,
-        ngausslet + ngaussian,
-        size(overlap_ga),
-        size(overlap_aa),
-        overlap_error,
-        supplement_null_rank_tol,
-        supplement_numerical_rank,
-        residual_null_rank_tol,
-        residual_numerical_rank,
-        keep_policy_value,
-        keep_tol,
-        accept_tol_value,
-        length(keep),
-        ngaussian - length(keep),
-        stabilization.null_tol,
-        stabilization.correction_passes,
-        stabilization.pre_error,
-        stabilization.post_error,
-        stabilization.pre_symmetry_defect,
-        stabilization.post_symmetry_defect,
-        stabilization.pre_min_eigenvalue,
-        stabilization.pre_max_eigenvalue,
-        stabilization.post_min_eigenvalue,
-        stabilization.post_max_eigenvalue,
-        stabilization.pre_negative_count,
-        stabilization.post_negative_count,
-        stabilization.pre_near_null_count,
-        stabilization.post_near_null_count,
-        Float64[supplement_decomposition.values...],
-        Float64[residual_decomposition.values...],
-        keep,
-        discarded,
-        Float64[residual_decomposition.values[index] for index in keep],
-        Float64[residual_decomposition.values[index] for index in discarded],
-    )
-    return (
-        raw_overlap = raw_overlap,
-        seed_projector = seed_projector,
-        residual_overlap = residual_overlap,
-        decomposition = residual_decomposition,
-        keep = keep,
-        residual_coefficients_pre_stabilization = kept_residual_coefficients,
-        residual_coefficients = stabilization.coefficients,
-        diagnostics = diagnostics,
-    )
-end
-
-function _qwrg_residual_space(
-    gausslet_overlap::AbstractMatrix{<:Real},
-    overlap_ga::AbstractMatrix{<:Real},
-    overlap_aa::AbstractMatrix{<:Real},
-    ;
-    keep_policy::Symbol = :near_null_only,
-    keep_abs_tol::Real,
-    accept_tol::Real,
-)
-    analysis = _qwrg_residual_space_analysis(
-        gausslet_overlap,
-        overlap_ga,
-        overlap_aa;
-        keep_policy = keep_policy,
-        keep_abs_tol = keep_abs_tol,
-        accept_tol = accept_tol,
-    )
-    ngausslet = analysis.diagnostics.gausslet_count
-    keep = analysis.keep
+    keep = findall(>(Float64(keep_abs_tol)), residual_decomposition.values)
     isempty(keep) && throw(
         ArgumentError("Qiu-White residual-Gaussian construction produced no nontrivial 3D residual directions"),
     )
-    residual_coefficients = analysis.residual_coefficients
+    kept_residual_coefficients = Matrix{Float64}(
+        seed_projector *
+        residual_decomposition.vectors[:, keep] *
+        Diagonal(1.0 ./ sqrt.(residual_decomposition.values[keep])),
+    )
+    residual_coefficients = _qwrg_stabilize_residual_coefficients(raw_overlap, kept_residual_coefficients)
     gausslet_coefficients = vcat(
         Matrix{Float64}(I, ngausslet, ngausslet),
-        zeros(Float64, analysis.diagnostics.gaussian_count, ngausslet),
+        zeros(Float64, ngaussian, ngausslet),
     )
     raw_to_final = hcat(gausslet_coefficients, residual_coefficients)
-    final_overlap = Matrix{Float64}(transpose(raw_to_final) * analysis.raw_overlap * raw_to_final)
+    final_overlap = Matrix{Float64}(transpose(raw_to_final) * raw_overlap * raw_to_final)
     final_overlap = Matrix{Float64}(0.5 .* (final_overlap .+ transpose(final_overlap)))
-    return (
-        raw_overlap = analysis.raw_overlap,
-        raw_to_final = raw_to_final,
-        residual_coefficients = residual_coefficients,
-        residual_coefficients_pre_stabilization = analysis.residual_coefficients_pre_stabilization,
-        final_overlap = final_overlap,
-        diagnostics = analysis.diagnostics,
-    )
+    return (; raw_overlap, raw_to_final, final_overlap)
 end
 
 function _qwrg_residual_center_data(
@@ -317,7 +182,6 @@ function _qwrg_residual_center_data(
 end
 
 function _qwrg_residual_width_data(
-    raw_overlap::AbstractMatrix{<:Real},
     x2_raw::AbstractMatrix{<:Real},
     y2_raw::AbstractMatrix{<:Real},
     z2_raw::AbstractMatrix{<:Real},
@@ -351,33 +215,5 @@ function _qwrg_residual_width_data(
         widths[index, 3] = sqrt(2.0 * varz)
     end
 
-    overlap_residual = Matrix{Float64}(transpose(residual_coefficients) * raw_overlap * residual_coefficients)
-    overlap_error = norm(overlap_residual - I, Inf)
-    return (
-        centers = centers,
-        widths = widths,
-        overlap_error = overlap_error,
-    )
-end
-
-function _qwrg_residual_moment_data(
-    raw_overlap::AbstractMatrix{<:Real},
-    x_raw::AbstractMatrix{<:Real},
-    x2_raw::AbstractMatrix{<:Real},
-    y2_raw::AbstractMatrix{<:Real},
-    z2_raw::AbstractMatrix{<:Real},
-    center_data,
-)
-    width_data = _qwrg_residual_width_data(
-        raw_overlap,
-        x2_raw,
-        y2_raw,
-        z2_raw,
-        center_data,
-    )
-    return (
-        centers = center_data.centers,
-        widths = width_data.widths,
-        overlap_error = width_data.overlap_error,
-    )
+    return widths
 end

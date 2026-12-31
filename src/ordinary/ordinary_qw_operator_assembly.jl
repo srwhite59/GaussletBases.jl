@@ -125,68 +125,6 @@ function _qwrg_finalize_ordinary_cartesian_operators(
         raw_to_final_matrix,
         residual_centers_matrix,
         residual_widths_matrix,
-        :total_only,
-    )
-end
-
-function _qwrg_supported_symbol_list(symbols::Tuple{Vararg{Symbol}})
-    return join((string(":", value) for value in symbols), " or ")
-end
-
-function _qwrg_backend_validation_error(capabilities, gausslet_backend::Symbol)
-    route_label = capabilities.route_label
-    allowed_gausslet_backends = capabilities.allowed_gausslet_backends
-    return "$(route_label) currently supports gausslet_backend = $(_qwrg_supported_symbol_list(allowed_gausslet_backends)); broader PGDG production-contract support is not yet implemented here (got gausslet_backend = :$(gausslet_backend))"
-end
-
-function _validate_operator_route_backend(context, gausslet_backend::Symbol)
-    allowed_gausslet_backends = context.capabilities.allowed_gausslet_backends
-    gausslet_backend in allowed_gausslet_backends || throw(
-        ArgumentError(
-            _qwrg_backend_validation_error(context.capabilities, gausslet_backend),
-        ),
-    )
-    return gausslet_backend
-end
-
-function _validate_operator_route_interaction_treatment(
-    context,
-    interaction_treatment::Symbol,
-)
-    allowed_interaction_treatments = context.capabilities.allowed_interaction_treatments
-    interaction_treatment in allowed_interaction_treatments && return interaction_treatment
-    throw(ArgumentError(context.capabilities.interaction_treatment_error_message))
-end
-
-struct _QWRGAtomicBuildContext{B,GD,CM}
-    basis::B
-    gaussian_data::GD
-    capabilities::CM
-end
-
-function _normalized_atomic_build_context(
-    basis::MappedUniformBasis,
-    gaussian_data::LegacyAtomicGaussianSupplement,
-)
-    return _QWRGAtomicBuildContext(
-        basis,
-        gaussian_data,
-        (
-            route_label = "ordinary_cartesian_qiu_white_operators",
-            allowed_gausslet_backends = (:numerical_reference, :pgdg_localized_experimental),
-            allowed_interaction_treatments = (:ggt_nearest, :mwg),
-            interaction_treatment_error_message =
-                "Qiu-White interaction_treatment must be :ggt_nearest or :mwg",
-            timing_label = "qwrg.atomic_shell.total",
-            bundle_label = "qwrg.atomic_shell.shared_bundle",
-            raw_blocks_label = "qwrg.atomic_shell.raw_blocks",
-            residual_space_label = "qwrg.atomic_shell.residual_space",
-            one_body_label = "qwrg.atomic_shell.one_body",
-            centers_label = "qwrg.atomic_shell.centers",
-            interaction_label = "qwrg.atomic_shell.interaction",
-            carried_count_label = "gausslet_count",
-            residual_center_label = "Qiu-White residual-center extraction",
-        ),
     )
 end
 
@@ -268,7 +206,7 @@ function _qwrg_carried_plus_residual_split(
     )
 end
 
-function _qwrg_structured_final_one_body_matrices(
+function _qwrg_final_one_body_matrix_from_blocks(
     carried_one_body::AbstractMatrix{<:Real},
     one_body_ga::AbstractMatrix{<:Real},
     one_body_aa::AbstractMatrix{<:Real},
@@ -297,7 +235,7 @@ function _qwrg_structured_final_one_body_matrices(
         added_count;
         structure_tol = structure_tol,
     )
-    isnothing(split) && return nothing
+    isnothing(split) && throw(ArgumentError("the first columns of the basis transform must keep the gausslets unchanged"))
 
     carried = Matrix{Float64}(carried_one_body)
     residual_count = size(raw_to_final, 2) - carried_count
@@ -305,7 +243,7 @@ function _qwrg_structured_final_one_body_matrices(
         ArgumentError("structured final one-body mix requires final dimension >= carried dimension"),
     )
     if residual_count == 0
-        return nothing, 0.5 .* (carried .+ transpose(carried))
+        return 0.5 .* (carried .+ transpose(carried))
     end
 
     coupling = Matrix{Float64}(one_body_ga)
@@ -332,43 +270,7 @@ function _qwrg_structured_final_one_body_matrices(
     final_one_body[1:carried_count, (carried_count + 1):end] = carried_residual
     final_one_body[(carried_count + 1):end, 1:carried_count] = residual_carried
     final_one_body[(carried_count + 1):end, (carried_count + 1):end] = residual_residual
-    return nothing, 0.5 .* (final_one_body .+ transpose(final_one_body))
-end
-
-function _qwrg_final_one_body_matrix_from_blocks(
-    carried_one_body::AbstractMatrix{<:Real},
-    one_body_ga::AbstractMatrix{<:Real},
-    one_body_aa::AbstractMatrix{<:Real},
-    raw_to_final::AbstractMatrix{<:Real},
-)
-    structured = _qwrg_structured_final_one_body_matrices(
-        carried_one_body,
-        one_body_ga,
-        one_body_aa,
-        raw_to_final,
-    )
-    !isnothing(structured) && return structured
-
-    raw_one_body = [
-        Matrix{Float64}(carried_one_body) Matrix{Float64}(one_body_ga)
-        Matrix{Float64}(transpose(one_body_ga)) Matrix{Float64}(one_body_aa)
-    ]
-    final_one_body = Matrix{Float64}(transpose(raw_to_final) * raw_one_body * raw_to_final)
-    return raw_one_body, 0.5 .* (final_one_body .+ transpose(final_one_body))
-end
-
-function _qwrg_one_body_matrices(
-    gausslet_one_body::AbstractMatrix{<:Real},
-    one_body_ga::AbstractMatrix{<:Real},
-    one_body_aa::AbstractMatrix{<:Real},
-    raw_to_final::AbstractMatrix{<:Real},
-)
-    return _qwrg_final_one_body_matrix_from_blocks(
-        gausslet_one_body,
-        one_body_ga,
-        one_body_aa,
-        raw_to_final,
-    )
+    return 0.5 .* (final_one_body .+ transpose(final_one_body))
 end
 
 function _qwrg_nearest_indices(
@@ -435,18 +337,16 @@ function _qwrg_interaction_matrix_nearest(
 end
 
 function _qwrg_mwg_interaction_components(
-    bundle_x::_MappedOrdinaryGausslet1DBundle,
-    bundle_y::_MappedOrdinaryGausslet1DBundle,
-    bundle_z::_MappedOrdinaryGausslet1DBundle,
+    bundle::_MappedOrdinaryGausslet1DBundle,
     expansion::CoulombGaussianExpansion,
     residual_centers::AbstractMatrix{<:Real},
     residual_widths::AbstractMatrix{<:Real},
 )
     nresidual = size(residual_centers, 1)
     x_gaussians, y_gaussians, z_gaussians = _qwrg_effective_gaussians(residual_centers, residual_widths)
-    pair_x = _qwrg_split_block_matrices(bundle_x, x_gaussians, expansion)
-    pair_y = _qwrg_split_block_matrices(bundle_y, y_gaussians, expansion)
-    pair_z = _qwrg_split_block_matrices(bundle_z, z_gaussians, expansion)
+    pair_x = _qwrg_split_block_matrices(bundle, x_gaussians, expansion)
+    pair_y = _qwrg_split_block_matrices(bundle, y_gaussians, expansion)
+    pair_z = _qwrg_split_block_matrices(bundle, z_gaussians, expansion)
     analytic_x = _qwrg_gaussian_analytic_blocks(x_gaussians, expansion)
     analytic_y = _qwrg_gaussian_analytic_blocks(y_gaussians, expansion)
     analytic_z = _qwrg_gaussian_analytic_blocks(z_gaussians, expansion)
@@ -493,10 +393,7 @@ function _qwrg_mwg_interaction_components(
         label = "MWG z residual-residual",
     )
 
-    ngausslet =
-        size(bundle_x.pgdg_intermediate.overlap, 1) *
-        size(bundle_y.pgdg_intermediate.overlap, 1) *
-        size(bundle_z.pgdg_intermediate.overlap, 1)
+    ngausslet = size(bundle.pgdg_intermediate.overlap, 1)^3
     gausslet_residual = zeros(Float64, ngausslet, nresidual)
     scratch = zeros(Float64, ngausslet)
     for residual in 1:nresidual
@@ -544,8 +441,6 @@ function _qwrg_interaction_matrix_mwg(
     interaction = zeros(Float64, ngausslet + nresidual, ngausslet + nresidual)
     interaction[1:ngausslet, 1:ngausslet] .= Matrix{Float64}(gausslet_interaction)
     components = _qwrg_mwg_interaction_components(
-        gausslet_bundle,
-        gausslet_bundle,
         gausslet_bundle,
         expansion,
         residual_centers,
@@ -609,49 +504,6 @@ function _qwrg_raw_residual_moment_block(
     return [Matrix{Float64}(carried) ga; transpose(ga) aa]
 end
 
-function _qwrg_residual_centers_and_widths_from_raw_moments(
-    residual_data,
-    carried_count::Integer,
-    position_moments;
-    interaction_treatment::Symbol,
-    residual_accept_tol::Real,
-    residual_center_label::AbstractString,
-    x2_moment_builder = nothing,
-)
-    center_data = _qwrg_residual_center_data(
-        residual_data.raw_overlap,
-        position_moments.x,
-        position_moments.y,
-        position_moments.z,
-        residual_data.raw_to_final,
-        Int(carried_count),
-    )
-    residual_centers = center_data.centers
-    residual_widths = fill(NaN, size(residual_centers, 1), 3)
-    center_data.overlap_error <= Float64(residual_accept_tol) || throw(
-        ArgumentError("$residual_center_label requires an orthonormal residual block"),
-    )
-
-    if interaction_treatment == :mwg
-        x2_moment_builder === nothing && throw(
-            ArgumentError("$residual_center_label MWG residual widths require second-moment blocks"),
-        )
-        x2_moments = x2_moment_builder()
-        moment_data = _qwrg_residual_moment_data(
-            residual_data.raw_overlap,
-            position_moments.x,
-            x2_moments.x,
-            x2_moments.y,
-            x2_moments.z,
-            center_data,
-        )
-        residual_centers = moment_data.centers
-        residual_widths = moment_data.widths
-    end
-
-    return residual_centers, residual_widths
-end
-
 function _qwrg_atomic_carried_data(
     gausslet_bundle,
 )
@@ -673,26 +525,8 @@ function _qwrg_atomic_carried_data(
     )
 end
 
-function _qwrg_atomic_residual_space(
-    carried_data,
-    blocks,
-    residual_keep_policy::Symbol,
-    residual_keep_tol::Float64,
-    residual_accept_tol::Float64,
-)
-    return _qwrg_residual_space(
-        carried_data.overlap,
-        blocks.overlap_ga,
-        blocks.overlap_aa;
-        keep_policy = residual_keep_policy,
-        keep_abs_tol = residual_keep_tol,
-        accept_tol = residual_accept_tol,
-    )
-end
-
 function _qwrg_atomic_final_one_body(
     carried_data,
-    gausslet_bundle,
     blocks,
     expansion::CoulombGaussianExpansion,
     Z::Real,
@@ -705,18 +539,16 @@ function _qwrg_atomic_final_one_body(
     for term in eachindex(expansion.coefficients)
         one_body_ga .-= Float64(Z) * expansion.coefficients[term] .* blocks.factor_ga[term]
     end
-    return _qwrg_one_body_matrices(
+    return _qwrg_final_one_body_matrix_from_blocks(
         gausslet_one_body,
         one_body_ga,
         one_body_aa,
         raw_to_final,
-    )[2]
+    )
 end
 
 function _qwrg_atomic_residual_centers_and_widths(
-    context::_QWRGAtomicBuildContext,
     carried_data,
-    gausslet_bundle,
     blocks,
     residual_data,
     residual_accept_tol::Float64,
@@ -726,34 +558,31 @@ function _qwrg_atomic_residual_centers_and_widths(
     x_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :x)
     y_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :y)
     z_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :z)
-    position_moments = (
-        x = _qwrg_raw_residual_moment_block(x_gg, blocks.position_x_ga, blocks.position_x_aa),
-        y = _qwrg_raw_residual_moment_block(y_gg, blocks.position_y_ga, blocks.position_y_aa),
-        z = _qwrg_raw_residual_moment_block(z_gg, blocks.position_z_ga, blocks.position_z_aa),
-    )
-    return _qwrg_residual_centers_and_widths_from_raw_moments(
-        residual_data,
+    center_data = _qwrg_residual_center_data(
+        residual_data.raw_overlap,
+        _qwrg_raw_residual_moment_block(x_gg, blocks.position_x_ga, blocks.position_x_aa),
+        _qwrg_raw_residual_moment_block(y_gg, blocks.position_y_ga, blocks.position_y_aa),
+        _qwrg_raw_residual_moment_block(z_gg, blocks.position_z_ga, blocks.position_z_aa),
+        residual_data.raw_to_final,
         carried_data.count,
-        position_moments;
-        interaction_treatment,
-        residual_accept_tol,
-        residual_center_label = context.capabilities.residual_center_label,
-        x2_moment_builder = () -> begin
-            gg_x2 = (
-                overlap_gg = gg_blocks.overlap_gg,
-                position_gg = gg_blocks.position_gg,
-                x2_gg = gg_blocks.x2_gg,
-            )
-            x2_x_gg = _qwrg_gausslet_axis_matrix(gg_x2, :x; squared = true)
-            x2_y_gg = _qwrg_gausslet_axis_matrix(gg_x2, :y; squared = true)
-            x2_z_gg = _qwrg_gausslet_axis_matrix(gg_x2, :z; squared = true)
-            return (
-                x = _qwrg_raw_residual_moment_block(x2_x_gg, blocks.x2_x_ga, blocks.x2_x_aa),
-                y = _qwrg_raw_residual_moment_block(x2_y_gg, blocks.x2_y_ga, blocks.x2_y_aa),
-                z = _qwrg_raw_residual_moment_block(x2_z_gg, blocks.x2_z_ga, blocks.x2_z_aa),
-            )
-        end,
     )
+    center_data.overlap_error <= residual_accept_tol || throw(
+        ArgumentError("Qiu-White residual-center extraction requires an orthonormal residual block"),
+    )
+    if interaction_treatment == :ggt_nearest
+        return center_data.centers, fill(NaN, size(center_data.centers))
+    end
+
+    x2_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :x; squared = true)
+    y2_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :y; squared = true)
+    z2_gg = _qwrg_gausslet_axis_matrix(gg_blocks, :z; squared = true)
+    widths = _qwrg_residual_width_data(
+        _qwrg_raw_residual_moment_block(x2_gg, blocks.x2_x_ga, blocks.x2_x_aa),
+        _qwrg_raw_residual_moment_block(y2_gg, blocks.x2_y_ga, blocks.x2_y_aa),
+        _qwrg_raw_residual_moment_block(z2_gg, blocks.x2_z_ga, blocks.x2_z_aa),
+        center_data,
+    )
+    return center_data.centers, widths
 end
 
 function _qwrg_atomic_interaction_matrix(
@@ -782,115 +611,6 @@ function _qwrg_atomic_interaction_matrix(
         residual_centers,
         residual_widths,
     )
-end
-
-function _ordinary_cartesian_qiu_white_operators_atomic(
-    context::_QWRGAtomicBuildContext;
-    expansion::CoulombGaussianExpansion,
-    Z::Real,
-    interaction_treatment::Symbol,
-    gausslet_backend::Symbol,
-    residual_keep_policy::Symbol = :near_null_only,
-    timing::Bool,
-)
-    resolved_gausslet_backend = _resolve_mapped_ordinary_gausslet_backend(gausslet_backend)
-    _validate_operator_route_backend(context, resolved_gausslet_backend)
-    _validate_operator_route_interaction_treatment(context, interaction_treatment)
-    residual_keep_policy_value = _qwrg_atomic_residual_keep_policy(residual_keep_policy)
-    residual_keep_tol = _qwrg_atomic_residual_keep_tol()
-    residual_accept_tol = _qwrg_atomic_residual_accept_tol()
-
-    return _qwrg_capture_timeg_report(context.capabilities.timing_label, timing) do
-        gausslet_bundle = @timeg context.capabilities.bundle_label begin
-            _mapped_ordinary_gausslet_1d_bundle(
-                context.basis;
-                exponents = expansion.exponents,
-                center = 0.0,
-                backend = resolved_gausslet_backend,
-            )
-        end
-
-        supplement3d = _atomic_cartesian_shell_supplement_3d(context.gaussian_data)
-        blocks = @timeg context.capabilities.raw_blocks_label begin
-            _qwrg_atomic_cartesian_blocks_3d(
-                gausslet_bundle,
-                supplement3d,
-                expansion,
-            )
-        end
-
-        carried_data = _qwrg_atomic_carried_data(
-        gausslet_bundle)
-        residual_data = @timeg context.capabilities.residual_space_label begin
-            _qwrg_atomic_residual_space(
-                carried_data,
-                blocks,
-                residual_keep_policy_value,
-                residual_keep_tol,
-                residual_accept_tol,
-            )
-        end
-        timing && _qwrg_print_basis_counts(
-            stdout,
-            context.capabilities.carried_count_label,
-            carried_data.count,
-            residual_data.raw_to_final,
-        )
-
-        final_one_body = @timeg context.capabilities.one_body_label begin
-            _qwrg_atomic_final_one_body(
-                carried_data,
-                gausslet_bundle,
-                blocks,
-                expansion,
-                Z,
-                residual_data.raw_to_final,
-            )
-        end
-
-        residual_centers, residual_widths = @timeg context.capabilities.centers_label begin
-            _qwrg_atomic_residual_centers_and_widths(
-                context,
-                carried_data,
-                gausslet_bundle,
-                blocks,
-                residual_data,
-                residual_accept_tol,
-                interaction_treatment,
-            )
-        end
-
-        interaction_matrix = @timeg context.capabilities.interaction_label begin
-            _qwrg_atomic_interaction_matrix(
-                carried_data,
-                gausslet_bundle,
-                expansion,
-                residual_centers,
-                residual_widths,
-                interaction_treatment,
-            )
-        end
-
-        return _qwrg_finalize_ordinary_cartesian_operators(
-            context.basis,
-            context.gaussian_data,
-            resolved_gausslet_backend,
-            interaction_treatment,
-            expansion;
-            overlap = residual_data.final_overlap,
-            one_body_hamiltonian = final_one_body,
-            interaction_matrix = 0.5 .* (interaction_matrix .+ transpose(interaction_matrix)),
-            orbital_data = _qwrg_orbital_data(
-                carried_data.orbitals,
-                residual_centers,
-                residual_widths,
-            ),
-            gausslet_count = carried_data.count,
-            raw_to_final = residual_data.raw_to_final,
-            residual_centers = residual_centers,
-            residual_widths = residual_widths,
-        )
-    end
 end
 
 """
@@ -958,15 +678,101 @@ function ordinary_cartesian_qiu_white_operators(
     gausslet_backend::Symbol = :auto,
     residual_keep_policy::Symbol = :near_null_only,
     timing::Bool = false,
+)
+    resolved_gausslet_backend = _resolve_mapped_ordinary_gausslet_backend(gausslet_backend)
+    resolved_gausslet_backend in (:numerical_reference, :pgdg_localized_experimental) || throw(
+        ArgumentError("ordinary_cartesian_qiu_white_operators requires gausslet_backend = :auto, " *
+            ":numerical_reference or :pgdg_localized_experimental, got :$gausslet_backend"),
     )
-    context = _normalized_atomic_build_context(basis, gaussian_data)
-    return _ordinary_cartesian_qiu_white_operators_atomic(
-        context;
-        expansion = expansion,
-        Z = Z,
-        interaction_treatment = interaction_treatment,
-        gausslet_backend = gausslet_backend,
-        residual_keep_policy = residual_keep_policy,
-        timing = timing,
+    interaction_treatment in (:ggt_nearest, :mwg) || throw(
+        ArgumentError("Qiu-White interaction_treatment must be :ggt_nearest or :mwg"),
     )
+    _qwrg_atomic_residual_keep_policy(residual_keep_policy)
+
+    return _qwrg_capture_timeg_report("qwrg.atomic_shell.total", timing) do
+        gausslet_bundle = @timeg "qwrg.atomic_shell.shared_bundle" begin
+            _mapped_ordinary_gausslet_1d_bundle(
+                basis;
+                exponents = expansion.exponents,
+                center = 0.0,
+                backend = resolved_gausslet_backend,
+            )
+        end
+
+        supplement3d = _atomic_cartesian_shell_supplement_3d(gaussian_data)
+        blocks = @timeg "qwrg.atomic_shell.raw_blocks" begin
+            _qwrg_atomic_cartesian_blocks_3d(
+                gausslet_bundle,
+                supplement3d,
+                expansion,
+            )
+        end
+
+        carried_data = _qwrg_atomic_carried_data(gausslet_bundle)
+        residual_data = @timeg "qwrg.atomic_shell.residual_space" begin
+            _qwrg_residual_space(
+                carried_data.overlap,
+                blocks.overlap_ga,
+                blocks.overlap_aa;
+                keep_abs_tol = _QWRG_ATOMIC_RESIDUAL_KEEP_ABS_TOL,
+            )
+        end
+        timing && _qwrg_print_basis_counts(
+            stdout,
+            "gausslet_count",
+            carried_data.count,
+            residual_data.raw_to_final,
+        )
+
+        final_one_body = @timeg "qwrg.atomic_shell.one_body" begin
+            _qwrg_atomic_final_one_body(
+                carried_data,
+                blocks,
+                expansion,
+                Z,
+                residual_data.raw_to_final,
+            )
+        end
+
+        residual_centers, residual_widths = @timeg "qwrg.atomic_shell.centers" begin
+            _qwrg_atomic_residual_centers_and_widths(
+                carried_data,
+                blocks,
+                residual_data,
+                _QWRG_ATOMIC_RESIDUAL_ACCEPT_TOL,
+                interaction_treatment,
+            )
+        end
+
+        interaction_matrix = @timeg "qwrg.atomic_shell.interaction" begin
+            _qwrg_atomic_interaction_matrix(
+                carried_data,
+                gausslet_bundle,
+                expansion,
+                residual_centers,
+                residual_widths,
+                interaction_treatment,
+            )
+        end
+
+        return _qwrg_finalize_ordinary_cartesian_operators(
+            basis,
+            gaussian_data,
+            resolved_gausslet_backend,
+            interaction_treatment,
+            expansion;
+            overlap = residual_data.final_overlap,
+            one_body_hamiltonian = final_one_body,
+            interaction_matrix = 0.5 .* (interaction_matrix .+ transpose(interaction_matrix)),
+            orbital_data = _qwrg_orbital_data(
+                carried_data.orbitals,
+                residual_centers,
+                residual_widths,
+            ),
+            gausslet_count = carried_data.count,
+            raw_to_final = residual_data.raw_to_final,
+            residual_centers = residual_centers,
+            residual_widths = residual_widths,
+        )
+    end
 end

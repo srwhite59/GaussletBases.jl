@@ -80,82 +80,6 @@ struct OrdinaryCartesianOperators3D{B,D}
     raw_to_final::Matrix{Float64}
     residual_centers::Matrix{Float64}
     residual_widths::Matrix{Float64}
-    nuclear_term_storage::Symbol
-end
-
-"""
-    QWRGResidualSpaceDiagnostics
-
-Focused overlap/rank diagnostics for the Qiu-White residual-space construction.
-
-This records the raw supplement-space overlap spectrum, the residualized
-supplement spectrum before the keep rule is applied, the diagnostic null-rank
-threshold, the actual keep threshold used by the current route, and the final
-kept/discarded counts.
-"""
-struct QWRGResidualSpaceDiagnostics
-    gausslet_count::Int
-    gaussian_count::Int
-    raw_overlap_dimension::Int
-    overlap_ga_size::Tuple{Int,Int}
-    overlap_aa_size::Tuple{Int,Int}
-    gausslet_overlap_error::Float64
-    supplement_null_rank_tol::Float64
-    supplement_numerical_rank::Int
-    residual_null_rank_tol::Float64
-    residual_numerical_rank::Int
-    keep_policy::Symbol
-    keep_tol::Float64
-    accept_tol::Float64
-    kept_count::Int
-    discarded_count::Int
-    kept_block_stabilization_null_tol::Float64
-    kept_block_stabilization_correction_passes::Int
-    kept_block_pre_stabilization_overlap_error::Float64
-    kept_block_post_stabilization_overlap_error::Float64
-    kept_block_pre_stabilization_symmetry_defect::Float64
-    kept_block_post_stabilization_symmetry_defect::Float64
-    kept_block_pre_stabilization_min_eigenvalue::Float64
-    kept_block_pre_stabilization_max_eigenvalue::Float64
-    kept_block_post_stabilization_min_eigenvalue::Float64
-    kept_block_post_stabilization_max_eigenvalue::Float64
-    kept_block_pre_stabilization_negative_count::Int
-    kept_block_post_stabilization_negative_count::Int
-    kept_block_pre_stabilization_near_null_count::Int
-    kept_block_post_stabilization_near_null_count::Int
-    supplement_overlap_eigenvalues::Vector{Float64}
-    residual_overlap_eigenvalues::Vector{Float64}
-    kept_indices::Vector{Int}
-    discarded_indices::Vector{Int}
-    kept_eigenvalues::Vector{Float64}
-    discarded_eigenvalues::Vector{Float64}
-end
-
-function Base.show(io::IO, diagnostics::QWRGResidualSpaceDiagnostics)
-    print(
-        io,
-        "QWRGResidualSpaceDiagnostics(ngausslet=",
-        diagnostics.gausslet_count,
-        ", ngaussian=",
-        diagnostics.gaussian_count,
-        ", residual_rank=",
-        diagnostics.residual_numerical_rank,
-        ", kept=",
-        diagnostics.kept_count,
-        ", keep_policy=:",
-        diagnostics.keep_policy,
-        ", keep_tol=",
-        diagnostics.keep_tol,
-        ", accept_tol=",
-        diagnostics.accept_tol,
-        ", stab_passes=",
-        diagnostics.kept_block_stabilization_correction_passes,
-        ", pre_stab_error=",
-        diagnostics.kept_block_pre_stabilization_overlap_error,
-        ", post_stab_error=",
-        diagnostics.kept_block_post_stabilization_overlap_error,
-        ")",
-    )
 end
 
 function _qwrg_mapped_odd_count_for_extent(
@@ -201,9 +125,7 @@ function Base.show(io::IO, operators::OrdinaryCartesianOperators3D)
         operators.gausslet_count,
         ", nresidual=",
         operators.residual_count,
-        ", nuclear_terms=:",
-        operators.nuclear_term_storage,
-        ", reference=true)",
+        ", nuclear_terms=:total_only, reference=true)",
     )
 end
 
