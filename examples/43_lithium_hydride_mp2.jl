@@ -1,5 +1,6 @@
 # Lithium hydride from h and V alone: Hartree-Fock, and then the correlation energy to second order (MP2).
 # It shows how a method for many electrons becomes short when V has two indices. Replace the last part by a method of your own.
+# Lengths are in bohr and energies in hartree.
 using GaussletBases
 using LinearAlgebra
 set_timing_live!(false)
@@ -13,6 +14,7 @@ V = Matrix(molecule.hamiltonian.electron_electron_ida)
 E_nuclei = nuclear_repulsion(molecule.hamiltonian)
 
 # Hartree-Fock. D is the density matrix of one spin: the repulsion of the whole density is a vector, and exchange is V .* D.
+# `pairs` is the number of orbitals that hold two electrons.
 function closed_shell_hartree_fock(h, V, pairs)
     F = h
     for step in 1:200
@@ -22,9 +24,10 @@ function closed_shell_hartree_fock(h, V, pairs)
         energy = dot(D, h + F)
         if norm(F * occupied - occupied * (occupied' * F * occupied)) < 1e-7
             levels, C = eigen(Symmetric(F))
+            abs(det(C[:, 1:pairs]' * occupied)) > 0.999 || error("Hartree-Fock stopped in a state whose occupied orbitals are not the lowest ones")
             return (; energy, levels, C)
         end
-        F -= 0.5 * D                            # lowers the occupied orbitals: the steps get smaller, and the result stays the same
+        F -= 0.5 * D                            # lowers the occupied orbitals for the next step only: the steps get smaller
     end
     error("Hartree-Fock did not converge")
 end
@@ -43,5 +46,5 @@ hf = closed_shell_hartree_fock(h, V, 2)
 correlation = mp2(V, hf.levels, hf.C, 2)
 println(size(h, 1), " functions")
 println("Hartree-Fock: ", round(hf.energy + E_nuclei; digits = 5), " Ha")
-println("MP2:          ", round(1000 * correlation; digits = 2), " mHa")
+println("MP2 adds:     ", round(1000 * correlation; digits = 2), " mHa")
 println("Together:     ", round(hf.energy + E_nuclei + correlation; digits = 5), " Ha")
