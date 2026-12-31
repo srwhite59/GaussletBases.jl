@@ -959,7 +959,8 @@ if _RUN_SLOW_TESTS
     end
 
     @testset "LiH to second order" begin
-        # References: the Hartree-Fock limit, and MP2 of PySCF with all electrons, cc-pCVTZ and cc-pCVQZ extrapolated with 1/n^3.
+        # References: the Hartree-Fock limit, and MP2 of PySCF with all electrons, extrapolated with 1/n^3 from n = 3 and 4
+        # (cc-pCVTZ and cc-pCVQZ for Li, cc-pVTZ and cc-pVQZ for H).
         program = joinpath(_PROJECT_ROOT, "examples", "43_lithium_hydride_mp2.jl")
         printed = read(`$(Base.julia_cmd()) --startup-file=no --project=$(_PROJECT_ROOT) $program`, String)
         number(name) = parse(Float64, match(Regex(name * ": +(-[0-9.]+)"), printed)[1])
