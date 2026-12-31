@@ -300,6 +300,7 @@ end
     @test 1.0e-6 < abs(turned[1, 2] - turned[2, 1]) && GaussletBases._hc_input("h", turned) ≈ turned
     @test_throws "must be symmetric" GaussletBases._hc_input("h", triu(turned + [0 1; 1 0]))
     @test GaussletBases._hc_input("h", [1.0 0.0; 1.0e-17 1.0]) ≈ I
+    @test GaussletBases._hc_input("h", Float32[6.0e5 -0.0107; 0 3.0e5]) ≈ Diagonal([6.0e5, 3.0e5])
     @test corrected.one_body_hamiltonian != he.one_body_hamiltonian
 end
 
