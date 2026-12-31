@@ -57,6 +57,15 @@ function _hc_symmetrize(matrix::AbstractMatrix{<:Real})
     return Matrix{Float64}(0.5 .* (dense .+ transpose(dense)))
 end
 
+# A matrix that a caller gives. A column of populations or a single filled triangle would otherwise become another symmetric matrix.
+function _hc_input(name, A::AbstractMatrix{<:Real})
+    size(A, 1) == size(A, 2) || throw(DimensionMismatch("$name must be a square matrix, but it is $(size(A))"))
+    all(isfinite, A) || throw(ArgumentError("$name must hold finite numbers"))
+    _hc_max_abs(A - transpose(A)) <= 1.0e-6 * _hc_max_abs(A) ||
+        throw(ArgumentError("$name must be symmetric. If only one triangle is filled, pass `Symmetric($name)`"))
+    return _hc_symmetrize(A)
+end
+
 function _hc_max_abs(values)
     length(values) == 0 && return 0.0
     return Float64(maximum(abs, values))
@@ -190,10 +199,8 @@ function egoi_target_coulomb_matrix(
     pair_coulomb::AbstractMatrix{<:Real},
     Ctarget::AbstractMatrix{<:Real},
 )
-    pair_matrix = _hc_symmetrize(pair_coulomb)
+    pair_matrix = _hc_input("pair_coulomb", pair_coulomb)
     pair_count = size(pair_matrix, 1)
-    size(pair_matrix, 2) == pair_count ||
-        throw(DimensionMismatch("pair_coulomb must be square"))
     gaussian_count = round(Int, sqrt(pair_count))
     gaussian_count^2 == pair_count || throw(
         DimensionMismatch("pair_coulomb dimension must be a perfect square Gaussian pair count"),
@@ -222,12 +229,12 @@ function egoi_density_density_correction(
     exact_target::AbstractMatrix{<:Real};
     regularization::Real = 1.0e-18,
 )
-    interaction = _hc_symmetrize(V)
+    interaction = _hc_input("V", V)
     size(interaction, 1) == size(Qtarget, 1) || throw(
         DimensionMismatch("V dimension must match the target working-basis row count"),
     )
     product = egoi_target_product_matrix(Qtarget)
-    target = _hc_symmetrize(exact_target)
+    target = _hc_input("exact_target", exact_target)
     size(target) == (size(product, 2), size(product, 2)) || throw(
         DimensionMismatch("exact_target must have one row/column per target orbital pair"),
     )
@@ -286,16 +293,16 @@ end
     density_density_restricted_fock(h, V, D)
 
 The Fock matrix for closed shells, h + diagonal(V n) − ½ V .* D, with the density matrix D of all electrons and its diagonal n. V must be
-[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
+[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. All three must be symmetric.
 """
 function density_density_restricted_fock(
     H::AbstractMatrix{<:Real},
     V::AbstractMatrix{<:Real},
     D::AbstractMatrix{<:Real},
 )
-    h = _hc_symmetrize(H)
-    interaction = _hc_symmetrize(V)
-    density = _hc_symmetrize(D)
+    h = _hc_input("h", H)
+    interaction = _hc_input("V", V)
+    density = _hc_input("D", D)
     size(h) == size(interaction) == size(density) || throw(
         DimensionMismatch("H, V, and D dimensions must match"),
     )
@@ -315,7 +322,7 @@ function stationary_fock_one_body_correction(
     Qocc::AbstractMatrix{<:Real};
     reference_matrix::Union{Nothing,AbstractMatrix{<:Real}} = nothing,
 )
-    fock = _hc_symmetrize(F)
+    fock = _hc_input("F", F)
     q, singular_values, target_rank = _hc_qr_orthonormalize_columns(Qocc)
     size(fock, 1) == size(q, 1) || throw(
         DimensionMismatch("F dimension must match occupied orbital row count"),
@@ -381,8 +388,8 @@ function egoi_stationary_hamiltonian_correction(
     include_stationary::Bool = true,
     regularization::Real = 1.0e-18,
 )
-    h = _hc_symmetrize(H)
-    interaction = _hc_symmetrize(V)
+    h = _hc_input("h", H)
+    interaction = _hc_input("V", V)
     size(h) == size(interaction) ||
         throw(DimensionMismatch("H and V must have matching dimensions"))
     size(h, 1) == size(Qtarget, 1) ||

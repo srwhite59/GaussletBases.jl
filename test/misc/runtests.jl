@@ -287,10 +287,20 @@ end
     @test dot(q .^ 2, corrected.interaction_matrix, q .^ 2) ≈ exact atol = 1.0e-10
     fock = density_density_restricted_fock(corrected.one_body_hamiltonian, corrected.interaction_matrix, 2 .* q .* q')
     @test norm(fock * q - dot(q, fock, q) .* q) < 1.0e-10
+    # A column of populations and a density with one filled triangle are no density matrix.
+    h, V, D = [0.0 -1.0; -1.0 0.5], [1.0 0.25; 0.25 1.0], [1.0 1.0; 1.0 1.0]
+    @test density_density_restricted_fock(h, V, Symmetric([1.0 1.0; 0.0 1.0])) == density_density_restricted_fock(h, V, D) ≈ [0.75 -1.125; -1.125 1.25]
+    @test_throws DimensionMismatch density_density_restricted_fock(h, V, [2.0; 0.0;;])
+    @test_throws "D must be symmetric" density_density_restricted_fock(h, V, [1.0 1.0; 0.0 1.0])
     @test corrected.one_body_hamiltonian != he.one_body_hamiltonian
 end
 
 @testset "Stop instead of raising or passing over" begin
+    # One electron on the first of two sites. Its own field gives its self-repulsion. That of the other site is far from it.
+    site, V = [1.0; 0.0;;], [1.0 0.2; 0.2 1.0]
+    direct(J) = screened_hartree_correction(V, FittedReferenceHartreeField(Diagonal(J), 1.0; provenance = "one electron on the first site"), site, [1.0])
+    @test screened_hartree_consistency_error(@test_logs direct([1.001, 0.2])) ≈ 0.001
+    @test_logs (:warn, r"The field gives the reference density a self-repulsion that is far") direct([0.2, 1.0])
     @test_throws ArgumentError GaussletBases._symmetric_inverse_square_root([1.0 1.0; 1.0 1.0 + 1.0e-14])
     @test GaussletBases._symmetric_inverse_square_root([4.0 0.0; 0.0 0.25]) ≈ [0.5 0.0; 0.0 2.0]
     overlap = [1.0 0.0 0.0; 0.0 1.0 1.0; 0.0 1.0 1.0]

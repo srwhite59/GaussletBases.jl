@@ -9,7 +9,8 @@ _moved(gaussians, shift) = CartesianGaussianShellSupplementRepresentation3D(gaus
 # The nuclei of the reference must be those of the system that count.
 function _check_nuclei(hamiltonian, center_weights, packet, shift)
     identity = get(packet.provenance, :external_cartesian_gto, nothing)
-    isnothing(identity) && return
+    isnothing(identity) && return @warn "The reference does not say for which nuclei it was made, so nobody can check that they are those of the system. " *
+        "If you built it from a file, hand on the `provenance` of that file"
     nuclei(charges, places) = sort([(place..., Z) for (Z, place) in zip(charges, places) if Z != 0])
     ours = nuclei(center_weights .* hamiltonian.nuclear_charges, Tuple.(eachrow(hamiltonian.nuclear_positions)))
     theirs = nuclei(identity.nuclear_charges, [Tuple(place) .+ shift for place in eachrow(identity.nuclear_positions)])
@@ -23,12 +24,19 @@ function _reference_orbitals(system, packet::ExternalGTOOrbitalPacket, shift)
         "the file of the reference has no orbital energies. Write it again with this version of bin/export_pyscf_cartesian_gto.py"))
     overlap = gto_overlap_matrix(system, _moved(packet.probes, shift))
     blocks = (packet.alpha, isnothing(packet.beta) && packet.alpha.spin === :restricted ? packet.alpha : packet.beta)
-    return map(blocks) do block
+    orbitals = map(blocks) do block
         isnothing(block) && return (zeros(size(overlap, 1), 0), Float64[])
         all(n -> isapprox(n, block.spin === :restricted ? 2 : 1; atol = 1.0e-8), block.occupations) ||
             throw(ArgumentError("the orbitals of the reference must be full: one electron for each spin"))
+        norm(block.coefficients' * packet.S_GG * block.coefficients - I) < 1.0e-6 || throw(ArgumentError(
+            "the orbitals of the reference are not orthonormal in the overlap matrix `S_GG` of its Gaussians. An ordinary QR of the coefficients destroys that"))
         return (overlap * block.coefficients, block.energies)
     end
+    identity = get(packet.provenance, :external_cartesian_gto, nothing)
+    counts = map(block -> isnothing(block) ? 0 : size(block.coefficients, 2), blocks)
+    isnothing(identity) || counts == (identity.nalpha, identity.nbeta) || throw(ArgumentError(
+        "the reference was made for $(identity.nalpha) + $(identity.nbeta) electrons of the two spins, but it holds $(counts[1]) + $(counts[2]) orbitals"))
+    return orbitals
 end
 
 _symmetric(A) = (A + A') / 2

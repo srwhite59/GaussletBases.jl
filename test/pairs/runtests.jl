@@ -61,6 +61,10 @@ end
     @test V == [1.0 0.2; 0.2 0.3]
 end
 
+# The orbitals of the small model are no Hartree-Fock orbitals, which the calls would say each time.
+_model_pairs(args...; keep...) = Logging.with_logger(() -> pair_energies(args...; keep...), Logging.NullLogger())
+_model_fit(args...; keep...) = Logging.with_logger(() -> fit_onsite_pair_correction(args...; keep...), Logging.NullLogger())
+
 @testset "On-site pair correction: pair energies and the fit" begin
     h, V, weights = _small_model(7; seed = 3)
     orbitals = eigen(Symmetric(h + Diagonal(vec(sum(V; dims = 2)) ./ 3))).vectors
@@ -68,16 +72,16 @@ end
     b = onsite_shift(V, weights; gausslets = 1:6)
     corrected = onsite_pair_correction(V, 0.05 .* b).interaction
     for W in (V, corrected)
-        energies = pair_energies(h, V, up, down; corrected = W)
+        energies = _model_pairs(h, V, up, down; corrected = W)
         reference(one, two) = _pair_energy_by_full_diagonalization(h, V, W, up, down, one, two)
         @test energies.opposite ≈ [reference((1, a), (2, c)) for a in 1:3, c in 1:2] atol = 1.0e-11
         @test energies.up ≈ [a < c ? reference((1, a), (1, c)) : 0.0 for a in 1:3, c in 1:3] atol = 1.0e-11
         @test energies.down ≈ [a < c ? reference((2, a), (2, c)) : 0.0 for a in 1:2, c in 1:2] atol = 1.0e-11
     end
     # With the same orbitals for both spins the call takes a shorter way.
-    closed = pair_energies(h, V, down, down; corrected)
+    closed = _model_pairs(h, V, down, down; corrected)
     @test closed.opposite ≈ [_pair_energy_by_full_diagonalization(h, V, corrected, down, down, (1, a), (2, c)) for a in 1:2, c in 1:2] atol = 1.0e-11
-    plain = pair_energies(h, V, down, down)
+    plain = _model_pairs(h, V, down, down)
     @test missing_pair_energy(closed, plain) ≈ sum(closed.opposite - plain.opposite) atol = 1.0e-12
     @test closed.up ≈ plain.up atol = 1.0e-12       # two electrons of one spin are never on the same function
 
@@ -85,30 +89,30 @@ end
     groups = [(up = [1], down = [1]), [(up = [2], down = [2]), (up = [3], down = [3])]]
     three = orbitals[:, 1:3] * qr(_numbers(8, 3, 3) .- 0.5).Q
     fractions = group_fractions(hcat(2 .* three[:, 1] .^ 2, 2 .* (three[:, 2] .^ 2 + three[:, 3] .^ 2)))
-    target = pair_energies(h, V, three, three; corrected = onsite_pair_correction(V, (fractions * [0.06, 0.03]) .* b).interaction).opposite
-    fit = fit_onsite_pair_correction(h, V, three, three, weights; groups, references = [target[1, 1], target[2, 2] + target[3, 3]],
+    target = _model_pairs(h, V, three, three; corrected = onsite_pair_correction(V, (fractions * [0.06, 0.03]) .* b).interaction).opposite
+    fit = _model_fit(h, V, three, three, weights; groups, references = [target[1, 1], target[2, 2] + target[3, 3]],
         gausslets = 1:6, start = [0.02, 0.05], tol = 1.0e-10)
     @test fit.lambdas ≈ [0.06, 0.03] atol = 1.0e-6
     @test fit.correction.shifts ≈ (fractions * [0.06, 0.03]) .* b atol = 1.0e-7
     @test 0.9 < fit.kept < 1
 
     # References of the wrong kind
-    @test_throws "pair energies are negative" fit_onsite_pair_correction(h, V, three, three, weights; groups, references = [-target[1, 1], -0.1], gausslets = 1:6)
-    low = pair_energies(h, V, down[:, 1:1], down[:, 1:1]).opposite[1] + 1.0e-4                  # the pair is already lower than that
-    @test_logs (:warn, r"is negative") fit_onsite_pair_correction(h, V, down[:, 1:1], down[:, 1:1], weights; groups = [(up = [1], down = [1])], references = [low], gausslets = 1:6,
+    @test_throws "pair energies are negative" _model_fit(h, V, three, three, weights; groups, references = [-target[1, 1], -0.1], gausslets = 1:6)
+    low = _model_pairs(h, V, down[:, 1:1], down[:, 1:1]).opposite[1] + 1.0e-4                  # the pair is already lower than that
+    @test_logs (:warn, r"is negative") match_mode = :any fit_onsite_pair_correction(h, V, down[:, 1:1], down[:, 1:1], weights; groups = [(up = [1], down = [1])], references = [low], gausslets = 1:6,
         start = [0.01])
-    @test_throws "did not come within" fit_onsite_pair_correction(h, V, down[:, 1:1], down[:, 1:1], weights; groups = [(up = [1], down = [1])],
+    @test_throws "did not come within" _model_fit(h, V, down[:, 1:1], down[:, 1:1], weights; groups = [(up = [1], down = [1])],
         references = [low], gausslets = 1:6)
 
     # An electron without a partner takes the strength of another group, and its pairs do not count.
     lone = (up = [1], down = [1], others = (up = [2, 3], down = [2]))
-    alone = fit_onsite_pair_correction(h, V, up, down, weights; groups = [lone], references = [pair_energies(h, V, up, down;
+    alone = _model_fit(h, V, up, down, weights; groups = [lone], references = [_model_pairs(h, V, up, down;
         corrected = onsite_pair_correction(V, 0.05 .* b).interaction).opposite[1, 1]], gausslets = 1:6, start = [0.02])
     @test alone.lambdas ≈ [0.05] atol = 1.0e-6
     @test alone.correction.shifts ≈ 0.05 .* b atol = 1.0e-7
 
-    @test_throws "must stand in one group" fit_onsite_pair_correction(h, V, three, three, weights; gausslets = 1:6, groups = groups[1:1], references = [-0.1])
-    @test_throws "no pair with opposite spins" fit_onsite_pair_correction(h, V, up, down, weights; gausslets = 1:6, references = [-0.1, -0.1],
+    @test_throws "must stand in one group" _model_fit(h, V, three, three, weights; gausslets = 1:6, groups = groups[1:1], references = [-0.1])
+    @test_throws "no pair with opposite spins" _model_fit(h, V, up, down, weights; gausslets = 1:6, references = [-0.1, -0.1],
         groups = [(up = [1, 2], down = [1, 2]), (up = [3], down = Int[])])
     # C counts the pairs with parallel spins of both spins, too.
     lacking = PairEnergies(plain.opposite .- 0.02, plain.up - [0 0.001; 0 0], plain.down - [0 0.004; 0 0])
@@ -116,19 +120,19 @@ end
 
     # Two groups with the same share on every function: only the sum of their strengths can be found.
     two = three[:, 1:2]
-    same = pair_energies(h, V, two, two; corrected = onsite_pair_correction(V, 0.03 .* b).interaction).opposite
-    @test_logs (:warn, r"may be poorly determined") fit_onsite_pair_correction(h, V, two, two, weights; groups = [(up = [1], down = [1]), (up = [2], down = [2])],
+    same = _model_pairs(h, V, two, two; corrected = onsite_pair_correction(V, 0.03 .* b).interaction).opposite
+    @test_logs (:warn, r"may be poorly determined") match_mode = :any fit_onsite_pair_correction(h, V, two, two, weights; groups = [(up = [1], down = [1]), (up = [2], down = [2])],
         references = [same[1, 1], same[2, 2]], gausslets = 1:6, sites = ones(Int, 7), start = [0.03, 0.03])
 
     # Orbitals that were rounded in a file give the same energies as those that are orthonormal again.
     rounded = round.(down[:, 1:1]; digits = 6)
     @test abs(norm(rounded) - 1) > 1.0e-9
-    @test only(pair_energies(h, V, rounded, rounded).opposite) ≈ only(pair_energies(h, V, normalize(rounded), normalize(rounded)).opposite) atol = 1.0e-11
+    @test only(_model_pairs(h, V, rounded, rounded).opposite) ≈ only(_model_pairs(h, V, normalize(rounded), normalize(rounded)).opposite) atol = 1.0e-11
 
     # Two sites and two states of the pair that hardly mix. A strength of 1 makes `shift` of V_ii.
     exact(h, W, V, c) = eigmin(Symmetric(kron(h, I(2)) + kron(I(2), h) + Diagonal(vec(W)))) - 2 * dot(c, h, c) - dot(c .^ 2, V, c .^ 2)
     function two_sites(h, V, c, shift, target; start = 1.0)
-        weights = sqrt.(-onsite_shift(V, ones(2); gausslets = 1:2) ./ shift)
+        weights = 3 .* sqrt.(-onsite_shift(V, 3 .* ones(2); gausslets = 1:2) ./ shift)
         fit = fit_onsite_pair_correction(h, V, c, c, weights; gausslets = 1:2, groups = [(up = [1], down = [1])], references = [target], start = [start])
         return exact(h, fit.correction.interaction, V, c)
     end
@@ -144,6 +148,13 @@ end
     @test two_sites(h2, V2, c2, 0.04, target) ≈ target atol = 2.0e-8
     h2[1, 2] = h2[2, 1] = -1.0e-9
     @test_throws "not if they start from their Hartree–Fock orbitals" two_sites(h2, V2, c2, 0.04, exact(h2, V2, V2, c2))
+
+    # Two sites, and the exact energy of the pair. With h, V or one spin in another order the orbitals are no solution of Hartree-Fock.
+    h3, V3, c3 = [-2.48 -0.8; -0.8 -0.88], [1.0 0.4; 0.4 0.8], [2.0; 1.0;;] / sqrt(5)
+    @test only((@test_logs pair_energies(h3, V3, c3, c3)).opposite) ≈ exact(h3, V3, V3, c3) atol = 1.0e-10
+    for (V4, up4) in ((V3, reverse(c3; dims = 1)), (reverse(V3), c3))
+        @test_logs (:warn, r"not the Hartree–Fock orbitals of h and V") pair_energies(h3, V4, up4, c3)
+    end
 
     @test_throws "h must be symmetric" pair_energies(h + [i == 1 && j == 2 for i in 1:7, j in 1:7], V, down, down)
     @test_throws "corrected must be symmetric" pair_energies(h, V, down, down; corrected = V + [i == 1 && j == 2 for i in 1:7, j in 1:7])
@@ -259,6 +270,25 @@ end
     @test_throws "no orbital energies" match_hartree_fock(system, bare; energy = -7.98)
     @test_throws "has no energy" match_hartree_fock(system, bare)
     @test_throws "must be full" match_hartree_fock(system, li_atom; center_weights = [1, 0], shift = (0, 0, -distance / 2))
+
+    # Files that somebody has changed: without the nuclei, without one spin, or with the coefficients made orthonormal as if the Gaussians were.
+    rebuilt(packet; provenance = packet.provenance, alpha = packet.alpha, beta = packet.beta) = ExternalGTOOrbitalPacket(packet.probes, packet.S_GG, alpha; beta, provenance)
+    unknown = @test_logs (:warn, r"does not say for which nuclei") match_hartree_fock(system, rebuilt(lih; provenance = (;)); energy = -7.986061590719936)
+    known = @test_logs match_hartree_fock(system, rebuilt(lih))
+    @test unknown.one_body == known.one_body && known.energy == lih.provenance.external_cartesian_gto.energy
+    alone = (; center_weights = [1, 0], shift = (0, 0, -distance / 2))
+    @test_throws "2 + 1 electrons of the two spins, but it holds 2 + 0" match_hartree_fock(system, rebuilt(li; beta = nothing); alone...)
+    turned = ExternalGTOOrbitalSpinBlock(:restricted, Matrix(qr(lih.alpha.coefficients).Q), lih.alpha.occupations; lih.alpha.energies)
+    @test_throws "not orthonormal in the overlap matrix" match_hartree_fock(system, rebuilt(lih; alpha = turned))
+
+    # The shift holds for gausslets only. All functions, or V of another order, are no gausslets.
+    weights, gausslets = integral_weights(system), gausslet_range(system)
+    @test all(i -> 5 < weights[i]^2 * V[i, i]^3 < 20, gausslets)
+    @test_throws "do not fit together for a gausslet" onsite_shift(V, weights; gausslets = eachindex(weights))
+
+    # With a large cutoff nothing is left of the Gaussians of lithium.
+    @test_logs (:warn, r"no added Gaussian is left at nucleus 1") cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 3),
+        supplement = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1, cutoff = 0.05, below_cutoff = :drop))
 end
 
 @testset "One change of h for two spins that hardly differ" begin
@@ -278,7 +308,13 @@ end
     lih, li, li_atom, h_atom, h_minus = _pyscf_packet.(("lih", "li", "li_atom", "h_atom", "h_minus"))
     lithium = (; neutral = li_atom, reference = li, groups = [(up = [1], down = [1], others = (up = [2], down = Int[]))], references = [-0.042846977])
     hydrogen = (; neutral = h_atom, reference = h_minus, groups = [(up = [1], down = [1])], references = [-0.039821282])
-    result = atomic_pair_correction(system, [lithium, hydrogen])
+    result = @test_logs atomic_pair_correction(system, [lithium, hydrogen])
+    # The number of another atom in the table, against this atom's own one and a number that nobody knows.
+    check(packet, reference) = GaussletBases._check_references(packet, [reference])
+    @test_logs (:warn, r"pair energy of H-.*file with the pairs is of Li") check(li, -0.039821282)
+    @test_logs (:warn, r"pair energy of Li.*file with the pairs is of H-") check(h_minus, -0.042846977)
+    @test_logs (:warn, r"pair energy of Be") check(li, atomic_pair_energies("Be").valence)
+    @test_logs (check(li, -0.042847); check(li, -0.0415); check(h_minus, -0.03982))
 
     # Each strength gives the pair energy of its atom.
     V, weights, gausslets = system.hamiltonian.electron_electron_ida, integral_weights(system), gausslet_range(system)

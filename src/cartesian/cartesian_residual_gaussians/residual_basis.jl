@@ -624,6 +624,8 @@ function _build_residual_gaussian_basis(finalizer, base_dimension::Integer, X, S
     end
     isempty(owner_blocks) &&
         throw(ArgumentError("residual-Gaussian candidate metric has no retained directions"))
+    without = setdiff(candidate_owner_indices[candidate_keep], getproperty.(owner_blocks, :owner))
+    isempty(without) || @warn "With the cutoff $cutoff no added Gaussian is left at nucleus $(join(without, ", ")). The gausslets alone describe the electrons there"
     T_A0 = hcat((block.T_A for block in owner_blocks)...)
     T_G0 = Matrix{Float64}(-X * T_A0)
     T_G, T_A = finalizer(T_G0, T_A0, X, S_AA,

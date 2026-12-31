@@ -44,6 +44,22 @@ function _shell_occupations(system, neutral::ExternalGTOOrbitalPacket, place, sh
     end)
 end
 
+# A reference that is the number of another atom in the table, as when the lists for Li and H are exchanged. The fit would hide it in the strengths.
+function _check_references(packet, references)
+    identity = get(packet.provenance, :external_cartesian_gto, nothing)
+    isnothing(identity) && return
+    electrons = identity.nalpha + identity.nbeta
+    symbols = ["H-", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne"]
+    own = sum(identity.nuclear_charges) == 1 && electrons == 2 ? "H-" : 2 <= electrons <= 10 && sum(identity.nuclear_charges) == electrons ? symbols[electrons] : nothing
+    isnothing(own) && return
+    values(symbol) = (pairs = atomic_pair_energies(symbol); round.((pairs.core, pairs.valence); digits = 9))
+    close(reference, symbol) = any(value -> abs(reference - value) < 5.0e-6, values(symbol))
+    for reference in references, symbol in symbols
+        close(reference, own) || !close(reference, symbol) || @warn "The reference $reference Ha is a pair energy of $symbol, but the file with the pairs " *
+            "is of $own. `atomic_pair_energies(\"$own\")` gives (core, valence) = $(values(own))"
+    end
+end
+
 """
     atomic_pair_correction(system, atoms; sites = nothing)
 
@@ -57,6 +73,8 @@ result of [`cartesian_residual_gto_mwg_system`](@ref). `atoms` has one entry for
   field `shells`, one list for each group and in the order of `groups`: `shells = [[1], 2:5]` for a core and a valence shell. If a group has several orbitals of one spin, they must be the 2s and 2p orbitals in the order of
   their energies. The call makes hybrids of them ([`atomic_hybrids`](@ref)). In B, C, O and F the 2p orbitals of `reference` must lie along x, y and z. PySCF gives them
   so only if it is told to ([The atomic approximation](@ref)).
+
+A reference that belongs to another atom of [`atomic_pair_energies`](@ref) gives a warning, but still a result.
 
 The ion H⁻ needs many s functions down to very small exponents. With an ordinary set its strength comes out far too large.
 
@@ -76,6 +94,7 @@ function atomic_pair_correction(system::_CartesianResidualGTOMWGSystem, atoms; s
     length(atoms) == length(places) || throw(DimensionMismatch("there are $(length(places)) nuclei, but $(length(atoms)) atoms"))
     V, weights, gausslets = Matrix(system.hamiltonian.electron_electron_ida), integral_weights(system), gausslet_range(system)
     occupations = reduce(hcat, [_shell_occupations(system, atom.neutral, place, _shells(atom), atom.groups) for (atom, place) in zip(atoms, places)])
+    foreach(atom -> _check_references(atom.reference, atom.references), atoms)
     several = any(length(getfield(group, spin)) > 1 for atom in atoms for set in atom.groups for group in (set isa AbstractVector ? set : [set]) for spin in (:up, :down))
     positions = several ? position_matrices(system) : nothing
     fits = map(eachindex(atoms)) do a
