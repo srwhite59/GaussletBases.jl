@@ -21,7 +21,7 @@ orbital_index(channel_index, radial_index) = (channel_index - 1) * radial_dim + 
 
 channel_labels = [(channel.l, channel.m) for channel in ida.one_body.channels]
 
-# Positive-semidefinite trial spatial density built from two inspectable orbitals.
+# The density matrix of electrons with one spin: two orbitals that hold 0.9 and 0.4 of an electron. More than one has no room in an orbital.
 orbital1 = zeros(Float64, norbitals)
 orbital1[orbital_index(1, 1)] = sqrt(0.75)  # channel 1 = (0,0), first radial function
 orbital1[orbital_index(3, 1)] = sqrt(0.25)  # channel 3 = (1,0), first radial function
@@ -29,7 +29,7 @@ orbital1[orbital_index(3, 1)] = sqrt(0.25)  # channel 3 = (1,0), first radial fu
 orbital2 = zeros(Float64, norbitals)
 orbital2[orbital_index(4, 2)] = 1.0         # channel 4 = (1,1), second radial function
 
-density = 1.4 .* (orbital1 * orbital1') .+ 0.4 .* (orbital2 * orbital2')
+density = 0.9 .* (orbital1 * orbital1') .+ 0.4 .* (orbital2 * orbital2')
 
 direct = direct_matrix(ida, density)
 exchange = exchange_matrix(ida, density)
