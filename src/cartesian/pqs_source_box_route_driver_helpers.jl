@@ -589,11 +589,10 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
             C._push_block!(pqs, key, indices, states, coefficients, nextcol(pqs))
         end
         @timeg "rectangle WL realization" begin
-            strata = CartesianCPB.complete_shell_boundary_strata(CartesianCPB.cpb(outer), CartesianCPB.cpb(inner))
             coefficients = zeros(length(indices), n)
             col = 0
-            for cpb in strata.all_strata
-                rows, _, c = C._wl_boundary_stratum_block(cpb, shape, bundles)
+            for piece in C._wl_shell_boxes(outer, inner)
+                rows, _, c = C._wl_boundary_stratum_block(piece, outer, shape, bundles)
                 coefficients[searchsortedfirst.(Ref(indices), rows), col .+ Base.axes(c, 2)] .= c
                 col += size(c, 2)
             end

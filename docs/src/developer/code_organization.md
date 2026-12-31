@@ -30,7 +30,7 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 | `atomic` | 2 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
 | `angular` | 5 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
 | `ordinary` | 6 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, the Qiu–White basis for one atom on a full lattice | `ordinary_mapped_backends.jl` |
-| `cartesian` | 20 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
+| `cartesian` | 18 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
 
 Each folder inside `cartesian` is one module.
 
@@ -96,7 +96,7 @@ their Hamiltonians.
 | support | the lattice points on which a block has coefficients |
 | source box, source modes | the source region of a PQS shell and its full COMX contraction. PQS keeps the products that touch the surface |
 | doside | a 1D COMX contraction ("do a side"). It makes the side functions of White and Lindsey |
-| CPB | coordinate product box: one range of indices for each axis |
+| CPB in the file labels | coordinate product box, one range of lattice sites along each axis |
 | supplement | the Gaussians that you offer to the basis. The part that the gausslets lack becomes the residual Gaussians |
 | MWG | matched-width Gaussian of Qiu and White. It stands for a residual Gaussian in V |
 | injection, protected | a change of the basis so that it contains given functions exactly: harmonics up to `l_inject` (L\_inj), or Gaussians |

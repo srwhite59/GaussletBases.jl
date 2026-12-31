@@ -22,7 +22,7 @@ follows the code for one atom, two atoms and a row of atoms. For the method, rea
 
 In the code, *terminal* means final, *support* the sites of a block, *doside* a contraction, *source modes* the products
 in the full box of a shell, and *retained* kept. *Lowering* chooses a contraction for a region, and *realization* makes
-its matrix. A *stratum* is a face, an edge or a corner. A *CPB* (coordinate product box) is a box of sites.
+its matrix. A *stratum* is a face, an edge or a corner.
 
 ## Order of the steps
 
@@ -144,9 +144,10 @@ The same rule sets the numbers for x and y. They are normally n\_s, but the oute
 
 ## 8. A White–Lindsey shell
 
-White and Lindsey cut the same shell into 6 faces, 12 edges and 8 corners that share no sites. Each is its own block. A
-face gets (n\_s − 2)² products of two contractions, an edge n\_s − 2 functions, and a corner one. Along the bond of a
-shared shell, L − 2 replaces n\_s − 2. The pieces are orthonormal from the start. The regions, L and the numbers of
+White and Lindsey cut the same shell into 6 faces, 12 edges and 8 corners that share no sites. Each is its own block.
+The code lists them in this order (`_wl_shell_boxes`). A face gets (n\_s − 2)² products of two contractions, an edge
+n\_s − 2 functions, and a corner one. Along the bond of a shared shell, L − 2 replaces n\_s − 2. The pieces are
+orthonormal from the start. The regions, L and the numbers of
 functions are the same as for PQS (`_wl_boundary_stratum_block`, `white_lindsey_terminal_basis_realization.jl`).
 
 ## 9. The counts
