@@ -40,12 +40,10 @@ def large(symbol, highest=4):
 
 
 def save(name, folder, mol, energy, levels, orbitals, occupations, kind="Hartree-Fock energy"):
-    for ending in (".toml", ".f64"):                 # the two files that the exporter writes, from an earlier run
-        (folder / (name + ending)).unlink(missing_ok=True)
     with tempfile.TemporaryDirectory() as scratch:
         checkpoint = scratch + "/scf.chk"
         scf.chkfile.dump_scf(mol, checkpoint, energy, levels, orbitals, occupations)
-        subprocess.run([sys.executable, exporter, "--checkpoint", checkpoint, "--output", folder / (name + ".toml")], check=True)
+        subprocess.run([sys.executable, exporter, "--checkpoint", checkpoint, "--output", folder / (name + ".toml"), "--replace"], check=True)
     print(f"{name}: {kind} {energy:.8f} Ha", flush=True)
 
 
