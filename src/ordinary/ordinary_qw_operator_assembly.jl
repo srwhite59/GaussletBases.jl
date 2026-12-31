@@ -625,49 +625,17 @@ end
         timing = false,
     )
 
-Build the paper-faithful Qiu-White residual-Gaussian ordinary Cartesian
-reference Hamiltonian.
+The Hamiltonian of one atom at the origin, by [the method of Qiu and White](../algorithms/qiu_white_residual_gaussian_route.md). The basis holds all products of the functions of
+`basis` along x, y and z, and what the Gaussians of `gaussian_data` add to them. `gaussian_data` comes from [`legacy_s_gaussian_data`](@ref) or
+[`legacy_atomic_gaussian_supplement`](@ref), up to `lmax = 6`. The result has the fields `one_body_hamiltonian` for the nuclear charge `Z` and `interaction_matrix`.
 
-This path is intentionally separate from the current COMX/localized hybrid
-route. It:
+The full lattice is large: with 15 functions along each axis it has 3,375. [`cartesian_residual_gto_mwg_system`](@ref) needs far fewer and also takes molecules.
 
-- keeps the full 3D gausslet product basis fixed
-- orthogonalizes the added 3D Gaussian supplement against that full 3D space
-- builds the one-body matrices exactly in the raw gausslet-plus-GTO space
-- keeps the two-electron interaction in the same two-index integral-diagonal
-  approximation (IDA) representation used for the gausslet channel
-
-Allowed `interaction_treatment` values are:
-
-- `:ggt_nearest`
-- `:mwg`
-
-`gausslet_backend = :auto` resolves to `:pgdg_localized_experimental`; use
-`:numerical_reference` only when explicitly running the validation/debug
-quadrature backend.
-
-Set `timing = true` to print a TimeG phase tree for debugging the reference
-implementation. This is intentionally narrow and does not add timing noise to
-the broader library.
-
-This is a reference path for validating the Qiu-White formulation, not yet a
-claim that the ordinary branch is solver-ready.
-
-This path now uses the explicit atomic-centered 3D Cartesian shell route for
-all active atomic supplement content up to `lmax <= 6`, including pure `s`
-shells.
-
-`residual_keep_policy = :near_null_only` is now the canonical atomic
-supplement keep contract. It keeps orthogonalized residual directions with
-residual-overlap eigenvalue `> 1e-7`.
-
-`residual_keep_policy = :legacy_profile` remains accepted only as a
-compatibility alias for `:near_null_only`.
-
-After residual directions are selected, the retained residual block is
-explicitly stabilized back to overlap-orthonormality before any downstream
-center/width extraction or raw-to-final transforms are used. The atomic
-residual-center acceptance gate on that stabilized block is `1e-7`.
+- `interaction_treatment`: how V treats an added function. `:mwg` takes a Gaussian with the same center and the same width along x, y and z.
+  `:ggt_nearest` takes the V of the nearest gausslet.
+- `gausslet_backend`: `:auto` computes the integrals along one axis from Gaussians. `:numerical_reference` computes them on a grid, for checks.
+- `residual_keep_policy`: `:near_null_only` leaves out a combination of Gaussians if the lattice misses 1e-7 or less of it. `:legacy_profile` means the same.
+- `timing = true` prints how long each step takes.
 """
 function ordinary_cartesian_qiu_white_operators(
     basis::MappedUniformBasis,

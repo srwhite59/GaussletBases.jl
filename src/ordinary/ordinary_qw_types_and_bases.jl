@@ -1,12 +1,8 @@
 """
     OrdinaryCartesianOrbital3D
 
-One orbital index in the paper-faithful Qiu-White residual-Gaussian reference
-path.
-
-The object records whether the orbital is a Cartesian gausslet product orbital
-or a residual Gaussian together with the associated center and, for residual
-Gaussians, the matched widths used in the MWG diagnostics.
+One function of an [`OrdinaryCartesianOperators3D`](@ref): `kind` says whether it is a gausslet or an added Gaussian, and `x`, `y`, `z` are its center. For an added
+Gaussian `wx`, `wy`, `wz` are the widths that `:mwg` uses for V.
 """
 struct OrdinaryCartesianOrbital3D
     index::Int
@@ -57,12 +53,8 @@ end
 
 The Hamiltonian of one atom on a full lattice with residual Gaussians.
 
-This object keeps the final basis as the full 3D gausslet product basis plus
-orthonormalized 3D residual Gaussians. The one-body matrices are built exactly
-in the raw gausslet-plus-GTO space and transformed into the final basis when a
-residual supplement is present, while the two-electron interaction stays in the
-same two-index integral-diagonal approximation (IDA) representation used for
-the gausslet channel. `interaction_matrix` is V, [already divided by the integrals](@ref "Is V divided by the integrals?")
+The basis holds all products of the functions along x, y and z, and after them the added Gaussians, made orthonormal to them and to each other. `one_body_hamiltonian` is h.
+`interaction_matrix` is V, [already divided by the integrals](@ref "Is V divided by the integrals?")
 of the functions.
 """
 struct OrdinaryCartesianOperators3D{B,D}
