@@ -299,19 +299,19 @@ the most important orbitals, then transform V to them. CCSD(T) sees 160 orbitals
 | without the correction | 9.0 | 7.9 | 6.7 | 6.4 | 7.9 | 12.3 | 9.9 |
 | with the strengths from the atoms | −1.7 | −0.3 | 0.3 | 0.6 | 0.4 | −0.5 | 0.8 |
 
-The program matches the Hartree–Fock state at every distance, so all of this is the error of the correlation energy. The reference is the Hartree–Fock energy of the program plus the CCSD(T)
+The program matches the Hartree–Fock state at every distance, so none of this is an error of the Hartree–Fock energy from h and V. The corrected V also changes the energy of electrons that stay in their
+Hartree–Fock orbitals, and the totals include this change. The reference is the Hartree–Fock energy of the program plus the CCSD(T)
 correlation energy of all electrons in Gaussians. It is computed with cc-pCVTZ and cc-pCVQZ on Li and cc-pVTZ and cc-pVQZ on H, and extrapolated as `(64 E_QZ − 27 E_TZ) / 37`. At 3.015 bohr the
 reference is 0.07 mHa below the exact energy.
 
-Do not trust the point at 4.5 bohr. The strength of hydrogen is 14 there, against 4 to 12 at the other distances, and the correction sets `V_ii` to zero on functions that hold 0.6 of the 4 electrons.
-The small error is luck, and the call gives a warning. The strength is largest at 2.4 and 4.5 bohr, where the gausslets fit the molecule badly:
-[Hartree–Fock from h and V alone](@ref "Energies at several distances") is wrong by about 20 mHa there. So for a curve look at these numbers at every distance, and compute some of its points with
-a larger q as well.
+Do not trust the point at 4.5 bohr. The strength of hydrogen is 14 there, against 12 at 2.4 bohr and 4 to 8 at the other distances, and the correction sets `V_ii` to zero on functions that hold 0.6 of the 4 electrons.
+The small error is luck, and the call gives a warning. At 2.4 and 4.5 bohr the gausslets fit the molecule badly: [Hartree–Fock from h and V alone](@ref "Energies at several distances") is wrong
+by about 20 mHa there. So for a curve look at three numbers at every distance: the strengths, the electrons on the functions of `set_to_zero`, and `kept`. Compute some of the points with a larger q as well.
 
 ## Molecules with p electrons
 
-These are errors of the CCSD(T) energy in mHa for N₂ at 2.074 bohr, FH at 1.733 bohr and their atoms, with and without the strengths from the atoms. The atoms are computed in their own
-gausslets, with the same settings:
+These are errors of the CCSD(T) energy in mHa for N₂ at 2.074 bohr, FH at 1.733 bohr and their atoms, with and without the strengths from the atoms. The molecules come from `diatomic.py`. The atoms were
+computed separately, each in its own gausslets with the same settings, from unrestricted Hartree–Fock and with 170 to 180 orbitals in CCSD(T):
 
 | | q | functions | without | with |
 | :--- | :--- | :--- | :--- | :--- |
@@ -321,15 +321,14 @@ gausslets, with the same settings:
 | | 4 | 618 | 12.2 | 2.8 |
 | FH | 3 | 684 | 49.7 | 7.1 |
 | | 4 | 1,263 | 27.4 | 3.6 |
-| F | 3 | 236 | 90.1 | 15.6 |
+| F | 3 | 248 | 90.1 | 15.6 |
 | | 4 | 618 | 25.9 | 3.8 |
 
 The reference is again the Hartree–Fock energy of the program plus the CCSD(T) correlation energy of all electrons, now with cc-pCVQZ and cc-pCV5Z on N and F and cc-pVQZ and cc-pV5Z on H, extrapolated as
-`(125 E_5Z − 64 E_QZ) / 61`. It is uncertain by about 1 mHa.
+`(125 E_5Z − 64 E_QZ) / 61`. With the sets one size smaller it would be 0.8 to 1.5 mHa lower. So do not read anything into differences below 1 or 2 mHa.
 
-The energy of N₂ at q = 3 is right only because two errors cancel. The correction changes nothing between electrons with parallel spins, and their pairs have too little energy in a small basis: the sum
-for N is −33.8 mHa at q = 3, and −45.2 mHa is right. For opposite spins the strengths from the atoms are a little too large in the molecule: the sum of these pairs in N₂ is 9.5 mHa lower at q = 3 than at
-q = 4. The binding energies show it. They should be 363.7 mHa for N₂ and 227.7 mHa for FH, and these are their errors:
+The energy of N₂ at q = 3 is right within 1 mHa, but that of the atom is not. So the binding energy is wrong. This reference gives 363.7 mHa for N₂ and, with the exact −0.5 Ha of the H atom, 227.7 mHa for FH. These are the errors
+(a positive one means too much binding):
 
 | | q | without | with |
 | :--- | :--- | :--- | :--- |
@@ -338,7 +337,11 @@ q = 4. The binding energies show it. They should be 363.7 mHa for N₂ and 227.7
 | FH | 3 | 40.4 | 8.5 |
 | | 4 | −1.5 | 0.2 |
 
-So for binding energies with p electrons take q = 4 at least, and compare with q = 5.
+Accurate values from other work are about 364 mHa for N₂ and 226 mHa for FH. Against these, FH at q = 4 has too much binding by 2 mHa with the correction.
+
+The correction changes nothing between electrons with parallel spins, and their pairs recover too little energy in a small basis: the sum for the N atom is −33.8 mHa at q = 3 and should be −45.2 mHa. In
+N₂ the corrected sum for opposite spins is 9.5 mHa lower at q = 3 than at q = 4. This suggests that two errors cancel in the total energy of N₂, but the pairs alone cannot prove it. For binding energies
+of such molecules start with q = 4, and compare with q = 5.
 
 ## What to know before you use it
 
@@ -351,8 +354,9 @@ So for binding energies with p electrons take q = 4 at least, and compare with q
 - **It does not repair Hartree–Fock.** The error of h and V in the Hartree–Fock energy stays. In H₂ at q = 3 it happens to cancel the error of the pair, so the
   total energy is better without the correction.
 - **Two electrons must not stick together.** If the correction `λ_i b_i`, which is negative, is larger in size than `V_ii`, the repulsion would become an attraction. The library sets `V_ii` to zero there, and
-  `set_to_zero` lists these gausslets. For LiH and Be₂ near their usual distances they lie far from the nuclei, where there are almost no electrons. In N₂ at q = 3 they are 122 of 537
-  functions, but hold only 0.00005 of the 14 electrons. `diatomic.py` prints both numbers.
+  `set_to_zero` lists these gausslets. For LiH near its usual distance they lie far from the nuclei, where there are almost no electrons. In N₂ at q = 3 they are 122 of 537 functions, but
+  hold only 0.00005 of the 14 electrons. In Be₂ at q = 3 they hold 0.5 of the 8 electrons, so q = 3 is too small there. `diatomic.py` prints both numbers, and
+  [`atomic_pair_correction`](@ref) warns if the neutral atoms have 0.02 electrons or more on these functions. No warning does not mean that the energy is right.
 - **A right energy is not enough.** `kept` is the squared overlap of the uncorrected and the corrected pair, for the worst of the fitted pairs. A value close to 1 means that the
   correction only shifted the energy. For LiH at 3.015 bohr it is above 0.999, and at 4.5 bohr 0.995. In the atomic approximation the pairs are those of the atoms.
 - **The pair starts from Hartree–Fock.** [`pair_energies`](@ref) follows the two electrons from their Hartree–Fock orbitals to the lowest state that they reach from there. If some other
