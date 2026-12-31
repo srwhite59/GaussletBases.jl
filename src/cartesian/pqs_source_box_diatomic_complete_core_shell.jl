@@ -95,20 +95,7 @@ function _pqs_source_box_route_driver_terminal_topology_support_region_plan(
     parent,
     low_order_assembly,
 )
-    blocked(blocker) = (;
-        status = :blocked_terminal_topology_support_region_plan,
-        blocker,
-        authority = :terminal_lowering_contract_inventory,
-        support_order = Symbol[],
-        support_counts =
-            _pqs_source_box_route_driver_inventory_rows(Symbol[], Int[]),
-        counts_generated = false,
-        counts_source = :terminal_topology_support_region_plan_blocked,
-        coverage_complete = false,
-        duplicate_count = nothing,
-        missing_count = nothing,
-        outside_count = nothing,
-    )
+    blocked(blocker) = (; status = :blocked_terminal_topology_support_region_plan, blocker)
     isnothing(low_order_assembly) &&
         return blocked(:missing_low_order_assembly_terminal_topology)
     parent_axis_counts =
@@ -150,11 +137,6 @@ function _pqs_source_box_route_driver_terminal_topology_support_region_plan(
     support_order = Symbol[record.unit_key for record in records]
     length(unique(support_order)) == length(support_order) ||
         return blocked(:duplicate_terminal_support_unit_keys)
-    support_counts =
-        _pqs_source_box_route_driver_inventory_rows(
-            support_order,
-            (record.support_count for record in records),
-        )
     coverage =
         _pqs_source_box_route_driver_terminal_support_coverage(records, parent_dims)
     coverage.coverage_complete ||
@@ -170,31 +152,7 @@ function _pqs_source_box_route_driver_terminal_topology_support_region_plan(
         Any[record.bond_axis for record in records if !isnothing(record.bond_axis)],
     )
     length(bond_axes) <= 1 || return blocked(:inconsistent_terminal_bond_axes)
-    bond_axis = isempty(bond_axes) ? nothing : only(bond_axes)
-    return (;
-        status = :available_terminal_topology_support_region_plan,
-        blocker = nothing,
-        authority = :terminal_lowering_contract_inventory,
-        support_order,
-        support_counts,
-        terminal_support_order = support_order,
-        terminal_support_counts = support_counts,
-        terminal_support_records = records,
-        terminal_region_roles =
-            Symbol[record.terminal_region_role for record in records],
-        terminal_region_kinds =
-            Symbol[record.terminal_region_kind for record in records],
-        lowering_contract_kinds =
-            Symbol[record.lowering_contract_kind for record in records],
-        counts_generated = true,
-        counts_source = :terminal_lowering_contract_inventory,
-        coverage_complete = coverage.coverage_complete,
-        duplicate_count = coverage.duplicate_count,
-        missing_count = coverage.missing_count,
-        outside_count = coverage.outside_count,
-        parent_dims,
-        bond_axis,
-    )
+    return (; status = :available_terminal_topology_support_region_plan, terminal_support_records = records)
 end
 
 function _pqs_source_box_route_driver_terminal_retained_rule_record(
@@ -293,48 +251,13 @@ function _pqs_source_box_route_driver_terminal_transform_contracts_by_unit(
     return by_unit
 end
 
-function _pqs_source_box_route_driver_terminal_retained_rule_dimension_budget(records)
-    budget = NamedTuple[]
-    cumulative = 0
-    for record in records
-        retained_count = record.retained_count
-        if !isnothing(retained_count)
-            cumulative += retained_count
-        end
-        push!(
-            budget,
-            (;
-                order_index = record.order_index,
-                role = record.role,
-                lowering_contract_kind = record.lowering_contract_kind,
-                support_count = record.support_count,
-                retained_count,
-                transform_kind = record.transform_kind,
-                cumulative_retained_dimension = cumulative,
-                blocker = record.blocker,
-            ),
-        )
-    end
-    return budget, cumulative
-end
-
 function _pqs_source_box_route_driver_terminal_retained_rule_plan(
     parent,
     low_order_stage,
     retained_unit_plan,
     retained_unit_transform_contract_plan,
 )
-    blocked(blocker) = (;
-        status = :blocked_terminal_retained_rule_plan,
-        blocker,
-        authority = :cartesian_retained_unit_transform_contract_plan,
-        records = NamedTuple[],
-        dimension_budget = NamedTuple[],
-        retained_order = Symbol[],
-        retained_counts =
-            _pqs_source_box_route_driver_inventory_rows(Symbol[], Int[]),
-        total_retained_dimension = nothing,
-    )
+    blocked(blocker) = (; status = :blocked_terminal_retained_rule_plan, blocker)
     support_plan =
         _pqs_source_box_route_driver_terminal_topology_support_region_plan(
             parent,
@@ -406,37 +329,8 @@ function _pqs_source_box_route_driver_terminal_retained_rule_plan(
         end for (order_index, support_record) in pairs(support_records)
     ]
     blocked_records = [record for record in records if !isnothing(record.blocker)]
-    budget, total_retained_dimension =
-        _pqs_source_box_route_driver_terminal_retained_rule_dimension_budget(records)
-    retained_order = Symbol[record.support_record.unit_key for record in records]
-    retained_counts =
-        _pqs_source_box_route_driver_inventory_rows(
-            retained_order,
-            (record.retained_count for record in records),
-        )
-    isempty(blocked_records) ||
-        return (;
-            status = :blocked_terminal_retained_rule_plan,
-            blocker = first(blocked_records).blocker,
-            authority = :cartesian_retained_unit_transform_contract_plan,
-            records,
-            dimension_budget = budget,
-            retained_order,
-            retained_counts,
-            total_retained_dimension,
-            support_plan,
-        )
-    return (;
-        status = :available_terminal_retained_rule_plan,
-        blocker = nothing,
-        authority = :cartesian_retained_unit_transform_contract_plan,
-        records,
-        dimension_budget = budget,
-        retained_order,
-        retained_counts,
-        total_retained_dimension,
-        support_plan,
-    )
+    isempty(blocked_records) || return blocked(first(blocked_records).blocker)
+    return (; status = :available_terminal_retained_rule_plan, records, support_plan)
 end
 
 function _pqs_source_box_route_driver_axis_counts_tuple(axis_counts)

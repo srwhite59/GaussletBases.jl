@@ -165,9 +165,7 @@ Rules 26 to 33 of `AGENTS.md` come first. These habits make the code easy to rea
 
 ## Parts that nothing uses at present
 
-The calculation makes some records that no result reads. These include the records from
-`pqs_source_box_route_driver_skeletons.jl` and the mask from `ordinary/ordinary_pgdg_refinement_masks.jl`.
-Remove them together with the calls that make them.
+The mask from `ordinary/ordinary_pgdg_refinement_masks.jl` has no reader in the library.
 
 Search the programs outside the library before you remove any of these (rule 9). `represented_molecular_hartree.jl` also has no
 caller in the library, but it stays: its test is the only independent check of the fitted field of an atom.

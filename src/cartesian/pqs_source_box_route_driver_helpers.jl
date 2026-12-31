@@ -1,11 +1,3 @@
-# Private support for `bin/cartesian_ham_builder.jl`.
-#
-# Keep route bookkeeping here so the executable driver can stay human-facing:
-# editable defaults, overrides, visible stages, print, and save.
-
-
-# Small local utility helpers.
-
 function _pqs_route_driver_axis_counts(parent_axis_counts)
     isnothing(parent_axis_counts) && return nothing
     if hasproperty(parent_axis_counts, :x)
@@ -23,75 +15,6 @@ function _pqs_route_driver_axis_counts(parent_axis_counts)
         y = Int(parent_axis_counts[2]),
         z = Int(parent_axis_counts[3]),
     )
-end
-
-function _pqs_route_driver_axis_count_tuple(counts)
-    isnothing(counts) && return nothing
-    return (counts.x, counts.y, counts.z)
-end
-
-function _pqs_route_driver_parent_source_box(counts)
-    isnothing(counts) && return nothing
-    return (x = 1:counts.x, y = 1:counts.y, z = 1:counts.z)
-end
-
-struct _PQSRouteDriverInventoryRows
-    labels::Vector{Symbol}
-    values::Vector{Any}
-    index_by_label::Dict{Symbol,Int}
-end
-
-function _PQSRouteDriverInventoryRows(labels, values)
-    label_vector = Symbol[Symbol(label) for label in labels]
-    value_vector = Any[value for value in values]
-    length(label_vector) == length(value_vector) ||
-        throw(DimensionMismatch("inventory row label/value length mismatch"))
-    return _PQSRouteDriverInventoryRows(
-        label_vector,
-        value_vector,
-        Dict(label => index for (index, label) in pairs(label_vector)),
-    )
-end
-
-Base.keys(rows::_PQSRouteDriverInventoryRows) = rows.labels
-Base.length(rows::_PQSRouteDriverInventoryRows) = length(rows.labels)
-Base.propertynames(rows::_PQSRouteDriverInventoryRows, private::Bool = false) =
-    private ? (:labels, :values, :index_by_label) : copy(rows.labels)
-
-Base.hasproperty(rows::_PQSRouteDriverInventoryRows, label::Symbol) =
-    label in (:labels, :values, :index_by_label) || haskey(rows.index_by_label, label)
-
-function Base.getproperty(rows::_PQSRouteDriverInventoryRows, label::Symbol)
-    label in (:labels, :values, :index_by_label) && return getfield(rows, label)
-    index = get(rows.index_by_label, label, 0)
-    index > 0 || throw(ArgumentError("unknown route inventory label $(label)"))
-    return rows.values[index]
-end
-
-Base.getindex(rows::_PQSRouteDriverInventoryRows, label::Symbol) = getproperty(rows, label)
-
-_pqs_source_box_route_driver_inventory_rows(labels, values) =
-    _PQSRouteDriverInventoryRows(labels, values)
-
-_pqs_source_box_route_driver_unit_rows(retained_units, field) =
-    _pqs_source_box_route_driver_inventory_rows(
-        (unit.unit_key for unit in retained_units),
-        (getproperty(unit, field) for unit in retained_units),
-    )
-
-
-# Input checks and standard setup.
-
-function _pqs_source_box_route_driver_check_inputs(route_recipe)
-    route_recipe.route_family in (:pqs_source_box, :white_lindsey_low_order) || throw(
-        ArgumentError("route_family must be :pqs_source_box or :white_lindsey_low_order"),
-    )
-    route_recipe.pair_factor_normalization in (:density_normalized, :raw_weighted) || throw(
-        ArgumentError(
-            "pair_factor_normalization must be :density_normalized or :raw_weighted",
-        ),
-    )
-    return nothing
 end
 
 function _pqs_source_box_route_driver_positive_integer(value, name::Symbol)
@@ -588,199 +511,7 @@ function _pqs_source_box_route_driver_route_axis_counts(
     )
 end
 
-
-# Route facts, contracts, diagnostics, and report assembly.
-
-function _pqs_source_box_route_driver_shared_unit_fields()
-    return (
-        :unit_key,
-        :unit_role,
-        :retained_unit_kind,
-        :source_family,
-        :source_box,
-        :source_dimensions,
-        :source_dimension,
-        :retained_rule_kind,
-        :retained_rule_derivation,
-        :retained_range,
-        :retained_count,
-        :provenance_label,
-        :weight_semantics,
-    )
-end
-
-function _pqs_source_box_route_driver_pair_entry_fields()
-    return (
-        :pair_key,
-        :pair_family,
-        :pair_kind,
-        :source_box_algorithmic_path,
-        :fallback_oracle_path,
-        :transpose_policy,
-        :output_representation,
-    )
-end
-
-function _pqs_source_box_route_driver_check_record_fields(record, expected_fields, label)
-    actual_fields = Tuple(keys(record))
-    actual_fields == expected_fields || throw(
-        ArgumentError("$(label) fields $(actual_fields) do not match $(expected_fields)"),
-    )
-    return record
-end
-
-function _pqs_source_box_route_driver_unit_record(;
-    unit_key,
-    unit_role,
-    retained_unit_kind,
-    source_family,
-    source_box,
-    source_dimensions,
-    source_dimension = isnothing(source_dimensions) ? nothing : prod(source_dimensions),
-    retained_rule_kind,
-    retained_rule_derivation,
-    retained_range,
-    retained_count,
-    provenance_label,
-    weight_semantics,
-)
-    if !isnothing(source_dimensions) && !isnothing(source_dimension)
-        derived_source_dimension = prod(source_dimensions)
-        source_dimension == derived_source_dimension || throw(
-            ArgumentError("source_dimension $(source_dimension) does not match $(derived_source_dimension)"),
-        )
-    end
-
-    record = (;
-        unit_key,
-        unit_role,
-        retained_unit_kind,
-        source_family,
-        source_box,
-        source_dimensions,
-        source_dimension,
-        retained_rule_kind,
-        retained_rule_derivation,
-        retained_range,
-        retained_count,
-        provenance_label,
-        weight_semantics,
-    )
-    return _pqs_source_box_route_driver_check_record_fields(
-        record,
-        _pqs_source_box_route_driver_shared_unit_fields(),
-        :retained_unit,
-    )
-end
-
-function _pqs_source_box_route_driver_inventory_retained_dimension(retained_units)
-    isempty(retained_units) && return 0
-    any(unit -> isnothing(unit.retained_range), retained_units) && return nothing
-    return maximum(last(unit.retained_range) for unit in retained_units)
-end
-
-function _pqs_source_box_route_driver_unit_inventory(retained_units)
-    expected_fields = _pqs_source_box_route_driver_shared_unit_fields()
-    for unit in retained_units
-        _pqs_source_box_route_driver_check_record_fields(
-            unit,
-            expected_fields,
-            :retained_unit,
-        )
-    end
-
-    return (;
-        retained_units,
-        source_boxes =
-            _pqs_source_box_route_driver_unit_rows(retained_units, :source_box),
-        source_dimensions =
-            _pqs_source_box_route_driver_unit_rows(retained_units, :source_dimensions),
-        retained_counts =
-            _pqs_source_box_route_driver_unit_rows(retained_units, :retained_count),
-        ranges =
-            _pqs_source_box_route_driver_unit_rows(retained_units, :retained_range),
-        retained_dimension =
-            _pqs_source_box_route_driver_inventory_retained_dimension(retained_units),
-    )
-end
-
-function _pqs_source_box_route_driver_pair_inventory(
-    pair_entries;
-    expected_families = nothing,
-)
-    expected_fields = _pqs_source_box_route_driver_pair_entry_fields()
-    for entry in pair_entries
-        _pqs_source_box_route_driver_check_record_fields(
-            entry,
-            expected_fields,
-            :pair_entry,
-        )
-    end
-    families = isnothing(expected_families) ?
-        Symbol[family for family in unique(entry.pair_family for entry in pair_entries)] :
-        Symbol[Symbol(family) for family in expected_families]
-    pair_family_counts = _pqs_source_box_route_driver_inventory_rows(
-        families,
-        (count(entry -> entry.pair_family == family, pair_entries) for family in families),
-    )
-    return (; pair_entries, pair_family_counts)
-end
-
-# High-level driver facade.
-
-function cartesian_system(system_inputs)
-    return system_inputs
-end
-
-function cartesian_recipe(route_inputs)
-    if hasproperty(route_inputs, :source_box) &&
-       hasproperty(route_inputs, :white_lindsey)
-        route_recipe = route_inputs
-    else
-        run_h1 = get(route_inputs, :run_h1, true)
-        run_h1_j = get(route_inputs, :run_h1_j, false)
-        private_rhf_inputs =
-            get(route_inputs, :private_rhf_inputs, (; run_private_rhf = false))
-        run_private_rhf = get(private_rhf_inputs, :run_private_rhf, false)
-        run_final_basis = get(route_inputs, :run_final_basis, nothing)
-        source_box_recipe = route_inputs.route_family == :pqs_source_box ? (;
-            route_shape = route_inputs.route_shape,
-            product_body_rule = route_inputs.product_body_rule,
-            pqs_retained_rule = route_inputs.pqs_retained_rule,
-            product_retained_rule = route_inputs.product_retained_rule) : nothing
-        white_lindsey_recipe = route_inputs.route_family == :white_lindsey_low_order ? (;
-            route_shape = route_inputs.white_lindsey_route_shape,
-            mapping_rule = route_inputs.white_lindsey_mapping_rule,
-            nesting_rule = route_inputs.white_lindsey_nesting_rule,
-            retained_rule = route_inputs.white_lindsey_retained_rule,
-            operator_rule = route_inputs.white_lindsey_operator_rule) : nothing
-        route_recipe = (;
-            route_family = route_inputs.route_family,
-            route_kind = route_inputs.route_kind,
-            terms = route_inputs.terms,
-            pair_factor_normalization = route_inputs.pair_factor_normalization,
-            source_box = source_box_recipe,
-            white_lindsey = white_lindsey_recipe,
-            supplement_policy = get(route_inputs, :supplement_policy, nothing),
-            supplement_basis = get(route_inputs, :supplement_basis, nothing),
-            supplement_lmax = get(route_inputs, :supplement_lmax, nothing),
-            supplement_uncontracted =
-                get(route_inputs, :supplement_uncontracted, nothing),
-            run_final_basis =
-                isnothing(run_final_basis) ?
-                (run_h1 || run_h1_j || run_private_rhf) :
-                run_final_basis,
-            run_h1,
-            run_h1_j,
-            private_rhf_inputs,
-        )
-    end
-
-    _pqs_source_box_route_driver_check_inputs(route_recipe)
-    return route_recipe
-end
-
-function cartesian_parent(system, spacing_inputs, parent_inputs, recipe)
+function cartesian_parent(system, spacing_inputs, parent_inputs)
     standard_setup =
         _pqs_source_box_route_driver_standard_setup(system, spacing_inputs)
     center_table = _cartesian_parent_center_table(system, standard_setup)
@@ -836,10 +567,10 @@ function _pqs_source_box_route_driver_terminal_nuclear_positions(parent)
     )
 end
 
-function _pqs_source_box_route_driver_shell_stage_terminal_shellification(
-    parent,
-    recipe,
-)
+function cartesian_shells(parent, route_family)
+    if parent.system_classification === :one_center && route_family === :pqs_source_box
+        parent.standard_setup.q >= 2 || throw(ArgumentError("PQS source-box route skeleton requires q >= 2"))
+    end
     parent_axes = _pqs_source_box_route_driver_terminal_parent_axes(parent)
     nuclear_positions =
         _pqs_source_box_route_driver_terminal_nuclear_positions(parent)
@@ -856,98 +587,8 @@ function _pqs_source_box_route_driver_shell_stage_terminal_shellification(
             outer_by_layer = get(parent.spacing_inputs, :outer_by_layer, false),
         )
     plan = CartesianShellification.shellify(parent_axes, nuclear_positions, policy)
-    scaffold = CartesianShellification.scaffold(
-        plan;
-        route_family = recipe.route_family,
-    )
-    return (;
-        status = :available_terminal_cartesian_shellification_geometry,
-        policy,
-        plan,
-        raw_plan = CartesianShellification.raw_plan(plan),
-        scaffold,
-        region_count = scaffold.region_count,
-        ordered_region_roles = scaffold.ordered_region_roles,
-        spatial_policy_order = scaffold.spatial_policy_order,
-        coverage_complete = scaffold.coverage.coverage_complete,
-        central_midpoint_slab_count = scaffold.central_midpoint_slab_count,
-    )
-end
-
-function _pqs_source_box_route_driver_shell_stage_low_order_shellization(
-    parent,
-    recipe;
-)
-    uses_terminal_shellification =
-        (
-            recipe.route_family == :white_lindsey_low_order &&
-            parent.system_classification in (:one_center, :bond_aligned_diatomic)
-        ) ||
-        (
-            recipe.route_family == :pqs_source_box &&
-            parent.system_classification in (:one_center, :bond_aligned_diatomic)
-        )
-    uses_terminal_shellification ||
-        return nothing
-
-    terminal = _pqs_source_box_route_driver_shell_stage_terminal_shellification(parent, recipe)
-    return (;
-        status = terminal.status,
-        route_family = recipe.route_family,
-        shellification_kind = :terminal_cartesian_shellification_geometry,
-        terminal_shellification = terminal,
-        shellification_plan = terminal.plan,
-        raw_shellification_plan = terminal.raw_plan,
-        shellification_scaffold = terminal.scaffold,
-        region_count = terminal.region_count,
-        ordered_region_roles = terminal.ordered_region_roles,
-        spatial_policy_order = terminal.spatial_policy_order,
-        coverage_complete = terminal.coverage_complete,
-        central_midpoint_slab_count = terminal.central_midpoint_slab_count,
-    )
-end
-
-function cartesian_shells(
-    parent,
-    spacing_inputs,
-    recipe;
-)
-    route_skeleton =
-        _pqs_source_box_route_driver_route_skeleton(
-            parent.axis_counts, spacing_inputs, recipe)
-    shellification =
-        _pqs_source_box_route_driver_shell_stage_low_order_shellization(
-            parent,
-            recipe;
-        )
-    retained_units = collect(route_skeleton.retained_units)
-    pair_entries = collect(route_skeleton.pair_entries)
-
-    return (;
-        spacing_inputs,
-        route_family = route_skeleton.route_family,
-        route_kind = get(route_skeleton, :route_kind, recipe.route_kind),
-        shellification_status =
-            isnothing(shellification) ?
-            :not_requested :
-            shellification.status,
-        shellification_plan =
-            isnothing(shellification) ?
-            nothing :
-            shellification.shellification_plan,
-        shellification_scaffold =
-            isnothing(shellification) ?
-            nothing :
-            shellification.shellification_scaffold,
-        shellification_kind =
-            isnothing(shellification) ?
-            nothing :
-            shellification.shellification_kind,
-        route_shape = route_skeleton.route_shape,
-        retained_units,
-        pair_entries,
-        pair_family_counts = route_skeleton.pair_family_counts,
-    )
+    scaffold = CartesianShellification.scaffold(plan; route_family)
+    return (; shellification_plan = plan, shellification_scaffold = scaffold, route_family)
 end
 
 function _pqs_source_box_route_driver_terminal_lowering_family(route_family)
@@ -1593,8 +1234,7 @@ end
 function _pqs_source_box_route_driver_unit_stage_low_order_summary(
     parent, shells; source_mode_overrides = ())
     shellification_plan = get(shells, :shellification_plan, nothing)
-    shellification_scaffold = get(shells, :shellification_scaffold, nothing)
-    shellification_kind = get(shells, :shellification_kind, nothing)
+    shellification_scaffold = shells.shellification_scaffold
     (isnothing(shellification_plan) || isnothing(shellification_scaffold)) &&
         return nothing
 
@@ -1610,7 +1250,7 @@ function _pqs_source_box_route_driver_unit_stage_low_order_summary(
             parent,
             shellification_plan,
             route_lowering_family,
-            shells.spacing_inputs.q,
+            parent.standard_setup.q,
             source_mode_overrides,
         )
     lowering_contract_inventory =
@@ -1632,41 +1272,15 @@ function _pqs_source_box_route_driver_unit_stage_low_order_summary(
     end
 
     return (;
-        shellification_kind,
         lowering_contract_inventory,
         retained_unit_plan,
     )
 end
 
-function cartesian_units(parent, shells, recipe; source_mode_overrides = ())
-    low_order_units =
-        _pqs_source_box_route_driver_unit_stage_low_order_summary(
-            parent, shells; source_mode_overrides)
-    retained_units = shells.retained_units
-    pair_entries = shells.pair_entries
-    unit_inventory = _pqs_source_box_route_driver_unit_inventory(retained_units)
-    pair_inventory =
-        _pqs_source_box_route_driver_pair_inventory(
-            pair_entries;
-            expected_families = keys(shells.pair_family_counts),
-        )
-
-    return (;
-        parent,
-        route_family = recipe.route_family,
-        route_kind = recipe.route_kind,
-        shellification_status =
-            get(shells, :shellification_status, :not_requested),
-        low_order_units,
-        shellification_kind = shells.shellification_kind,
-        route_shape = shells.route_shape,
-        retained_units,
-        retained_counts = unit_inventory.retained_counts,
-        ranges = unit_inventory.ranges,
-        retained_dimension = unit_inventory.retained_dimension,
-        pair_entries,
-        pair_family_counts = pair_inventory.pair_family_counts,
-    )
+function cartesian_units(parent, shells; source_mode_overrides = ())
+    low_order_units = _pqs_source_box_route_driver_unit_stage_low_order_summary(
+        parent, shells; source_mode_overrides)
+    return (; parent, low_order_units, shells.route_family)
 end
 
 function _pqs_source_box_route_driver_transform_stage_low_order_summary(units)
@@ -1696,13 +1310,12 @@ end
 function _pqs_source_box_route_driver_terminal_basis_realization(
     units,
     low_order_transforms,
-    recipe,
 )
     isnothing(low_order_transforms) && return nothing
     contract_plan = low_order_transforms.retained_unit_transform_contract_plan
     contracts =
         CartesianRetainedUnitTransformContracts.transform_contracts(contract_plan)
-    if recipe.route_family === :pqs_source_box
+    if units.route_family === :pqs_source_box
         plan = low_order_transforms.terminal_retained_rule_plan
         plan.status === :available_terminal_retained_rule_plan ||
             throw(ArgumentError("the basis cannot be built: $(plan.blocker)"))
@@ -1712,7 +1325,7 @@ function _pqs_source_box_route_driver_terminal_basis_realization(
             contracts,
             units.parent.parent_axis_bundle_object,
         )
-    elseif recipe.route_family === :white_lindsey_low_order
+    elseif units.route_family === :white_lindsey_low_order
         retained_units =
             CartesianRetainedUnits.units(contract_plan.retained_unit_plan)
         return CartesianFinalBasisRealization.white_lindsey_terminal_basis_realization(
@@ -1724,42 +1337,11 @@ function _pqs_source_box_route_driver_terminal_basis_realization(
     return nothing
 end
 
-function cartesian_transforms(units, recipe)
-    retained_units = units.retained_units
-    low_order_transforms =
-        _pqs_source_box_route_driver_transform_stage_low_order_summary(units)
-    terminal_basis_realization =
-        _pqs_source_box_route_driver_terminal_basis_realization(
-            units,
-            low_order_transforms,
-            recipe,
-        )
-    return (;
-        route_family = recipe.route_family,
-        route_kind = recipe.route_kind,
-        retained_units,
-        shellification_status =
-            get(units, :shellification_status, :not_requested),
-        low_order_transforms,
-        terminal_retained_rule_plan =
-            isnothing(low_order_transforms) ?
-            nothing :
-            low_order_transforms.terminal_retained_rule_plan,
-        retained_unit_transform_contract_plan =
-            isnothing(low_order_transforms) ?
-            nothing :
-            low_order_transforms.retained_unit_transform_contract_plan,
-        terminal_basis_realization,
-        shellification_kind = units.shellification_kind,
-        pair_entries = units.pair_entries,
-        pair_family_counts = units.pair_family_counts,
-        retained_counts =
-            _pqs_source_box_route_driver_unit_rows(retained_units, :retained_count),
-        ranges =
-            _pqs_source_box_route_driver_unit_rows(retained_units, :retained_range),
-        retained_dimension =
-            _pqs_source_box_route_driver_inventory_retained_dimension(retained_units),
-    )
+function cartesian_transforms(units)
+    low_order_transforms = _pqs_source_box_route_driver_transform_stage_low_order_summary(units)
+    terminal_basis_realization = _pqs_source_box_route_driver_terminal_basis_realization(
+        units, low_order_transforms)
+    return (; units.route_family, low_order_transforms, terminal_basis_realization)
 end
 
 function _collinear_terminal_basis(axes, bundles, z, core_side, nref, outer_count, scale; q=nothing)

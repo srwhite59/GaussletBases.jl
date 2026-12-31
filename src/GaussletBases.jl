@@ -677,7 +677,6 @@ using .CartesianReferenceDensity: ExactRepresentedHartreeField,
                                   screened_hartree_consistency_error,
                                   screened_hartree_field_kind
 include("cartesian/pqs_source_box_diatomic_complete_core_shell.jl")
-include("cartesian/pqs_source_box_route_driver_skeletons.jl")
 include("ordinary/ordinary_qw_residuals.jl")
 include("ordinary/ordinary_qw_raw_blocks.jl")
 include("ordinary/ordinary_qw_operator_assembly.jl")

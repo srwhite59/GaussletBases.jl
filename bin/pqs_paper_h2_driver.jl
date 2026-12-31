@@ -124,17 +124,18 @@ end
 function run_method(nesting)
     q = nesting === :pqs ? 5 : 3
     built = @timed begin
-        system_stage = GB.cartesian_system((; atom_symbols = (:H, :H), nuclear_charges = (1.0, 1.0),
+        system_stage = (; atom_symbols = (:H, :H), nuclear_charges = (1.0, 1.0),
             atom_locations = Tuple(nuclei), nup = 1, ndn = system === :h2 ? 1 : 0, bond_axis = :z, bond_length = R,
-            radius = R / 2 + padding, parent_axis_counts = nothing, map_backend = :pgdg_localized_experimental))
-        recipe = GB.cartesian_recipe(GB._cartesian_base_route(:h2, nesting))
+            radius = R / 2 + padding, parent_axis_counts = nothing, map_backend = :pgdg_localized_experimental)
+        family = nesting === :pqs ? :pqs_source_box : :white_lindsey_low_order
         spacing = (; q, n_s = 5, reference_spacing = 1.0, tail_spacing,
             q_to_core_spacing_rule = :standard_pqs_ns_equals_q, core_spacing = 0.30, s_factor = 1.0,
             xmax_parallel = R / 2 + padding, xmax_transverse = padding)
         parent_inputs = (; parent_axis_bundle_backend = :pgdg_localized_experimental, parent_axis_family = :G10, coulomb_expansion = expansion)
-        parent = GB.cartesian_parent(system_stage, spacing, parent_inputs, recipe)
-        shells = GB.cartesian_shells(parent, spacing, recipe); units = GB.cartesian_units(parent, shells, recipe)
-        transforms = GB.cartesian_transforms(units, recipe)
+        parent = GB.cartesian_parent(system_stage, spacing, parent_inputs)
+        shells = GB.cartesian_shells(parent, family)
+        units = GB.cartesian_units(parent, shells)
+        transforms = GB.cartesian_transforms(units)
         setup = parent.standard_setup
         due_input = (; kind = :h2, nesting, source_span = :ordinary, symbols = ["H", "H"],
             charges = [1.0, 1.0], nup = 1, ndn = system === :h2 ? 1 : 0, locations = nuclei, radius = nothing,

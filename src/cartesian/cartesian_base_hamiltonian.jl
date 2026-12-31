@@ -235,29 +235,6 @@ function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
         keep_within = _cartesian_base_get_positive(basis, :keep_within, nothing)))
 end
 
-function _cartesian_base_route(kind, nesting)
-    route_shape = kind === :h ? (:pqs_left, :product, :pqs_right) :
-        (:atom_contact_core, :shared_shell_1, :shared_shell_2)
-    route_kind = kind === :h ? :one_center_fixed_q_complete_core_shell :
-        :bond_aligned_diatomic_independent_pqs_source_box_core_shell
-    common = (; route_kind, terms = (:overlap,),
-        pair_factor_normalization = :density_normalized, supplement_policy = nothing,
-        run_final_basis = false, run_h1 = false, run_h1_j = false)
-    nesting === :pqs && return merge(common, (;
-        route_family = :pqs_source_box, route_shape,
-        product_body_rule = :centered_single_z_slab,
-        pqs_retained_rule = :boundary_comx_product_mode_selection,
-        product_retained_rule = :product_doside_retained_unit))
-    nesting === :wl && return merge(common, (;
-        route_family = :white_lindsey_low_order,
-        white_lindsey_route_shape = (:standard_cartesian_units, :low_order_comx_coarsening),
-        white_lindsey_mapping_rule = :standard_unit_backbone_mapping_family,
-        white_lindsey_nesting_rule = :unit_box_low_order_comx_coarsening,
-        white_lindsey_retained_rule = :low_order_unit_comx_retained_basis,
-        white_lindsey_operator_rule = :low_order_unit_operator_blocks))
-    throw(ArgumentError("basis.nesting must be :pqs or :wl"))
-end
-
 function _cartesian_base_direct_core_side(ns)
     side = isodd(ns) ? ns : ns + 1
     side > 0 || throw(ArgumentError("derived public ns must be positive"))
@@ -309,12 +286,11 @@ function _cartesian_base_stages(input, coulomb_expansion::CoulombGaussianExpansi
             radius = max(input.xmax_parallel, input.xmax_transverse),
             parent_axis_counts = nothing, map_backend = :pgdg_localized_experimental)
     end
-    system = cartesian_system(system_inputs)
-    recipe = cartesian_recipe(_cartesian_base_route(input.kind, input.nesting))
-    parent = cartesian_parent(system, spacing_inputs, parent_inputs, recipe)
-    shells = cartesian_shells(parent, spacing_inputs, recipe)
-    units = cartesian_units(parent, shells, recipe; source_mode_overrides)
-    transforms = cartesian_transforms(units, recipe)
+    parent = cartesian_parent(system_inputs, spacing_inputs, parent_inputs)
+    family = input.nesting === :pqs ? :pqs_source_box : :white_lindsey_low_order
+    shells = cartesian_shells(parent, family)
+    units = cartesian_units(parent, shells; source_mode_overrides)
+    transforms = cartesian_transforms(units)
     return parent, transforms
 end
 
