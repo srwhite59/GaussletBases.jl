@@ -3,6 +3,8 @@
 They need PySCF, h5py, basis-set-exchange, and Julia with the packages of this folder installed. The variable JULIA can name another command for Julia.
 The energies come from the manual, page "The on-site pair correction".
 """
+import importlib.util
+import json
 import os
 import shlex
 import subprocess
@@ -10,13 +12,35 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import numpy
 from pyscf import gto, scf
 
 root = Path(__file__).resolve().parents[1]
 exporter = root / "bin" / "export_pyscf_cartesian_gto.py"
 diatomic = root / "examples" / "pair_correction" / "diatomic.py"
 julia = os.environ.get("JULIA", "julia")
+points = numpy.array([[0.3, -0.2, 0.5], [-0.7, 0.4, 0.1], [0.2, 0.9, -0.6], [1.1, 0.5, 0.8]])
+
+# Prints what is in the files: the nuclei, the electrons, the energy, and for each spin the occupations, the orbital energies and the orbitals at `points`.
+# It computes the orbitals from the Gaussians as docs/src/developer/notes/file_formats.md describes them.
+read_files = """
+using GaussletBases
+points = [%s]
+norm1(l, a) = (2a / pi)^(1 / 4) * (4a)^(l / 2) / sqrt(prod(1:2:2l-1; init = 1))
+function value(gaussian, r)
+    d = r .- gaussian.center
+    sum(c * prod(norm1.(gaussian.angular_powers, a)) * exp(-a * sum(abs2, d)) for (a, c) in zip(gaussian.exponents, gaussian.coefficients)) * prod(d .^ gaussian.angular_powers)
+end
+for path in ARGS
+    packet = read_external_cartesian_gto_packet(path)
+    file = packet.provenance.external_cartesian_gto
+    at_points = [value(gaussian, r) for r in points, gaussian in packet.probes.orbitals]
+    spins = [[spin.occupations, spin.energies, vec(permutedims(at_points * spin.coefficients))] for spin in (packet.alpha, packet.beta) if !isnothing(spin)]
+    println("read ", (splitext(basename(path))[1], file.electron_count, file.energy, spins))
+end
+""" % ", ".join(f"({x}, {y}, {z})" for x, y, z in points)
 
 
 def run(*command, ok=True):
@@ -47,26 +71,35 @@ class Exporter(WithFolder):
         return {path.name: path.read_bytes() for path in self.folder.iterdir() if path.suffix != ".chk"}
 
     def test_julia_reads_every_kind(self):
-        """The reader in Julia computes all overlaps of the Gaussians itself and compares them, and the orthogonality of the orbitals."""
-        expected = []
+        """Julia finds the orbitals that PySCF had, in molecules along no axis. The reader itself also compares all overlaps of the Gaussians."""
+        expected = {}
+        water = "O 0.1 0.2 -0.1; H 1.5 1.1 0.4; H -1.1 1.4 -0.9"
         for name, method, molecule in [
-            ("rhf", scf.RHF, dict(atom="F 0 0 -0.9; H 0 0 0.8", basis="cc-pvtz")),
-            ("cartesian", scf.RHF, dict(atom="F 0 0 -0.9; H 0 0 0.8", basis="cc-pvdz", cart=True)),
-            ("uhf", scf.UHF, dict(atom="N 0.1 0.2 0.3", basis="cc-pvtz", spin=3)),
-            ("restricted_open", scf.ROHF, dict(atom="Li 0 0 0.5", basis="cc-pvtz", spin=1)),
+            ("rhf", scf.RHF, dict(atom=water, basis="cc-pvtz")),
+            ("cartesian", scf.RHF, dict(atom=water, basis="cc-pvdz", cart=True)),
+            ("uhf", scf.UHF, dict(atom="N 0.1 0.2 0.3; H 1.2 -0.9 1.4", basis="cc-pvtz", spin=2)),
+            ("restricted_open", scf.ROHF, dict(atom="O 0.1 0.2 0.3; H 1.2 -0.9 1.4", basis="cc-pvtz", spin=1)),
             ("alpha_only", scf.UHF, dict(atom="H 0 0 0", basis="cc-pvdz", spin=1)),
         ]:
             field = self.calculate(method, **molecule)
             self.export(name=name)
-            expected.append((name, field.mol.nelectron, field.e_tot))
-        script = """using GaussletBases
-            for path in ARGS
-                file = read_external_cartesian_gto_packet(path).provenance.external_cartesian_gto
-                println("read ", splitext(basename(path))[1], " ", file.electron_count, " ", file.energy)
-            end"""
-        output = run(*shlex.split(julia), "--startup-file=no", "-e", script, *[self.folder / f"{name}.toml" for name, *_ in expected])
-        read = [line.split()[1:] for line in output.splitlines() if line.startswith("read ")]
-        self.assertEqual([(name, int(count), float(energy)) for name, count, energy in read], expected)
+            values, spins = field.mol.eval_gto("GTOval", points), []
+            unrestricted = method is scf.UHF
+            for occupations, energies, orbitals in zip(field.mo_occ, field.mo_energy, field.mo_coeff) if unrestricted else [(field.mo_occ, field.mo_energy, field.mo_coeff)]:
+                occupied = occupations > 0
+                if occupied.any():
+                    spins.append([occupations[occupied], energies[occupied], (values @ orbitals[:, occupied]).ravel()])
+            expected[name] = (field.mol.nelectron, field.e_tot, spins)
+        output = run(*shlex.split(julia), "--startup-file=no", "-e", read_files, *[self.folder / f"{name}.toml" for name in expected])
+        read = [json.loads("[" + line[6:-1] + "]") for line in output.splitlines() if line.startswith("read ")]
+        self.assertEqual([name for name, *_ in read], list(expected))
+        for name, count, energy, spins in read:
+            with self.subTest(name):
+                self.assertEqual((count, energy), expected[name][:2])
+                self.assertEqual(len(spins), len(expected[name][2]))
+                for ours, theirs in zip(spins, expected[name][2]):
+                    for a, b in zip(ours, theirs):
+                        numpy.testing.assert_allclose(a, b, rtol=0, atol=1e-10)
 
     def test_old_files(self):
         """Files of an earlier export stay, also after a failed one, unless --replace is given."""
@@ -80,6 +113,15 @@ class Exporter(WithFolder):
         self.assertIn("pseudopotential", self.export("--replace", ok=False))
         self.assertEqual(self.files(), old)
         self.calculate(scf.RHF, atom="He 0 0 0", basis="cc-pvtz")
+        self.assertIn("overwrite the checkpoint", run(sys.executable, exporter, "--checkpoint", self.folder / "out.f64", "--output", self.folder / "out.toml",
+                                                      "--replace", ok=False))
+        spec = importlib.util.spec_from_file_location("exporter", exporter)
+        program = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(program)
+        arguments = [str(exporter), "--checkpoint", str(self.folder / "scf.chk"), "--output", str(self.folder / "out.toml"), "--replace"]
+        with mock.patch.object(sys, "argv", arguments), mock.patch.object(program, "write_manifest", side_effect=OSError("the disk is full")):
+            self.assertRaises(OSError, program.main)
+        self.assertEqual(self.files(), old)
         self.export("--replace")
         new = self.files()
         self.assertEqual(sorted(new), sorted(old))

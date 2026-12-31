@@ -234,7 +234,11 @@ def main():
     if args.output.suffix != ".toml":
         raise ValueError("output must have .toml extension")
     payload_path = args.output.with_suffix(".f64")
-    if not args.replace and (args.output.exists() or payload_path.exists()):
+    if args.checkpoint.resolve() in (args.output.resolve(), payload_path.resolve()):
+        raise ValueError("the output would overwrite the checkpoint")
+    if args.output.is_dir() or payload_path.is_dir():
+        raise IsADirectoryError(f"{args.output} or {payload_path} is a folder")
+    if not args.replace and (os.path.lexists(args.output) or os.path.lexists(payload_path)):
         raise FileExistsError(f"{args.output} or {payload_path} exists already; --replace replaces both")
     mol, state_kind, source_blocks, total = checkpoint_state(args.checkpoint)
     source_kind = "cartesian" if mol.cart else "spherical"
