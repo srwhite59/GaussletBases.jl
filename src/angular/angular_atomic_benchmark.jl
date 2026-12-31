@@ -739,15 +739,8 @@ function atomic_interaction(
     angular_assembly::AtomicShellLocalInjectedAngularAssembly;
     interaction_lmax::Union{Symbol,Integer} = :auto,
 )
-    _require_a_shell_for_each_radial_function(radial_operators, angular_assembly)
-    return first(_assemble_atomic_injected_angular_interaction_with_plan(radial_operators, angular_assembly; interaction_lmax))
-end
-
-function _require_a_shell_for_each_radial_function(radial_operators, angular_assembly)
-    functions, shells = size(radial_operators.overlap, 1), length(angular_assembly.shells)
-    functions == shells ||
-        throw(ArgumentError("there are $functions radial functions but $shells angular bases, and each radial function needs one"))
     _check_shell_radii(radial_operators.shell_centers_r, angular_assembly)
+    return first(_assemble_atomic_injected_angular_interaction_with_plan(radial_operators, angular_assembly; interaction_lmax))
 end
 
 atomic_interaction(benchmark::AtomicInjectedAngularOneBodyBenchmark; interaction_lmax::Union{Symbol,Integer} = :auto) =
@@ -937,7 +930,7 @@ function build_atomic_injected_angular_one_body_benchmark(
     radial_ops::RadialAtomicOperators,
     assembly::AtomicShellLocalInjectedAngularAssembly,
 )
-    _require_a_shell_for_each_radial_function(radial_ops, assembly)
+    _check_shell_radii(radial_ops.shell_centers_r, assembly)
     radial_dim = nshells = length(assembly.shells)
     shell_ranges = _matrix_ranges(assembly.shell_offsets, assembly.shell_dimensions)
     overlap = zeros(Float64, size(assembly.overlap))

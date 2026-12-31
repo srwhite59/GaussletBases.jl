@@ -322,8 +322,8 @@ end
     result = @test_logs atomic_pair_correction(system, [lithium, hydrogen])
     # The number of another atom in the table, against this atom's own one and a number that nobody knows.
     check(packet, reference) = GaussletBases._check_references(packet, [reference])
-    @test_logs (:warn, r"pair energy of H-.*file with the pairs is of Li") check(li, -0.039821282)
-    @test_logs (:warn, r"pair energy of Li.*file with the pairs is of H-") check(h_minus, -0.042846977)
+    @test_logs (:warn, r"pair energy of H-.*file with the pairs is of Li") (:warn, r"pair energy of Li.*file with the pairs is of H-") atomic_pair_correction(
+        system, [(; lithium..., hydrogen.references), (; hydrogen..., lithium.references)])
     @test_logs (:warn, r"pair energy of Be") check(li, atomic_pair_energies("Be").valence)
     @test_logs (check(li, -0.042847); check(li, -0.0415); check(h_minus, -0.03982))
 

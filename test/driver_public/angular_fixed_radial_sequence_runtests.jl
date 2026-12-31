@@ -281,10 +281,10 @@ end
     @test length(from_assembly.site_map) == 32length(rb)
     @test from_assembly.site_map[1].label == assembly.profiles[1].labels[1]
     @test from_assembly.factors.radial.R == result.factors.radial.R
-    # Angular bases for other distances: from the outside inward, or in angstrom.
+    # Angular bases for other distances: from the outside inward, in angstrom, or with the two innermost exchanged.
     operators = atomic_operators(rb, radial_quadrature(rb); Z=2.0)
     @test size(atomic_interaction(operators, assembly), 1) == 32length(rb)
-    for radii in (reverse(centers(rb)), 0.529177 .* centers(rb))
+    for radii in (reverse(centers(rb)), 0.529177 .* centers(rb), centers(rb)[[2; 1; 3:end]])
         other = build_atomic_shell_local_angular_assembly(radii; shell_orders=fill(32, length(rb)))
         @test_throws "not made for these radial functions" atomic_interaction(operators, other)
         @test_throws "not made for these radial functions" atomic_contact_integrals(rb, other; radial_grid=grid, angular_quadrature=aq)

@@ -43,8 +43,14 @@ function Base.show(io::IO, assembly::AtomicShellLocalInjectedAngularAssembly)
 end
 
 # The angular bases were made for certain distances from the nucleus.
-_check_shell_radii(radii, assembly) = isapprox(radii, assembly.shell_radii; rtol = 1.0e-6) || throw(ArgumentError(
-    "the angular bases were not made for these radial functions: they belong to the distances $(assembly.shell_radii) and not to $radii. Both are in bohr, from the nucleus outward"))
+function _check_shell_radii(radii, assembly)
+    length(radii) == length(assembly.shell_radii) ||
+        throw(ArgumentError("there are $(length(radii)) radial functions but $(length(assembly.shell_radii)) angular bases, and each radial function needs one"))
+    for (k, (radius, made_for)) in enumerate(zip(radii, assembly.shell_radii))
+        isapprox(radius, made_for; rtol = 1.0e-6, atol = 1.0e-6) || throw(ArgumentError(
+            "the angular bases were not made for these radial functions: function $k is at $radius bohr, but its angular basis was made for $made_for"))
+    end
+end
 
 """
     atomic_contact_integrals(basis, assembly; radial_grid, angular_quadrature, supplements = nothing, supplement_labels = nothing)

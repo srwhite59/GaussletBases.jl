@@ -811,6 +811,9 @@ end
         tol = 1.0e-7, v0 = ones(size(problem.hamiltonian, 1)))
     maximum_step = lanczos_ground_state(problem;
         krylovdim = 2, maxiter = 1, tol = eps(Float64))
+    own_start = vec(problem.hamiltonian[:, 1])
+    first_step = lanczos_ground_state(problem; maxiter = 1, v0 = own_start)
+    @test first_step.value ≈ dot(own_start, problem.hamiltonian, own_start) / dot(own_start, own_start) rtol = 1.0e-12
     breakdown = GaussletBases._lanczos_ground_state_apply(
         (output, input) -> copyto!(output, input), 3)
 
