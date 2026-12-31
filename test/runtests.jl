@@ -957,6 +957,16 @@ if _RUN_SLOW_TESTS
         @test _run_example_script("32_atomic_sliced_export.jl")
         @test _run_example_script("38_qiu_white_reference_vee.jl")
     end
+
+    @testset "LiH to second order" begin
+        # References: the Hartree-Fock limit, and MP2 of PySCF with all electrons, cc-pCVTZ and cc-pCVQZ extrapolated with 1/n^3.
+        program = joinpath(_PROJECT_ROOT, "examples", "43_lithium_hydride_mp2.jl")
+        printed = read(`$(Base.julia_cmd()) --startup-file=no --project=$(_PROJECT_ROOT) $program`, String)
+        number(name) = parse(Float64, match(Regex(name * ": +(-[0-9.]+)"), printed)[1])
+        @test number("Hartree-Fock") ≈ -7.98735 atol = 0.001          # hartree
+        @test number("MP2") ≈ -72.23 atol = 1.0                       # millihartree
+        @test number("Together") ≈ number("Hartree-Fock") + number("MP2") / 1000 atol = 2.0e-5
+    end
 end
 
 end
