@@ -284,7 +284,7 @@ For LiH in 498 functions it takes about two minutes. The energies are −8.06392
 M. Pavanello and L. Adamowicz, J. Chem. Phys. 134, 064117 (2011)). Compare only these totals. The program repeats Hartree–Fock with the corrected V, and that energy alone is
 11.8 mHa lower, because the correction also acts between two electrons that stay in their Hartree–Fock orbitals.
 
-The program accepts every closed-shell molecule of two atoms from H to Ne, but only LiH and H₂ have been compared with exact energies here. With `--only-pairs` it stops before
+The program accepts every closed-shell molecule of two atoms from H to Ne. H₂, LiH, N₂ and FH have been compared with accurate energies, see below. With `--only-pairs` it stops before
 coupled cluster. For N₂ at 2.0743 bohr and q = 3, in 537 functions, the pairs with opposite spins have −380.3 mHa in all without the correction and −497.4 mHa with it.
 
 The interaction in gausslets is a matrix, `V_ik` for (ij|kl) with i = j and k = l. `diatomic.py` shows how to give it to a program that wants all four indices: first find
@@ -308,12 +308,44 @@ The small error is luck, and the call gives a warning. The strength is largest a
 [Hartree–Fock from h and V alone](@ref "Energies at several distances") is wrong by about 20 mHa there. So for a curve look at these numbers at every distance, and compute some of its points with
 a larger q as well.
 
+## Molecules with p electrons
+
+These are errors of the CCSD(T) energy in mHa for N₂ at 2.074 bohr, FH at 1.733 bohr and their atoms, with and without the strengths from the atoms. The atoms are computed in their own
+gausslets, with the same settings:
+
+| | q | functions | without | with |
+| :--- | :--- | :--- | :--- | :--- |
+| N₂ | 3 | 537 | 117.3 | 0.9 |
+| | 4 | 1,088 | 34.4 | −0.6 |
+| N | 3 | 236 | 44.6 | 10.6 |
+| | 4 | 618 | 12.2 | 2.8 |
+| FH | 3 | 684 | 49.7 | 7.1 |
+| | 4 | 1,263 | 27.4 | 3.6 |
+| F | 3 | 236 | 90.1 | 15.6 |
+| | 4 | 618 | 25.9 | 3.8 |
+
+The reference is again the Hartree–Fock energy of the program plus the CCSD(T) correlation energy of all electrons, now with cc-pCVQZ and cc-pCV5Z on N and F and cc-pVQZ and cc-pV5Z on H, extrapolated as
+`(125 E_5Z − 64 E_QZ) / 61`. It is uncertain by about 1 mHa.
+
+The energy of N₂ at q = 3 is right only because two errors cancel. The correction changes nothing between electrons with parallel spins, and their pairs have too little energy in a small basis: the sum
+for N is −33.8 mHa at q = 3, and −45.2 mHa is right. For opposite spins the strengths from the atoms are a little too large in the molecule: the sum of these pairs in N₂ is 9.5 mHa lower at q = 3 than at
+q = 4. The binding energies show it. They should be 363.7 mHa for N₂ and 227.7 mHa for FH, and these are their errors:
+
+| | q | without | with |
+| :--- | :--- | :--- | :--- |
+| N₂ | 3 | −28.0 | 20.3 |
+| | 4 | −10.0 | 6.1 |
+| FH | 3 | 40.4 | 8.5 |
+| | 4 | −1.5 | 0.2 |
+
+So for binding energies with p electrons take q = 4 at least, and compare with q = 5.
+
 ## What to know before you use it
 
 - **The sum of the pair energies is not the correlation energy.** In each pair two electrons move while all others stay at rest. In a molecule with many electrons the sum is
   usually too large. Take it to compare two calculations, and coupled cluster for the energy.
-- **Small bases are possible with p electrons, but not proven.** [The table of Hartree–Fock errors](molecules.md) asks for q = 5 or more there. The matching takes this error away,
-  so a smaller q can work. How large the error of the correlation energy is then has not been measured for molecules such as N₂. Compute q = 3 and 4, or 4 and 5, and compare.
+- **With p electrons compare two values of q.** [The table of Hartree–Fock errors](molecules.md) asks for q = 5 or more there. The matching takes this error away, so a smaller q can work. But a good
+  energy at one q can be luck, as [N₂ shows](@ref "Molecules with p electrons"). Compute q = 3 and 4, or 4 and 5.
 - **A strength belongs to one kind of basis.** Another q, another spacing or another set of Gaussians needs its own fit. In the table above the strength does not
   grow or fall steadily with q.
 - **It does not repair Hartree–Fock.** The error of h and V in the Hartree–Fock energy stays. In H₂ at q = 3 it happens to cancel the error of the pair, so the
