@@ -173,7 +173,10 @@ end
         V = cartesian_collinear_operators(row, z, Z; expansion).electron_electron_ida
         augmented = cartesian_residual_gto_mwg_system(row, z, Z; supplement = basis_representation(supplement), expansion)
         @test augmented.hamiltonian.electron_electron_ida[axes(V)...] ≈ V atol = 1.0e-12
-        @test_throws ArgumentError cartesian_collinear_operators(row, z, Z; expansion = coulomb_gaussian_expansion(doacc = false))
+        wrong = coulomb_gaussian_expansion(doacc = false)
+        message = "not the sum for 1/r that the basis was made with"
+        @test_throws message cartesian_collinear_operators(row, z, Z; expansion = wrong)
+        @test_throws message cartesian_residual_gto_mwg_system(row, z, Z; supplement = basis_representation(supplement), expansion = wrong)
     end
 end
 

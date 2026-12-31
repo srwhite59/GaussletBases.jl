@@ -206,6 +206,39 @@ end
     Y = cross_overlap(second, bases[1])
     @test opnorm(Y) <= 1 + 1.0e-10
     @test Y * gto_overlap_matrix(bases[1], sets[1]) ≈ gto_overlap_matrix(second, sets[1]) atol = 1.0e-10
+
+    @testset "Dense contraction of a product basis with and without explicit support" begin
+        # Each column is a product. The overlap with the second grid factors it along the three axes.
+        x = [0.0, 0.0, 0.6, 0.8, 0.0, 0.0, 0.0]
+        y = reverse(x)
+        z = [0.0, 0.0, 0.0, -0.8, 0.6, 0.0, 0.0]
+        C = hcat(kron(x, y, y), kron(x, y, z))
+        states = [(i, j, k) for i in 1:7 for j in 1:7 for k in 1:7]
+        support = findall(row -> !iszero(row), eachrow(C))
+        places = hcat([diag(C' * A * C) for A in position_matrices(gausslets)]...)
+        m = gausslets.metadata
+        metadata = CartesianBasisMetadata3D(:contracted, m.axis_sharing, m.axis_metadata, m.parent_kind,
+            m.parent_axis_counts, n, size(C, 2), nothing, ["a", "b"], places, (;))
+        points = [0.1 -0.3 0.2; -0.5 0.6 0.7; 0.4 0.2 -0.8]
+        product_overlap = C' * cross_overlap(gausslets, gausslets)
+        mixed_overlap = C' * cross_overlap(gausslets, second)
+        u = normalize(1:size(mixed_overlap, 2))
+        for (indices, rows) in ((nothing, nothing), (support, states[support]))
+            contracted = CartesianBasisRepresentation3D(metadata, gausslets.axis_representations, :dense, C,
+                gausslets.parent_labels, gausslets.parent_centers, indices, rows, (;))
+            @test cross_overlap(contracted, gausslets) ≈ product_overlap atol = 1.0e-12
+            @test cross_overlap(contracted, second) ≈ mixed_overlap atol = 1.0e-12
+            @test gto_overlap_matrix(contracted, sets[2]) ≈ C' * projected[2] atol = 1.0e-12
+            for materialize_projector in (true, false)
+                result = transfer_orbitals(u, second, contracted; materialize_projector)
+                @test result.coefficients ≈ mixed_overlap * u atol = 1.0e-12
+            end
+            @test evaluate_basis(contracted, points) ≈ evaluate_basis(gausslets, points) * C atol = 1.0e-12
+            @test centers(contracted) ≈ places atol = 1.0e-12
+            @test integral_weights(contracted) ≈ C' * integral_weights(gausslets) atol = 1.0e-12
+        end
+    end
+
     # A molecule's gausslets without Gaussians.
     h2 = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
         atom_locations = [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)], nup = 1, ndn = 1)
