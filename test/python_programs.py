@@ -38,7 +38,7 @@ for path in ARGS
     file = packet.provenance.external_cartesian_gto
     at_points = [value(gaussian, r) for r in points, gaussian in packet.probes.orbitals]
     spins = [[spin.occupations, spin.energies, vec(permutedims(at_points * spin.coefficients))] for spin in (packet.alpha, packet.beta) if !isnothing(spin)]
-    println("read ", (splitext(basename(path))[1], file.electron_count, file.energy, file.nuclear_charges, spins))
+    println("read ", (splitext(basename(path))[1], file.electron_count, file.energy, file.nuclear_charges, vec(permutedims(file.nuclear_positions)), spins))
 end
 """ % ", ".join(f"({x}, {y}, {z})" for x, y, z in points)
 
@@ -69,6 +69,7 @@ class Exporter(WithFolder):
         field = method(gto.M(unit="Bohr", verbose=0, **molecule))
         field.chkfile, field.conv_tol = str(self.folder / "scf.chk"), 1e-11
         field.kernel()
+        self.assertTrue(field.converged)
         return field
 
     def export(self, *options, name="out", ok=True):
@@ -96,15 +97,15 @@ class Exporter(WithFolder):
                 occupied = occupations > 0
                 if occupied.any():
                     spins.append([occupations[occupied], energies[occupied], (values @ orbitals[:, occupied]).ravel()])
-            expected[name] = (field.mol.nelectron, field.e_tot, field.mol.atom_charges().tolist(), spins)
+            expected[name] = (field.mol.nelectron, field.e_tot, field.mol.atom_charges().tolist(), field.mol.atom_coords().ravel().tolist(), spins)
         output = run(*shlex.split(julia), "--startup-file=no", "-e", read_files, *[self.folder / f"{name}.toml" for name in expected])
         read = [json.loads("[" + line[6:-1] + "]") for line in output.splitlines() if line.startswith("read ")]
         self.assertEqual([name for name, *_ in read], list(expected))
         for name, *numbers, spins in read:
             with self.subTest(name):
-                self.assertEqual(tuple(numbers), expected[name][:3])
-                self.assertEqual(len(spins), len(expected[name][3]))
-                for ours, theirs in zip(spins, expected[name][3]):
+                self.assertEqual(tuple(numbers), expected[name][:4])
+                self.assertEqual(len(spins), len(expected[name][4]))
+                for ours, theirs in zip(spins, expected[name][4]):
                     for a, b in zip(ours, theirs):
                         numpy.testing.assert_allclose(a, b, rtol=0, atol=1e-10)
 
