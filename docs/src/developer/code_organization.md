@@ -45,7 +45,7 @@ Each folder inside `cartesian` is one module.
 | 5. Choose how to contract each region | `cartesian_terminal_lowering/selection.jl` | `lower_terminal_regions` |
 | 5a. For a shell around two atoms, choose the number of functions on each axis | `cartesian_nested_diatomic.jl` | `_nested_diatomic_source_box_dimension_plan` |
 | 6. Build the functions | `cartesian_final_basis_realization/`: `pqs_terminal_basis_realization.jl`, `white_lindsey_terminal_basis_realization.jl` | `pqs_terminal_basis_realization`, `white_lindsey_terminal_basis_realization` |
-| 7. Compute the kinetic energy | `cartesian_final_basis_realization/pqs_terminal_one_body.jl` | `_assemble_terminal_product_operator!` |
+| 7. Compute the kinetic energy | `cartesian_final_basis_realization/pqs_terminal_one_body.jl` | `assemble_terminal_product_operator!` |
 | 8. Compute the attraction to each nucleus | the same file | `_accumulate_terminal_gaussian_sum!` |
 | 9. Compute V | `cartesian_final_basis_realization/pqs_terminal_ida.jl` | `assemble_terminal_ida_interaction!` |
 | 10. Make the residual Gaussians | `cartesian_residual_gaussians/residual_basis.jl` | `_build_residual_gaussian_basis` |

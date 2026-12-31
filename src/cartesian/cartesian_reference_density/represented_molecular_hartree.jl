@@ -321,9 +321,6 @@ function represented_hartree_field(potential::DirectRepresentedHartreePotential;
     parent_GA = zeros(Float64, action.proxy.ncart, nA)
     AA = zeros(Float64, nA, nA)
     scratch = zeros(Float64, action.proxy.ncart)
-    action_buffer = Ref(Matrix{Float64}(undef, 0, 0))
-    tile_buffer = Ref(Matrix{Float64}(undef, 0, 0))
-    block_buffer = Ref(Matrix{Float64}(undef, 0, 0))
     ncomponent = size(action.component_axis_indices, 1)
     for left in 1:ncomponent, right in left:ncomponent
         density_weight = _represented_density_pair_weight(action, left, right)
@@ -338,9 +335,8 @@ function represented_hartree_field(potential::DirectRepresentedHartreePotential;
                 getfield(raw, :_mixed_hartree_pair_target_axis_tables)(layer,
                     inventory.families[axis], source_left, source_right, gamma)
             end
-            getfield(realizer, :_assemble_terminal_product_operator!)(GG, density.basis,
-                axis_tables[1].gg, axis_tables[2].gg, axis_tables[3].gg,
-                action_buffer, tile_buffer, block_buffer; scale)
+            getfield(realizer, :assemble_terminal_product_operator!)(GG, density.basis,
+                axis_tables[1].gg, axis_tables[2].gg, axis_tables[3].gg; scale)
             getfield(raw, :_accumulate_mixed_hartree_pair_targets!)(parent_GA, AA,
                 action.target_supplement, inventory, axis_tables, scale, scratch)
         end
