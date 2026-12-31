@@ -292,6 +292,7 @@ end
     @test density_density_restricted_fock(h, V, Symmetric([1.0 1.0; 0.0 1.0])) == density_density_restricted_fock(h, V, D) ≈ [0.75 -1.125; -1.125 1.25]
     @test_throws DimensionMismatch density_density_restricted_fock(h, V, [2.0; 0.0;;])
     @test_throws "D must be symmetric" density_density_restricted_fock(h, V, [1.0 1.0; 0.0 1.0])
+    @test_throws "h must be symmetric" density_density_restricted_fock([1.0e6 -1.0; 0.0 1.0e6], V, D)            # not hidden by a large diagonal
     @test corrected.one_body_hamiltonian != he.one_body_hamiltonian
 end
 

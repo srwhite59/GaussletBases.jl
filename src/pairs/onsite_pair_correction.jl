@@ -10,7 +10,7 @@ const _ONSITE_CONSTANT = 32 * (sqrt(2.0) - 1) / (3pi)
 The change of `V_ii` for the strength λ = 1, in hartree: `b_i = -κ / (w_i² V_ii³)` with `κ = 32(√2 - 1)/(3π)`. `weights` holds the integrals
 `w_i` of the functions, from [`integral_weights`](@ref), and V is [already divided by them](@ref "Is V divided by the integrals?").
 `gausslets` are the numbers of the gausslets, from [`gausslet_range`](@ref). The other functions get 0, because the formula does not hold for added Gaussians.
-For a gausslet `w_i² V_ii³` is between about 7 and 18, whatever its size is. If it is below 0.1 the call stops, because the function is no gausslet.
+For a gausslet `w_i² V_ii³` is of the order of 10, whatever its size is. If it is below 0.1 the call stops, because the function is no gausslet.
 """
 function onsite_shift(V::AbstractMatrix{<:Real}, weights::AbstractVector{<:Real}; gausslets)
     size(V) == (length(weights), length(weights)) || throw(DimensionMismatch("V is $(size(V)), but there are $(length(weights)) weights"))

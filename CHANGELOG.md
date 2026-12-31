@@ -8,9 +8,9 @@ These calls now stop:
 - `match_hartree_fock` for a reference that lost the orbitals of one spin, or whose orbitals are not orthonormal in the overlap matrix of their Gaussians;
 - `onsite_shift` for functions that are no gausslets, as when `gausslets` names the added Gaussians too;
 - `density_density_restricted_fock`, `stationary_fock_one_body_correction` and the `egoi_` functions for a matrix that is not square or not symmetric.
-  Pass `Symmetric(A)` if only one triangle is filled;
+  If only one triangle is filled, pass `Symmetric(A, :U)` or `Symmetric(A, :L)`;
 - `fock_matrix`, `fock_matrix_alpha`, `fock_matrix_beta`, `uhf_energy`, `uhf_step` and `uhf_scf` for a density with more than one electron of one spin in an
-  orbital, such as the sum of both spins, or one that is not symmetric;
+  orbital, such as that of both spins of a closed shell, or one that is not symmetric;
 - `atomic_operators` for a grid on which the inner radial functions are not orthonormal;
 - `atomic_contact_integrals` for weights on the sphere that do not add up to 4π, and this call and `atomic_interaction` for angular bases that were made for other radii;
 - `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two;
@@ -21,7 +21,7 @@ These calls now warn:
 - `pair_energies` and `fit_onsite_pair_correction` if the orbitals are no solution of restricted or unrestricted Hartree–Fock for h and V, as when one of them has another order;
 - `atomic_pair_correction` if a reference is the pair energy of another atom in the table, as when those of Li and H⁻ are exchanged;
 - `match_hartree_fock` if the reference does not say for which nuclei it was made;
-- `screened_hartree_correction` if a fitted field does not belong to the reference density;
+- `screened_hartree_correction` if a fitted field gives the reference density a self-repulsion more than 10% from its own;
 - `cartesian_residual_gto_mwg_system` if a nucleus loses all its added Gaussians through `below_cutoff = :drop`;
 - `build_atomic_shell_local_angular_assembly` if harmonics up to l = 256 do not describe the angular functions, as for points crowded at the poles.
 

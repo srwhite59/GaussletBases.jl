@@ -8,8 +8,8 @@ end
     fock_matrix(operators::AtomicIDAOperators, density)
 
 h + J − K, both from the same density. This is the Fock matrix of electrons that all have the same spin. For an atom with both spins use
-[`fock_matrix_alpha`](@ref) and [`fock_matrix_beta`](@ref). No orbital can hold more than one electron of a spin, so the call stops for a density
-of both spins together.
+[`fock_matrix_alpha`](@ref) and [`fock_matrix_beta`](@ref). No orbital can hold more than one electron of a spin. The call stops if one does,
+as in the density of both spins of a closed shell.
 """
 function fock_matrix(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real})
     checked = _validate_spin_density(ops, density, "density")
