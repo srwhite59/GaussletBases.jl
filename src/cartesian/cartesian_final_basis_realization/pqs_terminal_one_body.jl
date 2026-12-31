@@ -218,10 +218,11 @@ function assemble_terminal_product_operator!(
     columns = [_support_columns(block.support_states) for block in basis.blocks]
     block_buffer = Ref(Matrix{Float64}(undef, 0, 0))
     for (r, right) in enumerate(basis.blocks)
-        nright = length(right.support_states)
-        coefficients = isnothing(right.coefficients) ? Matrix{Float64}(I, nright, nright) : right.coefficients
         for (l, left) in enumerate(basis.blocks[1:r])
-            action = _column_action(columns[l], columns[r], length(left.support_states), coefficients, axes)
+            nleft, nright = length(left.support_states), length(right.support_states)
+            action = isnothing(right.coefficients) ?
+                _support_cross!(Matrix{Float64}(undef, nleft, nright), left.support_states, right.support_states, axes) :
+                _column_action(columns[l], columns[r], nleft, right.coefficients, axes)
             _add_terminal_block!(destination, left, right, action, Float64(scale), l != r, block_buffer)
         end
     end

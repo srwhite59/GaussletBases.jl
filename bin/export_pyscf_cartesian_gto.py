@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import platform
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -227,12 +229,17 @@ def main():
         "nuclear-Coulomb Hamiltonian; checkpoint fields cannot prove that condition."))
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--replace", action="store_true", help="replace the two files of an earlier export, once the new ones are complete")
     args = parser.parse_args()
     if args.output.suffix != ".toml":
         raise ValueError("output must have .toml extension")
     payload_path = args.output.with_suffix(".f64")
-    if args.output.exists() or payload_path.exists():
-        raise FileExistsError("refusing to overwrite output bundle")
+    if any(path.exists() and path.samefile(args.checkpoint) for path in (args.output, payload_path)):
+        raise ValueError("the output would overwrite the checkpoint")
+    if args.output.is_dir() or payload_path.is_dir():
+        raise IsADirectoryError(f"{args.output} or {payload_path} is a folder")
+    if not args.replace and (os.path.lexists(args.output) or os.path.lexists(payload_path)):
+        raise FileExistsError(f"{args.output} or {payload_path} exists already; --replace replaces both")
     mol, state_kind, source_blocks, total = checkpoint_state(args.checkpoint)
     source_kind = "cartesian" if mol.cart else "spherical"
     cart = cartesian_molecule(mol)
@@ -241,9 +248,13 @@ def main():
     blocks = occupied_blocks(mol, cart, source_kind, source_blocks, overlap)
     payload, arrays = payload_arrays(overlap, blocks)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    payload_path.write_bytes(payload)
-    write_manifest(args.output, payload_path.name, mol, cart, state_kind, total, source_kind,
-                   aos, blocks, arrays, sha256(payload), sha256(args.checkpoint.read_bytes()))
+    with tempfile.TemporaryDirectory(dir=args.output.parent) as scratch:       # the files get their names only when both are complete
+        new_payload, new_manifest = Path(scratch) / payload_path.name, Path(scratch) / args.output.name
+        new_payload.write_bytes(payload)
+        write_manifest(new_manifest, payload_path.name, mol, cart, state_kind, total, source_kind,
+                       aos, blocks, arrays, sha256(payload), sha256(args.checkpoint.read_bytes()))
+        os.replace(new_payload, payload_path)
+        os.replace(new_manifest, args.output)
 
 
 if __name__ == "__main__":

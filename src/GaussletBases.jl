@@ -407,7 +407,6 @@ function contract_primitive_matrix end
 function coulomb_gaussian_expansion end
 function mapped_pgdg_prototype end
 function mapped_pgdg_localized end
-function hybrid_mapped_ordinary_basis end
 function mapped_ordinary_one_body_operators end
 function mapped_cartesian_hydrogen_energy end
 function ordinary_cartesian_qiu_white_operators end
@@ -642,7 +641,6 @@ include("foundation/lanczos.jl")
 include("ordinary/ordinary_coulomb.jl")
 include("ordinary/ordinary_pgdg.jl")
 include("ordinary/ordinary_pgdg_refinement_masks.jl")
-include("ordinary/ordinary_hybrid.jl")
 include("ordinary/legacy_basis_adapter.jl")
 include("ordinary/ordinary_mapped_backends.jl")
 include("ordinary/ordinary_pair_factors.jl")

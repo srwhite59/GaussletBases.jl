@@ -42,6 +42,4 @@ for name, method, atoms, spin, charge, basis in [
         print(name, field.kernel(guess), "Ha")
         if not field.converged:
             sys.exit(f"Hartree-Fock for {name} did not converge")
-        for ending in (".toml", ".f64"):
-            (folder / (name + ending)).unlink(missing_ok=True)
-        subprocess.run([sys.executable, exporter, "--checkpoint", field.chkfile, "--output", folder / (name + ".toml")], check=True)
+        subprocess.run([sys.executable, exporter, "--checkpoint", field.chkfile, "--output", folder / (name + ".toml"), "--replace"], check=True)

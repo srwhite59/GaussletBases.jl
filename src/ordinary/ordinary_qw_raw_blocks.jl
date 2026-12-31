@@ -5,12 +5,8 @@ function _qwrg_gausslet_1d_blocks(bundle::_MappedOrdinaryGausslet1DBundle)
         kinetic_gg = pgdg_intermediate.kinetic,
         position_gg = pgdg_intermediate.position,
         x2_gg = pgdg_intermediate.x2,
-        factor_gg = pgdg_intermediate.gaussian_factors,
         factor_gg_terms = pgdg_intermediate.gaussian_factor_terms,
-        pair_gg = pgdg_intermediate.pair_factors,
         pair_gg_terms = pgdg_intermediate.pair_factor_terms,
-        weight_gg = pgdg_intermediate.weights,
-        center_gg = pgdg_intermediate.centers,
     )
 end
 

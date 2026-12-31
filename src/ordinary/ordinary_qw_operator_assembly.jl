@@ -631,11 +631,13 @@ The Hamiltonian of one atom at the origin, by [the method of Qiu and White](../a
 
 The full lattice is large: with 15 functions along each axis it has 3,375. [`cartesian_residual_gto_mwg_system`](@ref) needs far fewer and also takes molecules.
 
-- `interaction_treatment`: how V treats an added function. `:mwg` takes a Gaussian with the same center and the same width along x, y and z.
+- `interaction_treatment`: how V treats an added function. `:mwg` takes a Gaussian with the same center and with its own width along each of x, y and z.
   `:ggt_nearest` takes the V of the nearest gausslet.
-- `gausslet_backend`: `:auto` computes the integrals along one axis from Gaussians. `:numerical_reference` computes them on a grid, for checks.
-- `residual_keep_policy`: `:near_null_only` leaves out a combination of Gaussians if the lattice misses 1e-7 or less of it. `:legacy_profile` means the same.
-- `timing = true` prints how long each step takes.
+- `gausslet_backend`: `:auto`, or `:numerical_reference`, which does two steps in another order and gives the same matrices to rounding. Both take a plain Gaussian for each
+  stretched one of the gausslets.
+- `residual_keep_policy`: `:near_null_only` leaves out a combination of the Gaussians if the overlap matrix of what they add to the lattice has an eigenvalue of 1e-7 or less for it.
+  `:legacy_profile` means the same.
+- `timing = true` prints a table of the times of all steps at the end.
 """
 function ordinary_cartesian_qiu_white_operators(
     basis::MappedUniformBasis,
