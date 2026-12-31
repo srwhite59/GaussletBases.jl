@@ -62,9 +62,10 @@ function _hc_input(name, A::AbstractMatrix{<:Real})
     size(A, 1) == size(A, 2) || throw(DimensionMismatch("$name must be a square matrix, but it is $(size(A))"))
     all(isfinite, A) || throw(ArgumentError("$name must hold finite numbers"))
     # An empty triangle shows also beside large numbers on the diagonal. Else only a coarse difference counts, because a projection in single
-    # precision can leave some 1e-6 of the largest number.
-    half = (istriu(A) || istril(A)) && _hc_max_abs(A - Diagonal(A)) > 1.0e-5
-    if half || _hc_max_abs(A - transpose(A)) > 1.0e-4 * _hc_max_abs(A)
+    # precision can leave some 1e-6 of the largest number. In a 2×2 matrix one such rest can be 0 and the other not.
+    largest = _hc_max_abs(A)
+    half = (istriu(A) || istril(A)) && _hc_max_abs(A - Diagonal(A)) > 1.0e-5 + 5.0e-7 * largest
+    if half || _hc_max_abs(A - transpose(A)) > 1.0e-4 * largest
         throw(ArgumentError("$name must be symmetric. If only its upper triangle is filled, pass `Symmetric($name, :U)`, and `:L` for the lower one"))
     end
     return _hc_symmetrize(A)
