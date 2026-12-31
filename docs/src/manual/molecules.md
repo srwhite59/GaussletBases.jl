@@ -181,7 +181,10 @@ functions.
 ## Energies at several distances
 
 When the distance of two atoms changes, so do the number and the arrangement of the gausslets, and with them the error that V makes. So a Hartree–Fock energy from h and V alone can jump
-from one distance to the next. In H₂ at q = 3 its error goes from −1.1 to −6.8 mHa between 1.86 and 1.88 bohr. The error of one electron in h changes by only 0.004 mHa there. These are the errors in mHa of the restricted Hartree–Fock energy, with cc-pVTZ on the nuclei and in comparison with PySCF (cc-pV5Z):
+from one distance to the next. In H₂ at q = 3 its error goes from −1.1 to −6.8 mHa between 1.86 and 1.88 bohr. The gausslets alone fit the molecule worse in the new arrangement. The added
+Gaussians make up for that in h, where the error of one electron changes by only 0.004 mHa. But they then hold 0.013 electrons in place of 0.004, and V is less exact for them than for gausslets.
+
+These are the errors in mHa of the restricted Hartree–Fock energy, with the s and p functions of cc-pVTZ on the nuclei (`lmax = 1`) and in comparison with PySCF (cc-pV5Z):
 
 | H₂, distance in bohr | 1.4 | 1.6 | 1.8 | 1.9 | 2.0 | 2.2 | 2.4 | 3.0 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -195,8 +198,9 @@ from one distance to the next. In H₂ at q = 3 its error goes from −1.1 to �
 | q = 4 | −9.3 | −10.2 | −10.0 | −9.0 | −6.4 | −8.1 | −9.8 | −9.6 |
 | q = 5 | −1.2 | −0.3 | 0.3 | 0.4 | −0.7 | −0.4 | 0.1 | 0.4 |
 
-So for a curve [match the Hartree–Fock state](@ref "Start from the right Hartree–Fock state") at every distance. Then the Hartree–Fock energy is that of the reference, and only the error of
-the correlation energy is left. [LiH along the bond](@ref) shows what remains with and without the pair correction.
+So for a curve of Hartree–Fock energies take q = 5. If you go on to the correlation energy, a smaller q can do: [match the Hartree–Fock state](@ref "Start from the right Hartree–Fock state") at
+every distance. Then the Hartree–Fock energy is that of the reference, and only the error of the correlation energy is left. It changes with the distance too, as [LiH along the bond](@ref)
+shows. With `below_cutoff = :drop` see which Gaussians are left out, because the energy can jump if they are not the same at every distance.
 
 ## Three and more nuclei on a line
 

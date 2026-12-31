@@ -296,15 +296,17 @@ the most important orbitals, then transform V to them. CCSD(T) sees 160 orbitals
 
 | LiH, distance in bohr | 2.4 | 2.7 | 3.015 | 3.4 | 4.0 | 4.5 | 5.0 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| without the correction | 9.0 | 7.9 | 6.7 | 6.4 | 7.9 | 12.2 | 9.9 |
+| without the correction | 9.0 | 7.9 | 6.7 | 6.4 | 7.9 | 12.3 | 9.9 |
 | with the strengths from the atoms | −1.7 | −0.3 | 0.3 | 0.6 | 0.4 | −0.5 | 0.8 |
 
 The program matches the Hartree–Fock state at every distance, so all of this is the error of the correlation energy. The reference is the Hartree–Fock energy of the program plus the CCSD(T)
-correlation energy of all electrons in Gaussians (cc-pCVTZ and cc-pCVQZ on Li, cc-pVTZ and cc-pVQZ on H, extrapolated). At 3.015 bohr it is 0.07 mHa below the exact energy.
+correlation energy of all electrons in Gaussians. It is computed with cc-pCVTZ and cc-pCVQZ on Li and cc-pVTZ and cc-pVQZ on H, and extrapolated as `(64 E_QZ − 27 E_TZ) / 37`. At 3.015 bohr the
+reference is 0.07 mHa below the exact energy.
 
-The strength of hydrogen changes much along the bond, from 3.6 at 3.4 bohr to 14 at 4.5 bohr. It is largest at 2.4 and 4.5 bohr, where the gausslets fit the molecule badly:
-there [Hartree–Fock from h and V alone](@ref "Energies at several distances") is wrong by about 20 mHa. The correction takes most of this error away too, but it was not made for it. So compute
-one or two points of a curve with a larger q as well.
+Do not trust the point at 4.5 bohr. The strength of hydrogen is 14 there, against 4 to 12 at the other distances, and the correction sets `V_ii` to zero on functions that hold 0.6 of the 4 electrons.
+The small error is luck, and the call gives a warning. The strength is largest at 2.4 and 4.5 bohr, where the gausslets fit the molecule badly:
+[Hartree–Fock from h and V alone](@ref "Energies at several distances") is wrong by about 20 mHa there. So for a curve look at these numbers at every distance, and compute some of its points with
+a larger q as well.
 
 ## What to know before you use it
 
@@ -317,9 +319,9 @@ one or two points of a curve with a larger q as well.
 - **It does not repair Hartree–Fock.** The error of h and V in the Hartree–Fock energy stays. In H₂ at q = 3 it happens to cancel the error of the pair, so the
   total energy is better without the correction.
 - **Two electrons must not stick together.** If the correction `λ_i b_i`, which is negative, is larger in size than `V_ii`, the repulsion would become an attraction. The library sets `V_ii` to zero there, and
-  `set_to_zero` lists these gausslets. For LiH and Be₂ they lie far from the nuclei, where there are almost no electrons. In N₂ at q = 3 they are 122 of 537
+  `set_to_zero` lists these gausslets. For LiH and Be₂ near their usual distances they lie far from the nuclei, where there are almost no electrons. In N₂ at q = 3 they are 122 of 537
   functions, but hold only 0.00005 of the 14 electrons. `diatomic.py` prints both numbers.
 - **A right energy is not enough.** `kept` is the squared overlap of the uncorrected and the corrected pair, for the worst of the fitted pairs. A value close to 1 means that the
-  correction only shifted the energy. For LiH it is above 0.999. In the atomic approximation the pairs are those of the atoms.
+  correction only shifted the energy. For LiH at 3.015 bohr it is above 0.999, and at 4.5 bohr 0.995. In the atomic approximation the pairs are those of the atoms.
 - **The pair starts from Hartree–Fock.** [`pair_energies`](@ref) follows the two electrons from their Hartree–Fock orbitals to the lowest state that they reach from there. If some other
   state of the two is lower and has nothing in common with this one, for example because of another symmetry, the call does not look for it.
