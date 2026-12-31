@@ -125,7 +125,6 @@ function _nested_diatomic_line_points_for_interval(
     axis::Symbol,
     interval::UnitRange{Int};
     retained_count::Int,
-    enforce_symmetric_odd::Bool = false,
 )
     centers_axis = _nested_axis_pgdg(bundles, axis).centers
     if retained_count >= length(interval)
@@ -134,8 +133,7 @@ function _nested_diatomic_line_points_for_interval(
     side = _nested_doside_1d(
         _nested_axis_pgdg(bundles, axis),
         interval,
-        retained_count;
-        enforce_symmetric_odd = enforce_symmetric_odd,
+        retained_count,
     )
     return Float64[Float64(value) for value in side.localized_centers]
 end
@@ -303,12 +301,8 @@ function _nested_diatomic_reference_band(
     bundles::_CartesianNestedAxisBundles3D,
     box::NTuple{3,UnitRange{Int}};
     nside::Int,
-    reference_fudge_factor::Float64,
 )
     return @timeg "diatomic.source.reference_band" begin
-        reference_fudge_factor > 0.0 || throw(
-            ArgumentError("diatomic ideal-reference tolerance expansion requires reference_fudge_factor > 0"),
-        )
         reference_retain = min(nside, minimum(length.(box)))
         reference_bounds = _nested_diatomic_reference_bounds(bundles, box)
         axis_stats = Pair{Symbol,NamedTuple}[]
@@ -330,9 +324,6 @@ function _nested_diatomic_reference_band(
             reference_retain = reference_retain,
             ideal_theta_min = ideal_theta_min,
             ideal_theta_max = ideal_theta_max,
-            theta_min = ideal_theta_min / reference_fudge_factor,
-            theta_max = ideal_theta_max * reference_fudge_factor,
-            reference_fudge_factor = reference_fudge_factor,
         )
     end
 end
@@ -355,7 +346,6 @@ function _nested_diatomic_shared_shell_reference_band(
             bundles,
             box;
             nside = nside,
-            reference_fudge_factor = 1.0,
         )
         (
             reference_bounds = reference.reference_bounds,

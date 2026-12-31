@@ -233,38 +233,6 @@ function _nested_interval_data(
     )
 end
 
-function _nested_zero_symmetry_error(values::AbstractVector{<:Real})
-    isempty(values) && return 0.0
-    errors = Float64[
-        abs(Float64(values[index]) + Float64(values[end - index + 1])) for
-        index in 1:length(values)
-    ]
-    return maximum(errors)
-end
-
-function _nested_is_symmetric_about_zero(
-    values::AbstractVector{<:Real};
-    tol::Float64 = 1.0e-8,
-)
-    error = _nested_zero_symmetry_error(values)
-    return error <= tol, error
-end
-
-# An even number of functions on an interval centered at a nucleus has none at the nucleus.
-function _nested_check_doside_count(
-    local_centers::AbstractVector{<:Real},
-    retained_count::Int;
-    enforce_symmetric_odd::Bool = true,
-)
-    retained_count >= 1 || throw(
-        ArgumentError("nested doside retained local count must be at least 1"),
-    )
-    enforce_symmetric_odd && iseven(retained_count) && first(_nested_is_symmetric_about_zero(local_centers)) &&
-        throw(ArgumentError("this older nested basis needs an odd number of functions on an interval centered at 0, " *
-            "but $(retained_count) were asked for"))
-    return nothing
-end
-
 function _embed_local_side_coefficients(
     local_coefficients::AbstractMatrix{<:Real},
     interval::UnitRange{Int},
@@ -289,16 +257,15 @@ function _embed_local_side_coefficients(
     )
 end
 
-# Intervals symmetric about zero need an odd number of functions.
 function _nested_doside_1d(
     pgdg::_MappedOrdinaryPGDGIntermediate1D,
     interval::UnitRange{Int},
     retained_count::Int,
-    ;
-    enforce_symmetric_odd::Bool = true,
 )
     interval_data = _nested_interval_data(pgdg, interval)
-    _nested_check_doside_count(interval_data.centers, retained_count; enforce_symmetric_odd)
+    retained_count >= 1 || throw(
+        ArgumentError("nested doside retained local count must be at least 1"),
+    )
     raw_basis = _nested_ordinary_retained_span(
         interval_data.weights,
         interval_data.centers,
@@ -328,14 +295,8 @@ function _cartesian_source_box_axis_transform(
     interval::UnitRange{Int},
     source_mode_dim::Int;
     axis::Union{Nothing,Symbol} = nothing,
-    enforce_symmetric_odd::Bool = false,
 )
-    side = _nested_doside_1d(
-        pgdg,
-        interval,
-        source_mode_dim;
-        enforce_symmetric_odd = enforce_symmetric_odd,
-    )
+    side = _nested_doside_1d(pgdg, interval, source_mode_dim)
     coefficient_overlap_error = norm(
         transpose(side.coefficient_matrix) * pgdg.overlap * side.coefficient_matrix -
         Matrix{Float64}(I, source_mode_dim, source_mode_dim),
@@ -361,7 +322,6 @@ function _cartesian_source_box_axis_transform(
             integration_contract = :pgdg_exact,
             integration_contract_label = "pgdg-exact",
             source_mode_dims_are_total_lengths = true,
-            enforce_symmetric_odd = enforce_symmetric_odd,
             coefficient_overlap_error = coefficient_overlap_error,
             exact_with_respect_to_pgdg_proxy_basis = true,
             numerical_reference_fallback = pgdg.backend == :numerical_reference,
@@ -373,8 +333,7 @@ end
 function _cartesian_source_box_axis_transform_plan(
     bundles::_CartesianNestedAxisBundles3D,
     source_box::NTuple{3,UnitRange{Int}},
-    source_mode_dims::NTuple{3,Int};
-    enforce_symmetric_odd::Bool = false,
+    source_mode_dims::NTuple{3,Int},
 )
     axis_symbols = (:x, :y, :z)
     axes = ntuple(axis -> begin
@@ -383,7 +342,6 @@ function _cartesian_source_box_axis_transform_plan(
             source_box[axis],
             source_mode_dims[axis];
             axis = axis_symbols[axis],
-            enforce_symmetric_odd = enforce_symmetric_odd,
         )
     end, 3)
     source_mode_dims_resolved =
@@ -571,8 +529,7 @@ function _nested_projected_q_shell_full_sides(
     plan = _cartesian_source_box_axis_transform_plan(
         bundles,
         current_box,
-        source_mode_dims;
-        enforce_symmetric_odd = false,
+        source_mode_dims,
     )
     return ntuple(axis -> plan.axes[axis].side, 3)
 end

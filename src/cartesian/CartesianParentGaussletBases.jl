@@ -3,7 +3,6 @@ module CartesianParentGaussletBases
 import ..GaussletBases: MappedUniformBasis
 
 export CartesianParentGaussletBasis3D,
-       cartesian_parent_gausslet_basis,
        parent_axes,
        parent_axis_counts,
        parent_dimension
@@ -134,35 +133,6 @@ function CartesianParentGaussletBasis3D(
         metadata,
     )
 end
-
-function CartesianParentGaussletBasis3D(basis::MappedUniformBasis)
-    axes = (x = basis, y = basis, z = basis)
-    return CartesianParentGaussletBasis3D(
-        axes;
-        metadata = (
-            basis_family = :mapped_uniform_same_axis,
-            axis_metadata = (
-                x = _axis_metadata(basis),
-                y = _axis_metadata(basis),
-                z = _axis_metadata(basis),
-            ),
-        ),
-    )
-end
-
-cartesian_parent_gausslet_basis(parent::CartesianParentGaussletBasis3D) = parent
-
-cartesian_parent_gausslet_basis(object) = throw(
-    ArgumentError(
-        string(
-            "cannot infer a route-neutral Cartesian parent gausslet basis from ",
-            typeof(object),
-        ),
-    ),
-)
-
-cartesian_parent_gausslet_basis(basis::MappedUniformBasis) =
-    CartesianParentGaussletBasis3D(basis)
 
 parent_axes(parent::CartesianParentGaussletBasis3D) = parent.axes
 function parent_axis_counts(parent::CartesianParentGaussletBasis3D)

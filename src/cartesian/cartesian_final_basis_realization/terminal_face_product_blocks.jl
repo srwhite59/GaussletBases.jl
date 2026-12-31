@@ -25,7 +25,7 @@ function _terminal_face_product_block(
     active_axes = _terminal_face_active_axes(normal_axis)
     side(axis) = _nested_doside_1d(
         _nested_axis_pgdg(bundles, axis), intervals[_terminal_face_axis_index(axis)],
-        retained_count; enforce_symmetric_odd = false,
+        retained_count,
     )
     first_side = side(active_axes[1])
     second_side = side(active_axes[2])
