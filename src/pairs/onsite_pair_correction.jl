@@ -218,7 +218,7 @@ struct _Pair
     frozen::NTuple{2,Matrix{Float64}}
     fields::NTuple{2,Matrix{Float64}}
     levels::NTuple{2,Vector{Float64}}
-    states::NTuple{2,Matrix{Float32}}       # only for the direction of the next step, so single precision is enough
+    states::NTuple{2,Matrix{Float64}}
     start::Matrix{Float64}
     start_energy::Float64
 end
@@ -277,7 +277,7 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
         gaps = pair.levels[1] .+ pair.levels[2]' .- energy
         gaps = ifelse.(abs.(gaps) .< 0.02, 0.02, gaps)
         U, W = pair.states
-        next = _keep_parity(pair, _project(pair, Float64.(U * ((U' * Float32.(r) * W) ./ Float32.(gaps)) * W')))
+        next = _keep_parity(pair, _project(pair, U * ((U' * r * W) ./ gaps) * W'))
         if length(space) == 12          # go on with the three lowest states, because the next ones can be close
             space, images = [[sum(vectors[:, k] .* set) for k in 1:3] for set in (space, images)]
         end
@@ -441,9 +441,8 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
     fractions = group_fractions(reduce(hcat, vec.(occupation.(sets))); sites)
     problems = [[_pair(h, V, orbitals, (1, a), (2, c)) for group in set for a in group.up for c in group.down] for set in sets]
     accuracy = clamp(tol, 1.0e-9, 1.0e-6)           # the residual: an energy is never farther than that from an exact one, and rounding limits it
-    solve(pair, corrected, x, residual) = _solve(pair, corrected; start = x, tol = residual, maxiter = 100)
-    rough = max(accuracy, 1.0e-6)                   # enough on the way, because the error of an energy is about the square of the residual
-    plain = [[solve(pair, V, pair.start, rough).amplitude for pair in set] for set in problems]
+    solve(pair, corrected, x) = _solve(pair, corrected; start = x, tol = accuracy, maxiter = 100)
+    plain = [[solve(pair, V, pair.start).amplitude for pair in set] for set in problems]
     amplitudes = deepcopy(plain)
 
     lambdas = Vector{Float64}(start)
@@ -453,7 +452,7 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
         moving[correction.set_to_zero, :] .= 0
         sums, slopes = zeros(length(sets)), zeros(length(sets), length(sets))
         for (a, set) in pairs(problems), (k, pair) in pairs(set)
-            result = solve(pair, correction.interaction, amplitudes[a][k], rough)
+            result = solve(pair, correction.interaction, amplitudes[a][k])
             amplitudes[a][k] = result.amplitude
             sums[a] += result.energy - pair.start_energy
             slopes[a, :] += moving' * _double_occupancy(pair, result.amplitude)
@@ -461,7 +460,7 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
         errors = sums - references
         if maximum(abs, errors) < tol
             # Each step began with the state of the last one. Another state can be lower by now, so the pairs start once more from their Hartree-Fock orbitals.
-            fresh = [[solve(pair, correction.interaction, pair.start, accuracy) for pair in set] for set in problems]
+            fresh = [[solve(pair, correction.interaction, pair.start) for pair in set] for set in problems]
             again = [sum(result.energy - pair.start_energy for (result, pair) in zip(results, set)) for (results, set) in zip(fresh, problems)]
             all(abs.(again - references) .<= tol .+ accuracy .* length.(problems)) || throw(ErrorException("with λ = $lambdas the pairs reach the references " *
                 "$references Ha, but not if they start from their Hartree–Fock orbitals: then the sums are $again Ha. Perhaps a pair has a second state close by. " *

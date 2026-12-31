@@ -74,7 +74,7 @@ function _support_columns(states)
     for xy in order
         push!(get!(Vector{NTuple{2,Int}}, groups, [states[index][3] for index in points[xy]]), xy)
     end
-    return [(; z, xy, positions = reduce(hcat, (points[column] for column in xy))) for (z, xy) in sort!(collect(groups); by = first)]
+    return [(; z, xy, positions = stack(points[column] for column in xy)) for (z, xy) in sort!(collect(groups); by = first)]
 end
 
 # K C for the product K_ij = s(x_i, x_j) s(y_i, y_j) s(z_i, z_j): first the sum over x and y, then the one over z.
