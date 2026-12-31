@@ -257,40 +257,11 @@ end
 
 function _cartesian_base_stages(input, coulomb_expansion::CoulombGaussianExpansion;
     source_mode_overrides = ())
-    atom_symbols = Tuple(Symbol.(input.symbols))
-    nuclear_charges = Tuple(input.charges)
-    atom_locations = Tuple(input.locations)
-    spacing_inputs = (;
-        q = input.q, n_s = input.ns, reference_spacing = input.reference_spacing, tail_spacing = input.tail_spacing,
-        q_to_core_spacing_rule = input.q_rule, core_spacing = input.core_spacing,
-        s_factor = input.s_factor, angular_resolution_scale = input.angular_resolution_scale,
-        xmax_parallel = input.xmax_parallel, xmax_transverse = input.xmax_transverse, outer_by_layer = input.outer_by_layer)
-    parent_inputs = (;
-        parent_axis_bundle_backend = :pgdg_localized_experimental, parent_axis_family = input.parent_axis_family,
-        coulomb_expansion,
-        parent_mapping_tail_spacing = input.tail_spacing,
-        parent_mapping_rule = input.kind === :h ? :white_lindsey_atomic_mapping : :identity_mapping,
-        parent_mapping_Z = input.kind === :h ? only(input.charges) : nothing,
-        parent_mapping_d = input.kind === :h ? input.core_spacing : nothing,
-        parent_mapping_s_factor = input.kind === :h ? input.s_factor : nothing)
-    if input.kind === :h
-        system_inputs = (; atom_symbols, nuclear_charges, atom_locations,
-            nup = input.nup, ndn = input.ndn, bond_axis = nothing, bond_length = nothing,
-            radius = input.radius,
-            parent_axis_counts = _cartesian_base_atom_parent_axis_counts(input),
-            map_backend = :pgdg_localized_experimental)
-    else
-        z = (input.locations[1][3], input.locations[2][3])
-        system_inputs = (; atom_symbols, nuclear_charges, atom_locations,
-            nup = input.nup, ndn = input.ndn, bond_axis = :z, bond_length = abs(z[2] - z[1]),
-            radius = max(input.xmax_parallel, input.xmax_transverse),
-            parent_axis_counts = nothing, map_backend = :pgdg_localized_experimental)
-    end
-    parent = cartesian_parent(system_inputs, spacing_inputs, parent_inputs)
+    parent = cartesian_parent(input, coulomb_expansion)
     if input.kind === :h && input.nesting === :pqs
         input.q >= 2 || throw(ArgumentError("PQS source-box route skeleton requires q >= 2"))
     end
-    axes = _pqs_source_box_route_driver_terminal_parent_axes(parent)
+    axes = map(axis -> axis.center_data, Tuple(parent.parent_basis_object.axes))
     regions = CartesianShellification.raw_terminal_geometry(axes, input.locations;
         core_side = parent.standard_setup.core_cube_side, q = input.ns,
         bond_axis = something(parent.bond_axis, :auto), outer_by_layer = input.outer_by_layer)
@@ -298,7 +269,7 @@ function _cartesian_base_stages(input, coulomb_expansion::CoulombGaussianExpansi
     live = timing_live_enabled()
     set_timing_live!(false)
     shapes = try
-        _shell_shapes(parent, regions, is_wl, source_mode_overrides)
+        _shell_shapes(input, parent.parent_axis_bundle_object, regions, source_mode_overrides)
     finally
         set_timing_live!(live)
     end

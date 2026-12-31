@@ -68,8 +68,8 @@ function _pqs_source_box_route_driver_standard_setup(system_inputs, spacing_inpu
     parent_radius = max(Int(ceil(Float64(system_inputs.radius))), n_s)
     parent_axis = -parent_radius:parent_radius
     return (;
-        nuclear_charges = Tuple(system_inputs.nuclear_charges),
-        atom_locations = Tuple(system_inputs.atom_locations),
+        nuclear_charges = system_inputs.nuclear_charges,
+        atom_locations = system_inputs.atom_locations,
         q,
         radius = system_inputs.radius,
         reference_spacing = spacing_inputs.reference_spacing,
@@ -179,11 +179,9 @@ end
 
 function _cartesian_center_list_parent_basis_object(
     center_table,
-    classification,
     standard_setup,
     parent_inputs,
 )
-    classification.system_classification == :one_center && return nothing
     axes_and_counts = ntuple(
         axis_index ->
             _cartesian_center_list_parent_axis(
@@ -246,12 +244,6 @@ function _cartesian_axis_bundle_from_parent_basis_object(parent_basis_object, pa
     )
 end
 
-function _cartesian_parent_symbol_tuple(atom_symbols)
-    atom_symbols isa AbstractString && return (atom_symbols,)
-    atom_symbols isa Symbol && return (atom_symbols,)
-    return Tuple(atom_symbols)
-end
-
 function _cartesian_parent_location_tuple(location)
     length(location) == 3 || throw(
         ArgumentError("cartesian parent center locations must be three-dimensional"),
@@ -260,88 +252,19 @@ function _cartesian_parent_location_tuple(location)
 end
 
 function _cartesian_parent_center_table(system, standard_setup)
-    atom_symbols = _cartesian_parent_symbol_tuple(system.atom_symbols)
-    nuclear_charges = Tuple(standard_setup.nuclear_charges)
-    atom_locations = Tuple(standard_setup.atom_locations)
+    atom_symbols = system.atom_symbols
+    nuclear_charges = standard_setup.nuclear_charges
+    atom_locations = standard_setup.atom_locations
     length(atom_symbols) == length(nuclear_charges) == length(atom_locations) || throw(
         ArgumentError("cartesian parent requires matching atom symbols, charges, and locations"),
     )
-    return Tuple(
-        (
+    return [(
             center_index = index,
             center_key = Symbol(:center_, index),
             atom_symbol = atom_symbols[index],
             nuclear_charge = nuclear_charges[index],
             location = _cartesian_parent_location_tuple(atom_locations[index]),
-        ) for index in eachindex(atom_symbols)
-    )
-end
-
-function _cartesian_parent_axis_metadata(center_table; atol::Float64 = 1.0e-12)
-    isempty(center_table) && throw(
-        ArgumentError("cartesian parent requires at least one center"),
-    )
-    reference_location = first(center_table).location
-    active_axes = Tuple(
-        axis for (axis, axis_index) in zip((:x, :y, :z), 1:3)
-        if any(
-            center ->
-                abs(center.location[axis_index] - reference_location[axis_index]) > atol,
-            center_table,
-        )
-    )
-    axis_aligned = length(active_axes) <= 1
-    chain_axis = axis_aligned && !isempty(active_axes) ? only(active_axes) : nothing
-    axis_index_by_symbol = (x = 1, y = 2, z = 3)
-    center_axis_coordinates =
-        isnothing(chain_axis) ?
-        () :
-        Tuple(center.location[getproperty(axis_index_by_symbol, chain_axis)] for center in center_table)
-
-    return (
-        active_axes,
-        axis_aligned,
-        bond_axis = length(center_table) == 2 ? chain_axis : nothing,
-        chain_axis,
-        center_axis_coordinates,
-        center_axis_order = isempty(center_axis_coordinates) ?
-            () :
-            Tuple(sortperm(collect(center_axis_coordinates))),
-    )
-end
-
-function _cartesian_parent_system_classification(center_table, axis_metadata)
-    atom_count = length(center_table)
-    if atom_count == 1
-        return (
-            system_classification = :one_center,
-            bond_axis = nothing,
-            chain_axis = nothing,
-        )
-    elseif atom_count == 2 && !isnothing(axis_metadata.bond_axis)
-        return (
-            system_classification = :bond_aligned_diatomic,
-            bond_axis = axis_metadata.bond_axis,
-            chain_axis = axis_metadata.chain_axis,
-        )
-    elseif atom_count == 2
-        return (
-            system_classification = :non_axis_aligned_diatomic,
-            bond_axis = nothing,
-            chain_axis = nothing,
-        )
-    elseif !isnothing(axis_metadata.chain_axis)
-        return (
-            system_classification = :axis_aligned_chain_metadata_only,
-            bond_axis = nothing,
-            chain_axis = axis_metadata.chain_axis,
-        )
-    end
-    return (
-        system_classification = :unsupported_general_multi_atom,
-        bond_axis = nothing,
-        chain_axis = nothing,
-    )
+        ) for index in eachindex(atom_symbols)]
 end
 
 function _cartesian_one_center_parent_mapping(center, standard_setup, parent_inputs)
@@ -369,14 +292,10 @@ end
 
 function _cartesian_one_center_parent_basis_object(
     center_table,
-    classification,
     standard_setup,
-    route_axis_counts,
+    counts,
     parent_inputs,
 )
-    classification.system_classification == :one_center || return nothing
-
-    counts = route_axis_counts.parent_axis_counts
     isnothing(counts) &&
         throw(ArgumentError("one-center Cartesian parent construction requires axis counts"))
 
@@ -425,139 +344,62 @@ function _cartesian_one_center_parent_basis_object(
     )
 end
 
-function _cartesian_parent_object_carry(
-    center_table,
-    classification,
-    standard_setup,
-    parent_axis,
-    route_axis_counts,
-    parent_inputs,
-)
-    one_center_parent_basis =
-        _cartesian_one_center_parent_basis_object(
-            center_table, classification, standard_setup,
-            route_axis_counts, parent_inputs)
-    center_list_parent_basis =
-        isnothing(one_center_parent_basis) ?
-        _cartesian_center_list_parent_basis_object(
-            center_table,
-            classification,
-            standard_setup,
-            parent_inputs,
-        ) :
-        nothing
-    parent_basis_object =
-        isnothing(one_center_parent_basis) ?
-        center_list_parent_basis :
-        one_center_parent_basis
-    isnothing(parent_basis_object) &&
-        throw(ArgumentError("Cartesian parent construction did not produce a parent basis object"))
-
-    axis_bundle_object =
-        _cartesian_axis_bundle_from_parent_basis_object(
-            parent_basis_object,
-            parent_inputs,
-        )
-
-    return (;
-        parent_basis_object,
-        parent_axis_bundle_object = axis_bundle_object,
-        parent_axis_counts =
-            _pqs_route_driver_axis_counts(
-                CartesianParentGaussletBases.parent_axis_counts(parent_basis_object),
-            ),
-    )
-end
-
-# Parent-axis construction.
-
-function _pqs_source_box_route_driver_parent_axis(
-    standard_setup,
-    system_inputs,
-)
-    requested_counts = _pqs_route_driver_axis_counts(system_inputs.parent_axis_counts)
-    axis_counts = isnothing(requested_counts) ? (;
-        x = length(standard_setup.parent_box.x),
-        y = length(standard_setup.parent_box.y),
-        z = length(standard_setup.parent_box.z),
-    ) : requested_counts
-    geometry = (;
-        bond_axis = hasproperty(system_inputs, :bond_axis) ? system_inputs.bond_axis : nothing,
-        bond_length =
-            hasproperty(system_inputs, :bond_length) ? system_inputs.bond_length : nothing,
-    )
-
-    return (;
-        parent_axis_counts = axis_counts,
-        geometry,
-    )
-end
-
-
-# Route axis counts.
-
-function _pqs_source_box_route_driver_route_axis_counts(
-    standard_setup,
-    parent_axis,
-)
-    counts = parent_axis.parent_axis_counts
-    counts.x >= standard_setup.q &&
-        counts.y >= standard_setup.q &&
-        counts.z >= standard_setup.q ||
+# The public working basis keeps the input and mapping details for an atom or a pair.
+function cartesian_parent(input, coulomb_expansion)
+    atom_symbols = Tuple(Symbol.(input.symbols))
+    nuclear_charges = Tuple(input.charges)
+    atom_locations = Tuple(input.locations)
+    spacing_inputs = (;
+        q = input.q, n_s = input.ns, reference_spacing = input.reference_spacing, tail_spacing = input.tail_spacing,
+        q_to_core_spacing_rule = input.q_rule, core_spacing = input.core_spacing,
+        s_factor = input.s_factor, angular_resolution_scale = input.angular_resolution_scale,
+        xmax_parallel = input.xmax_parallel, xmax_transverse = input.xmax_transverse, outer_by_layer = input.outer_by_layer)
+    parent_inputs = (;
+        parent_axis_bundle_backend = :pgdg_localized_experimental, parent_axis_family = input.parent_axis_family,
+        coulomb_expansion,
+        parent_mapping_tail_spacing = input.tail_spacing,
+        parent_mapping_rule = input.kind === :h ? :white_lindsey_atomic_mapping : :identity_mapping,
+        parent_mapping_Z = input.kind === :h ? only(input.charges) : nothing,
+        parent_mapping_d = input.kind === :h ? input.core_spacing : nothing,
+        parent_mapping_s_factor = input.kind === :h ? input.s_factor : nothing)
+    if input.kind === :h
+        system = (; atom_symbols, nuclear_charges, atom_locations,
+            nup = input.nup, ndn = input.ndn, bond_axis = nothing, bond_length = nothing,
+            radius = input.radius,
+            parent_axis_counts = _cartesian_base_atom_parent_axis_counts(input),
+            map_backend = :pgdg_localized_experimental)
+    else
+        z = (input.locations[1][3], input.locations[2][3])
+        system = (; atom_symbols, nuclear_charges, atom_locations,
+            nup = input.nup, ndn = input.ndn, bond_axis = :z, bond_length = abs(z[2] - z[1]),
+            radius = max(input.xmax_parallel, input.xmax_transverse),
+            parent_axis_counts = nothing, map_backend = :pgdg_localized_experimental)
+    end
+    standard_setup = _pqs_source_box_route_driver_standard_setup(system, spacing_inputs)
+    centers = _cartesian_parent_center_table(system, standard_setup)
+    isempty(centers) && throw(ArgumentError("cartesian parent requires at least one center"))
+    counts = isnothing(system.parent_axis_counts) ?
+        map(length, standard_setup.parent_box) : _pqs_route_driver_axis_counts(system.parent_axis_counts)
+    all(n -> n >= input.q, counts) ||
         throw(ArgumentError("parent axis counts must be at least q on every axis"))
 
-    return (;
-        parent_axis_counts = counts,
-    )
-end
-
-function cartesian_parent(system, spacing_inputs, parent_inputs)
-    standard_setup =
-        _pqs_source_box_route_driver_standard_setup(system, spacing_inputs)
-    center_table = _cartesian_parent_center_table(system, standard_setup)
-    center_axis_metadata = _cartesian_parent_axis_metadata(center_table)
-    classification =
-        _cartesian_parent_system_classification(center_table, center_axis_metadata)
-    parent_axis =
-        _pqs_source_box_route_driver_parent_axis(
-            standard_setup, system)
-    route_axis_counts =
-        _pqs_source_box_route_driver_route_axis_counts(
-            standard_setup, parent_axis)
-    object_carry = _cartesian_parent_object_carry(
-        center_table, classification, standard_setup,
-        parent_axis, route_axis_counts, parent_inputs)
-    parent_axis_counts =
-        isnothing(object_carry.parent_axis_counts) ?
-        route_axis_counts.parent_axis_counts :
-        object_carry.parent_axis_counts
-
-    return (;
-        system,
-        spacing_inputs,
-        parent_inputs,
-        standard_setup,
-        atom_count = length(center_table),
-        atom_symbols = Tuple(center.atom_symbol for center in center_table),
-        nuclear_charges = Tuple(center.nuclear_charge for center in center_table),
-        atom_locations = Tuple(center.location for center in center_table),
-        center_table,
-        system_classification = classification.system_classification,
-        bond_axis = classification.bond_axis,
-        axis_counts = parent_axis_counts,
-        physical_box = standard_setup.parent_box,
-        parent_basis_object = object_carry.parent_basis_object,
-        parent_axis_bundle_object = object_carry.parent_axis_bundle_object,
-    )
-end
-
-function _pqs_source_box_route_driver_terminal_parent_axes(parent)
-    axes = CartesianParentGaussletBases.parent_axes(parent.parent_basis_object)
-    return (
-        collect(axes.x.center_data),
-        collect(axes.y.center_data),
-        collect(axes.z.center_data),
-    )
+    if input.kind === :h
+        system_classification = :one_center
+        bond_axis = nothing
+        parent_basis_object = _cartesian_one_center_parent_basis_object(
+            centers, standard_setup, counts, parent_inputs)
+    else
+        bond_axis = system.bond_length > 1e-12 ? :z : nothing
+        system_classification = isnothing(bond_axis) ? :non_axis_aligned_diatomic : :bond_aligned_diatomic
+        parent_basis_object = _cartesian_center_list_parent_basis_object(
+            centers, standard_setup, parent_inputs)
+    end
+    parent_axis_bundle_object = _cartesian_axis_bundle_from_parent_basis_object(parent_basis_object, parent_inputs)
+    axis_counts = _pqs_route_driver_axis_counts(CartesianParentGaussletBases.parent_axis_counts(parent_basis_object))
+    return (; system, spacing_inputs, parent_inputs, standard_setup,
+        atom_count = length(centers), atom_symbols, nuclear_charges, atom_locations,
+        center_table = Tuple(centers), system_classification, bond_axis, axis_counts,
+        physical_box = standard_setup.parent_box, parent_basis_object, parent_axis_bundle_object)
 end
 
 function _pqs_source_box_route_driver_source_mode_overrides(overrides, route_q)
@@ -596,15 +438,15 @@ function _pqs_source_box_route_driver_source_mode_overrides(overrides, route_q)
     return normalized
 end
 
-function _shell_shapes(parent, regions, is_wl, overrides)
-    ns = parent.standard_setup.n_s
-    normalized = _pqs_source_box_route_driver_source_mode_overrides(overrides, parent.standard_setup.q)
+function _shell_shapes(input, bundles, regions, overrides)
+    ns = input.ns
+    normalized = _pqs_source_box_route_driver_source_mode_overrides(overrides, input.q)
     if !isempty(normalized)
-        parent.system_classification === :bond_aligned_diatomic ||
+        input.kind === :h2 ||
             throw(ArgumentError("source_mode_overrides require a bond-aligned diatomic"))
-        parent.bond_axis === :z ||
+        all(p -> iszero(p[1]) && iszero(p[2]), input.locations) ||
             throw(ArgumentError("source_mode_overrides require the z-axis diatomic path"))
-        is_wl && throw(ArgumentError("source_mode_overrides require PQS lowering"))
+        input.nesting === :wl && throw(ArgumentError("source_mode_overrides require PQS lowering"))
     end
     orders = fill(ns, length(regions))
     for override in normalized
@@ -621,7 +463,6 @@ function _shell_shapes(parent, regions, is_wl, overrides)
         orders[matches] .= override.source_q
     end
 
-    bundles = parent.parent_axis_bundle_object
     # A light atom next to a heavy one can have a much finer grid across the bond.
     # If a shell is over three times as long as wide, use the angle rule along z.
     function long_and_thin(box)
@@ -634,9 +475,9 @@ function _shell_shapes(parent, regions, is_wl, overrides)
         region.region_kind === :complete_shell || continue
         q = orders[i]
         shared = region.role === :shared_molecular_shell
-        if shared || (parent.bond_axis === :z && q == ns && long_and_thin(region.outer_box))
-            shape = _shell_source_dimensions((; nuclei = parent.atom_locations), bundles,
-                region.outer_box, region.inner_box, q, parent.spacing_inputs.angular_resolution_scale)
+        if shared || (input.kind === :h2 && q == ns && long_and_thin(region.outer_box))
+            shape = _shell_source_dimensions((; nuclei = input.locations), bundles,
+                region.outer_box, region.inner_box, q, input.angular_resolution_scale)
             shapes[i] = shared ? shape : (q, q, shape[3])
         else
             shapes[i] = (q, q, q)
