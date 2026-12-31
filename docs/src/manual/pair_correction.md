@@ -290,6 +290,22 @@ coupled cluster. For N₂ at 2.0743 bohr and q = 3, in 537 functions, the pairs 
 The interaction in gausslets is a matrix, `V_ik` for (ij|kl) with i = j and k = l. `diatomic.py` shows how to give it to a program that wants all four indices: first find
 the most important orbitals, then transform V to them. CCSD(T) sees 160 orbitals (`--orbitals`), and MP2 supplies the small rest.
 
+## LiH along the bond
+
+`diatomic.py` with q = 3 gives these errors of the CCSD(T) energy, in mHa, with 486 to 502 functions:
+
+| LiH, distance in bohr | 2.4 | 2.7 | 3.015 | 3.4 | 4.0 | 4.5 | 5.0 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| without the correction | 9.0 | 7.9 | 6.7 | 6.4 | 7.9 | 12.2 | 9.9 |
+| with the strengths from the atoms | −1.7 | −0.3 | 0.3 | 0.6 | 0.4 | −0.5 | 0.8 |
+
+The program matches the Hartree–Fock state at every distance, so all of this is the error of the correlation energy. The reference is the Hartree–Fock energy of the program plus the CCSD(T)
+correlation energy of all electrons in Gaussians (cc-pCVTZ and cc-pCVQZ on Li, cc-pVTZ and cc-pVQZ on H, extrapolated). At 3.015 bohr it is 0.07 mHa below the exact energy.
+
+The strength of hydrogen changes much along the bond, from 3.6 at 3.4 bohr to 14 at 4.5 bohr. It is largest at 2.4 and 4.5 bohr, where the gausslets fit the molecule badly:
+there [Hartree–Fock from h and V alone](@ref "Energies at several distances") is wrong by about 20 mHa. The correction takes most of this error away too, but it was not made for it. So compute
+one or two points of a curve with a larger q as well.
+
 ## What to know before you use it
 
 - **The sum of the pair energies is not the correlation energy.** In each pair two electrons move while all others stay at rest. In a molecule with many electrons the sum is

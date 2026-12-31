@@ -53,7 +53,7 @@ A single atom sits at (0, 0, 0). These are the settings of the gausslets. All le
 | `padding` | how far the lattice reaches beyond the nuclei | 10 | 6 is enough for small atoms. Take more for negative ions and excited states. |
 | `keep_within` | gausslets farther than this from all nuclei are left out | all are kept | only to save functions in a large box |
 | `tail_spacing` | limit of the distance between neighbors very far out | 10 | leave it. The papers use 2.8. For H₂ at q = 5 that takes 30 percent more functions and lowers the exact error from 0.65 to 0.51 mHa. |
-| `angular_resolution_scale` | for two atoms: how far apart the functions stand along a long shell around both, compared with those around one atom | 1.4 | 1.0 for molecules with p electrons |
+| `angular_resolution_scale` | for two atoms: how far apart the functions stand along a long shell around both, compared with those around one atom | 1.4 | 1.0 for molecules with p electrons, and for H₂ at q = 3 away from 1.4 bohr |
 | `nesting` | the kind of shells: `:pqs`, or `:wl` for White–Lindsey shells | `:pqs` | leave it |
 
 Across the bond the lattice has one spacing for all nuclei, the smallest. So a shell around a light atom beside a heavy one can be long and thin. If it is
@@ -177,6 +177,26 @@ q = 5 comes from the long shells around both atoms, where the functions stand to
 `angular_resolution_scale = 1.0`, in place of 1.4, puts them closer. The error is then −1.4 mHa for N₂, with 2,223 functions instead of
 1,853, and −3.1 mHa for CO, with 2,221 instead of 1,869. C₂ gains nothing. q = 6 costs more and does less for N₂: −5.9 mHa with 3,604
 functions.
+
+## Energies at several distances
+
+When the distance of two atoms changes, so do the number and the arrangement of the gausslets, and with them the error that V makes. So a Hartree–Fock energy from h and V alone can jump
+from one distance to the next. In H₂ at q = 3 its error goes from −1.1 to −6.8 mHa between 1.86 and 1.88 bohr. The error of one electron in h changes by only 0.004 mHa there. These are the errors in mHa of the restricted Hartree–Fock energy, with cc-pVTZ on the nuclei and in comparison with PySCF (cc-pV5Z):
+
+| H₂, distance in bohr | 1.4 | 1.6 | 1.8 | 1.9 | 2.0 | 2.2 | 2.4 | 3.0 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| q = 3 | −0.7 | −1.3 | −1.1 | −6.6 | −5.3 | −3.3 | −1.9 | 0.2 |
+| q = 3, `angular_resolution_scale = 1.0` | −0.7 | −0.6 | −0.5 | 0.3 | 0.2 | 0.0 | −0.1 | 0.0 |
+| q = 4 | −0.2 | −0.6 | −0.1 | −0.2 | −0.4 | −0.1 | −0.2 | −0.4 |
+
+| LiH, distance in bohr | 2.4 | 2.7 | 3.0 | 3.2 | 3.6 | 4.0 | 4.5 | 5.0 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| q = 3 | −22.9 | −4.1 | 1.8 | 1.9 | 1.5 | −2.3 | −18.4 | −11.9 |
+| q = 4 | −9.3 | −10.2 | −10.0 | −9.0 | −6.4 | −8.1 | −9.8 | −9.6 |
+| q = 5 | −1.2 | −0.3 | 0.3 | 0.4 | −0.7 | −0.4 | 0.1 | 0.4 |
+
+So for a curve [match the Hartree–Fock state](@ref "Start from the right Hartree–Fock state") at every distance. Then the Hartree–Fock energy is that of the reference, and only the error of
+the correlation energy is left. [LiH along the bond](@ref) shows what remains with and without the pair correction.
 
 ## Three and more nuclei on a line
 
