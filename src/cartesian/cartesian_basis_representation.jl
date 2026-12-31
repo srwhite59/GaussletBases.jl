@@ -40,9 +40,9 @@ A Cartesian basis written down in full: the three rows of one-dimensional functi
 basis from their products and, where there are any, from added Gaussians. [`basis_representation`](@ref) makes it, and
 [`cross_overlap`](@ref) and [`transfer_orbitals`](@ref) take it. It holds no matrices of a Hamiltonian.
 
-Use `basis_representation(operators)` for the atom made by [`ordinary_cartesian_qiu_white_operators`](@ref).
-This representation is unavailable for the results of [`cartesian_base_working_basis`](@ref), [`cartesian_residual_gto_mwg_system`](@ref) and
-[`cartesian_collinear_working_basis`](@ref).
+Use `basis_representation(operators)` for the atom made by [`ordinary_cartesian_qiu_white_operators`](@ref). The results of
+[`cartesian_base_working_basis`](@ref), [`cartesian_residual_gto_mwg_system`](@ref) and [`cartesian_collinear_working_basis`](@ref) have no such
+form. The two calls take them as they are.
 """
 struct CartesianBasisRepresentation3D{
     MT <: CartesianBasisMetadata3D,

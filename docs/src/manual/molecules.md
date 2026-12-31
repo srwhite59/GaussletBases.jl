@@ -264,6 +264,23 @@ This gives 1,803 functions for 100 atoms. With `:periodic_template` all atoms ha
 times a vector then takes 0.05 seconds instead of a minute. H and V are not stored as full matrices. `H[i, j]`, `mul!` and
 `sliced_row!(row, V, i)` compute what is asked for, and `Matrix(H)` gives the matrix if it is small enough.
 
+## Orbitals from another basis
+
+[`transfer_orbitals`](@ref) carries orbitals from one basis to another. The two may differ in q, in the kind of shells, in the places of the
+nuclei and in the Gaussians. So a small basis can give the start for a large one, or one distance for the next. This is LiH, with `nuclei` and
+`gaussians` from the top of the page:
+
+```julia
+small = cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 3), supplement = gaussians)
+large = cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 4), supplement = gaussians)
+orbitals = eigvecs(Symmetric(one_body_hamiltonian(small.hamiltonian)))[:, 1:2]
+result = transfer_orbitals(orbitals, small, large)
+start = result.coefficients                    # the orbitals in the large basis, orthonormal
+println(result.diagnostics.kept_norm)          # how much of them the large basis holds: 1 is everything
+```
+
+This prints 0.9997. `cross_overlap(large, small)` is the matrix of the overlaps between the two bases.
+
 ## Which methods can use h and V
 
 Every method for a Hamiltonian with hopping `h_ij` and a repulsion `V_ij` between two electrons that sit in the functions i and j.

@@ -203,6 +203,14 @@ end
     grid = build_basis(MappedUniformBasisSpec(:G10; count = 9, reference_spacing = 1.0,
         mapping = fit_asinh_mapping_for_strength(s = 0.4, npoints = 9, xmax = 6.0)))
     second = basis_representation(ordinary_cartesian_qiu_white_operators(grid, sets[2]; expansion = coulomb_gaussian_expansion(), Z = 1.0))
+    # The overlap of two products is the product of the overlaps along the axes, here sums over evenly spaced points.
+    lattices = [gausslets, GaussletBases._cartesian_direct_product_representation(grid)]
+    values = map(lattices) do lattice
+        (; primitive_set, coefficient_matrix) = lattice.axis_representations.x
+        [f(x) for x in -40:0.05:40, f in GaussletBases.primitives(primitive_set)] * coefficient_matrix
+    end
+    along = 0.05 .* transpose(values[1]) * values[2]
+    @test cross_overlap(lattices...) ≈ kron(along, along, along) atol = 1.0e-9
     Y = cross_overlap(second, bases[1])
     @test opnorm(Y) <= 1 + 1.0e-10
     @test Y * gto_overlap_matrix(bases[1], sets[1]) ≈ gto_overlap_matrix(second, sets[1]) atol = 1.0e-10
