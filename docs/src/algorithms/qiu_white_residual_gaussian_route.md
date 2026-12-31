@@ -111,10 +111,9 @@ is split across the `ordinary_qw_*` files below.
 
 Current split:
 
-- `src/ordinary/ordinary_qw_types_and_bases.jl` owns QW basis/source data types and
-  constructors.
-- `src/ordinary/ordinary_qw_residuals.jl` owns residual-space diagnostics,
-  orthogonalization, keep policy, and stabilization.
+- `src/ordinary/ordinary_qw_types_and_bases.jl` defines the orbital and operator
+  records. It also counts functions on a mapped axis.
+- `src/ordinary/ordinary_qw_residuals.jl` selects and orthonormalizes the residual Gaussians.
 - `src/ordinary/ordinary_qw_raw_blocks.jl` owns supplement plumbing and raw
   gausslet/Gaussian block construction.
 - `src/ordinary/ordinary_qw_operator_assembly.jl` owns the public operator entry points

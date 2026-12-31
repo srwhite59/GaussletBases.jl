@@ -82,8 +82,9 @@ end
 The overlaps between the functions of a Cartesian basis and Gaussians: a row for each function of the basis, a column for each Gaussian.
 With the coefficients C of an orbital in these Gaussians, S C is its projection on the basis. `block_indices` picks rows.
 
-`working` is the result of `cartesian_base_working_basis`, `cartesian_collinear_working_basis` or `cartesian_residual_gto_mwg_system`, one
-of the older bases, or a one-dimensional basis with a map, which then stands for the product of three. `gaussians` is a set such as
+`working` can be the result of `cartesian_base_working_basis`, `cartesian_collinear_working_basis`,
+`cartesian_residual_gto_mwg_system` or `ordinary_cartesian_qiu_white_operators`. A mapped one-dimensional basis
+stands for the product of three copies. `gaussians` is a set such as
 [`legacy_atomic_gaussian_supplement`](@ref) returns, or a [`CartesianGaussianShellSupplementRepresentation3D`](@ref).
 """
 function gto_overlap_matrix(working, probes; block_indices = nothing)
