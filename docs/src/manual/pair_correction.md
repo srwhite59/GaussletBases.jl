@@ -306,7 +306,7 @@ reference is 0.07 mHa below the exact energy.
 
 Do not trust the point at 4.5 bohr. The strength of hydrogen is 14 there, against 12 at 2.4 bohr and 4 to 8 at the other distances, and the correction sets `V_ii` to zero on functions that hold 0.6 of the 4 electrons.
 The small error is luck, and the call gives a warning. At 2.4 and 4.5 bohr the gausslets fit the molecule badly: [Hartree–Fock from h and V alone](@ref "Energies at several distances") is wrong
-by about 20 mHa there. So for a curve look at three numbers at every distance: the strengths, the electrons on the functions of `set_to_zero`, and `kept`. Compute some of the points with a larger q as well.
+by about 20 mHa there, with these Gaussians and with those of the linked table. So for a curve look at three numbers at every distance: the strengths, the electrons on the functions of `set_to_zero`, and `kept`. Compute some of the points with a larger q as well.
 
 ## Molecules with p electrons
 
@@ -358,6 +358,7 @@ of such molecules start with q = 4, and compare with q = 5.
   hold only 0.00005 of the 14 electrons. In Be₂ at q = 3 they hold 0.5 of the 8 electrons, so q = 3 is too small there. `diatomic.py` prints both numbers, and
   [`atomic_pair_correction`](@ref) warns if the neutral atoms have 0.02 electrons or more on these functions. No warning does not mean that the energy is right.
 - **A right energy is not enough.** `kept` is the squared overlap of the uncorrected and the corrected pair, for the worst of the fitted pairs. A value close to 1 means that the
-  correction only shifted the energy. For LiH at 3.015 bohr it is above 0.999, and at 4.5 bohr 0.995. In the atomic approximation the pairs are those of the atoms.
+  correction changed the state of this pair very little. For LiH at 3.015 bohr it is above 0.999, and at 4.5 bohr 0.995. In the atomic approximation the pairs are those of the atoms, so `kept` says
+  nothing about the molecule: in Be₂ at q = 3 it is 0.999, although the correction is too strong there.
 - **The pair starts from Hartree–Fock.** [`pair_energies`](@ref) follows the two electrons from their Hartree–Fock orbitals to the lowest state that they reach from there. If some other
   state of the two is lower and has nothing in common with this one, for example because of another symmetry, the call does not look for it.

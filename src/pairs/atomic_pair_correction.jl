@@ -110,6 +110,6 @@ function atomic_pair_correction(system::_CartesianResidualGTOMWGSystem, atoms; s
     correction = onsite_pair_correction(V, strengths .* onsite_shift(V, weights; gausslets))
     held = sum(occupations[correction.set_to_zero, :])
     held < 0.02 || @warn "The correction set V_ii to zero on $(length(correction.set_to_zero)) functions, which hold $(round(held; sigdigits = 2)) electrons of the neutral atoms. " *
-        "It is too strong for this basis at this geometry, and its energies are not reliable. Compare with a larger q" strengths = [fit.lambdas for fit in fits]
+        "It is too strong for this basis at this geometry, and its energies may be unreliable. Compare with a larger q" strengths = [fit.lambdas for fit in fits]
     return (; correction, lambdas = [fit.lambdas for fit in fits], kept = minimum(fit.kept for fit in fits))
 end
