@@ -31,8 +31,8 @@ struct AsinhMapping <: AbstractCoordinateMapping
         aval = Float64(a)
         sval = Float64(s)
         tail = Float64(tail_spacing)
-        aval > 0.0 || throw(ArgumentError("AsinhMapping requires a > 0"))
-        sval > 0.0 || throw(ArgumentError("AsinhMapping requires s > 0"))
+        0.0 < aval < Inf || throw(ArgumentError("AsinhMapping requires a finite a > 0"))
+        0.0 < sval < Inf || throw(ArgumentError("AsinhMapping requires a finite s > 0"))
         0.0 < tail < Inf || throw(ArgumentError("AsinhMapping requires a finite tail_spacing > 0. To make its term small take a large number, such as 1.0e6"))
         new(aval, sval, tail)
     end

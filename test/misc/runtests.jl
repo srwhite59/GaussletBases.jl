@@ -293,6 +293,10 @@ end
     @test_throws DimensionMismatch density_density_restricted_fock(h, V, [2.0; 0.0;;])
     @test_throws "D must be symmetric" density_density_restricted_fock(h, V, [1.0 1.0; 0.0 1.0])
     @test_throws "h must be symmetric" density_density_restricted_fock([1.0e6 -1.0; 0.0 1.0e6], V, D)            # not hidden by a large diagonal
+    # A product in single precision is symmetric only within its rounding.
+    turn = Float32[cos(0.3) sin(0.3) 0; -sin(0.3) cos(0.3) 0; 0 0 1] * Float32[1 0 0; 0 cos(0.7) sin(0.7); 0 -sin(0.7) cos(0.7)]
+    turned = turn' * (Float32[-0.9 0 0; 0 -0.9004 0; 0 0 -0.9007] * turn)
+    @test turned != turned' && GaussletBases._hc_input("h", turned) ≈ turned
     @test corrected.one_body_hamiltonian != he.one_body_hamiltonian
 end
 

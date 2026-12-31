@@ -61,8 +61,8 @@ end
 function _hc_input(name, A::AbstractMatrix{<:Real})
     size(A, 1) == size(A, 2) || throw(DimensionMismatch("$name must be a square matrix, but it is $(size(A))"))
     all(isfinite, A) || throw(ArgumentError("$name must hold finite numbers"))
-    # Large numbers on the diagonal say nothing about the others, except for their rounding.
-    _hc_max_abs(A - transpose(A)) <= 1.0e-6 * _hc_max_abs(A - Diagonal(A)) + 1.0e-10 * _hc_max_abs(A) ||
+    # Large numbers on the diagonal say nothing about the others, except for their rounding, which can come from numbers in single precision.
+    _hc_max_abs(A - transpose(A)) <= 1.0e-6 * _hc_max_abs(A - Diagonal(A)) + 2.0e-7 * _hc_max_abs(A) ||
         throw(ArgumentError("$name must be symmetric. If only its upper triangle is filled, pass `Symmetric($name, :U)`, and `:L` for the lower one"))
     return _hc_symmetrize(A)
 end
