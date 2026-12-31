@@ -10,6 +10,8 @@ const _ONSITE_CONSTANT = 32 * (sqrt(2.0) - 1) / (3pi)
 The change of `V_ii` for the strength λ = 1, in hartree: `b_i = -κ / (w_i² V_ii³)` with `κ = 32(√2 - 1)/(3π)`. `weights` holds the integrals
 `w_i` of the functions, from [`integral_weights`](@ref), and V is [already divided by them](@ref "Is V divided by the integrals?").
 `gausslets` are the numbers of the gausslets, from [`gausslet_range`](@ref). The other functions get 0, because the formula does not hold for added Gaussians.
+For a gausslet `w_i² V_ii³` is of the order of 10, whatever its size is. If it is 0.001 or less the call stops, because hardly any gausslet is like that. This finds most mistakes in `gausslets`,
+but not all of them: a wide added Gaussian can have a larger value. So always take the numbers from [`gausslet_range`](@ref).
 """
 function onsite_shift(V::AbstractMatrix{<:Real}, weights::AbstractVector{<:Real}; gausslets)
     size(V) == (length(weights), length(weights)) || throw(DimensionMismatch("V is $(size(V)), but there are $(length(weights)) weights"))
@@ -17,6 +19,10 @@ function onsite_shift(V::AbstractMatrix{<:Real}, weights::AbstractVector{<:Real}
     for i in gausslets
         V[i, i] > 0 && isfinite(V[i, i]) && isfinite(weights[i]) && weights[i] != 0 ||
             throw(ArgumentError("function $i has V_ii = $(V[i, i]) and the integral $(weights[i]), so it is no gausslet with a repulsion"))
+        # The size of a gausslet does not matter here. Very flat ones, on a narrow shell far from the nucleus, had 0.09. Among the Gaussians that cc-pVTZ to
+        # cc-pV6Z add to LiH and H₂ the smallest was below 1e-4, so this finds a range that holds all of them. With STO-3G, or with few Gaussians, it may not.
+        weights[i]^2 * V[i, i]^3 > 1.0e-3 || throw(ArgumentError("function $i has V_ii = $(V[i, i]) and the integral $(weights[i]), which do not fit together for a gausslet. " *
+            "Take the numbers of the gausslets from `gausslet_range`, without the added Gaussians, and V and the integrals of the same basis in the same order"))
         b[i] = -_ONSITE_CONSTANT / (weights[i]^2 * V[i, i]^3)
     end
     return b
@@ -309,6 +315,18 @@ function _check_symmetric(name, A)
     issymmetric(A) || eltype(A) <: AbstractFloat && maximum(abs, A - A') <= 1.0e-10 * maximum(abs, A) || throw(ArgumentError("$name must be symmetric"))
 end
 
+# How far the Fock matrices lead out of the occupied orbitals, beyond a rotation among them. In a pair energy that counts as a gain that belongs to Hartree-Fock.
+function _outside_hartree_fock((F_up, F_down), up, down)
+    beyond(X, C) = X - C * (C' * X)
+    free = max(norm(beyond(F_up * up, up)), norm(beyond(F_down * down, down)))
+    few, F_few, many, F_many = size(up, 2) < size(down, 2) ? (up, F_up, down, F_down) : (down, F_down, up, F_up)
+    norm(beyond(few, many)) < 1.0e-6 || return free
+    # Restricted open shells: both spins share the closed orbitals, so only the mean of the two matrices has to vanish between those and the empty ones.
+    open_shell = beyond(many, few)
+    shared = max(norm(beyond((F_few + F_many) * few, many)) / 2, norm(beyond(F_many * open_shell, many)), norm(open_shell' * F_few * few))
+    return min(free, shared)
+end
+
 function _check_pair_input(h, V, up, down)
     n = size(h, 1)
     size(h) == (n, n) == size(V) || throw(DimensionMismatch("h is $(size(h)) and V is $(size(V))"))
@@ -320,7 +338,11 @@ function _check_pair_input(h, V, up, down)
         norm(C' * C - I) < 1.0e-6 || throw(ArgumentError("the orbitals of one spin must be orthonormal"))
     end
     # Orbitals from a file can be rounded. The closest orthonormal ones differ from them by no more than that.
-    return map(C -> isempty(C) ? Matrix{Float64}(C) : (parts = svd(Matrix{Float64}(C)); parts.U * parts.Vt), (up, down))
+    orbitals = map(C -> isempty(C) ? Matrix{Float64}(C) : (parts = svd(Matrix{Float64}(C)); parts.U * parts.Vt), (up, down))
+    outside = _outside_hartree_fock(_spin_fock(h, V, orbitals...), orbitals...)
+    outside < 0.01 || @warn "The orbitals are not the Hartree–Fock orbitals of h and V: the Fock matrices lead out of them by $(round(outside; sigdigits = 3)) Ha. " *
+        "So the pair energies also hold what is missing in Hartree–Fock. Are h, V and both sets of orbitals in the same basis and order?"
+    return orbitals
 end
 
 """
@@ -328,7 +350,8 @@ end
 
 The energy that each pair of electrons gains when the two may move freely in all functions of the basis while the others stay in their orbitals
 (independent electron pairs, IEPA). h and V are real matrices in hartree. `up` and `down` hold the occupied Hartree–Fock orbitals of the two spins, one in each column. They may be localized, but all of them
-must belong to the functions of h and V, in the same order. The result is a [`PairEnergies`](@ref).
+must belong to the functions of h and V, in the same order. If they are not a restricted or unrestricted solution of Hartree–Fock for h and V to within 0.01 hartree there is a warning.
+The result is a [`PairEnergies`](@ref).
 
 The search starts with the two electrons in their Hartree–Fock orbitals and goes to the lowest state that it reaches from there. It does not look for a lower state that has
 nothing in common with this one, such as a state of another symmetry.

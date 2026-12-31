@@ -629,6 +629,11 @@ end
     @test fock ≈ ida.one_body.hamiltonian + direct - exchange atol = 1.0e-12 rtol = 1.0e-12
     @test fock ≈ reference atol = 1.0e-12 rtol = 1.0e-12
     @test fock ≈ transpose(fock) atol = 1.0e-12 rtol = 1.0e-12
+    # The density of both spins of a closed shell, and only a half of a matrix.
+    @test_throws "there is room for one of each spin" fock_matrix(ida, 2 .* density)
+    @test_throws "there is room for one of each spin" fock_matrix_alpha(ida, density, 2 .* density)
+    @test_throws "must be symmetric" fock_matrix(ida, UpperTriangular(density))
+    @test_throws "there is room for one of each spin" uhf_energy(ida, 2 .* density, density)
 
     block = channel_range(ida, YlmChannel(0, 0))
     @test size(fock[block, block]) == (radial_dim, radial_dim)
@@ -806,6 +811,9 @@ end
         tol = 1.0e-7, v0 = ones(size(problem.hamiltonian, 1)))
     maximum_step = lanczos_ground_state(problem;
         krylovdim = 2, maxiter = 1, tol = eps(Float64))
+    own_start = vec(problem.hamiltonian[:, 1])
+    first_step = lanczos_ground_state(problem; maxiter = 1, v0 = own_start)
+    @test first_step.value ≈ dot(own_start, problem.hamiltonian, own_start) / dot(own_start, own_start) rtol = 1.0e-12
     breakdown = GaussletBases._lanczos_ground_state_apply(
         (output, input) -> copyto!(output, input), 3)
 
@@ -816,7 +824,8 @@ end
     @test norm(problem.orbital_overlap - I, Inf) ≤ 5.0e-6
     @test norm(problem.overlap - I, Inf) ≤ 1.0e-5
     @test -2.95 < dense < -2.85
-    @test supplied == lanczos
+    @test supplied.converged
+    @test abs(supplied.value - dense) ≤ 1.0e-10
     @test keys(supplied) == (:value, :vector, :residual, :iterations, :converged)
     @test !maximum_step.converged && maximum_step.iterations == 1
     @test breakdown.converged && breakdown.iterations == 1 && breakdown.residual < eps(Float64)
@@ -828,6 +837,20 @@ end
     long = lanczos_ground_state(with_p; krylovdim = 600, maxiter = 600, tol = 1.0e-7)
     @test long.converged && long.iterations > 300
     @test long.value ≈ ground_state_energy(with_p) atol = 1.0e-10
+
+    # Two electrons in p functions alone, Z = 4: the lowest state changes its sign when they change places. A start without a sign change misses it.
+    rb = build_basis(RadialBasisSpec(:G10; count = 7, mapping = AsinhMapping(c = 0.25, s = 0.5), xgaussian_count = 0))
+    p_functions = YlmChannelSet(1, [YlmChannel(1, m) for m in -1:1])
+    triplet = atomic_ida_two_electron_problem(atomic_ida_operators(atomic_operators(rb, radial_quadrature(rb); Z = 4.0, lmax = 1), p_functions))
+    n, dimension = length(orbitals(triplet.operators)), size(triplet.hamiltonian, 1)
+    lowest = ground_state_energy(triplet)
+    found = lanczos_ground_state(triplet; krylovdim = dimension, maxiter = dimension, tol = 1.0e-7)
+    @test found.converged
+    @test found.value ≈ lowest atol = 1.0e-10
+    @test norm(reshape(found.vector, n, n) + reshape(found.vector, n, n)') < 1.0e-5
+    exchange = Matrix{Float64}(I, dimension, dimension)[:, vec(permutedims(reshape(1:dimension, n, n)))]
+    without_change = eigmin(Symmetric(triplet.hamiltonian + 1.0e3 .* (I - exchange) ./ 2))          # the states that change sign lie 1000 Ha higher here
+    @test without_change - lowest ≈ 0.306811859 atol = 1.0e-6
 
     weak = [-1.0 5e-9; 5e-9 -2.0]
     start = [1.0, 0.0]

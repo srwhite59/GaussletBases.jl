@@ -316,6 +316,10 @@ function _build_screened_hartree_correction(
         fit_validation_error = consistency_error - Float64(expected_fit_consistency)
         abs(fit_validation_error) <= representation_atol || throw(ArgumentError(
             "screened-Hartree fitted-potential consistency validation error $(fit_validation_error) exceeds $(representation_atol)"))
+    else
+        # Nobody knows the error of this fit. A field in another order than the orbitals usually gives far more than any fit, but not always.
+        abs(consistency_error) <= 0.1 * abs(E0_G) || @warn "The field gives the reference density a self-repulsion that is far from the " *
+            "one it comes with. Perhaps its functions stand in another order than those of the orbitals, or it belongs to another density." from_field = E0_G + consistency_error exact = Float64(E0_G)
     end
     # No other check sees a wrong order in V. Both numbers are the self-repulsion of the same density, once from V and once from
     # integrals. They agree to 4.8 percent or better in 86 bases of He, Be, Ne and Cr with ns = 3 to 6 and up to twice the default
@@ -405,7 +409,8 @@ Gives a reference density ρ₀ its exact Coulomb energy and potential, and leav
 - `field` is the potential of ρ₀: an [`ExactRepresentedHartreeField`](@ref) or a [`FittedReferenceHartreeField`](@ref). The call does not
   compute it.
 
-The functions must have the same order in `V`, `field` and `orbitals`. The call can only warn if V does not fit the other two.
+The functions must have the same order in `V`, `field` and `orbitals`. The call cannot check the order. It warns if V
+or a fitted field gives the density a self-repulsion that is far from its own.
 
 Add [`screened_hartree_delta_one_body`](@ref) to h and [`screened_hartree_energy_constant`](@ref) to the energy, and keep V as it is. The
 keywords are the limits of the checks.

@@ -31,9 +31,9 @@ struct AsinhMapping <: AbstractCoordinateMapping
         aval = Float64(a)
         sval = Float64(s)
         tail = Float64(tail_spacing)
-        aval > 0.0 || throw(ArgumentError("AsinhMapping requires a > 0"))
-        sval > 0.0 || throw(ArgumentError("AsinhMapping requires s > 0"))
-        tail > 0.0 || throw(ArgumentError("AsinhMapping requires tail_spacing > 0"))
+        0.0 < aval < Inf || throw(ArgumentError("AsinhMapping requires a finite a > 0"))
+        0.0 < sval < Inf || throw(ArgumentError("AsinhMapping requires a finite s > 0"))
+        0.0 < tail < Inf || throw(ArgumentError("AsinhMapping requires a finite tail_spacing > 0. To make its term small take a large number, such as 1.0e6"))
         new(aval, sval, tail)
     end
 end
@@ -72,7 +72,8 @@ struct CombinedInvsqrtMapping <: AbstractCoordinateMapping
         tail_value = Float64(tail_spacing)
         all(value -> value > 0.0, core_values) || throw(ArgumentError("CombinedInvsqrtMapping requires core_ranges > 0"))
         all(value -> value > 0.0, amplitude_values) || throw(ArgumentError("CombinedInvsqrtMapping requires amplitudes > 0"))
-        tail_value > 0.0 || throw(ArgumentError("CombinedInvsqrtMapping requires tail_spacing > 0"))
+        0.0 < tail_value < Inf ||
+            throw(ArgumentError("CombinedInvsqrtMapping requires a finite tail_spacing > 0. To make its term small take a large number, such as 1.0e6"))
         isfinite(origin) || throw(ArgumentError("CombinedInvsqrtMapping requires a finite origin"))
         new(center_values, core_values, amplitude_values, tail_value, Float64(origin))
     end
@@ -282,23 +283,23 @@ function xofu(mapping::AsinhMapping, u::Real)
 
     signu = sign(uval)
     target = abs(uval)
-    hi = max(mapping.a * sinh(mapping.s * target), mapping.tail_spacing * target)
-    hi = max(hi, mapping.a)
+    isfinite(target) || throw(ArgumentError("xofu needs a finite u, not $u"))
+    hi = min(mapping.a * sinh(mapping.s * target), mapping.tail_spacing * target)          # each of the two is an upper bound, and sinh can overflow
+    hi = max(hi, floatmin())                                                                # and it can also be rounded to zero
     while uofx(mapping, hi) < target
         hi *= 2.0
     end
 
     lo = 0.0
-    for _ in 1:200
+    while true
         mid = 0.5 * (lo + hi)
+        (mid == lo || mid == hi) && return signu * mid              # no number lies between the two
         if uofx(mapping, mid) < target
             lo = mid
         else
             hi = mid
         end
     end
-
-    return signu * 0.5 * (lo + hi)
 end
 
 """
@@ -364,6 +365,8 @@ function fit_asinh_mapping_for_strength(;
     target(a) = xmax_value / tail_value + asinh(xmax_value / a) / s_value - uedge
 
     lo = 1.0e-12
+    target(lo) > 0.0 || throw(ArgumentError("with s = $s_value the $npoints functions reach xmax = $xmax_value only with a below $lo, so with a spacing " *
+        "at the nucleus that is of no use. Take a smaller s, fewer functions or a larger xmax"))
     hi = max(1.0, xmax_value)
     while target(hi) > 0.0
         hi *= 2.0

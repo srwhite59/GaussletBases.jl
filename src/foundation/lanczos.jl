@@ -1,8 +1,8 @@
 function _lanczos_ground_state_apply(
     apply_hamiltonian!::Function,
     n::Int;
-    krylovdim::Int = 200,
-    maxiter::Int = 200,
+    krylovdim::Int = 400,
+    maxiter::Int = 400,
     tol::Real = 1.0e-10,
     v0::Union{Nothing,AbstractVector{<:Real}} = nothing,
 )
@@ -12,7 +12,8 @@ function _lanczos_ground_state_apply(
     tol > 0 || throw(ArgumentError("_lanczos_ground_state_apply requires tol > 0"))
 
     if v0 === nothing
-        v = ones(Float64, n)
+        # Numbers without a symmetry. From a start that is even or odd when two electrons change places, only states of the same kind are found.
+        v = [0.5 + mod(0.6180339887498949 * k, 1.0) for k in 1:n]
     else
         length(v0) == n || throw(DimensionMismatch("initial Lanczos vector length must match the Hamiltonian dimension"))
         v = Vector{Float64}(v0)

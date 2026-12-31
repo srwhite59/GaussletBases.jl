@@ -507,6 +507,13 @@ end
         psiup0 = explicit_psiup0,
         psidn0 = explicit_psidn0,
     )
+    # The number of all electrons together with that of one spin, and three numbers that do not fit.
+    _, _, radial_ops, _, _, _ = _quick_radial_atomic_fixture()
+    spins(; keep...) = (a = build_atomic_injected_angular_hfdmrg_hf_adapter(radial_ops; keep...); (size(a.psiup0, 2), size(a.psidn0, 2)))
+    @test [spins(nelec = 4, nup = 3), spins(nelec = 4, ndn = 1), spins(nup = 3), spins(nelec = 4, nup = 3, ndn = 1)] == fill((3, 1), 4)
+    @test [spins(nelec = 3), spins()] == [(2, 1), (1, 1)]
+    @test_throws "nelec = 4 does not fit 3 + 2" spins(nelec = 4, nup = 3, ndn = 2)
+    @test_throws "for two electrons, but nelec = 4" build_atomic_injected_angular_small_ed_benchmark(radial_ops; nelec = 4)
     mixed_seed_adapter = build_atomic_injected_angular_hfdmrg_hf_adapter(
         benchmark;
         nup = 2,

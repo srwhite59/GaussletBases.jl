@@ -287,10 +287,29 @@ end
     @test dot(q .^ 2, corrected.interaction_matrix, q .^ 2) ≈ exact atol = 1.0e-10
     fock = density_density_restricted_fock(corrected.one_body_hamiltonian, corrected.interaction_matrix, 2 .* q .* q')
     @test norm(fock * q - dot(q, fock, q) .* q) < 1.0e-10
+    # A column of populations and a density with one filled triangle are no density matrix.
+    h, V, D = [0.0 -1.0; -1.0 0.5], [1.0 0.25; 0.25 1.0], [1.0 1.0; 1.0 1.0]
+    @test density_density_restricted_fock(h, V, Symmetric([1.0 1.0; 0.0 1.0])) == density_density_restricted_fock(h, V, D) ≈ [0.75 -1.125; -1.125 1.25]
+    @test_throws DimensionMismatch density_density_restricted_fock(h, V, [2.0; 0.0;;])
+    @test_throws "D must be symmetric" density_density_restricted_fock(h, V, [1.0 1.0; 0.0 1.0])
+    @test_throws "h must be symmetric" density_density_restricted_fock([1.0e6 -1.0; 0.0 1.0e6], V, D)            # not hidden by a large diagonal
+    # A product in single precision is symmetric only within its rounding. Here numbers of some 1000 Ha cancel, as in the projection of a Fock matrix.
+    turn = Float32[cos(0.3) sin(0.3) 0; -sin(0.3) cos(0.3) 0; 0 0 1] * Float32[1 0 0; 0 cos(0.7) sin(0.7); 0 -sin(0.7) cos(0.7)]
+    large = Float32.(1.0e3 .* (I - turn[:, 1:2] * turn[:, 1:2]') - 0.9 * turn[:, 1:2] * turn[:, 1:2]')
+    turned = turn[:, 1:2]' * (large * turn[:, 1:2])
+    @test 1.0e-6 < abs(turned[1, 2] - turned[2, 1]) && GaussletBases._hc_input("h", turned) ≈ turned
+    @test_throws "must be symmetric" GaussletBases._hc_input("h", triu(turned + [0 1; 1 0]))
+    @test GaussletBases._hc_input("h", [1.0 0.0; 1.0e-17 1.0]) ≈ I
+    @test GaussletBases._hc_input("h", Float32[6.0e5 -0.0107; 0 3.0e5]) ≈ Diagonal([6.0e5, 3.0e5])
     @test corrected.one_body_hamiltonian != he.one_body_hamiltonian
 end
 
 @testset "Stop instead of raising or passing over" begin
+    # One electron on the first of two sites. Its own field gives its self-repulsion. That of the other site is far from it.
+    site, V = [1.0; 0.0;;], [1.0 0.2; 0.2 1.0]
+    direct(J) = screened_hartree_correction(V, FittedReferenceHartreeField(Diagonal(J), 1.0; provenance = "one electron on the first site"), site, [1.0])
+    @test screened_hartree_consistency_error(@test_logs direct([1.001, 0.2])) ≈ 0.001
+    @test_logs (:warn, r"The field gives the reference density a self-repulsion that is far") direct([0.2, 1.0])
     @test_throws ArgumentError GaussletBases._symmetric_inverse_square_root([1.0 1.0; 1.0 1.0 + 1.0e-14])
     @test GaussletBases._symmetric_inverse_square_root([4.0 0.0; 0.0 0.25]) ≈ [0.5 0.0; 0.0 2.0]
     overlap = [1.0 0.0 0.0; 0.0 1.0 1.0; 0.0 1.0 1.0]

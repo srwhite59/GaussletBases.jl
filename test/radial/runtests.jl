@@ -125,16 +125,13 @@ end
     paper_map = AsinhMapping(c = 0.2 / (2 * 10.0), s = 0.2)
     analytic_mapped = build_basis(prototype; mapping = paper_map)
     numerical_mapped = GaussletBases._paper_parity_numerical_reference_basis(mapping = paper_map)
-    grid_points, grid_weights = GaussletBases._make_erf_grid(
-        ;
-        h = 0.001,
-        rmax = 80.0,
-        sigma = 3.0,
-        s0 = 6.5,
-    )
-    paper_grid = RadialQuadratureGrid(grid_points, grid_weights; mapping = paper_map)
+    # Steps of 0.001 bohr miss the narrower of the two Gaussians at this nucleus, which is 0.0002 bohr wide.
+    coarse = RadialQuadratureGrid(GaussletBases._make_erf_grid(; h = 0.001, rmax = 80.0, sigma = 3.0, s0 = 6.5)...; mapping = paper_map)
+    @test_throws "overlaps of the inner radial functions are wrong" atomic_operators(analytic_mapped, coarse; Z = 10.0, lmax = 2)
+    paper_grid = radial_quadrature(analytic_mapped)
     analytic_ops = atomic_operators(analytic_mapped, paper_grid; Z = 10.0, lmax = 2)
     numerical_ops = atomic_operators(numerical_mapped, paper_grid; Z = 10.0, lmax = 2)
+    @test analytic_ops.overlap ≈ I atol = 1.0e-12
     @test opnorm(analytic_ops.overlap - numerical_ops.overlap, Inf) /
           opnorm(numerical_ops.overlap, Inf) < 1.0e-9
     @test opnorm(analytic_ops.kinetic - numerical_ops.kinetic, Inf) /
@@ -611,6 +608,12 @@ end
     @test GaussletBases._radial_multipole_on_demand(ops, 24) == multipole(ops_wide, 24)
     @test GaussletBases._radial_multipole_on_demand(ops, 1) === multipole(ops, 1)
     @test_throws ArgumentError atomic_operators(rb, grid; Z = 2.0, lmax = 1, multipole_lmax = -1)
+
+    # Points of one's own are allowed if they do the integrals. Equal steps do not.
+    own = RadialQuadratureGrid(quadrature_points(grid), quadrature_weights(grid))
+    @test atomic_operators(rb, own; Z = 2.0).kinetic == ops.kinetic
+    steps = collect(0.05:0.05:10.0)
+    @test_throws "Take the grid of `radial_quadrature(basis)`" atomic_operators(rb, RadialQuadratureGrid(steps, fill(0.05, length(steps))); Z = 2.0)
 end
 
 @testset "Production-like radial multipoles and legacy constructors" begin

@@ -739,14 +739,8 @@ function atomic_interaction(
     angular_assembly::AtomicShellLocalInjectedAngularAssembly;
     interaction_lmax::Union{Symbol,Integer} = :auto,
 )
-    _require_a_shell_for_each_radial_function(radial_operators, angular_assembly)
+    _check_shell_radii(radial_operators.shell_centers_r, angular_assembly)
     return first(_assemble_atomic_injected_angular_interaction_with_plan(radial_operators, angular_assembly; interaction_lmax))
-end
-
-function _require_a_shell_for_each_radial_function(radial_operators, angular_assembly)
-    functions, shells = size(radial_operators.overlap, 1), length(angular_assembly.shells)
-    functions == shells ||
-        throw(ArgumentError("there are $functions radial functions but $shells angular bases, and each radial function needs one"))
 end
 
 atomic_interaction(benchmark::AtomicInjectedAngularOneBodyBenchmark; interaction_lmax::Union{Symbol,Integer} = :auto) =
@@ -936,7 +930,7 @@ function build_atomic_injected_angular_one_body_benchmark(
     radial_ops::RadialAtomicOperators,
     assembly::AtomicShellLocalInjectedAngularAssembly,
 )
-    _require_a_shell_for_each_radial_function(radial_ops, assembly)
+    _check_shell_radii(radial_ops.shell_centers_r, assembly)
     radial_dim = nshells = length(assembly.shells)
     shell_ranges = _matrix_ranges(assembly.shell_offsets, assembly.shell_dimensions)
     overlap = zeros(Float64, size(assembly.overlap))
@@ -1299,14 +1293,15 @@ function build_atomic_injected_angular_hf_style_benchmark(
 end
 
 """
-    build_atomic_injected_angular_hfdmrg_hf_adapter(radial_operators; nelec = 2, nup, ndn, shell_orders, interaction_lmax = :auto, kwargs...)
+    build_atomic_injected_angular_hfdmrg_hf_adapter(radial_operators; nelec, nup, ndn, shell_orders, interaction_lmax = :auto, kwargs...)
 
 h, V and starting orbitals for [HFDMRG.jl](https://github.com/srwhite59/HFDMRG.jl), for an atom in radial functions times angular gausslets.
 The result is an [`AtomicInjectedAngularHFDMRGHFAdapter`](@ref), and [`run_atomic_injected_angular_hfdmrg_hf`](@ref) runs HFDMRG with it.
 
 - `radial_operators` comes from [`atomic_operators`](@ref), and `shell_orders` has a number of points on the sphere for each radial
   function. The further keywords are those of [`build_atomic_shell_local_angular_assembly`](@ref).
-- Without `nup` and `ndn` the call divides `nelec` electrons between the two spins.
+- Without `nup` and `ndn` the call divides `nelec` electrons between the two spins. If you give `nelec` and one of the two, the other spin gets the rest.
+  Without `nelec` a spin that you leave out gets one electron.
 - V is [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. It comes from
   [`atomic_interaction`](@ref), which explains `interaction_lmax`.
 """
@@ -1317,7 +1312,7 @@ function build_atomic_injected_angular_hfdmrg_hf_adapter(
     l_inject::Union{Int,Symbol} = :auto,
     tau::Real = 1.0e-12,
     whiten::Symbol = :svd,
-    nelec::Int = 2,
+    nelec::Union{Nothing,Int} = nothing,
     maxiter = nothing,
     damping = nothing,
     tol = nothing,
@@ -1349,9 +1344,16 @@ function build_atomic_injected_angular_hfdmrg_hf_adapter(
     )
     all(isnothing, (maxiter, damping, tol)) ||
         @warn "maxiter, damping and tol have no effect here, because no Hartree-Fock iteration runs in this call"
-    default_nup, default_ndn = _default_angular_hfdmrg_spin_counts_from_nelec(nelec)
-    resolved_nup = something(nup, psiup0 === nothing ? default_nup : size(psiup0, 2))
-    resolved_ndn = something(ndn, psidn0 === nothing ? default_ndn : size(psidn0, 2))
+    given_nup = isnothing(nup) && !isnothing(psiup0) ? size(psiup0, 2) : nup
+    given_ndn = isnothing(ndn) && !isnothing(psidn0) ? size(psidn0, 2) : ndn
+    default_nup, default_ndn = _default_angular_hfdmrg_spin_counts_from_nelec(something(nelec, 2))
+    if !isnothing(nelec)
+        isnothing(given_ndn) || (default_nup = nelec - given_ndn)
+        isnothing(given_nup) || (default_ndn = nelec - given_nup)
+    end
+    resolved_nup, resolved_ndn = something(given_nup, default_nup), something(given_ndn, default_ndn)
+    isnothing(nelec) || resolved_nup + resolved_ndn == nelec && min(resolved_nup, resolved_ndn) >= 0 ||
+        throw(ArgumentError("nelec = $nelec does not fit $resolved_nup + $resolved_ndn electrons of the two spins"))
     return build_atomic_injected_angular_hfdmrg_hf_adapter(
         one_body;
         nup = resolved_nup,
@@ -1670,6 +1672,7 @@ function build_atomic_injected_angular_small_ed_benchmark(
     w_hi::Real = 0.7,
     interaction_lmax::Union{Symbol,Integer} = :auto,
 )
+    nelec == 2 || throw(ArgumentError("this calculation is for two electrons, but nelec = $nelec"))
     hf_style = build_atomic_injected_angular_hf_style_benchmark(
         radial_ops;
         shell_orders = shell_orders,
@@ -1696,6 +1699,8 @@ function build_atomic_injected_angular_small_ed_benchmark(
     radial_ops::RadialAtomicOperators,
     hf_style::AtomicInjectedAngularHFStyleBenchmark,
 )
+    size(hf_style.scf_result.occupied_coefficients, 2) == 1 ||
+        throw(ArgumentError("this calculation is for two electrons, but the Hartree-Fock result has $(2 * size(hf_style.scf_result.occupied_coefficients, 2))"))
     one_body = hf_style.one_body
     exact_perm = _shell_major_orbital_permutation(
         size(radial_ops.overlap, 1),

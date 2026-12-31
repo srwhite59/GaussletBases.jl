@@ -274,11 +274,27 @@ end
     @test_throws ArgumentError atomic_contact_integrals(rb, shells, reverse(ranges); kw...)
     @test_throws ArgumentError atomic_contact_integrals(rb, shells, ranges; merge(kw,
         (angular_quadrature=(directions=xyz, weights=-wa),))...)
+    @test_throws "must add up to 4π" atomic_contact_integrals(rb, shells, ranges; merge(kw,
+        (angular_quadrature=(directions=xyz, weights=wa ./ 4pi),))...)
+    # The weights as a row of a table in single precision. A sum in single precision would miss 4π.
+    table = Float32.(permutedims(hcat(xyz, wa)))
+    row = view(table, 4, :)
+    @test !isapprox(foldl(+, row), 4pi; rtol=1.0e-6)
+    single = atomic_contact_integrals(rb, shells, ranges; merge(kw, (angular_quadrature=(directions=xyz, weights=row),))...)
+    @test materialize_atomic_contact_integrals(single).U ≈ dense.U rtol=1e-6
     assembly = build_atomic_shell_local_angular_assembly(centers(rb); shell_orders=fill(32, length(rb)))
     from_assembly = atomic_contact_integrals(rb, assembly; radial_grid=grid, angular_quadrature=aq)
     @test length(from_assembly.site_map) == 32length(rb)
     @test from_assembly.site_map[1].label == assembly.profiles[1].labels[1]
     @test from_assembly.factors.radial.R == result.factors.radial.R
+    # Angular bases for other distances: from the outside inward, in angstrom, or with the two innermost exchanged.
+    operators = atomic_operators(rb, radial_quadrature(rb); Z=2.0)
+    @test size(atomic_interaction(operators, assembly), 1) == 32length(rb)
+    for radii in (reverse(centers(rb)), 0.529177 .* centers(rb), centers(rb)[[2; 1; 3:end]])
+        other = build_atomic_shell_local_angular_assembly(radii; shell_orders=fill(32, length(rb)))
+        @test_throws "not made for these radial functions" atomic_interaction(operators, other)
+        @test_throws "not made for these radial functions" atomic_contact_integrals(rb, other; radial_grid=grid, angular_quadrature=aq)
+    end
     Z = 2.0
     hydrogenic = 2Z^1.5 .* r .* exp.(-Z .* r)
     channels = [YlmChannel(0, 0), YlmChannel(1, -1)]
@@ -630,6 +646,11 @@ end
     crowded = shell_local_angular_profile(SpherePointSet([1 0 0; -1 0 0; 0 1 0; 0 -1 0; 0 0 1; 0 0 -1; 0.1 0 1]))
     @test_logs (:warn, r"integral") angular_moments(crowded, 1; divide_by_integrals = true)
     @test_logs angular_moments(profile, 1; divide_by_integrals = true)          # no warning for the sets of the library
+
+    # Six points close to each pole make functions so narrow that no reasonable number of harmonics describes them.
+    globe = reduce(vcat, [[sin(t) * cos(p) sin(t) * sin(p) cos(t)] for t in (0.01, 0.7, 1.57, 2.44, pi - 0.01) for p in (0:5) .* (pi / 3)])
+    @test_logs (:warn, r"do not describe the angular functions") build_atomic_shell_local_angular_assembly([1.0], [shell_local_angular_profile(SpherePointSet(globe))])
+    @test_logs build_atomic_shell_local_angular_assembly([1.0], [profile])
 
     # Only L = 0 to 2 are stored here. Larger L come from the same grid.
     @test multipole(operators, 3) == multipole(atomic_operators(rb, grid; Z = 2.0, lmax = 1, multipole_lmax = 3), 3)

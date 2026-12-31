@@ -78,8 +78,8 @@ end
 
 function lanczos_ground_state(
     problem::AtomicIDATwoElectronProblem;
-    krylovdim::Int = 200,
-    maxiter::Int = 200,
+    krylovdim::Int = 400,
+    maxiter::Int = 400,
     tol::Real = 1.0e-10,
     v0::Union{Nothing,AbstractVector{<:Real}} = nothing,
 )
