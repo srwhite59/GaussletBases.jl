@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### Removed
+
+- The two older nested bases for one atom (`one_center_atomic_full_parent_fixed_block` and
+  `one_center_atomic_legacy_profile_fixed_block`) and their shell counts and report are gone. Use
+  `cartesian_base_working_basis` for the functions and `cartesian_base_hamiltonian` for h and V.
+  Choose `nesting = :wl` for White–Lindsey shells. The old shell report has no equivalent.
+- The full lattice for two like atoms (`bond_aligned_homonuclear_qw_basis`) and the older nested
+  diatomic source, block and geometry reports are gone. The full lattice for two atoms has no public replacement.
+  For two atoms on the z axis, `cartesian_base_working_basis` and `cartesian_base_hamiltonian`
+  build nested bases with `nesting = :pqs` or `:wl`. For pictures use `centers` and `gausslet_range`.
+  The old source boxes and end caps have no equivalent.
+- `ordinary_cartesian_qiu_white_operators` no longer takes a diatomic basis or a nested block. Use
+  `cartesian_residual_gto_mwg_system` with added Gaussians or `cartesian_base_hamiltonian` without them.
+  The call for one atom on a full lattice stays.
+- The hydrogenic 1s shift (`HydrogenicCoreBranchCorrectionSpec` and `ordinary_cartesian_corrected_branch`) and
+  `assembled_one_body_hamiltonian` are gone. Use `one_body_hamiltonian(ham)` for a Hamiltonian.
+  For a system with added Gaussians use `one_body_hamiltonian(system.hamiltonian)`. For a Qiu–White atom read
+  `operators.one_body_hamiltonian`. Added Gaussians or `screened_hartree_correction` can improve the energy near a nucleus.
+  Neither forces the 1s energy to be exact.
+
 ### Mistakes that no longer give a wrong number without a message
 
 These calls now stop:

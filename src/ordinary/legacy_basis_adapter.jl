@@ -73,7 +73,6 @@ struct _AtomicCartesianShellOrbital3D
     exponents::Vector{Float64}
     coefficients::Vector{Float64}
     center::NTuple{3,Float64}
-    owner_nucleus_index::Int
 end
 
 function _AtomicCartesianShellOrbital3D(
@@ -93,17 +92,14 @@ function _AtomicCartesianShellOrbital3D(
         Float64.(collect(exponents)),
         Float64.(collect(coefficients)),
         (Float64(center[1]), Float64(center[2]), Float64(center[3])),
-        0,
     )
 end
 
 struct _AtomicCartesianShellSupplement3D
-    source::LegacyAtomicGaussianSupplement
     orbitals::Vector{_AtomicCartesianShellOrbital3D}
 end
 
-struct _BondAlignedDiatomicCartesianShellSupplement3D{S}
-    source::S
+struct _BondAlignedDiatomicCartesianShellSupplement3D
     orbitals::Vector{_AtomicCartesianShellOrbital3D}
 end
 
@@ -196,14 +192,13 @@ function _atomic_cartesian_shell_supplement_3d(
         max_l = _LEGACY_ATOMIC_CARTESIAN_MAX_L,
         route_label = "explicit atomic Cartesian shell supplement",
     )
-    return _AtomicCartesianShellSupplement3D(data, orbitals)
+    return _AtomicCartesianShellSupplement3D(orbitals)
 end
 
 function _bond_aligned_diatomic_cartesian_shell_supplement_3d(
     data::LegacyBondAlignedDiatomicGaussianSupplement,
 )
     return _BondAlignedDiatomicCartesianShellSupplement3D(
-        data,
         _bond_aligned_two_center_cartesian_orbitals(
             (data.atomic_source, data.atomic_source),
             data.nuclei,
@@ -216,7 +211,6 @@ function _bond_aligned_diatomic_cartesian_shell_supplement_3d(
     data::LegacyBondAlignedHeteronuclearGaussianSupplement,
 )
     return _BondAlignedDiatomicCartesianShellSupplement3D(
-        data,
         _bond_aligned_two_center_cartesian_orbitals(data.atomic_sources, data.nuclei, data.max_width),
     )
 end
@@ -280,7 +274,6 @@ function _legacy_cartesian_shell_orbitals(
                             Float64[shell.exponents...],
                             Float64[coefficients...],
                             placement.center,
-                            placement.owner_nucleus_index,
                         ),
                     )
                 end

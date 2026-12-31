@@ -13,11 +13,6 @@ construction or make a new one.
 - [Radial functions and their integrals](radial_interval_sampled_build_and_extents.md)
 - [The exchange matrix of an atom](atomic_ida_exchange_angular_sectors.md)
 
-**Older constructions.** The library still contains them, and comments in the code name their steps. For new work use the ones above.
+**One atom on a full lattice**
 
 - [The construction of Qiu and White](qiu_white_residual_gaussian_route.md): residual Gaussians on a full lattice
-- [Faces of a shell](cartesian_nested_face_construction.md)
-- [Nested bases for one atom](cartesian_nested_atomic_nonrecursive_route.md)
-- [Nested bases for two atoms: the boxes](cartesian_nested_diatomic_box_policy.md)
-- [Nested bases for two atoms: end caps and panels](cartesian_nested_endcap_panel_shared_shell.md)
-- [Maps for two atoms](cartesian_nested_diatomic_coordinate_distortion.md)

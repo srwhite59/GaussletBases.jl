@@ -19,7 +19,7 @@ distance of their centers. For two s functions of an atom it is close to one ove
 | :--- | :--- |
 | yes: radial functions, harmonics | `multipole_matrix`, `multipole`, `radial_multipole`, `atomic_operators`, `atomic_ida_operators`, `atomic_ida_density_interaction_matrix`, `atomic_ida_two_electron_problem`, `fullida_dense_payload`, `sliced_ham_payload`, `atomic_hamv6_payload` |
 | yes: angular gausslets | `atomic_interaction`, `atomic_gausslet_system`, `build_atomic_injected_angular_hf_style_benchmark`, `build_atomic_injected_angular_hfdmrg_hf_adapter`, `build_atomic_injected_angular_hfdmrg_payload`, `build_atomic_injected_angular_small_ed_benchmark`, `build_atomic_fixed_radial_angular_sequence`, `atomic_fixed_radial_angular_level_dense_payload` |
-| yes: Cartesian | `cartesian_base_hamiltonian`, `cartesian_residual_gto_mwg_system`, `cartesian_collinear_operators`, `read_cartesian_ida_hamiltonian`, `ordinary_cartesian_qiu_white_operators`, `ordinary_cartesian_corrected_branch`; in older nested bases `result.pair_sum` from `one_center_atomic_full_parent_fixed_block` and `one_center_atomic_legacy_profile_fixed_block`, `result.fixed_block.pair_sum` from `bond_aligned_diatomic_nested_fixed_block`, and `source.sequence.packet.pair_sum` from `bond_aligned_diatomic_nested_fixed_source` |
+| yes: Cartesian | `cartesian_base_hamiltonian`, `cartesian_residual_gto_mwg_system`, `cartesian_collinear_operators`, `read_cartesian_ida_hamiltonian`, `ordinary_cartesian_qiu_white_operators` |
 | yes: along a chain; across it V uses the densities of the functions | `sliced_vee`, `sliced_row!` |
 | yes, and the V that you pass in must be divided too | `egoi_density_density_correction`, `egoi_stationary_hamiltonian_correction`, `screened_hartree_correction`, `match_hartree_fock` (V stays as it was), `onsite_pair_correction`, `fit_onsite_pair_correction` and `atomic_pair_correction`; `density_density_restricted_fock` makes a Fock matrix from a divided V |
 | only with `divide_by_integrals = true` | `angular_moments`, from which `atomic_interaction` makes the angular part of V |
@@ -41,8 +41,7 @@ a one-electron matrix:
   orbitals. For the 1s orbital of hydrogen it gives half the right repulsion, and for a p orbital, whose integral is zero, nonsense.
   Two electrons in the orbital `Σ_i c_i φ_i` repel each other with `Σ_ij c_i² V_ij c_j²`.
 - **It is for gausslets only.** A residual Gaussian enters V as another Gaussian, divided by the integral of that one. The squares of the two
-  have the same center and the same widths. (The older functions for two atoms copy its V from the nearest gausslet, if you do not
-  choose otherwise.) `gausslet_range` says which functions of a Cartesian basis are gausslets.
+  have the same center and the same widths. `gausslet_range` says which functions of a Cartesian basis are gausslets.
 - **`integral_weights` gives w** for Cartesian bases and for radial functions. For the function (a, α) of an atom in angular gausslets
   w is `integral_weights(radial)[a] * sqrt(4pi) * angular_moments(angular, 0)[α]`. The pair correction needs the integral over the volume
   instead, with `∫ χ_a r dr` in place of `∫ χ_a dr`, and `integral_weights` of an [`AtomicGaussletSystem`](@ref) gives that one.

@@ -448,7 +448,7 @@ end
     ordinary_cartesian_projected_gaussian_target(operators, gaussians, coefficients; indices = nothing, occupations,
                                                  expansion = operators.expansion, max_orbitals = 64)
 
-Prepares chosen orbitals for a correction in the older bases of `ordinary_cartesian_qiu_white_operators`. The orbitals are the columns of
+Prepares chosen orbitals for a correction in the atomic basis of `ordinary_cartesian_qiu_white_operators`. The orbitals are the columns of
 `coefficients` in the Gaussians, or those that `indices` picks. Each is normalized, so the scale of a column does not matter. They are
 projected on the basis and normalized there too, and their exact repulsion integrals are computed, not divided by anything. The sum for 1/r
 is that of `operators`, and the call stops at another one. `occupations` are the numbers of electrons in them, both spins together, 2 if not given.

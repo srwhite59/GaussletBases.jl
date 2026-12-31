@@ -20,12 +20,6 @@
     end
 end
 
-@testset "One-center shell record" begin
-    @test fieldnames(GaussletBases.OneCenterAtomicNestedLayerStructure) == (:layer_index,
-        :face_retained_count, :edge_retained_count, :corner_retained_count,
-        :retained_dimension, :provenance)
-end
-
 @testset "Uniform basis" begin
     ub = build_basis(UniformBasisSpec(:G10; xmin = -2.0, xmax = 2.0, spacing = 1.0))
     primitive_data = primitives(ub)
@@ -139,17 +133,14 @@ end
 end
 
 @testset "CombinedInvsqrtMapping supports bond-aligned diatomic symmetry" begin
-    basis = bond_aligned_homonuclear_qw_basis(
-        bond_length = 1.4,
-        core_spacing = 0.5,
-        xmax_parallel = 6.0,
-        xmax_transverse = 4.0,
-        bond_axis = :z,
-    )
-    representation = basis_representation(basis)
+    row = cartesian_collinear_working_basis([-0.7, 0.7], [1.0, 1.0]; q = 3, core_spacing = 0.5,
+        transverse_spacing = 0.5, padding_parallel = 6.0 - 0.7, padding_transverse = 4.0,
+        tail_spacing = 10.0, expansion = coulomb_gaussian_expansion())
+    axes = row.parent_axis_bundles
+    source_axes = (x = axes.bundle_x.basis, y = axes.bundle_y.basis, z = axes.bundle_z.basis)
+    representation = GaussletBases._cartesian_direct_product_representation(map(GaussletBases._cartesian_axis_representation, source_axes))
     @test representation isa CartesianBasisRepresentation3D
     @test keys(representation.axis_representations) == (:x, :y, :z)
-    source_axes = (basis.basis_x, basis.basis_y, basis.basis_z)
     for (axis, source_axis) in zip(representation.axis_representations, source_axes)
         @test axis.metadata.basis_kind == :mapped_uniform
         @test axis.metadata.mapping_value === mapping(source_axis)
@@ -161,89 +152,32 @@ end
         @test all(matrix -> isapprox(matrix, transpose(matrix); atol = 1.0e-10, rtol = 1.0e-10), values(axis.basis_matrices))
     end
 
-    @test basis isa GaussletBases.BondAlignedDiatomicQWBasis3D
-    @test mapping(basis.basis_x) === mapping(basis.basis_y)
-    @test mapping(basis.basis_z) isa CombinedInvsqrtMapping
-    @test centers(basis.basis_z) ≈ -reverse(centers(basis.basis_z)) atol = 1.0e-12 rtol = 1.0e-12
-    @test xofu(mapping(basis.basis_z), uofx(mapping(basis.basis_z), 0.7)) ≈ 0.7 atol = 1.0e-10 rtol = 0.0
-    @test xofu(mapping(basis.basis_z), uofx(mapping(basis.basis_z), -0.7)) ≈ -0.7 atol = 1.0e-10 rtol = 0.0
-    @test 1.0 / dudx(mapping(basis.basis_z), -0.7) ≈ 0.5 atol = 1.0e-10 rtol = 0.0
-    @test 1.0 / dudx(mapping(basis.basis_z), 0.7) ≈ 0.5 atol = 1.0e-10 rtol = 0.0
-    @test mapping(basis.basis_x).centers == [0.0]
-    @test 1.0 / dudx(mapping(basis.basis_x), 0.0) ≈ 0.5 atol = 1.0e-10 rtol = 0.0
+    @test mapping(source_axes.x) === mapping(source_axes.y)
+    @test mapping(source_axes.z) isa CombinedInvsqrtMapping
+    @test centers(source_axes.z) ≈ -reverse(centers(source_axes.z)) atol = 1.0e-12 rtol = 1.0e-12
+    @test xofu(mapping(source_axes.z), uofx(mapping(source_axes.z), 0.7)) ≈ 0.7 atol = 1.0e-10 rtol = 0.0
+    @test xofu(mapping(source_axes.z), uofx(mapping(source_axes.z), -0.7)) ≈ -0.7 atol = 1.0e-10 rtol = 0.0
+    @test 1.0 / dudx(mapping(source_axes.z), -0.7) ≈ 0.5 atol = 1.0e-10 rtol = 0.0
+    @test 1.0 / dudx(mapping(source_axes.z), 0.7) ≈ 0.5 atol = 1.0e-10 rtol = 0.0
+    @test mapping(source_axes.x).centers == [0.0]
+    @test 1.0 / dudx(mapping(source_axes.x), 0.0) ≈ 0.5 atol = 1.0e-10 rtol = 0.0
 end
 
-@testset "Bond-aligned diatomic unsplit source packet reuse" begin
-    basis = bond_aligned_homonuclear_qw_basis(
-        family = :G10,
-        bond_length = 1.4,
-        core_spacing = 0.7,
-        xmax_parallel = 2.0,
-        xmax_transverse = 2.0,
-        bond_axis = :z,
-    )
-    source = bond_aligned_diatomic_nested_fixed_source(basis)
-    result = bond_aligned_diatomic_nested_fixed_block(source)
-
-    @test isempty(source.shared_shell_layers)
-    @test !source.geometry.did_split
-    @test !isnothing(source.sequence.packet)
-    @test result.source === source
-    @test result.fixed_block.shell === source.sequence
-    @test result.fixed_block.coefficient_matrix === source.sequence.coefficient_matrix
-    # Residual Gaussians are refused on these blocks: with `:mwg` their coupling was combined without the integrals of the gausslets.
-    supplement = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", basis.nuclei; lmax = 0)
-    @test_throws ArgumentError ordinary_cartesian_qiu_white_operators(result.fixed_block, supplement)
-    atom = one_center_atomic_full_parent_fixed_block(
-        build_basis(MappedUniformBasisSpec(:G10; count = 7, mapping = AsinhMapping(c = 0.3, s = 1.0))); nside = 5)
-    supplement = legacy_atomic_gaussian_supplement("He", "cc-pVDZ")
-    @test_throws "cartesian_residual_gto_mwg_system" ordinary_cartesian_qiu_white_operators(atom, supplement)
-    # The block holds V, so it must get the same sum for 1/r as the attraction to the nuclei. In a box of 25 bohr the gausslets at the
-    # corners are so wide that both sums give them the same repulsion.
-    large_box = bond_aligned_diatomic_nested_fixed_block(bond_aligned_diatomic_nested_fixed_source(bond_aligned_homonuclear_qw_basis(
-        family = :G10, bond_length = 1.4, core_spacing = 0.6, xmax_parallel = 25.0, xmax_transverse = 25.0, bond_axis = :z)))
-    for block in (result.fixed_block, large_box.fixed_block)
-        operators(expansion) = ordinary_cartesian_qiu_white_operators(block; expansion, nuclear_charges = [1.0, 1.0])
-        @test operators(coulomb_gaussian_expansion()).interaction_matrix ≈ block.pair_sum atol = 1.0e-12
-        @test_throws "another sum" operators(coulomb_gaussian_expansion(doacc = false))
+@testset "One Coulomb expansion in small and large boxes" begin
+    z, Z = [-0.7, 0.7], [1.0, 1.0]
+    expansion = coulomb_gaussian_expansion()
+    supplement = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", [(0.0, 0.0, r) for r in z]; lmax = 0)
+    for (spacing, extent) in ((0.7, 2.0), (0.6, 25.0))
+        row = cartesian_collinear_working_basis(z, Z; q = 3, core_spacing = spacing, transverse_spacing = spacing,
+            padding_parallel = extent - 0.7, padding_transverse = extent, tail_spacing = 10.0, expansion)
+        V = cartesian_collinear_operators(row, z, Z; expansion).electron_electron_ida
+        augmented = cartesian_residual_gto_mwg_system(row, z, Z; supplement = basis_representation(supplement), expansion)
+        @test augmented.hamiltonian.electron_electron_ida[axes(V)...] ≈ V atol = 1.0e-12
+        wrong = coulomb_gaussian_expansion(doacc = false)
+        message = "not the sum for 1/r that the basis was made with"
+        @test_throws message cartesian_collinear_operators(row, z, Z; expansion = wrong)
+        @test_throws message cartesian_residual_gto_mwg_system(row, z, Z; supplement = basis_representation(supplement), expansion = wrong)
     end
-end
-
-@testset "Bond-aligned diatomic endcap diagnostics" begin
-    basis = bond_aligned_homonuclear_qw_basis(
-        family = :G10,
-        bond_length = 1.4,
-        core_spacing = 0.7,
-        xmax_parallel = 6.0,
-        xmax_transverse = 4.0,
-        bond_axis = :z,
-    )
-    default_source = bond_aligned_diatomic_nested_fixed_source(basis)
-    default_result = bond_aligned_diatomic_nested_fixed_block(default_source)
-    default_fixed = default_result.fixed_block
-
-    @test default_result.source === default_source
-    @test length(default_source.shared_shell_layers) == 1
-    @test default_source.geometry.working_box == (2:6, 2:6, 2:10)
-    @test size(default_fixed.coefficient_matrix) == (539, 347)
-    @test sum(default_fixed.coefficient_matrix) ≈ 412.9689205549215 atol = 1.0e-10 rtol = 0.0
-    @test norm(default_fixed.coefficient_matrix) ≈ 18.627936010197118 atol = 1.0e-10 rtol = 0.0
-    @test tr(default_fixed.overlap) ≈ 347.0 atol = 1.0e-12 rtol = 0.0
-    @test tr(default_fixed.kinetic) ≈ 1332.6360164588475 atol = 1.0e-9 rtol = 0.0
-
-    diagnostics = bond_aligned_diatomic_nested_geometry_diagnostics(
-        basis;
-        shared_shell_layer_policy = :endcap_panel_owned,
-        shared_shell_endcap_panel_q = 3,
-        shared_shell_endcap_panel_L = 5,
-    )
-    provenance = only(diagnostics.shared_shell_provenance)
-    @test diagnostics.shared_shell_count == 1
-    @test provenance == only(diagnostics.source.shared_shell_layers).provenance
-    @test provenance.support_contract == :thin_endcap_box_perimeter
-    @test provenance.coefficient_contract == :product_doside
-    @test provenance.q == 3
-    @test provenance.L == 5
 end
 
 @testset "Combined inverse-square-root maps with equal and unequal spacings" begin

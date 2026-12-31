@@ -1,12 +1,8 @@
 module CartesianParentGaussletBases
 
-import ..GaussletBases: MappedUniformBasis,
-                         BondAlignedDiatomicQWBasis3D,
-                         _NestedFixedBlock3D,
-                         centers
+import ..GaussletBases: MappedUniformBasis
 
 export CartesianParentGaussletBasis3D,
-       cartesian_parent_gausslet_basis,
        parent_axes,
        parent_axis_counts,
        parent_dimension
@@ -137,59 +133,6 @@ function CartesianParentGaussletBasis3D(
         metadata,
     )
 end
-
-function CartesianParentGaussletBasis3D(basis::MappedUniformBasis)
-    axes = (x = basis, y = basis, z = basis)
-    return CartesianParentGaussletBasis3D(
-        axes;
-        metadata = (
-            basis_family = :mapped_uniform_same_axis,
-            axis_metadata = (
-                x = _axis_metadata(basis),
-                y = _axis_metadata(basis),
-                z = _axis_metadata(basis),
-            ),
-        ),
-    )
-end
-
-function CartesianParentGaussletBasis3D(basis::BondAlignedDiatomicQWBasis3D)
-    return CartesianParentGaussletBasis3D(
-        basis.basis_x,
-        basis.basis_y,
-        basis.basis_z;
-        metadata = (
-            basis_family = :bond_aligned_diatomic,
-            bond_axis = basis.bond_axis,
-            nuclei = copy(basis.nuclei),
-            nuclear_charges = copy(basis.nuclear_charges),
-            target_core_spacing = basis.target_core_spacing,
-        ),
-    )
-end
-
-cartesian_parent_gausslet_basis(parent::CartesianParentGaussletBasis3D) = parent
-
-cartesian_parent_gausslet_basis(object) = throw(
-    ArgumentError(
-        string(
-            "cannot infer a route-neutral Cartesian parent gausslet basis from ",
-            typeof(object),
-        ),
-    ),
-)
-
-cartesian_parent_gausslet_basis(basis::MappedUniformBasis) =
-    CartesianParentGaussletBasis3D(basis)
-
-cartesian_parent_gausslet_basis(basis::BondAlignedDiatomicQWBasis3D) =
-    CartesianParentGaussletBasis3D(basis)
-
-cartesian_parent_gausslet_basis(fixed_block::_NestedFixedBlock3D) =
-    cartesian_parent_gausslet_basis(fixed_block.parent_basis)
-
-CartesianParentGaussletBasis3D(fixed_block::_NestedFixedBlock3D) =
-    cartesian_parent_gausslet_basis(fixed_block)
 
 parent_axes(parent::CartesianParentGaussletBasis3D) = parent.axes
 function parent_axis_counts(parent::CartesianParentGaussletBasis3D)

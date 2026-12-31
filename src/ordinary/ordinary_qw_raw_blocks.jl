@@ -5,12 +5,8 @@ function _qwrg_gausslet_1d_blocks(bundle::_MappedOrdinaryGausslet1DBundle)
         kinetic_gg = pgdg_intermediate.kinetic,
         position_gg = pgdg_intermediate.position,
         x2_gg = pgdg_intermediate.x2,
-        factor_gg = pgdg_intermediate.gaussian_factors,
         factor_gg_terms = pgdg_intermediate.gaussian_factor_terms,
-        pair_gg = pgdg_intermediate.pair_factors,
         pair_gg_terms = pgdg_intermediate.pair_factor_terms,
-        weight_gg = pgdg_intermediate.weights,
-        center_gg = pgdg_intermediate.centers,
     )
 end
 
@@ -26,33 +22,8 @@ function _qwrg_validate_supplement_proxy_layer(proxy_layer, label::AbstractStrin
     return proxy_layer
 end
 
-function _qwrg_supplement_primitives_and_contraction(
-    gaussians::AbstractVector{<:Gaussian},
-)
-    primitive_gaussians = Gaussian[gaussian for gaussian in gaussians]
-    contraction_matrix = Matrix{Float64}(I, length(primitive_gaussians), length(primitive_gaussians))
-    return primitive_gaussians, contraction_matrix
-end
-
-function _qwrg_supplement_primitives_and_contraction(
-    gaussian_data::LegacyAtomicGaussianSupplement,
-)
-    _legacy_atomic_has_nonseparable_shells(gaussian_data) && throw(
-        ArgumentError(
-            "ordinary_cartesian_qiu_white_operators does not yet support true active l > 0 atomic supplements; the current QW path still assumes one centered separable 1D supplement channel and needs an explicit 3D Cartesian shell supplement route before lmax = 1 can be used honestly",
-        ),
-    )
-    return (
-        Gaussian[gaussian for gaussian in gaussian_data.primitive_gaussians],
-        Matrix{Float64}(gaussian_data.contraction_matrix),
-    )
-end
-
-function _qwrg_supplement_integral_weights(supplement)
-    gaussians, contraction_matrix = _qwrg_supplement_primitives_and_contraction(supplement)
-    primitive_weights = Float64[integral_weight(gaussian) for gaussian in gaussians]
-    weights = vec(transpose(Matrix{Float64}(contraction_matrix)) * primitive_weights)
-    return weights
+function _qwrg_supplement_integral_weights(gaussians::AbstractVector{<:Gaussian})
+    return Float64[integral_weight(gaussian) for gaussian in gaussians]
 end
 
 function _qwrg_validate_pair_density_weights(
@@ -146,8 +117,6 @@ function _qwrg_atomic_axis_cross_data(
     orbital::_AtomicCartesianShellOrbital3D,
     axis::Symbol,
     expansion::CoulombGaussianExpansion,
-    ;
-    include_factor_terms::Bool = true,
 )
     proxy_gaussians = _qwrg_proxy_gaussian_primitives(proxy_layer)
     center_value = axis == :x ? orbital.center[1] : axis == :y ? orbital.center[2] : orbital.center[3]
@@ -211,23 +180,21 @@ function _qwrg_atomic_axis_cross_data(
         right_prefactors,
         :x2,
     )
-    factor = include_factor_terms ?
-        [
-            _cartesian_gaussian_axis_integral_table(
-                left_exponents,
-                left_centers,
-                left_powers,
-                left_prefactors,
-                right_exponents,
-                right_centers,
-                right_powers,
-                right_prefactors,
-                :factor;
-                factor_exponent = Float64(exponent),
-                factor_center = 0.0,
-            ) for exponent in expansion.exponents
-        ] :
-        Matrix{Float64}[]
+    factor = [
+        _cartesian_gaussian_axis_integral_table(
+            left_exponents,
+            left_centers,
+            left_powers,
+            left_prefactors,
+            right_exponents,
+            right_centers,
+            right_powers,
+            right_prefactors,
+            :factor;
+            factor_exponent = Float64(exponent),
+            factor_center = 0.0,
+        ) for exponent in expansion.exponents
+    ]
 
     return (
         overlap = _qwrg_left_contract_cross_matrix(proxy_layer, overlap),
@@ -243,8 +210,6 @@ function _qwrg_atomic_axis_aa_data(
     right::_AtomicCartesianShellOrbital3D,
     axis::Symbol,
     expansion::CoulombGaussianExpansion,
-    ;
-    include_factor_terms::Bool = true,
 )
     center_left = axis == :x ? left.center[1] : axis == :y ? left.center[2] : left.center[3]
     center_right = axis == :x ? right.center[1] : axis == :y ? right.center[2] : right.center[3]
@@ -306,23 +271,21 @@ function _qwrg_atomic_axis_aa_data(
         right_prefactors,
         :x2,
     )
-    factor = include_factor_terms ?
-        [
-            _cartesian_gaussian_axis_integral_table(
-                left_exponents,
-                left_centers,
-                left_powers,
-                left_prefactors,
-                right_exponents,
-                right_centers,
-                right_powers,
-                right_prefactors,
-                :factor;
-                factor_exponent = Float64(exponent),
-                factor_center = 0.0,
-            ) for exponent in expansion.exponents
-        ] :
-        Matrix{Float64}[]
+    factor = [
+        _cartesian_gaussian_axis_integral_table(
+            left_exponents,
+            left_centers,
+            left_powers,
+            left_prefactors,
+            right_exponents,
+            right_centers,
+            right_powers,
+            right_prefactors,
+            :factor;
+            factor_exponent = Float64(exponent),
+            factor_center = 0.0,
+        ) for exponent in expansion.exponents
+    ]
 
     return (
         overlap = overlap,
@@ -377,8 +340,7 @@ function _qwrg_cartesian_shell_cross_moment_blocks_3d(
     proxy_layers::NamedTuple{(:x,:y,:z)},
     supplement,
     expansion::CoulombGaussianExpansion,
-    ngausslet3d::Integer;
-    include_factor_terms::Bool,
+    ngausslet3d::Integer,
 )
     norbital = length(supplement.orbitals)
     ncart = Int(ngausslet3d)
@@ -390,40 +352,20 @@ function _qwrg_cartesian_shell_cross_moment_blocks_3d(
     x2_x_ga = zeros(Float64, ncart, norbital)
     x2_y_ga = zeros(Float64, ncart, norbital)
     x2_z_ga = zeros(Float64, ncart, norbital)
-    factor_ga = include_factor_terms ?
-        [zeros(Float64, ncart, norbital) for _ in expansion.exponents] :
-        Matrix{Float64}[]
+    factor_ga = [zeros(Float64, ncart, norbital) for _ in expansion.exponents]
 
     cross_cache = Dict{Tuple{Int,Symbol},Any}()
     scratch = zeros(Float64, ncart)
 
     for (orbital_index, orbital) in pairs(supplement.orbitals)
         x_data = get!(cross_cache, (orbital_index, :x)) do
-            _qwrg_atomic_axis_cross_data(
-                proxy_layers.x,
-                orbital,
-                :x,
-                expansion;
-                include_factor_terms,
-            )
+            _qwrg_atomic_axis_cross_data(proxy_layers.x, orbital, :x, expansion)
         end
         y_data = get!(cross_cache, (orbital_index, :y)) do
-            _qwrg_atomic_axis_cross_data(
-                proxy_layers.y,
-                orbital,
-                :y,
-                expansion;
-                include_factor_terms,
-            )
+            _qwrg_atomic_axis_cross_data(proxy_layers.y, orbital, :y, expansion)
         end
         z_data = get!(cross_cache, (orbital_index, :z)) do
-            _qwrg_atomic_axis_cross_data(
-                proxy_layers.z,
-                orbital,
-                :z,
-                expansion;
-                include_factor_terms,
-            )
+            _qwrg_atomic_axis_cross_data(proxy_layers.z, orbital, :z, expansion)
         end
 
         for primitive in eachindex(orbital.coefficients)
@@ -502,16 +444,14 @@ function _qwrg_cartesian_shell_cross_moment_blocks_3d(
             )
             x2_z_ga[:, orbital_index] .+= coefficient .* scratch
 
-            if include_factor_terms
-                for term in eachindex(expansion.exponents)
-                    _qwrg_fill_product_column!(
-                        scratch,
-                        view(x_data.factor[term], :, primitive),
-                        view(y_data.factor[term], :, primitive),
-                        view(z_data.factor[term], :, primitive),
-                    )
-                    factor_ga[term][:, orbital_index] .+= coefficient .* scratch
-                end
+            for term in eachindex(expansion.exponents)
+                _qwrg_fill_product_column!(
+                    scratch,
+                    view(x_data.factor[term], :, primitive),
+                    view(y_data.factor[term], :, primitive),
+                    view(z_data.factor[term], :, primitive),
+                )
+                factor_ga[term][:, orbital_index] .+= coefficient .* scratch
             end
         end
     end
@@ -531,8 +471,7 @@ end
 
 function _qwrg_cartesian_shell_self_moment_blocks_3d(
     supplement,
-    expansion::CoulombGaussianExpansion;
-    include_factor_terms::Bool,
+    expansion::CoulombGaussianExpansion,
 )
     norbital = length(supplement.orbitals)
     overlap_aa = zeros(Float64, norbital, norbital)
@@ -543,20 +482,18 @@ function _qwrg_cartesian_shell_self_moment_blocks_3d(
     x2_x_aa = zeros(Float64, norbital, norbital)
     x2_y_aa = zeros(Float64, norbital, norbital)
     x2_z_aa = zeros(Float64, norbital, norbital)
-    factor_aa = include_factor_terms ?
-        [zeros(Float64, norbital, norbital) for _ in expansion.exponents] :
-        Matrix{Float64}[]
+    factor_aa = [zeros(Float64, norbital, norbital) for _ in expansion.exponents]
 
     aa_cache = Dict{Tuple{Int,Int,Symbol},Any}()
     for (left_index, left) in pairs(supplement.orbitals), (right_index, right) in pairs(supplement.orbitals)
         x_data = get!(aa_cache, (left_index, right_index, :x)) do
-            _qwrg_atomic_axis_aa_data(left, right, :x, expansion; include_factor_terms)
+            _qwrg_atomic_axis_aa_data(left, right, :x, expansion)
         end
         y_data = get!(aa_cache, (left_index, right_index, :y)) do
-            _qwrg_atomic_axis_aa_data(left, right, :y, expansion; include_factor_terms)
+            _qwrg_atomic_axis_aa_data(left, right, :y, expansion)
         end
         z_data = get!(aa_cache, (left_index, right_index, :z)) do
-            _qwrg_atomic_axis_aa_data(left, right, :z, expansion; include_factor_terms)
+            _qwrg_atomic_axis_aa_data(left, right, :z, expansion)
         end
         overlap_aa[left_index, right_index] = _qwrg_atomic_weighted_hadamard(
             left.coefficients,
@@ -629,16 +566,14 @@ function _qwrg_cartesian_shell_self_moment_blocks_3d(
             z_data.x2,
             right.coefficients,
         )
-        if include_factor_terms
-            for term in eachindex(expansion.exponents)
-                factor_aa[term][left_index, right_index] = _qwrg_atomic_weighted_hadamard(
-                    left.coefficients,
-                    x_data.factor[term],
-                    y_data.factor[term],
-                    z_data.factor[term],
-                    right.coefficients,
-                )
-            end
+        for term in eachindex(expansion.exponents)
+            factor_aa[term][left_index, right_index] = _qwrg_atomic_weighted_hadamard(
+                left.coefficients,
+                x_data.factor[term],
+                y_data.factor[term],
+                z_data.factor[term],
+                right.coefficients,
+            )
         end
     end
 
@@ -678,13 +613,11 @@ function _qwrg_atomic_cartesian_blocks_3d(
         (x = proxy_layer, y = proxy_layer, z = proxy_layer),
         supplement,
         expansion,
-        ngausslet3d;
-        include_factor_terms = true,
+        ngausslet3d,
     )
     self = _qwrg_cartesian_shell_self_moment_blocks_3d(
         supplement,
-        expansion;
-        include_factor_terms = true,
+        expansion,
     )
 
     return (
@@ -731,16 +664,6 @@ function _qwrg_diatomic_supplement_proxy_layer(
     )
 end
 
-function _qwrg_right_contract_cross_matrix(
-    primitive_cross::AbstractMatrix{<:Real},
-    contraction_matrix::AbstractMatrix{<:Real},
-)
-    size(primitive_cross, 2) == size(contraction_matrix, 1) || throw(
-        DimensionMismatch("Qiu-White proxy cross contraction requires primitive column count to match supplement contraction rows"),
-    )
-    return Matrix{Float64}(Matrix{Float64}(primitive_cross) * Matrix{Float64}(contraction_matrix))
-end
-
 function _qwrg_gaussian_cross_matrix(
     left::AbstractVector{<:Gaussian},
     right::AbstractVector{<:Gaussian},
@@ -753,122 +676,18 @@ function _qwrg_gaussian_cross_matrix(
     return matrix
 end
 
-function _qwrg_gaussian_cross_matrices(
-    left::AbstractVector{<:Gaussian},
-    right::AbstractVector{<:Gaussian},
-    builders::NamedTuple,
-)
-    return (
-        overlap = _qwrg_gaussian_cross_matrix(left, right, builders.overlap),
-        kinetic = _qwrg_gaussian_cross_matrix(left, right, builders.kinetic),
-        position = _qwrg_gaussian_cross_matrix(left, right, builders.position),
-        x2 = _qwrg_gaussian_cross_matrix(left, right, builders.x2),
-    )
-end
-
-function _qwrg_gaussian_cross_matrices(
-    left::AbstractVector{<:Gaussian},
-    right::AbstractVector{<:Gaussian},
-    exponents::AbstractVector{<:Real},
-    builder,
-)
-    matrices = Matrix{Float64}[]
-    for exponent in exponents
-        push!(matrices, _qwrg_gaussian_cross_matrix(left, right, (a, b) -> builder(a, b, Float64(exponent))))
-    end
-    return matrices
-end
-
-function _qwrg_cross_1d_blocks_proxy(
-    proxy_layer,
-    supplement,
-    expansion::CoulombGaussianExpansion,
-)
-    gaussians, contraction_matrix = _qwrg_supplement_primitives_and_contraction(supplement)
-    proxy_gaussians = _qwrg_proxy_gaussian_primitives(proxy_layer)
-    scalar_raw = _qwrg_gaussian_cross_matrices(
-        proxy_gaussians,
-        gaussians,
-        (
-            overlap = _gaussian_overlap,
-            kinetic = _gaussian_kinetic,
-            position = _gaussian_position,
-            x2 = _gaussian_x2,
-        ),
-    )
-    factor_raw = _qwrg_gaussian_cross_matrices(
-        proxy_gaussians,
-        gaussians,
-        expansion.exponents,
-        (a, b, exponent) -> _gaussian_factor(a, b, exponent, 0.0),
-    )
-    pair_raw = _qwrg_gaussian_cross_matrices(
-        proxy_gaussians,
-        gaussians,
-        expansion.exponents,
-        _gaussian_pair_factor,
-    )
-
-    return (
-        overlap_ga = _qwrg_right_contract_cross_matrix(
-            _qwrg_left_contract_cross_matrix(proxy_layer, scalar_raw.overlap),
-            contraction_matrix,
-        ),
-        kinetic_ga = _qwrg_right_contract_cross_matrix(
-            _qwrg_left_contract_cross_matrix(proxy_layer, scalar_raw.kinetic),
-            contraction_matrix,
-        ),
-        position_ga = _qwrg_right_contract_cross_matrix(
-            _qwrg_left_contract_cross_matrix(proxy_layer, scalar_raw.position),
-            contraction_matrix,
-        ),
-        x2_ga = _qwrg_right_contract_cross_matrix(
-            _qwrg_left_contract_cross_matrix(proxy_layer, scalar_raw.x2),
-            contraction_matrix,
-        ),
-        factor_ga = [
-            _qwrg_right_contract_cross_matrix(
-                _qwrg_left_contract_cross_matrix(proxy_layer, matrix),
-                contraction_matrix,
-            ) for matrix in factor_raw
-        ],
-        pair_ga = [
-            _qwrg_right_contract_cross_matrix(
-                _qwrg_left_contract_cross_matrix(proxy_layer, matrix),
-                contraction_matrix,
-            ) for matrix in pair_raw
-        ],
-    )
-end
-
-function _qwrg_cross_1d_blocks(
-    gausslet_bundle::_MappedOrdinaryGausslet1DBundle,
-    supplement,
-    expansion::CoulombGaussianExpansion,
-)
-    # Alg QW-RG step 6: Build the gausslet-Gaussian raw 1D cross blocks on the
-    # same contracted proxy route used successfully for the pair terms:
-    # analytic Gaussian primitive cross blocks plus contraction only on the
-    # gausslet side. This keeps the base PGDG one-body side off midpoint
-    # sampling as well.
-    # See docs/src/algorithms/qiu_white_residual_gaussian_route.md.
-    proxy_layer = _qwrg_mapped_supplement_proxy_layer(gausslet_bundle.basis, gausslet_bundle)
-    return _qwrg_cross_1d_blocks_proxy(proxy_layer, supplement, expansion)
-end
-
 function _qwrg_split_block_matrices(
-    gausslet_bundle::_MappedOrdinaryGausslet1DBundle,
-    supplement,
+    bundle::_MappedOrdinaryGausslet1DBundle,
+    gaussians::AbstractVector{<:Gaussian},
     expansion::CoulombGaussianExpansion,
 )
-    # Alg QW-RG step 6: Build split 1D raw-space blocks in the legacy style:
-    # gausslet-gausslet from the existing gausslet side, Gaussian-Gaussian
-    # analytically, and gausslet-Gaussian by a dedicated cross-block route.
-    # See docs/src/algorithms/qiu_white_residual_gaussian_route.md.
-    gausslet_blocks = _qwrg_gausslet_1d_blocks(gausslet_bundle)
-    gaussian_blocks = _qwrg_gaussian_analytic_blocks(supplement, expansion)
-    cross_blocks = _qwrg_cross_1d_blocks(gausslet_bundle, supplement, expansion)
-    return merge(gausslet_blocks, cross_blocks, gaussian_blocks)
+    proxy = _qwrg_mapped_supplement_proxy_layer(bundle.basis, bundle)
+    primitives = _qwrg_proxy_gaussian_primitives(proxy)
+    pair_ga = map(expansion.exponents) do exponent
+        raw = _qwrg_gaussian_cross_matrix(primitives, gaussians, (a, b) -> _gaussian_pair_factor(a, b, exponent))
+        _qwrg_left_contract_cross_matrix(proxy, raw)
+    end
+    return (; pair_ga, weight_gg = bundle.pgdg_intermediate.weights)
 end
 
 function _qwrg_fill_product_column!(
@@ -947,811 +766,17 @@ function _qwrg_gausslet_interaction_matrix(data, expansion::CoulombGaussianExpan
 end
 
 function _qwrg_gaussian_analytic_blocks(
-    supplement,
+    gaussians::AbstractVector{<:Gaussian},
     expansion::CoulombGaussianExpansion,
 )
-    gaussians, contraction_matrix = _qwrg_supplement_primitives_and_contraction(supplement)
     gaussian_set = PrimitiveSet1D(
         AbstractPrimitiveFunction1D[gaussian for gaussian in gaussians];
         name = :qiu_white_analytic_gaussians,
     )
-    primitive_factors = Matrix{Float64}[
-        Matrix{Float64}(gaussian_factor_matrix(
-            gaussian_set;
-            exponent = exponent,
-            center = 0.0,
-        )) for exponent in expansion.exponents
-    ]
-    primitive_pair_factors = _primitive_pair_gaussian_factor_matrices(
+    pair_aa = _primitive_pair_gaussian_factor_matrices(
         gaussian_set,
         _select_primitive_matrix_backend(gaussian_set);
         exponents = expansion.exponents,
     )
-    factor_terms = _congruence_transform_terms(_term_tensor(primitive_factors), contraction_matrix)
-    pair_terms = _congruence_transform_terms(_term_tensor(primitive_pair_factors), contraction_matrix)
-    return (
-        overlap_aa = _congruence_transform(Matrix{Float64}(overlap_matrix(gaussian_set)), contraction_matrix),
-        kinetic_aa = _congruence_transform(Matrix{Float64}(kinetic_matrix(gaussian_set)), contraction_matrix),
-        position_aa = _congruence_transform(Matrix{Float64}(position_matrix(gaussian_set)), contraction_matrix),
-        x2_aa = _congruence_transform(Matrix{Float64}(_x2_matrix(gaussian_set)), contraction_matrix),
-        factor_aa = _tensor_to_matrix_vector(factor_terms),
-        pair_aa = _tensor_to_matrix_vector(pair_terms),
-    )
-end
-
-function _qwrg_diatomic_overlap_matrix(
-    bundle_x::_MappedOrdinaryGausslet1DBundle,
-    bundle_y::_MappedOrdinaryGausslet1DBundle,
-    bundle_z::_MappedOrdinaryGausslet1DBundle,
-)
-    overlap_x = bundle_x.pgdg_intermediate.overlap
-    overlap_y = bundle_y.pgdg_intermediate.overlap
-    overlap_z = bundle_z.pgdg_intermediate.overlap
-    matrix = zeros(
-        Float64,
-        size(overlap_x, 1) * size(overlap_y, 1) * size(overlap_z, 1),
-        size(overlap_x, 2) * size(overlap_y, 2) * size(overlap_z, 2),
-    )
-    _qwrg_fill_product_matrix!(matrix, overlap_x, overlap_y, overlap_z)
-    return matrix
-end
-
-function _qwrg_diatomic_interaction_matrix(
-    bundle_x::_MappedOrdinaryGausslet1DBundle,
-    bundle_y::_MappedOrdinaryGausslet1DBundle,
-    bundle_z::_MappedOrdinaryGausslet1DBundle,
-    expansion::CoulombGaussianExpansion,
-)
-    return _mapped_coulomb_expanded_symmetric_matrix(
-        expansion.coefficients,
-        bundle_x.pgdg_intermediate.pair_factor_terms,
-        bundle_y.pgdg_intermediate.pair_factor_terms,
-        bundle_z.pgdg_intermediate.pair_factor_terms,
-    )
-end
-
-function _qwrg_diatomic_factor_term_cache(
-    basis::MappedUniformBasis,
-    centers_1d::AbstractVector{<:Real},
-    expansion::CoulombGaussianExpansion,
-    gausslet_backend::Symbol,
-)
-    cache = Dict{Float64,Array{Float64,3}}()
-    for center_value in unique(Float64[Float64(value) for value in centers_1d])
-        bundle = _mapped_ordinary_gausslet_1d_bundle(
-            basis;
-            exponents = expansion.exponents,
-            center = center_value,
-            backend = gausslet_backend,
-        )
-        cache[center_value] = bundle.pgdg_intermediate.gaussian_factor_terms
-    end
-    return cache
-end
-
-function _qwrg_full_cartesian_product_factorized_basis(dims::NTuple{3,Int})
-    nx, ny, nz = dims
-    x_functions = Matrix{Float64}(I, nx, nx)
-    y_functions = Matrix{Float64}(I, ny, ny)
-    z_functions = Matrix{Float64}(I, nz, nz)
-    basis_triplets = NTuple{3,Int}[]
-    sizehint!(basis_triplets, nx * ny * nz)
-    for ix in 1:nx, iy in 1:ny, iz in 1:nz
-        push!(basis_triplets, (ix, iy, iz))
-    end
-    return _CartesianNestedFactorizedBasis3D(
-        dims,
-        x_functions,
-        y_functions,
-        z_functions,
-        basis_triplets,
-        ones(Float64, length(basis_triplets)),
-        0.0,
-    )
-end
-
-function _qwrg_contracted_nuclear_axis_term_tables(
-    axis_functions::AbstractMatrix{<:Real},
-    basis::MappedUniformBasis,
-    centers_1d::AbstractVector{<:Real},
-    expansion::CoulombGaussianExpansion,
-    gausslet_backend::Symbol,
-)
-    axis_matrix = Matrix{Float64}(axis_functions)
-    center_values = Float64[Float64(value) for value in centers_1d]
-    term_table_cache = Dict{Float64,Array{Float64,3}}()
-    ordered_term_tables = Vector{Array{Float64,3}}(undef, length(center_values))
-    @inbounds for center_index in eachindex(center_values)
-        center_value = center_values[center_index]
-        ordered_term_tables[center_index] = get!(term_table_cache, center_value) do
-            bundle = _mapped_ordinary_gausslet_1d_bundle(
-                basis;
-                exponents = expansion.exponents,
-                center = center_value,
-                backend = gausslet_backend,
-            )
-            _nested_factorized_axis_term_tables(
-                bundle.pgdg_intermediate.gaussian_factor_terms,
-                axis_matrix,
-            )
-        end
-    end
-    return ordered_term_tables
-end
-
-function _qwrg_bond_aligned_nuclear_centers_by_axis(
-    nuclei::AbstractVector{<:NTuple{3,<:Real}},
-)
-    nnuclei = length(nuclei)
-    centers_x = Vector{Float64}(undef, nnuclei)
-    centers_y = Vector{Float64}(undef, nnuclei)
-    centers_z = Vector{Float64}(undef, nnuclei)
-    @inbounds for nucleus_index in eachindex(nuclei)
-        nucleus = nuclei[nucleus_index]
-        centers_x[nucleus_index] = Float64(nucleus[1])
-        centers_y[nucleus_index] = Float64(nucleus[2])
-        centers_z[nucleus_index] = Float64(nucleus[3])
-    end
-    return centers_x, centers_y, centers_z
-end
-
-function _qwrg_factorized_basis_axis_indices(
-    factorized_basis::_CartesianNestedFactorizedBasis3D,
-)
-    triplets = factorized_basis.basis_triplets
-    nbasis = length(triplets)
-    x_indices = Vector{Int}(undef, nbasis)
-    y_indices = Vector{Int}(undef, nbasis)
-    z_indices = Vector{Int}(undef, nbasis)
-    @inbounds for basis_index in 1:nbasis
-        ix, iy, iz = triplets[basis_index]
-        x_indices[basis_index] = ix
-        y_indices[basis_index] = iy
-        z_indices[basis_index] = iz
-    end
-    return x_indices, y_indices, z_indices
-end
-
-function _qwrg_fill_direct_contracted_nuclear_matrix!(
-    destination::Matrix{Float64},
-    x_indices::Vector{Int},
-    y_indices::Vector{Int},
-    z_indices::Vector{Int},
-    amplitudes::Vector{Float64},
-    term_coefficients::Vector{Float64},
-    operator_terms_x::Array{Float64,3},
-    operator_terms_y::Array{Float64,3},
-    operator_terms_z::Array{Float64,3},
-)
-    nbasis = length(x_indices)
-    nterms = length(term_coefficients)
-    size(destination) == (nbasis, nbasis) || throw(
-        ArgumentError("direct contracted nuclear fill requires square output sized to the retained fixed basis"),
-    )
-    x_terms = vec(operator_terms_x)
-    y_terms = vec(operator_terms_y)
-    z_terms = vec(operator_terms_z)
-    x_row_stride = stride(operator_terms_x, 2)
-    y_row_stride = stride(operator_terms_y, 2)
-    z_row_stride = stride(operator_terms_z, 2)
-    x_column_stride = stride(operator_terms_x, 3)
-    y_column_stride = stride(operator_terms_y, 3)
-    z_column_stride = stride(operator_terms_z, 3)
-    @inbounds for column in 1:nbasis
-        xj = x_indices[column]
-        yj = y_indices[column]
-        zj = z_indices[column]
-        amplitude_j = amplitudes[column]
-        x_column_offset = (xj - 1) * x_column_stride
-        y_column_offset = (yj - 1) * y_column_stride
-        z_column_offset = (zj - 1) * z_column_stride
-        for row in 1:column
-            xi = x_indices[row]
-            yi = y_indices[row]
-            zi = z_indices[row]
-            x_offset = (xi - 1) * x_row_stride + x_column_offset
-            y_offset = (yi - 1) * y_row_stride + y_column_offset
-            z_offset = (zi - 1) * z_row_stride + z_column_offset
-            value = 0.0
-            @simd for term in 1:nterms
-                value +=
-                    term_coefficients[term] *
-                    x_terms[x_offset + term] *
-                    y_terms[y_offset + term] *
-                    z_terms[z_offset + term]
-            end
-            value *= amplitudes[row] * amplitude_j
-            destination[row, column] = value
-            destination[column, row] = value
-        end
-    end
-    return destination
-end
-
-function _qwrg_bond_aligned_direct_contracted_nuclear_one_body_by_center(
-    basis::AbstractBondAlignedOrdinaryQWBasis3D,
-    factorized_basis::_CartesianNestedFactorizedBasis3D,
-    bundle_x::_MappedOrdinaryGausslet1DBundle,
-    bundle_y::_MappedOrdinaryGausslet1DBundle,
-    bundle_z::_MappedOrdinaryGausslet1DBundle,
-    expansion::CoulombGaussianExpansion,
-    ;
-    timing_setup_label::AbstractString = "qwrg.nuclear.direct_contracted.setup",
-    timing_contract_label::AbstractString = "qwrg.nuclear.direct_contracted.contract",
-)
-    factorized_basis.dims == (
-        size(bundle_x.pgdg_intermediate.overlap, 1),
-        size(bundle_y.pgdg_intermediate.overlap, 1),
-        size(bundle_z.pgdg_intermediate.overlap, 1),
-    ) || throw(
-        ArgumentError("direct contracted molecular nuclear assembly requires factorized-basis dimensions to match the parent Cartesian product basis"),
-    )
-
-    term_coefficients = Float64[-Float64(value) for value in expansion.coefficients]
-    nuclei = basis.nuclei
-    nnuclei = length(nuclei)
-    nbasis = length(factorized_basis.basis_triplets)
-    centers_x, centers_y, centers_z = _qwrg_bond_aligned_nuclear_centers_by_axis(nuclei)
-    axis_term_tables_x, axis_term_tables_y, axis_term_tables_z = @timeg timing_setup_label begin
-        axis_term_tables_x = _qwrg_contracted_nuclear_axis_term_tables(
-            factorized_basis.x_functions,
-            basis.basis_x,
-            centers_x,
-            expansion,
-            bundle_x.backend,
-        )
-        axis_term_tables_y = _qwrg_contracted_nuclear_axis_term_tables(
-            factorized_basis.y_functions,
-            basis.basis_y,
-            centers_y,
-            expansion,
-            bundle_y.backend,
-        )
-        axis_term_tables_z = _qwrg_contracted_nuclear_axis_term_tables(
-            factorized_basis.z_functions,
-            basis.basis_z,
-            centers_z,
-            expansion,
-            bundle_z.backend,
-        )
-        (axis_term_tables_x, axis_term_tables_y, axis_term_tables_z)
-    end
-
-    return @timeg timing_contract_label begin
-        x_indices, y_indices, z_indices = _qwrg_factorized_basis_axis_indices(factorized_basis)
-        amplitudes = factorized_basis.basis_amplitudes
-        matrices = Vector{Matrix{Float64}}(undef, nnuclei)
-        for nucleus_index in 1:nnuclei
-            matrix = Matrix{Float64}(undef, nbasis, nbasis)
-            _qwrg_fill_direct_contracted_nuclear_matrix!(
-                matrix,
-                x_indices,
-                y_indices,
-                z_indices,
-                amplitudes,
-                term_coefficients,
-                axis_term_tables_x[nucleus_index],
-                axis_term_tables_y[nucleus_index],
-                axis_term_tables_z[nucleus_index],
-            )
-            matrices[nucleus_index] = matrix
-        end
-        matrices
-    end
-end
-
-function _qwrg_fill_staged_nuclear_submatrix!(
-    destination::Matrix{Float64},
-    left_states::AbstractVector{<:NTuple{3,Int}},
-    right_states::AbstractVector{<:NTuple{3,Int}},
-    term_coefficients::AbstractVector{<:Real},
-    operator_terms_x::Array{Float64,3},
-    operator_terms_y::Array{Float64,3},
-    operator_terms_z::Array{Float64,3},
-)
-    nterms = length(term_coefficients)
-    size(destination) == (length(left_states), length(right_states)) || throw(
-        ArgumentError("staged nuclear submatrix output has incompatible dimensions"),
-    )
-    @inbounds for column in eachindex(right_states)
-        xj, yj, zj = right_states[column]
-        for row in eachindex(left_states)
-            xi, yi, zi = left_states[row]
-            value = 0.0
-            @simd for term in 1:nterms
-                value +=
-                    term_coefficients[term] *
-                    operator_terms_x[term, xi, xj] *
-                    operator_terms_y[term, yi, yj] *
-                    operator_terms_z[term, zi, zj]
-            end
-            destination[row, column] = value
-        end
-    end
-    return destination
-end
-
-function _qwrg_contract_staged_nuclear_block(
-    left_coefficients::AbstractMatrix{<:Real},
-    right_coefficients::AbstractMatrix{<:Real},
-    parent_submatrix::AbstractMatrix{<:Real},
-)
-    return Matrix{Float64}(transpose(left_coefficients) * parent_submatrix * right_coefficients)
-end
-
-function _qwrg_product_staged_axis_count(
-    axis::_CartesianNestedProductStagedAxis3D,
-)
-    axis.kind == :fixed && return 1
-    axis.kind == :active && return size(axis.coefficient_matrix, 2)
-    throw(ArgumentError("product staged molecular nuclear assembly received unknown axis kind $(axis.kind)"))
-end
-
-function _qwrg_validate_product_staged_axis(
-    axis::_CartesianNestedProductStagedAxis3D,
-    parent_count::Int,
-)
-    if axis.kind == :fixed
-        index = something(axis.fixed_index, 0)
-        1 <= index <= parent_count || throw(
-            ArgumentError("product staged molecular nuclear assembly has fixed-axis index outside parent dimensions"),
-        )
-        size(axis.coefficient_matrix) == (1, 1) || throw(
-            ArgumentError("product staged molecular nuclear assembly requires fixed-axis coefficient maps to be 1x1"),
-        )
-    elseif axis.kind == :active
-        interval = axis.interval
-        !isnothing(interval) || throw(
-            ArgumentError("product staged molecular nuclear assembly active axis is missing its interval"),
-        )
-        first(interval) >= 1 && last(interval) <= parent_count || throw(
-            ArgumentError("product staged molecular nuclear assembly active-axis interval exceeds parent dimensions"),
-        )
-        size(axis.coefficient_matrix, 1) == length(interval) || throw(
-            ArgumentError("product staged molecular nuclear assembly active-axis coefficient rows must match interval length"),
-        )
-        size(axis.coefficient_matrix, 2) >= 1 || throw(
-            ArgumentError("product staged molecular nuclear assembly active-axis coefficient map must retain at least one column"),
-        )
-    else
-        throw(ArgumentError("product staged molecular nuclear assembly received unknown axis kind $(axis.kind)"))
-    end
-    return nothing
-end
-
-function _qwrg_project_product_staged_axis_terms(
-    operator_terms::Array{Float64,3},
-    left_axis::_CartesianNestedProductStagedAxis3D,
-    right_axis::_CartesianNestedProductStagedAxis3D,
-)
-    nterms = size(operator_terms, 1)
-    parent_count = size(operator_terms, 2)
-    size(operator_terms, 3) == parent_count || throw(
-        ArgumentError("product staged molecular nuclear assembly requires square axis term tables"),
-    )
-    _qwrg_validate_product_staged_axis(left_axis, parent_count)
-    _qwrg_validate_product_staged_axis(right_axis, parent_count)
-    nleft = _qwrg_product_staged_axis_count(left_axis)
-    nright = _qwrg_product_staged_axis_count(right_axis)
-    projected = Array{Float64,3}(undef, nterms, nleft, nright)
-    left_coefficients =
-        left_axis.kind == :active ? Matrix{Float64}(left_axis.coefficient_matrix) :
-        Matrix{Float64}(undef, 0, 0)
-    right_coefficients =
-        right_axis.kind == :active ? Matrix{Float64}(right_axis.coefficient_matrix) :
-        Matrix{Float64}(undef, 0, 0)
-    @inbounds for term in 1:nterms
-        if left_axis.kind == :fixed && right_axis.kind == :fixed
-            projected[term, 1, 1] = operator_terms[term, left_axis.fixed_index, right_axis.fixed_index]
-        elseif left_axis.kind == :active && right_axis.kind == :fixed
-            source = @view operator_terms[term, left_axis.interval, right_axis.fixed_index]
-            projected[term, :, 1] .= transpose(left_coefficients) * source
-        elseif left_axis.kind == :fixed && right_axis.kind == :active
-            source = @view operator_terms[term, left_axis.fixed_index, right_axis.interval]
-            projected[term, 1, :] .= vec(transpose(source) * right_coefficients)
-        else
-            source = @view operator_terms[term, left_axis.interval, right_axis.interval]
-            projected[term, :, :] .= transpose(left_coefficients) * source * right_coefficients
-        end
-    end
-    return projected
-end
-
-function _qwrg_fill_product_staged_nuclear_block!(
-    destination::Matrix{Float64},
-    left_unit::_CartesianNestedProductStagedByCenterUnit3D,
-    right_unit::_CartesianNestedProductStagedByCenterUnit3D,
-    term_coefficients::AbstractVector{<:Real},
-    operator_terms_x::Array{Float64,3},
-    operator_terms_y::Array{Float64,3},
-    operator_terms_z::Array{Float64,3},
-)
-    left_unit.kind == :product_doside && right_unit.kind == :product_doside || throw(
-        ArgumentError("product staged molecular nuclear block requires product_doside unit metadata"),
-    )
-    size(destination) == (length(left_unit.column_range), length(right_unit.column_range)) || throw(
-        ArgumentError("product staged molecular nuclear block output has incompatible dimensions"),
-    )
-    length(left_unit.axis_function_indices) == length(left_unit.column_range) || throw(
-        ArgumentError("product staged molecular nuclear left unit axis metadata does not match its column range"),
-    )
-    length(right_unit.axis_function_indices) == length(right_unit.column_range) || throw(
-        ArgumentError("product staged molecular nuclear right unit axis metadata does not match its column range"),
-    )
-    projected_x = _qwrg_project_product_staged_axis_terms(
-        operator_terms_x,
-        left_unit.axes[1],
-        right_unit.axes[1],
-    )
-    projected_y = _qwrg_project_product_staged_axis_terms(
-        operator_terms_y,
-        left_unit.axes[2],
-        right_unit.axes[2],
-    )
-    projected_z = _qwrg_project_product_staged_axis_terms(
-        operator_terms_z,
-        left_unit.axes[3],
-        right_unit.axes[3],
-    )
-    nterms = length(term_coefficients)
-    size(projected_x, 1) == nterms && size(projected_y, 1) == nterms &&
-        size(projected_z, 1) == nterms || throw(
-            ArgumentError("product staged molecular nuclear projected axis terms have inconsistent term counts"),
-        )
-    @inbounds for column in eachindex(right_unit.axis_function_indices)
-        xj, yj, zj = right_unit.axis_function_indices[column]
-        for row in eachindex(left_unit.axis_function_indices)
-            xi, yi, zi = left_unit.axis_function_indices[row]
-            value = 0.0
-            @simd for term in 1:nterms
-                value +=
-                    term_coefficients[term] *
-                    projected_x[term, xi, xj] *
-                    projected_y[term, yi, yj] *
-                    projected_z[term, zi, zj]
-            end
-            destination[row, column] = value
-        end
-    end
-    return destination
-end
-
-function _qwrg_fill_product_or_staged_nuclear_block!(
-    destination::Matrix{Float64},
-    left_unit::_CartesianNestedProductStagedByCenterUnit3D,
-    right_unit::_CartesianNestedProductStagedByCenterUnit3D,
-    term_coefficients::AbstractVector{<:Real},
-    operator_terms_x::Array{Float64,3},
-    operator_terms_y::Array{Float64,3},
-    operator_terms_z::Array{Float64,3},
-)
-    if left_unit.kind == :product_doside && right_unit.kind == :product_doside
-        return _qwrg_fill_product_staged_nuclear_block!(
-            destination,
-            left_unit,
-            right_unit,
-            term_coefficients,
-            operator_terms_x,
-            operator_terms_y,
-            operator_terms_z,
-        )
-    end
-    parent_submatrix = Matrix{Float64}(undef, length(left_unit.support_states), length(right_unit.support_states))
-    _qwrg_fill_staged_nuclear_submatrix!(
-        parent_submatrix,
-        left_unit.support_states,
-        right_unit.support_states,
-        term_coefficients,
-        operator_terms_x,
-        operator_terms_y,
-        operator_terms_z,
-    )
-    destination .= _qwrg_contract_staged_nuclear_block(
-        left_unit.coefficient_matrix,
-        right_unit.coefficient_matrix,
-        parent_submatrix,
-    )
-    return destination
-end
-
-function _qwrg_bond_aligned_staged_by_center_nuclear_one_body_by_center(
-    basis::AbstractBondAlignedOrdinaryQWBasis3D,
-    sidecar::_CartesianNestedProductStagedByCenterSidecar3D,
-    bundle_x::_MappedOrdinaryGausslet1DBundle,
-    bundle_y::_MappedOrdinaryGausslet1DBundle,
-    bundle_z::_MappedOrdinaryGausslet1DBundle,
-    expansion::CoulombGaussianExpansion;
-    timing_setup_label::AbstractString = "qwrg.nuclear.product_staged_contracted.setup",
-    timing_contract_label::AbstractString = "qwrg.nuclear.product_staged_contracted.contract",
-)
-    sidecar.dims == (
-        size(bundle_x.pgdg_intermediate.overlap, 1),
-        size(bundle_y.pgdg_intermediate.overlap, 1),
-        size(bundle_z.pgdg_intermediate.overlap, 1),
-    ) || throw(
-        ArgumentError("product staged molecular nuclear assembly requires sidecar dimensions to match the parent Cartesian product basis"),
-    )
-
-    term_coefficients = Float64[-Float64(value) for value in expansion.coefficients]
-    nuclei = basis.nuclei
-    nnuclei = length(nuclei)
-    nfinal = maximum(last(unit.column_range) for unit in sidecar.units)
-    centers_x, centers_y, centers_z = _qwrg_bond_aligned_nuclear_centers_by_axis(nuclei)
-    axis_term_tables_x, axis_term_tables_y, axis_term_tables_z = @timeg timing_setup_label begin
-        nx, ny, nz = sidecar.dims
-        tables_x = _qwrg_contracted_nuclear_axis_term_tables(
-            Matrix{Float64}(I, nx, nx),
-            basis.basis_x,
-            centers_x,
-            expansion,
-            bundle_x.backend,
-        )
-        tables_y = _qwrg_contracted_nuclear_axis_term_tables(
-            Matrix{Float64}(I, ny, ny),
-            basis.basis_y,
-            centers_y,
-            expansion,
-            bundle_y.backend,
-        )
-        tables_z = _qwrg_contracted_nuclear_axis_term_tables(
-            Matrix{Float64}(I, nz, nz),
-            basis.basis_z,
-            centers_z,
-            expansion,
-            bundle_z.backend,
-        )
-        (tables_x, tables_y, tables_z)
-    end
-
-    return @timeg timing_contract_label begin
-        matrices = Vector{Matrix{Float64}}(undef, nnuclei)
-        unit_count = length(sidecar.units)
-        for nucleus_index in 1:nnuclei
-            matrix = zeros(Float64, nfinal, nfinal)
-            for right_unit_index in 1:unit_count
-                right_unit = sidecar.units[right_unit_index]
-                right_range = right_unit.column_range
-                for left_unit_index in 1:right_unit_index
-                    left_unit = sidecar.units[left_unit_index]
-                    left_range = left_unit.column_range
-                    contracted = Matrix{Float64}(undef, length(left_range), length(right_range))
-                    _qwrg_fill_product_or_staged_nuclear_block!(
-                        contracted,
-                        left_unit,
-                        right_unit,
-                        term_coefficients,
-                        axis_term_tables_x[nucleus_index],
-                        axis_term_tables_y[nucleus_index],
-                        axis_term_tables_z[nucleus_index],
-                    )
-                    matrix[left_range, right_range] .= contracted
-                    if left_unit_index != right_unit_index
-                        matrix[right_range, left_range] .= transpose(contracted)
-                    end
-                end
-            end
-            matrices[nucleus_index] = 0.5 .* (matrix .+ transpose(matrix))
-        end
-        matrices
-    end
-end
-
-function _qwrg_diatomic_kinetic_matrix(
-    bundle_x::_MappedOrdinaryGausslet1DBundle,
-    bundle_y::_MappedOrdinaryGausslet1DBundle,
-    bundle_z::_MappedOrdinaryGausslet1DBundle,
-)
-    overlap_x = bundle_x.pgdg_intermediate.overlap
-    overlap_y = bundle_y.pgdg_intermediate.overlap
-    overlap_z = bundle_z.pgdg_intermediate.overlap
-    kinetic_x = bundle_x.pgdg_intermediate.kinetic
-    kinetic_y = bundle_y.pgdg_intermediate.kinetic
-    kinetic_z = bundle_z.pgdg_intermediate.kinetic
-
-    matrix = zeros(
-        Float64,
-        size(overlap_x, 1) * size(overlap_y, 1) * size(overlap_z, 1),
-        size(overlap_x, 2) * size(overlap_y, 2) * size(overlap_z, 2),
-    )
-    scratch = similar(matrix)
-    _qwrg_fill_product_matrix!(matrix, kinetic_x, overlap_y, overlap_z)
-    _qwrg_fill_product_matrix!(scratch, overlap_x, kinetic_y, overlap_z)
-    matrix .+= scratch
-    _qwrg_fill_product_matrix!(scratch, overlap_x, overlap_y, kinetic_z)
-    matrix .+= scratch
-    return 0.5 .* (matrix .+ transpose(matrix))
-end
-
-function _qwrg_diatomic_nuclear_one_body_by_center(
-    basis::AbstractBondAlignedOrdinaryQWBasis3D,
-    bundle_x::_MappedOrdinaryGausslet1DBundle,
-    bundle_y::_MappedOrdinaryGausslet1DBundle,
-    bundle_z::_MappedOrdinaryGausslet1DBundle,
-    expansion::CoulombGaussianExpansion,
-)
-    factor_x = _qwrg_diatomic_factor_term_cache(
-        basis.basis_x,
-        [nucleus[1] for nucleus in basis.nuclei],
-        expansion,
-        bundle_x.backend,
-    )
-    factor_y = _qwrg_diatomic_factor_term_cache(
-        basis.basis_y,
-        [nucleus[2] for nucleus in basis.nuclei],
-        expansion,
-        bundle_y.backend,
-    )
-    factor_z = _qwrg_diatomic_factor_term_cache(
-        basis.basis_z,
-        [nucleus[3] for nucleus in basis.nuclei],
-        expansion,
-        bundle_z.backend,
-    )
-
-    matrices = Matrix{Float64}[]
-    for nucleus in basis.nuclei
-        matrix = _mapped_coulomb_expanded_symmetric_matrix(
-            -expansion.coefficients,
-            factor_x[nucleus[1]],
-            factor_y[nucleus[2]],
-            factor_z[nucleus[3]],
-        )
-        push!(matrices, matrix)
-    end
-    return matrices
-end
-
-function _qwrg_same_nuclei(
-    left::AbstractVector{<:NTuple{3,<:Real}},
-    right::AbstractVector{<:NTuple{3,<:Real}};
-    tol::Real = 1.0e-12,
-)
-    length(left) == length(right) || return false
-    for index in eachindex(left, right)
-        for axis in 1:3
-            abs(Float64(left[index][axis]) - Float64(right[index][axis])) <= tol || return false
-        end
-    end
-    return true
-end
-
-function _qwrg_diatomic_gausslet_axis_matrix(
-    bundle_x::_MappedOrdinaryGausslet1DBundle,
-    bundle_y::_MappedOrdinaryGausslet1DBundle,
-    bundle_z::_MappedOrdinaryGausslet1DBundle,
-    axis::Symbol;
-    squared::Bool = false,
-)
-    overlap_x = bundle_x.pgdg_intermediate.overlap
-    overlap_y = bundle_y.pgdg_intermediate.overlap
-    overlap_z = bundle_z.pgdg_intermediate.overlap
-    axis_x = squared ? bundle_x.pgdg_intermediate.x2 : bundle_x.pgdg_intermediate.position
-    axis_y = squared ? bundle_y.pgdg_intermediate.x2 : bundle_y.pgdg_intermediate.position
-    axis_z = squared ? bundle_z.pgdg_intermediate.x2 : bundle_z.pgdg_intermediate.position
-    matrix = zeros(
-        Float64,
-        size(overlap_x, 1) * size(overlap_y, 1) * size(overlap_z, 1),
-        size(overlap_x, 2) * size(overlap_y, 2) * size(overlap_z, 2),
-    )
-    if axis == :x
-        _qwrg_fill_product_matrix!(matrix, axis_x, overlap_y, overlap_z)
-    elseif axis == :y
-        _qwrg_fill_product_matrix!(matrix, overlap_x, axis_y, overlap_z)
-    elseif axis == :z
-        _qwrg_fill_product_matrix!(matrix, overlap_x, overlap_y, axis_z)
-    else
-        throw(ArgumentError("axis must be :x, :y, or :z"))
-    end
-    return matrix
-end
-
-function _qwrg_diatomic_cartesian_shell_context(
-    bundles::_CartesianNestedAxisBundles3D,
-    supplement::_BondAlignedDiatomicCartesianShellSupplement3D,
-    basis::BondAlignedDiatomicQWBasis3D,
-)
-    _qwrg_same_nuclei(supplement.source.nuclei, basis.nuclei) || throw(
-        ArgumentError("bond-aligned diatomic molecular supplement nuclei must match the basis nuclei"),
-    )
-
-    return (
-        proxy_x = _qwrg_diatomic_supplement_proxy_layer(basis.basis_x, bundles.bundle_x, :x),
-        proxy_y = _qwrg_diatomic_supplement_proxy_layer(basis.basis_y, bundles.bundle_y, :y),
-        proxy_z = _qwrg_diatomic_supplement_proxy_layer(basis.basis_z, bundles.bundle_z, :z),
-        ngausslet3d =
-            size(bundles.bundle_x.pgdg_intermediate.overlap, 1) *
-            size(bundles.bundle_y.pgdg_intermediate.overlap, 1) *
-            size(bundles.bundle_z.pgdg_intermediate.overlap, 1),
-        norbital = length(supplement.orbitals),
-    )
-end
-
-function _qwrg_diatomic_cartesian_shell_blocks_3d(
-    bundles::_CartesianNestedAxisBundles3D,
-    supplement::_BondAlignedDiatomicCartesianShellSupplement3D,
-    basis::BondAlignedDiatomicQWBasis3D,
-    expansion::CoulombGaussianExpansion,
-    nuclear_charges::AbstractVector{<:Real},
-)
-    length(nuclear_charges) == length(basis.nuclei) || throw(
-        ArgumentError("bond-aligned diatomic molecular supplement route requires one nuclear charge per nucleus"),
-    )
-    context = _qwrg_diatomic_cartesian_shell_context(bundles, supplement, basis)
-    proxy_x = context.proxy_x
-    proxy_y = context.proxy_y
-    proxy_z = context.proxy_z
-    ngausslet3d = context.ngausslet3d
-
-    non_nuclear = CartesianGaussianRawBlocks.gaussian_non_nuclear_raw_blocks(
-        (x = proxy_x, y = proxy_y, z = proxy_z, ncart = ngausslet3d),
-        supplement, expansion)
-    nuclear = CartesianGaussianRawBlocks.gaussian_nuclear_raw_blocks_by_center(
-        (x = proxy_x, y = proxy_y, z = proxy_z, ncart = ngausslet3d),
-        supplement, expansion, basis.nuclei)
-    nuclear_ga_by_center = nuclear.ga
-    nuclear_aa_by_center = nuclear.aa
-    one_body_ga = Matrix{Float64}(non_nuclear.ga.kinetic)
-    one_body_aa = Matrix{Float64}(non_nuclear.aa.kinetic)
-    for (charge, matrix) in zip(nuclear_charges, nuclear_ga_by_center)
-        one_body_ga .+= Float64(charge) .* matrix
-    end
-    for (charge, matrix) in zip(nuclear_charges, nuclear_aa_by_center)
-        one_body_aa .+= Float64(charge) .* matrix
-    end
-
-    return (
-        overlap_ga = non_nuclear.ga.overlap,
-        overlap_aa = non_nuclear.aa.overlap,
-        kinetic_ga = non_nuclear.ga.kinetic,
-        kinetic_aa = non_nuclear.aa.kinetic,
-        one_body_ga = one_body_ga,
-        one_body_aa = Matrix{Float64}(0.5 .* (one_body_aa .+ transpose(one_body_aa))),
-        nuclear_ga_by_center = nuclear_ga_by_center,
-        nuclear_aa_by_center = nuclear_aa_by_center,
-        position_x_ga = non_nuclear.ga.position.x,
-        position_y_ga = non_nuclear.ga.position.y,
-        position_z_ga = non_nuclear.ga.position.z,
-        position_x_aa = non_nuclear.aa.position.x,
-        position_y_aa = non_nuclear.aa.position.y,
-        position_z_aa = non_nuclear.aa.position.z,
-        x2_x_ga = non_nuclear.ga.x2.x,
-        x2_y_ga = non_nuclear.ga.x2.y,
-        x2_z_ga = non_nuclear.ga.x2.z,
-        x2_x_aa = non_nuclear.aa.x2.x,
-        x2_y_aa = non_nuclear.aa.x2.y,
-        x2_z_aa = non_nuclear.aa.x2.z,
-    )
-end
-
-function _qwrg_contract_parent_symmetric_matrix(
-    contraction::AbstractMatrix{<:Real},
-    parent_matrix::AbstractMatrix{<:Real},
-)
-    contracted = Matrix{Float64}(transpose(contraction) * parent_matrix * contraction)
-    return Matrix{Float64}(0.5 .* (contracted .+ transpose(contracted)))
-end
-
-# V was made together with the nested block, perhaps with another sum for 1/r than `expansion`. Two diagonal elements tell: that of
-# the function with the fewest gausslets, and the largest one. The first alone is not enough: a gausslet about 7 bohr wide has the
-# same repulsion with 45 and with 135 terms.
-function _qwrg_fixed_block_interaction_matrix(
-    fixed_block::_NestedFixedBlock3D,
-    bundles::_CartesianNestedAxisBundles3D,
-    expansion::CoulombGaussianExpansion,
-)
-    isnothing(fixed_block.pair_sum) && throw(
-        ArgumentError("nested fixed-block QW interaction assembly requires pair_sum"),
-    )
-    fewest = argmin(j -> count(!iszero, view(fixed_block.coefficient_matrix, :, j)), axes(fixed_block.coefficient_matrix, 2))
-    x, y, z = map(axis -> _nested_axis_pgdg(bundles, axis).pair_factor_terms_raw, (:x, :y, :z))
-    for column in (fewest, argmax(diag(fixed_block.pair_sum)))
-        coefficients = view(fixed_block.coefficient_matrix, :, column)
-        sites = [(coefficients[row], _cartesian_unflat_index(row, size.((x, y, z), 2))) for row in findall(!iszero, coefficients)]
-        V = sum(c * d * sum(expansion.coefficients .* x[:, a[1], b[1]] .* y[:, a[2], b[2]] .* z[:, a[3], b[3]])
-            for (c, a) in sites, (d, b) in sites) / fixed_block.weights[column]^2
-        isapprox(V, fixed_block.pair_sum[column, column]; rtol = 1.0e-11) || throw(ArgumentError(
-            "the nested block was made with another sum of Gaussians for 1/r. Give the same `expansion` there and here"))
-    end
-    interaction = Matrix{Float64}(fixed_block.pair_sum)
-    return Matrix{Float64}(0.5 .* (interaction .+ transpose(interaction)))
+    return (; pair_aa)
 end

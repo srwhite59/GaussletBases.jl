@@ -10,7 +10,7 @@ function _gto_working_representation(working)
     )
     _cartesian_supports_exact_hybrid_overlap(representation) || throw(
         ArgumentError(
-            "gto_overlap_matrix takes a product basis, a nested basis, or one of these with residual Gaussians of one atom or of two atoms on an axis; got parent_kind :$(representation.metadata.parent_kind)",
+            "gto_overlap_matrix takes a product basis or a contraction of one, with or without residual Gaussians; got parent_kind :$(representation.metadata.parent_kind)",
         ),
     )
     return representation
@@ -82,8 +82,9 @@ end
 The overlaps between the functions of a Cartesian basis and Gaussians: a row for each function of the basis, a column for each Gaussian.
 With the coefficients C of an orbital in these Gaussians, S C is its projection on the basis. `block_indices` picks rows.
 
-`working` is the result of `cartesian_base_working_basis`, `cartesian_collinear_working_basis` or `cartesian_residual_gto_mwg_system`, one
-of the older bases, or a one-dimensional basis with a map, which then stands for the product of three. `gaussians` is a set such as
+`working` can be the result of `cartesian_base_working_basis`, `cartesian_collinear_working_basis`,
+`cartesian_residual_gto_mwg_system` or `ordinary_cartesian_qiu_white_operators`. A mapped one-dimensional basis
+stands for the product of three copies. `gaussians` is a set such as
 [`legacy_atomic_gaussian_supplement`](@ref) returns, or a [`CartesianGaussianShellSupplementRepresentation3D`](@ref).
 """
 function gto_overlap_matrix(working, probes; block_indices = nothing)
@@ -172,10 +173,6 @@ function _cartesian_supplement_orbital_representation(
     )
 end
 
-function _cartesian_supplement_kind(::Nothing)
-    return :none
-end
-
 function _cartesian_supplement_kind(::LegacyAtomicGaussianSupplement)
     return :atomic_cartesian_shell
 end
@@ -258,10 +255,6 @@ function _cartesian_empty_supplement_representation()
         CartesianGaussianShellOrbitalRepresentation3D[],
         _cartesian_supplement_metadata(nothing),
     )
-end
-
-function _cartesian_supplement_representation(::Nothing)
-    return _cartesian_empty_supplement_representation()
 end
 
 function _cartesian_supplement_representation(

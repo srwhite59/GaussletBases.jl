@@ -137,16 +137,6 @@ export AbstractFunction1D,
        legacy_bond_aligned_diatomic_gaussian_supplement,
        legacy_bond_aligned_heteronuclear_gaussian_supplement,
        legacy_s_gaussian_data,
-       bond_aligned_homonuclear_qw_basis,
-       bond_aligned_diatomic_nested_fixed_source,
-       bond_aligned_diatomic_nested_fixed_block,
-       bond_aligned_diatomic_nested_geometry_diagnostics,
-       one_center_atomic_full_parent_fixed_block,
-       one_center_atomic_legacy_profile_fixed_block,
-       one_center_atomic_nested_structure_diagnostics,
-       one_center_atomic_nested_structure_report,
-       bond_aligned_diatomic_geometry_payload,
-       bond_aligned_diatomic_source_geometry_payload,
        SpherePointSetProvenance,
        SpherePointSet,
        CubatureSpherePointSet, cubature_sphere_point_set_names, cubature_sphere_point_set,
@@ -184,9 +174,6 @@ export AbstractFunction1D,
        mapped_ordinary_one_body_operators,
        mapped_cartesian_hydrogen_energy,
        ordinary_cartesian_qiu_white_operators,
-       HydrogenicCoreBranchCorrectionSpec,
-       ordinary_cartesian_corrected_branch,
-       assembled_one_body_hamiltonian,
        atomic_hamv6_payload,
        atomic_ida_density_interaction_matrix,
        fullida_dense_payload,
@@ -421,55 +408,9 @@ function coulomb_gaussian_expansion end
 function mapped_pgdg_prototype end
 function mapped_pgdg_localized end
 function hybrid_mapped_ordinary_basis end
-function bond_aligned_diatomic_nested_fixed_source end
-function bond_aligned_diatomic_nested_fixed_block end
-function bond_aligned_diatomic_nested_geometry_diagnostics end
-function build_one_center_atomic_full_parent_shell_sequence end
-function one_center_atomic_full_parent_fixed_block end
-function one_center_atomic_legacy_profile_fixed_block end
-"""
-    one_center_atomic_nested_structure_diagnostics(basis; nside)
-    one_center_atomic_nested_structure_diagnostics(fixed_block; nside)
-
-Counts the functions of a nested basis for one atom: those on the faces, edges and corners of each shell, and all together, beside the numbers that `nside`
-gives for complete shells. The core is a cube with `core_side_count` functions along each side. `basis` is the stretched row of functions, and `fixed_block` the result of
-[`one_center_atomic_full_parent_fixed_block`](@ref) or [`one_center_atomic_legacy_profile_fixed_block`](@ref).
-[`one_center_atomic_nested_structure_report`](@ref) returns the result as text.
-"""
-function one_center_atomic_nested_structure_diagnostics end
-"""
-    one_center_atomic_nested_structure_report(diagnostics)
-
-The result of [`one_center_atomic_nested_structure_diagnostics`](@ref) as text, one item per line: the counts, whether they
-are as expected, and the outer and inner box of points of each shell.
-"""
-function one_center_atomic_nested_structure_report end
-"""
-    bond_aligned_diatomic_geometry_payload(object...)
-
-Construct bond-aligned geometry records for inspection and visualization.
-
-Overloads cover supported bond-aligned QW bases, ordinary operators, nested
-sources and fixed blocks, and residual-augmented operators. Multi-object
-overloads require the same basis geometry where the corresponding method
-enforces it. Nested payloads contain compressed fixed centers; use
-[`bond_aligned_diatomic_source_geometry_payload`](@ref) to inspect raw
-source-region points separately.
-
-This operation neither constructs nor mutates a basis or Hamiltonian. Treat
-the returned records and their vectors as read-only inspection data. The
-interface follows the current bond-aligned QW/nested geometry and provenance
-conventions; it is not a general molecular-geometry API, plotting framework,
-or stable serialization format.
-"""
-function bond_aligned_diatomic_geometry_payload end
-function bond_aligned_diatomic_source_geometry_payload end
-function _qwrg_bond_aligned_axis_bundles end
 function mapped_ordinary_one_body_operators end
 function mapped_cartesian_hydrogen_energy end
 function ordinary_cartesian_qiu_white_operators end
-function ordinary_cartesian_corrected_branch end
-function assembled_one_body_hamiltonian end
 function ordinary_cartesian_1s2_check end
 function ordinary_cartesian_vee_expectation end
 function build_atomic_fixed_radial_angular_sequence end
@@ -706,8 +647,6 @@ include("ordinary/legacy_basis_adapter.jl")
 include("ordinary/ordinary_mapped_backends.jl")
 include("ordinary/ordinary_pair_factors.jl")
 include("cartesian/cartesian_nested_faces.jl")
-include("cartesian/cartesian_nested_owned_units.jl")
-include("cartesian/cartesian_nested_atomic.jl")
 include("cartesian/cartesian_nested_diatomic.jl")
 include("cartesian/cartesian_cpb/CartesianCPB.jl")
 include("cartesian/cartesian_raw_product_sources/CartesianRawProductSources.jl")
@@ -739,11 +678,9 @@ using .CartesianReferenceDensity: ExactRepresentedHartreeField,
                                   screened_hartree_field_kind
 include("cartesian/pqs_source_box_diatomic_complete_core_shell.jl")
 include("cartesian/pqs_source_box_route_driver_skeletons.jl")
-include("ordinary/ordinary_qw_nested_frontends.jl")
 include("ordinary/ordinary_qw_residuals.jl")
 include("ordinary/ordinary_qw_raw_blocks.jl")
 include("ordinary/ordinary_qw_operator_assembly.jl")
-include("ordinary/ordinary_qw_corrections.jl")
 include("cartesian/cartesian_basis_representation.jl")
 include("cartesian/cartesian_cross_overlap.jl")
 include("cartesian/cartesian_representation_constructors.jl")
@@ -756,7 +693,6 @@ include("cartesian/cartesian_qw_hybrid_representation.jl")
 include("cartesian/cartesian_functions.jl")
 include("cartesian/gaussian_coulomb_reference.jl")
 include("cartesian/hamiltonian_corrections.jl")
-include("cartesian/bond_aligned_diatomic_geometry.jl")
 include("foundation/diagnostics.jl")
 include("radial/radial_boundary_prototypes.jl")
 include("radial/operators.jl")

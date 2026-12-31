@@ -82,7 +82,7 @@ E_nuclei = nuclear_repulsion(molecule.hamiltonian)
 println(size(h, 1), " functions")
 ```
 
-Some calls, among them most of those for the older Cartesian bases, print how long their parts take. `set_timing_live!(false)` turns this off.
+Some calls print how long each step takes. `set_timing_live!(false)` turns this off.
 
 Three short words stand in many names. `ida` is the integral diagonal approximation, which makes V a matrix with two indices. `gto` means
 Gaussian orbitals, such as those of cc-pVTZ. `mwg` means matched-width Gaussians, which stand for the added functions in V. `:G10`, further
