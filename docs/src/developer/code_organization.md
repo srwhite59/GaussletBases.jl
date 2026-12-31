@@ -43,7 +43,7 @@ Each folder inside `cartesian` is one module.
 | 3. Compute all integrals along each axis | `../ordinary/ordinary_mapped_backends.jl` | `_mapped_ordinary_gausslet_1d_bundle` |
 | 4. Divide the lattice into cores, shells and slabs | `cartesian_shellification/terminal_geometry.jl` | `raw_terminal_geometry` |
 | 5. Choose the number of functions along each edge | `pqs_source_box_route_driver_helpers.jl` | `_shell_shapes` |
-| 5a. For a shell around two atoms, choose the number of functions on each axis | `cartesian_nested_diatomic.jl` | `_nested_diatomic_source_box_dimension_plan` |
+| 5a. For a shell around two atoms, choose the number of functions on each axis | `cartesian_nested_diatomic.jl` | `_shell_source_dimensions` |
 | 6. Build the functions | `cartesian_final_basis_realization/`: `pqs_terminal_basis_realization.jl`, `white_lindsey_terminal_basis_realization.jl` | `_terminal_basis`, `_append_white_lindsey_shell!` |
 | 7. Compute the kinetic energy | `cartesian_final_basis_realization/pqs_terminal_one_body.jl` | `assemble_terminal_product_operator!` |
 | 8. Compute the attraction to each nucleus | the same file | `_accumulate_terminal_gaussian_sum!` |

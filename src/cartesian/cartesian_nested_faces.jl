@@ -22,9 +22,7 @@ struct _CartesianNestedDoSide1D
     interval::UnitRange{Int}
     retained_count::Int
     local_coefficients::Matrix{Float64}
-    coefficient_matrix::_CartesianCoefficientMap
     localized_centers::Vector{Float64}
-    localized_weights::Vector{Float64}
 end
 
 struct _CartesianNestedFace3D
@@ -45,15 +43,6 @@ struct _CartesianNestedAxisBundles3D{BX,BY,BZ}
     bundle_x::BX
     bundle_y::BY
     bundle_z::BZ
-end
-
-struct CartesianNestedCompleteShellRetentionContract
-    retain_xy::NTuple{2,Int}
-    retain_xz::NTuple{2,Int}
-    retain_yz::NTuple{2,Int}
-    retain_x_edge::Int
-    retain_y_edge::Int
-    retain_z_edge::Int
 end
 
 function Base.show(io::IO, side::_CartesianNestedDoSide1D)
@@ -229,31 +218,6 @@ function _nested_interval_data(
         position = local_position,
         weights = local_weights,
         centers = local_centers,
-        n1d = n1d,
-    )
-end
-
-function _embed_local_side_coefficients(
-    local_coefficients::AbstractMatrix{<:Real},
-    interval::UnitRange{Int},
-    n1d::Int,
-)
-    row_indices = Int[]
-    col_indices = Int[]
-    values = Float64[]
-    for col in axes(local_coefficients, 2), (local_row, full_row) in enumerate(interval)
-        value = Float64(local_coefficients[local_row, col])
-        iszero(value) && continue
-        push!(row_indices, full_row)
-        push!(col_indices, col)
-        push!(values, value)
-    end
-    return _nested_sparse_coefficient_map(
-        row_indices,
-        col_indices,
-        values,
-        n1d,
-        size(local_coefficients, 2),
     )
 end
 
@@ -278,92 +242,7 @@ function _nested_doside_1d(
     sign_vector = vec(transpose(raw_basis) * interval_data.weights)
     transform, localized_centers = _cleanup_comx_transform(overlap_seed, position_seed, sign_vector)
     local_coefficients = Matrix{Float64}(raw_basis * transform)
-    localized_weights = vec(transpose(interval_data.weights) * local_coefficients)
-    coefficient_matrix = _embed_local_side_coefficients(local_coefficients, interval, interval_data.n1d)
-    return _CartesianNestedDoSide1D(
-        interval,
-        retained_count,
-        local_coefficients,
-        coefficient_matrix,
-        localized_centers,
-        localized_weights,
-    )
-end
-
-function _cartesian_source_box_axis_transform(
-    pgdg::_MappedOrdinaryPGDGIntermediate1D,
-    interval::UnitRange{Int},
-    source_mode_dim::Int;
-    axis::Union{Nothing,Symbol} = nothing,
-)
-    side = _nested_doside_1d(pgdg, interval, source_mode_dim)
-    coefficient_overlap_error = norm(
-        transpose(side.coefficient_matrix) * pgdg.overlap * side.coefficient_matrix -
-        Matrix{Float64}(I, source_mode_dim, source_mode_dim),
-        Inf,
-    )
-    return (
-        object_kind = :cartesian_source_box_axis_transform_1d,
-        axis = axis,
-        interval = side.interval,
-        source_mode_dim = source_mode_dim,
-        source_dim = source_mode_dim,
-        side = side,
-        local_coefficients = side.local_coefficients,
-        coefficient_matrix = side.coefficient_matrix,
-        localized_centers = side.localized_centers,
-        localized_weights = side.localized_weights,
-        integration_contract = :pgdg_exact,
-        integration_contract_label = "pgdg-exact",
-        diagnostics = (
-            source = :cartesian_source_box_axis_transform,
-            pgdg_backend = pgdg.backend,
-            pgdg_basis_interpretation = :gaussian_proxy_basis,
-            integration_contract = :pgdg_exact,
-            integration_contract_label = "pgdg-exact",
-            source_mode_dims_are_total_lengths = true,
-            coefficient_overlap_error = coefficient_overlap_error,
-            exact_with_respect_to_pgdg_proxy_basis = true,
-            numerical_reference_fallback = pgdg.backend == :numerical_reference,
-            public_api = false,
-        ),
-    )
-end
-
-function _cartesian_source_box_axis_transform_plan(
-    bundles::_CartesianNestedAxisBundles3D,
-    source_box::NTuple{3,UnitRange{Int}},
-    source_mode_dims::NTuple{3,Int},
-)
-    axis_symbols = (:x, :y, :z)
-    axes = ntuple(axis -> begin
-        _cartesian_source_box_axis_transform(
-            _nested_axis_pgdg(bundles, axis_symbols[axis]),
-            source_box[axis],
-            source_mode_dims[axis];
-            axis = axis_symbols[axis],
-        )
-    end, 3)
-    source_mode_dims_resolved =
-        ntuple(axis -> axes[axis].source_mode_dim, 3)
-    return (
-        object_kind = :cartesian_source_box_axis_transform_plan_3d,
-        source_box = source_box,
-        source_mode_dims_requested = source_mode_dims,
-        source_mode_dims = source_mode_dims_resolved,
-        source_mode_count = prod(source_mode_dims_resolved),
-        axes = axes,
-        diagnostics = (
-            source = :cartesian_source_box_axis_transform_plan,
-            integration_contract = :pgdg_exact,
-            integration_contract_label = "pgdg-exact",
-            source_mode_dims_are_total_lengths = true,
-            source_mode_dims_adjusted = source_mode_dims_resolved != source_mode_dims,
-            max_axis_overlap_error =
-                maximum(axis.diagnostics.coefficient_overlap_error for axis in axes),
-            public_api = false,
-        ),
-    )
+    return _CartesianNestedDoSide1D(interval, retained_count, local_coefficients, localized_centers)
 end
 
 function _cartesian_flat_index(
@@ -479,7 +358,7 @@ function _nested_edge_product(
     row_indices = Int[]
     col_indices = Int[]
     values = Float64[]
-    for col in 1:size(side.coefficient_matrix, 2)
+    for col in 1:side.retained_count
         for (local_index, free_index) in enumerate(side.interval)
             value = Float64(side.local_coefficients[local_index, col])
             iszero(value) && continue
@@ -497,7 +376,7 @@ function _nested_edge_product(
         col_indices,
         values,
         prod(dims),
-        size(side.coefficient_matrix, 2),
+        side.retained_count,
     )
     support_indices = _nested_edge_support_indices(free_axis, side.interval, fixed_indices, dims)
     return _CartesianNestedEdge3D(
@@ -526,12 +405,10 @@ function _nested_projected_q_shell_full_sides(
     current_box::NTuple{3,UnitRange{Int}},
     source_mode_dims::NTuple{3,Int},
 )
-    plan = _cartesian_source_box_axis_transform_plan(
-        bundles,
-        current_box,
-        source_mode_dims,
-    )
-    return ntuple(axis -> plan.axes[axis].side, 3)
+    return ntuple(3) do i
+        _nested_doside_1d(_nested_axis_pgdg(bundles, (:x, :y, :z)[i]),
+            current_box[i], source_mode_dims[i])
+    end
 end
 
 function _nested_projected_q_shell_boundary_comx_product_modes(
@@ -539,7 +416,6 @@ function _nested_projected_q_shell_boundary_comx_product_modes(
 )
     nx, ny, nz = source_mode_dims
     mode_indices = NTuple{3,Int}[]
-    column_indices = Int[]
     for mode_x in 1:nx, mode_y in 1:ny, mode_z in 1:nz
         if mode_x == 1 ||
            mode_x == nx ||
@@ -548,35 +424,9 @@ function _nested_projected_q_shell_boundary_comx_product_modes(
            mode_z == 1 ||
            mode_z == nz
             push!(mode_indices, (mode_x, mode_y, mode_z))
-            push!(
-                column_indices,
-                (mode_x - 1) * ny * nz + (mode_y - 1) * nz + mode_z,
-            )
         end
     end
-    return (
-        mode_indices = mode_indices,
-        column_indices = column_indices,
-        selection_rule = :any_axis_mode_index_first_or_last,
-    )
-end
-
-
-function _nested_complete_shell_retention_from_nside(nside::Int)
-    nside >= 3 || throw(ArgumentError("nested complete-shell retention requires nside >= 3"))
-    retained_side = nside - 2
-    return CartesianNestedCompleteShellRetentionContract(
-        (retained_side, retained_side),
-        (retained_side, retained_side),
-        (retained_side, retained_side),
-        retained_side,
-        retained_side,
-        retained_side,
-    )
-end
-
-function _nested_resolve_complete_shell_retention(nside::Int)
-    return _nested_complete_shell_retention_from_nside(nside)
+    return mode_indices
 end
 
 function _nested_face_product(
@@ -594,8 +444,8 @@ function _nested_face_product(
     1 <= fixed_index <= max_fixed || throw(ArgumentError("nested face requires a fixed index inside the finalized Cartesian line"))
     (fixed_side == :low || fixed_side == :high) || throw(ArgumentError("nested face fixed_side must be :low or :high"))
     _nested_face_axes(face_kind)
-    nfirst = size(side_first.coefficient_matrix, 2)
-    nsecond = size(side_second.coefficient_matrix, 2)
+    nfirst = side_first.retained_count
+    nsecond = side_second.retained_count
     row_indices = Int[]
     col_indices = Int[]
     values = Float64[]
@@ -657,11 +507,4 @@ function _nested_box_physical_widths(
         _nested_interval_physical_width(_nested_axis_pgdg(bundles, :y).centers, box[2]),
         _nested_interval_physical_width(_nested_axis_pgdg(bundles, :z).centers, box[3]),
     )
-end
-
-function _nested_axis_index(axis::Symbol)
-    axis == :x && return 1
-    axis == :y && return 2
-    axis == :z && return 3
-    throw(ArgumentError("nested axis lookup requires axis = :x, :y, or :z"))
 end

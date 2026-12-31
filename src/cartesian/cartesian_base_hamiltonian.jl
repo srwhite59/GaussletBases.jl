@@ -368,7 +368,7 @@ function _cartesian_source_mode_provenance(basis, rows)
         if shell
             modes = _nested_projected_q_shell_boundary_comx_product_modes(dims)
             _cartesian_append_seed_relations!(
-                rel_cols, rel_shells, rel_labels, rel_axes, block, id, source_label, modes.mode_indices)
+                rel_cols, rel_shells, rel_labels, rel_axes, block, id, source_label, modes)
         end
     end
     isempty(shell_id) && return nothing

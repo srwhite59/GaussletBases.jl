@@ -643,8 +643,8 @@ function _shell_seed(states, box, shape, bundles)
     modes = _nested_projected_q_shell_boundary_comx_product_modes(shape)
     sides = _nested_projected_q_shell_full_sides(bundles, box, shape)
     matrices::NTuple{3,Matrix{Float64}} = ntuple(axis -> sides[axis].local_coefficients, 3)
-    coefficients = zeros(Float64, length(states), length(modes.mode_indices))
-    for (column, mode) in pairs(modes.mode_indices), (row, state) in pairs(states)
+    coefficients = zeros(Float64, length(states), length(modes))
+    for (column, mode) in pairs(modes), (row, state) in pairs(states)
         lx = state[1] - first(box[1]) + 1
         ly = state[2] - first(box[2]) + 1
         lz = state[3] - first(box[3]) + 1

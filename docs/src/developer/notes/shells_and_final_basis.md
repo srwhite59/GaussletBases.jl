@@ -129,7 +129,7 @@ two atoms if its box is more than three times as long as wide (`long_and_thin`).
 heavier one, because the lattice across the bond is as fine as the heavy atom needs it. In BH with n\_s = 5 the 1s level of
 hydrogen, alone in the gausslets of the molecule, is 0.8 mHa too high with this rule and 10.8 mHa without it. In LiH the boxes stay
 below three times, so its shells have n\_s functions along each edge. The code chooses L by equal angles
-(`_nested_diatomic_source_box_dimension_plan`, `cartesian_nested_diatomic.jl`):
+(`_shell_source_dimensions`, `cartesian_nested_diatomic.jl`):
 
 - The *angle step* of two neighboring centers is their distance divided by the distance from their midpoint to the
   nearest nucleus. The code takes it along the four edges of the outer box that are parallel to the bond.

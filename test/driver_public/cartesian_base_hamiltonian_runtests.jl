@@ -382,12 +382,11 @@ end
             startswith(string(b.unit_key), "shell_") && push!(shell_counts, size(Q, 2))
         end
         @test all(==(1), counts)
-        selected = Int[]; retention = G._nested_resolve_complete_shell_retention(q)
+        selected = Int[]
         function shell!(outer, inner)
-            plan = G._nested_diatomic_source_box_dimension_plan((; nuclei=[(0.,0.,p) for p in z]),
-                w.parent_axis_bundles, outer, inner, retention; bond_axis=:z, nside=q,
-                selected_q=q, shared_shell_angular_resolution_scale=1.4)
-            push!(selected, plan.source_mode_dims[3])
+            shape = G._shell_source_dimensions((; nuclei=[(0.,0.,p) for p in z]),
+                w.parent_axis_bundles, outer, inner, q, 1.4)
+            push!(selected, shape[3])
             @test all((q,q,last(selected))[a] <= length(outer[a]) for a in 1:3)
         end
         G.CartesianShellification._collinear_terminal_geometry((a,b)->nothing,

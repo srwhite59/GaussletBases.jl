@@ -625,10 +625,8 @@ function _shell_shapes(parent, regions, is_wl, overrides)
     # A light atom next to a heavy one can have a much finer grid across the bond.
     # If a shell is over three times as long as wide, use the angle rule along z.
     function long_and_thin(box)
-        width(axis, range) = let centers = _nested_axis_pgdg(bundles, axis).centers
-            centers[last(range)] - centers[first(range)]
-        end
-        return width(:z, box[3]) > 3 * width(:x, box[1])
+        x, _, z = _nested_box_physical_widths(bundles, box)
+        return z > 3 * x
     end
 
     shapes = Vector{Union{Nothing,NTuple{3,Int}}}(nothing, length(regions))
@@ -637,11 +635,8 @@ function _shell_shapes(parent, regions, is_wl, overrides)
         q = orders[i]
         shared = region.role === :shared_molecular_shell
         if shared || (parent.bond_axis === :z && q == ns && long_and_thin(region.outer_box))
-            shape = _nested_diatomic_source_box_dimension_plan(
-                (; nuclei = parent.atom_locations), bundles, region.outer_box, region.inner_box,
-                _nested_resolve_complete_shell_retention(q); bond_axis = :z, nside = q,
-                shared_shell_angular_resolution_scale = parent.spacing_inputs.angular_resolution_scale,
-            ).source_mode_dims
+            shape = _shell_source_dimensions((; nuclei = parent.atom_locations), bundles,
+                region.outer_box, region.inner_box, q, parent.spacing_inputs.angular_resolution_scale)
             shapes[i] = shared ? shape : (q, q, shape[3])
         else
             shapes[i] = (q, q, q)
@@ -655,7 +650,7 @@ function _collinear_terminal_basis(axes, bundles, z, core_side, nref, outer_coun
     dims = ntuple(a -> length(axes[a]), 3)
     overlaps = ntuple(a -> _nested_axis_pgdg(bundles, (:x, :y, :z)[a]).overlap, 3)
     blocks = C.CartesianTerminalBasisBlock[]
-    retention = _nested_resolve_complete_shell_retention(nref)
+    nref >= 3 || throw(ArgumentError("nested complete-shell retention requires nside >= 3"))
     nuclei = [(0.0, 0.0, position) for position in z]
     function append_block!(kind, indices, states, coefficients)
         isempty(indices) && return
@@ -672,10 +667,7 @@ function _collinear_terminal_basis(axes, bundles, z, core_side, nref, outer_coun
     direct!(box, excluded) = append_block!(:direct, support(box, excluded)..., nothing)
     function shell!(outer, inner)
         indices, states = support(outer, [inner])
-        shape = _nested_diatomic_source_box_dimension_plan((; nuclei), bundles,
-            outer, inner, retention; bond_axis = :z, nside = nref, selected_q = nref,
-            shared_shell_angular_resolution_scale = scale,
-            support_count = length(states)).source_mode_dims
+        shape = _shell_source_dimensions((; nuclei), bundles, outer, inner, nref, scale)
         if !isnothing(q)
             shape = (q, q, shape[3])
             all(0 < shape[a] <= length(outer[a]) for a in 1:3) ||
@@ -743,8 +735,8 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
                 merged[j] || return ns
                 choice = _nested_diatomic_choose_shell_axis_retain_count(
                     basis, bundles, labels[j], inner[j], outer, band; minimum_retained=ns-2)
-                @debug "Rectangle angular selector" outer axis=labels[j] choice.retain choice.parent_limited choice.lower_band_limited
-                choice.retain + 2
+                @debug "Rectangle angular selector" outer axis=labels[j] choice
+                choice + 2
             end
         end
         all(shape .<= length.(outer)) || throw(ArgumentError("rectangle shell counts exceed source"))
