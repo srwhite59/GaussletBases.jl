@@ -1,19 +1,5 @@
 const ParentGaussletBases = Base.parentmodule(@__MODULE__)
 
-function _wl_terminal_source_support(source_cpbs, bundles)
-    indices = Int[]
-    states = NTuple{3,Int}[]
-    dims = _nested_axis_lengths(bundles)
-    for cpb in source_cpbs
-        intervals = CartesianCPB.intervals(cpb)
-        cpb_indices =
-            _nested_box_support_indices(intervals[1], intervals[2], intervals[3], dims)
-        append!(indices, cpb_indices)
-        append!(states, NTuple{3,Int}[_cartesian_unflat_index(index, dims) for index in cpb_indices])
-    end
-    return indices, states
-end
-
 function _wl_block_from_product(product, bundles)
     dims = _nested_axis_lengths(bundles)
     indices = Int.(product.support_indices)
@@ -22,15 +8,10 @@ function _wl_block_from_product(product, bundles)
     return indices, states, coefficients
 end
 
-function _wl_boundary_stratum_block(unit, bundles)
-    cpb = only(unit.source_cpbs)
+function _wl_boundary_stratum_block(cpb, shape, bundles)
     intervals = CartesianCPB.intervals(cpb)
     dims = _nested_axis_lengths(bundles)
-    q = unit.metadata.white_lindsey_retained_count_1d
-    source_mode_shape = get(unit.metadata, :source_mode_shape, nothing)
-    isnothing(source_mode_shape) && unit.terminal_region_role === :shared_molecular_shell &&
-        throw(ArgumentError("matched White-Lindsey shared shell requires source_mode_shape"))
-    retained_counts = isnothing(source_mode_shape) ? (q, q, q) : ntuple(axis -> Int(source_mode_shape[axis]) - 2, 3)
+    retained_counts = shape .- 2
     all(>(0), retained_counts) || throw(ArgumentError("White-Lindsey source-mode inner counts must be positive"))
     retained_count(axis) = retained_counts[_terminal_face_axis_index(axis)]
     side(axis) = ParentGaussletBases._nested_doside_1d(
@@ -60,7 +41,8 @@ function _wl_boundary_stratum_block(unit, bundles)
             free_axis, fixed_sides, side(free_axis), fixed_indices, dims)
         return _wl_block_from_product(product, bundles)
     elseif stratum_kind === :corner_cpb
-        indices, states = _wl_terminal_source_support((cpb,), bundles)
+        indices = _nested_box_support_indices(intervals..., dims)
+        states = [_cartesian_unflat_index(only(indices), dims)]
         return indices, states, reshape([1.0], 1, 1)
     end
 end
@@ -74,74 +56,22 @@ function _wl_validate_coefficients(states, coefficients, overlaps, identity_atol
     return nothing
 end
 
-function _append_white_lindsey_unit!(
-    blocks,
-    unit,
-    contract,
-    bundles,
-    overlaps,
-    seen_support,
-    nextcol,
-    identity_atol,
-)
-    unit.source_cpbs == contract.source_cpbs ||
-        throw(ArgumentError("White-Lindsey retained unit and transform contract source CPB mismatch"))
-    if unit.unit_kind === :direct_cpb_retained_unit
-        contract.transform_path === :direct_identity_transform_contract ||
-            throw(ArgumentError("White-Lindsey direct unit requires identity transform"))
-        indices, states = _wl_terminal_source_support(unit.source_cpbs, bundles)
-        nextcol = _append_direct!(
-            blocks,
-            (; support_record = (; unit_key = unit.unit_key, support_indices = indices, support_states = states)),
-            bundles,
-            overlaps,
-            nextcol,
-            identity_atol,
-        )
-    elseif unit.unit_kind === :white_lindsey_boundary_stratum_retained_unit
-        contract.transform_path === :white_lindsey_boundary_stratum_product_contract ||
-            throw(ArgumentError("White-Lindsey boundary unit requires product transform"))
-        indices, states, coefficients = _wl_boundary_stratum_block(unit, bundles)
-        _wl_validate_coefficients(states, coefficients, overlaps, identity_atol)
-        nextcol = _push_block!(blocks, unit.unit_key, indices, states, coefficients, nextcol)
-    elseif unit.unit_kind === :compact_thin_slab_retained_unit
-        contract.transform_path === :compact_thin_slab_face_product_contract ||
-            throw(ArgumentError("compact thin slab unit requires face-product transform"))
-        indices, states, coefficients =
-            _terminal_compact_thin_slab_block(contract.source_cpbs, contract.metadata, bundles)
-        _wl_validate_coefficients(states, coefficients, overlaps, identity_atol)
-        nextcol = _push_block!(blocks, unit.unit_key, indices, states, coefficients, nextcol)
-    else
-        throw(ArgumentError("unsupported White-Lindsey terminal retained unit"))
+function _append_white_lindsey_shell!(blocks, key, box, inner, shape, bundles, overlaps, nextcol)
+    strata = CartesianCPB.complete_shell_boundary_strata(
+        CartesianCPB.cpb(box), CartesianCPB.cpb(inner))
+    firstcol = nextcol
+    for (i, cpb) in enumerate(strata.all_strata)
+        label = Symbol(key, "_white_lindsey_boundary_strata_stratum_unit_", i)
+        indices, states, coefficients = _wl_boundary_stratum_block(cpb, shape, bundles)
+        _wl_validate_coefficients(states, coefficients, overlaps, 1e-8)
+        if cpb.metadata.stratum_kind === :edge_cpb
+            axis = _terminal_face_axis_index(cpb.metadata.free_axis)
+            size(coefficients, 2) == shape[axis] - 2 ||
+                throw(ArgumentError("White-Lindsey shell edge counts are inconsistent"))
+        end
+        nextcol = _push_block!(blocks, label, indices, states, coefficients, nextcol)
     end
-    _validate_block_support!(
-        last(blocks),
-        (; support_indices = indices, support_states = states),
-        seen_support,
-    )
+    nextcol - firstcol == prod(shape) - prod(shape .- 2) ||
+        throw(ArgumentError("White-Lindsey shell columns do not match the common outer shape"))
     return nextcol
-end
-
-function white_lindsey_terminal_basis_realization(
-    retained_units,
-    transform_contracts,
-    bundles;
-    identity_atol::Real = 1.0e-8,
-)
-    contracts = Dict(contract.unit_key => contract for contract in transform_contracts)
-    overlaps = (_nested_axis_pgdg(bundles, :x).overlap,
-        _nested_axis_pgdg(bundles, :y).overlap,
-        _nested_axis_pgdg(bundles, :z).overlap)
-    blocks = CartesianTerminalBasisBlock[]
-    seen_support = Set{Int}()
-    nextcol = 1
-    for unit in retained_units
-        contract = get(contracts, unit.unit_key, nothing)
-        isnothing(contract) &&
-            throw(ArgumentError("missing White-Lindsey terminal transform contract"))
-        nextcol = _append_white_lindsey_unit!(
-            blocks, unit, contract, bundles, overlaps, seen_support, nextcol,
-            Float64(identity_atol))
-    end
-    return CartesianTerminalBasisRealization(blocks, nextcol - 1, 0.0)
 end

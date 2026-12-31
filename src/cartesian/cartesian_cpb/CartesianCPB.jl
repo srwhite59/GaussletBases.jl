@@ -6,10 +6,6 @@ Internal Coordinate Product Box (CPB) geometry module.
 This module owns only CPB primitives and CPB-only geometry helpers:
 axis-aligned integer product boxes, codimension classification, support counts,
 and complete-shell boundary-stratum decomposition.
-
-It deliberately does not depend on `CartesianRouteCore`, `CartesianShellification`,
-route-driver helpers, retained spaces, pair plans, operators, Hamiltonians, or
-report plumbing.
 """
 module CartesianCPB
 

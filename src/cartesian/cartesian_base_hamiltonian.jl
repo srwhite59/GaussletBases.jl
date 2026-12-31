@@ -287,67 +287,47 @@ function _cartesian_base_stages(input, coulomb_expansion::CoulombGaussianExpansi
             parent_axis_counts = nothing, map_backend = :pgdg_localized_experimental)
     end
     parent = cartesian_parent(system_inputs, spacing_inputs, parent_inputs)
-    family = input.nesting === :pqs ? :pqs_source_box : :white_lindsey_low_order
-    shells = cartesian_shells(parent, family)
-    units = cartesian_units(parent, shells; source_mode_overrides)
-    transforms = cartesian_transforms(units)
-    return parent, transforms
-end
-
-function _cartesian_record_source_mode_facts(record, contract)
-    support = record.support_record
-    if record.transform_kind === :direct_identity_transform_contract
-        dims = Tuple(Int.(length.(support.outer_box)))::NTuple{3,Int}
-        return (; dims, modes = nothing,
-            ordering = :x_major_y_major_z_fast, lowdin = false,
-            construction_kind = support.lowering_contract_kind,
-            axis_intervals = support.outer_box, seed_modes = nothing)
-    elseif record.transform_kind === :pqs_source_modes_boundary_selection_shell_realization_contract
-        isnothing(contract) && return nothing
-        raw_plan = get(contract.metadata, :raw_product_source_plan, nothing)
-        dims = isnothing(raw_plan) ?
-            Tuple(Int.(support.source_mode_shape))::NTuple{3,Int} :
-            raw_plan.source_mode_dims
-        ordering = isnothing(raw_plan) ? :x_major_y_major_z_fast :
-            raw_plan.source_mode_ordering
-        modes = isnothing(raw_plan) ? nothing : raw_plan.source_mode_indices
-        retained_rule = get(contract.metadata, :raw_product_source_retained_rule, nothing)
-        seed_modes = isnothing(retained_rule) ? nothing : retained_rule.retained_mode_indices
-        return (; dims, modes, ordering, lowdin = true,
-            construction_kind = :pqs_boundary_comx_source_box,
-            axis_intervals = support.outer_box, seed_modes)
+    if input.kind === :h && input.nesting === :pqs
+        input.q >= 2 || throw(ArgumentError("PQS source-box route skeleton requires q >= 2"))
     end
-    return nothing
+    axes = _pqs_source_box_route_driver_terminal_parent_axes(parent)
+    regions = CartesianShellification.raw_terminal_geometry(axes, input.locations;
+        core_side = parent.standard_setup.core_cube_side, q = input.ns,
+        bond_axis = something(parent.bond_axis, :auto), outer_by_layer = input.outer_by_layer)
+    is_wl = input.nesting === :wl
+    live = timing_live_enabled()
+    set_timing_live!(false)
+    shapes = try
+        _shell_shapes(parent, regions, is_wl, source_mode_overrides)
+    finally
+        set_timing_live!(live)
+    end
+    basis, block_regions = CartesianFinalBasisRealization._terminal_basis(
+        regions, shapes, input.ns, is_wl, parent.parent_axis_bundle_object)
+    return parent, basis, regions, shapes, block_regions
 end
 
 function _cartesian_append_source_modes!(mode_shells, mode_indices, mode_units, mode_labels,
-    local_axes, mode_lowdin, id, unit_key, source_label, facts)
+    local_axes, mode_lowdin, id, unit_key, source_label, dims, lowdin)
     function append_mode(mode_index, mode)
         push!(mode_shells, id); push!(mode_indices, mode_index); push!(mode_units, unit_key)
         push!(mode_labels, string(source_label, ":", mode[1], "_", mode[2], "_", mode[3]))
-        push!(local_axes, mode); push!(mode_lowdin, facts.lowdin)
+        push!(local_axes, mode); push!(mode_lowdin, lowdin)
     end
-    if isnothing(facts.modes)
-        mode_index = 0
-        for ix in 1:facts.dims[1], iy in 1:facts.dims[2], iz in 1:facts.dims[3]
-            mode_index += 1
-            append_mode(mode_index, (ix, iy, iz))
-        end
-    else
-        for (mode_index, mode) in pairs(facts.modes)
-            append_mode(mode_index, mode)
-        end
+    mode_index = 0
+    for ix in 1:dims[1], iy in 1:dims[2], iz in 1:dims[3]
+        mode_index += 1
+        append_mode(mode_index, (ix, iy, iz))
     end
     return nothing
 end
 
 function _cartesian_append_seed_relations!(rel_cols, rel_shells, rel_labels, rel_axes,
-    block, id, source_label, facts)
-    isnothing(facts.seed_modes) && return nothing
-    length(facts.seed_modes) == length(block.column_range) ||
+    block, id, source_label, seed_modes)
+    length(seed_modes) == length(block.column_range) ||
         throw(DimensionMismatch("retained seed mode count does not match terminal columns"))
     for (local_col, col) in enumerate(block.column_range)
-        mode = facts.seed_modes[local_col]
+        mode = seed_modes[local_col]
         push!(rel_cols, col); push!(rel_shells, id)
         push!(rel_labels, string(source_label, ":", mode[1], "_", mode[2], "_", mode[3]))
         push!(rel_axes, mode)
@@ -355,15 +335,7 @@ function _cartesian_append_seed_relations!(rel_cols, rel_shells, rel_labels, rel
     return nothing
 end
 
-function _cartesian_source_mode_provenance(transforms)
-    low = get(transforms, :low_order_transforms, nothing)
-    basis = get(transforms, :terminal_basis_realization, nothing)
-    (isnothing(low) || isnothing(basis)) && return nothing
-    plan = low.terminal_retained_rule_plan
-    plan.status === :available_terminal_retained_rule_plan || return nothing
-    contract_plan = low.retained_unit_transform_contract_plan
-    contracts = Dict(contract.unit_key => contract for contract in contract_plan.contracts)
-    blocks = Dict(block.unit_key => block for block in basis.blocks)
+function _cartesian_source_mode_provenance(basis, rows)
     shell_id = Int[]; unit_labels = Symbol[]; unit_kinds = Symbol[]
     starts = Int[]; stops = Int[]; labels = Symbol[]; kinds = Symbol[]
     axis_starts = Vector{NTuple{3,Int}}(); axis_stops = Vector{NTuple{3,Int}}()
@@ -373,28 +345,31 @@ function _cartesian_source_mode_provenance(transforms)
     mode_labels = String[]; local_axes = Vector{NTuple{3,Int}}(); mode_lowdin = Bool[]
     rel_cols = Int[]; rel_shells = Int[]; rel_labels = String[]
     rel_axes = Vector{NTuple{3,Int}}()
-    for record in plan.records
-        block = get(blocks, record.support_record.unit_key, nothing)
-        isnothing(block) && continue
-        contract = get(contracts, record.transform_contract_unit_key, nothing)
-        facts = _cartesian_record_source_mode_facts(record, contract)
-        isnothing(facts) && continue
+    for (block, row) in zip(basis.blocks, rows)
+        row.slab_thickness > 0 && continue
+        shell = row.region_kind === :complete_shell
+        dims = shell ? row.source_mode_shape : row.outer_shape
+        kind = shell ? :pqs_boundary_comx_source_box : row.lowering_kind
         id = length(shell_id) + 1
-        source_label = Symbol(string(record.support_record.unit_key), "_source_shell")
-        push!(shell_id, id); push!(unit_labels, record.support_record.unit_key)
-        push!(unit_kinds, record.lowering_contract_kind)
+        key = block.unit_key
+        source_label = Symbol(key, "_source_shell")
+        push!(shell_id, id); push!(unit_labels, key)
+        push!(unit_kinds, row.lowering_kind)
         push!(starts, first(block.column_range)); push!(stops, last(block.column_range))
-        push!(labels, source_label); push!(kinds, facts.construction_kind)
-        push!(axis_starts, ntuple(axis -> first(facts.axis_intervals[axis]), 3))
-        push!(axis_stops, ntuple(axis -> last(facts.axis_intervals[axis]), 3))
-        push!(dims_rows, facts.dims)
-        push!(mode_counts, isnothing(facts.modes) ? prod(facts.dims) : length(facts.modes))
-        push!(orderings, facts.ordering); push!(lowdin, facts.lowdin)
-        shell_by_unit[record.support_record.unit_key] = (id, source_label)
+        push!(labels, source_label); push!(kinds, kind)
+        push!(axis_starts, first.(row.outer_box))
+        push!(axis_stops, last.(row.outer_box))
+        push!(dims_rows, dims)
+        push!(mode_counts, prod(dims))
+        push!(orderings, :x_major_y_major_z_fast); push!(lowdin, shell)
+        shell_by_unit[key] = (id, source_label)
         _cartesian_append_source_modes!(mode_shells, mode_indices, mode_units, mode_labels,
-            local_axes, mode_lowdin, id, record.support_record.unit_key, source_label, facts)
-        _cartesian_append_seed_relations!(
-            rel_cols, rel_shells, rel_labels, rel_axes, block, id, source_label, facts)
+            local_axes, mode_lowdin, id, key, source_label, dims, shell)
+        if shell
+            modes = _nested_projected_q_shell_boundary_comx_product_modes(dims)
+            _cartesian_append_seed_relations!(
+                rel_cols, rel_shells, rel_labels, rel_axes, block, id, source_label, modes.mode_indices)
+        end
     end
     isempty(shell_id) && return nothing
     n_shells = length(shell_id); n_modes = length(mode_shells)
@@ -479,68 +454,35 @@ function _cartesian_inventory_geometry(block, centers)
         physical_ranges = (; x = physical[1], y = physical[2], z = physical[3]))
 end
 
-function _cartesian_terminal_inventory_rows(transforms, bundles)
-    low = get(transforms, :low_order_transforms, nothing)
-    basis = get(transforms, :terminal_basis_realization, nothing)
-    (isnothing(low) || isnothing(basis)) && return NamedTuple[]
-    contract_plan = low.retained_unit_transform_contract_plan
-    isnothing(contract_plan) && return NamedTuple[]
-    units = CartesianRetainedUnits.units(contract_plan.retained_unit_plan)
-    contracts = Dict(contract.unit_key => contract for contract in
-        CartesianRetainedUnitTransformContracts.transform_contracts(contract_plan))
-    blocks = Dict(block.unit_key => block for block in basis.blocks)
-    block_key_by_retained = Dict{Symbol,Symbol}()
-    plan = low.terminal_retained_rule_plan
-    if !isnothing(plan) && hasproperty(plan, :records)
-        for record in plan.records
-            isnothing(record.retained_unit_key) && continue
-            block_key_by_retained[record.retained_unit_key] = record.support_record.unit_key
-        end
-    end
-    rows = NamedTuple[]
-    key_index = Dict{Tuple,Int}()
+# These labels are part of the working basis and the files made from it.
+function _cartesian_terminal_inventory_rows(basis, bundles, regions, block_regions, is_wl)
     centers = _cartesian_manifest_axis_centers(bundles)
-    for unit in units
-        contract = get(contracts, unit.unit_key, nothing)
-        block = get(blocks, transforms.route_family === :white_lindsey_low_order ? unit.unit_key :
-            get(block_key_by_retained, unit.unit_key, unit.unit_key), nothing)
-        (isnothing(contract) || isnothing(block)) && continue
-        meta = contract.metadata
+    rows = NamedTuple[]
+    for (block, i) in zip(basis.blocks, block_regions)
+        r = regions[i]
+        lowering_kind, retained_unit_kind, realization_kind = if r.slab_thickness > 0
+            (:compact_thin_slab_product_cpb, :compact_thin_slab_retained_unit,
+                :compact_thin_slab_face_product_contract)
+        elseif isnothing(r.inner_box)
+            (:direct_core_identity_cpb, :direct_cpb_retained_unit, :direct_identity_transform_contract)
+        elseif is_wl
+            (:white_lindsey_boundary_strata, :white_lindsey_boundary_stratum_retained_unit,
+                :white_lindsey_boundary_stratum_product_contract)
+        else
+            (:pqs_filled_source_cpb, :pqs_shell_retained_unit,
+                :pqs_source_modes_boundary_selection_shell_realization_contract)
+        end
         geometry = _cartesian_inventory_geometry(block, centers)
-        shell_index = get(meta, :terminal_region_shell_index, :unavailable)
-        key = (
-            unit.terminal_region_key, unit.terminal_region_kind, unit.lowering_kind,
-            unit.unit_kind, contract.transform_path,
-            isnothing(block.coefficients) ? :identity : :compact_product,
-            shell_index, geometry.index_ranges, geometry.physical_ranges,
-            get(meta, :slab_normal_axis, :unavailable),
-            get(meta, :slab_side, :unavailable),
-            Int(get(meta, :slab_thickness, 0)),
-            Int(get(meta, :slab_stack_index, 0)),
-            Int(get(meta, :slab_stack_count, 0)),
-        )
         support_rows = length(block.support_indices)
         final_cols = length(block.column_range)
-        if haskey(key_index, key)
-            old = rows[key_index[key]]
-            rows[key_index[key]] = merge(old, (;
-                support_rows = old.support_rows + support_rows,
-                final_cols = old.final_cols + final_cols,
-                compression_ratio = (old.support_rows + support_rows) /
-                    (old.final_cols + final_cols),
-            ))
-        else
-            key_index[key] = length(rows) + 1
-            push!(rows, (;
-                region_key = key[1], region_kind = key[2], lowering_kind = key[3],
-                retained_unit_kind = key[4], realization_kind = key[5],
-                realization_class = key[6], shell_index = key[7],
-                index_ranges = key[8], physical_ranges = key[9], support_rows, final_cols,
-                compression_ratio = support_rows / final_cols,
-                slab_axis = key[10], slab_side = key[11], slab_thickness = key[12],
-                slab_stack_index = key[13], slab_stack_count = key[14],
-            ))
-        end
+        push!(rows, (; region_key = Symbol("terminal_region_", i), r.region_kind,
+            lowering_kind, retained_unit_kind, realization_kind,
+            realization_class = isnothing(block.coefficients) ? :identity : :compact_product,
+            shell_index = r.shell_index > 0 ? r.shell_index : :unavailable,
+            geometry.index_ranges, geometry.physical_ranges, support_rows, final_cols,
+            compression_ratio = support_rows / final_cols,
+            slab_axis = r.slab_normal_axis, r.slab_side, r.slab_thickness,
+            r.slab_stack_index, r.slab_stack_count))
     end
     return rows
 end
@@ -599,64 +541,31 @@ function _cartesian_due_warning_flags(predicates)
     return isempty(active) ? (:none,) : Tuple(active)
 end
 _cartesian_due_warning_summary(flags) = flags == (:none,) ? "none" : join(String.(flags), ",")
-function _cartesian_terminal_due_rows(transforms, bundles)
-    low = get(transforms, :low_order_transforms, nothing)
-    basis = get(transforms, :terminal_basis_realization, nothing)
-    is_wl = transforms.route_family === :white_lindsey_low_order
-    missing = isnothing(low) || isnothing(basis) || isnothing(low.terminal_retained_rule_plan) ||
-        (is_wl && isnothing(low.retained_unit_transform_contract_plan))
-    is_wl && missing && throw(ArgumentError("White-Lindsey due diligence is missing required route objects"))
-    missing && return NamedTuple[]
-    inventory_rows = _cartesian_terminal_inventory_rows(transforms, bundles)
-    inventory = Dict(row.region_key => row for row in inventory_rows)
-    blocks = Dict(block.unit_key => block for block in basis.blocks)
-    wl_units = is_wl ? CartesianRetainedUnits.units(low.retained_unit_transform_contract_plan.retained_unit_plan) : nothing
-    isnothing(wl_units) || length(wl_units) == length(inventory_rows) ||
-        throw(ArgumentError("White-Lindsey due-diligence inventory does not match retained units"))
+function _cartesian_terminal_due_rows(basis, regions, shapes, block_regions, inventory_rows, is_wl)
     rows = NamedTuple[]
-    records = isnothing(wl_units) ? low.terminal_retained_rule_plan.records : wl_units
-    for (order_index, record) in pairs(records)
-        support = is_wl ? nothing : record.support_record
-        invrow = is_wl ? inventory_rows[order_index] :
-            get(inventory, support.terminal_region_key, nothing)
-        is_wl && invrow.region_key !== record.terminal_region_key &&
-            throw(ArgumentError("White-Lindsey due-diligence inventory order mismatch"))
-        block_key = is_wl ? record.unit_key : support.unit_key
-        block = get(blocks, block_key, nothing)
-        if isnothing(invrow) || isnothing(block)
-            is_wl && throw(ArgumentError("White-Lindsey due diligence is missing a native terminal row"))
-            continue
-        end
+    for (terminal_order, block) in pairs(basis.blocks)
+        i = block_regions[terminal_order]
+        r = regions[i]
+        invrow = inventory_rows[terminal_order]
+        role = r.role
         box = invrow.index_ranges
-        terminal_order, retained_count, realization_status = is_wl ?
-            (record.unit_index, invrow.final_cols, record.realization_rule) :
-            (record.order_index, record.retained_count, record.realization_status)
-        role, outer_box, inner_box = is_wl ?
-            (record.terminal_region_role, (box.x, box.y, box.z), nothing) :
-            (support.terminal_region_role, support.outer_box, support.inner_exclusion_box)
+        outer_box = is_wl ? (box.x, box.y, box.z) : r.outer_box
+        inner_box = is_wl ? nothing : r.inner_box
+        retained_count = invrow.final_cols
+        retained_rule, realization_status = if r.slab_thickness > 0
+            (:compact_thin_slab_face_product, is_wl ? :compact_thin_slab_face_stack :
+                :compact_thin_slab_retained_sector_available)
+        elseif isnothing(r.inner_box)
+            (:direct_source_modes, is_wl ? :direct_or_trivial_embedding : :identity_retained_sector_available)
+        elseif is_wl
+            (:white_lindsey_boundary_stratum_product, :white_lindsey_boundary_stratum_product)
+        else
+            (:boundary_comx_product_mode_selection, :retained_rule_available_not_realized)
+        end
         wl_shell = is_wl && role === :shared_molecular_shell &&
             invrow.region_kind === :complete_shell
-        source_mode_shape = if wl_shell
-            shell_rows = filter(row -> row.region_key === invrow.region_key, inventory_rows)
-            inner = ntuple(axis -> begin
-                counts = unique(row.final_cols for row in shell_rows
-                    if count(range -> length(range) > 1, row.index_ranges) == 1 &&
-                        length(row.index_ranges[axis]) > 1)
-                length(counts) == 1 ||
-                    throw(ArgumentError("White-Lindsey shell edge counts are inconsistent"))
-                only(counts)
-            end, 3)
-            shape = ntuple(axis -> inner[axis] + 2, 3)
-            sum(row.final_cols for row in shell_rows) == prod(shape) - prod(inner) ||
-                throw(ArgumentError("White-Lindsey shell columns do not match the common outer shape"))
-            shape
-        else
-            is_wl ? nothing : support.source_mode_shape
-        end
-        retained_rule = is_wl ? record.retained_rule : support.retained_rule
-        bond_axis = is_wl ?
-            (invrow.slab_axis === :unavailable ? nothing : invrow.slab_axis) :
-            support.bond_axis
+        source_mode_shape = is_wl && !wl_shell ? nothing : shapes[i]
+        bond_axis = is_wl ? (r.slab_thickness > 0 ? r.slab_normal_axis : nothing) : r.bond_axis
         physical = invrow.physical_ranges; lengths = (physical.x[2] - physical.x[1],
             physical.y[2] - physical.y[1], physical.z[2] - physical.z[1])
         row0 = merge(invrow, (;
@@ -721,11 +630,9 @@ function _cartesian_due_dimensions(parent, basis, rows)
         residual_dimension = :unavailable, augmented_dimension = :unavailable,
         large_identity_sector = identity > basis.final_dimension ÷ 2)
 end
-function _cartesian_terminal_due_diligence_report(input, parent, transforms)
-    basis = transforms.terminal_basis_realization
+function _cartesian_terminal_due_diligence_report(input, parent, basis, rows)
     axes = Tuple(_cartesian_axis_due_diligence(parent, axis, input.locations) for axis in (:x, :y, :z))
     bounds = (; x = (axes[1].physical_min, axes[1].physical_max), y = (axes[2].physical_min, axes[2].physical_max), z = (axes[3].physical_min, axes[3].physical_max))
-    rows = _cartesian_terminal_due_rows(transforms, parent.parent_axis_bundle_object)
     dimensions = _cartesian_due_dimensions(parent, basis, rows)
     geometry = (; kind = input.kind, nesting = input.nesting, source_span = input.source_span,
         atom_symbols = input.symbols, nuclear_charges = input.charges, nup = input.nup,
@@ -1048,13 +955,15 @@ function cartesian_base_working_basis(system::NamedTuple; basis::NamedTuple,
     input = _cartesian_base_inputs(system, basis)
     coulomb_expansion =
         _cartesian_base_resolve_coulomb_expansion(input.coulomb_accuracy)
-    parent, transforms = _cartesian_base_stages(
+    parent, terminal_basis, regions, shapes, block_regions = _cartesian_base_stages(
         input, coulomb_expansion; source_mode_overrides)
-    source_mode_provenance = _cartesian_source_mode_provenance(transforms)
-    terminal_basis = transforms.terminal_basis_realization
-    terminal_inventory = (; final_dimension = terminal_basis.final_dimension,
-        rows = _cartesian_terminal_inventory_rows(transforms, parent.parent_axis_bundle_object))
-    terminal_due_diligence = _cartesian_terminal_due_diligence_report(input, parent, transforms)
+    is_wl = input.nesting === :wl
+    rows = _cartesian_terminal_inventory_rows(terminal_basis, parent.parent_axis_bundle_object,
+        regions, block_regions, is_wl)
+    terminal_inventory = (; final_dimension = terminal_basis.final_dimension, rows)
+    due_rows = _cartesian_terminal_due_rows(terminal_basis, regions, shapes, block_regions, rows, is_wl)
+    terminal_due_diligence = _cartesian_terminal_due_diligence_report(input, parent, terminal_basis, due_rows)
+    source_mode_provenance = is_wl ? nothing : _cartesian_source_mode_provenance(terminal_basis, due_rows)
     kept = _gausslets_within(terminal_basis, parent.parent_axis_bundle_object, input.locations, input.keep_within)
     return (; input, parent, terminal_basis, kept, coulomb_expansion, source_mode_provenance, terminal_inventory,
         terminal_due_diligence)

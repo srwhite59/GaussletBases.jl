@@ -30,7 +30,7 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 | `atomic` | 2 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
 | `angular` | 5 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
 | `ordinary` | 6 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, the Qiu–White basis for one atom on a full lattice | `ordinary_mapped_backends.jl` |
-| `cartesian` | 25 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
+| `cartesian` | 20 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
 
 Each folder inside `cartesian` is one module.
 
@@ -42,9 +42,9 @@ Each folder inside `cartesian` is one module.
 | 2. Map the axes and lay out the parent lattice | `pqs_source_box_route_driver_helpers.jl` | `cartesian_parent` |
 | 3. Compute all integrals along each axis | `../ordinary/ordinary_mapped_backends.jl` | `_mapped_ordinary_gausslet_1d_bundle` |
 | 4. Divide the lattice into cores, shells and slabs | `cartesian_shellification/terminal_geometry.jl` | `raw_terminal_geometry` |
-| 5. Choose how to contract each region | `cartesian_terminal_lowering/selection.jl` | `lower_terminal_regions` |
+| 5. Choose the number of functions along each edge | `pqs_source_box_route_driver_helpers.jl` | `_shell_shapes` |
 | 5a. For a shell around two atoms, choose the number of functions on each axis | `cartesian_nested_diatomic.jl` | `_nested_diatomic_source_box_dimension_plan` |
-| 6. Build the functions | `cartesian_final_basis_realization/`: `pqs_terminal_basis_realization.jl`, `white_lindsey_terminal_basis_realization.jl` | `pqs_terminal_basis_realization`, `white_lindsey_terminal_basis_realization` |
+| 6. Build the functions | `cartesian_final_basis_realization/`: `pqs_terminal_basis_realization.jl`, `white_lindsey_terminal_basis_realization.jl` | `_terminal_basis`, `_append_white_lindsey_shell!` |
 | 7. Compute the kinetic energy | `cartesian_final_basis_realization/pqs_terminal_one_body.jl` | `assemble_terminal_product_operator!` |
 | 8. Compute the attraction to each nucleus | the same file | `_accumulate_terminal_gaussian_sum!` |
 | 9. Compute V | `cartesian_final_basis_realization/pqs_terminal_ida.jl` | `assemble_terminal_ida_interaction!` |
@@ -53,13 +53,14 @@ Each folder inside `cartesian` is one module.
 | 12. Add their part of V | `cartesian_residual_gaussians/mwg_interaction.jl` | `assemble_residual_ida_interaction` |
 | 13. Return the result and write the file | `cartesian_ida_hamiltonian.jl` | `CartesianIDAHamiltonian`, `write_cartesian_ida_hamiltonian` |
 
-`cartesian_base_hamiltonian.jl` holds the public calls. Its `_cartesian_base_stages` runs steps 2 to 6 in order, and
-`pqs_source_box_route_driver_helpers.jl` passes the data between them. The short file
-`pqs_source_box_low_order_materialization.jl` calls steps 7 to 9. Steps 10 to 12 run only if you add Gaussians. For nuclei
-on a line, `_collinear_terminal_basis` does steps 4 to 6. Hartree screening is a separate call afterwards,
-`screened_hartree_correction`. Four modules only keep lists of what to build and compute no coefficients:
-`cartesian_route_core`, `cartesian_retained_units`, `cartesian_retained_unit_transform_contracts` and
-`cartesian_raw_product_sources`.
+`cartesian_base_hamiltonian.jl` holds the public calls. Its `_cartesian_base_stages` runs steps 2 to 6 in order.
+It passes the regions in the order in which they grow. Each region gives one block of functions, except for a
+White–Lindsey shell, which gives one block for each face, edge and corner. The basis keeps the sites and columns
+of each block. The tables of sizes and shapes come from those same blocks and regions.
+
+The short file `pqs_source_box_low_order_materialization.jl` calls steps 7 to 9. Steps 10 to 12 run only if you add
+Gaussians. For nuclei on a line, `_collinear_terminal_basis` does steps 4 to 6. Hartree screening is a separate call
+afterwards, `screened_hartree_correction`.
 
 **Shared functions.** Both PQS and White–Lindsey use `cartesian_nested_diatomic.jl` to choose the number of functions
 along a bond. In `cartesian_nested_faces.jl` they number the lattice points and contract intervals on each axis.
@@ -89,7 +90,7 @@ their Hamiltonians.
 | terminal region | a direct core (the uncontracted central block), a shell or a slab. The regions do not overlap, and together they cover the lattice |
 | slab | a flat shell of one or more layers. Its two long directions are contracted, and every layer stays |
 | lowering | the choice of how to contract a region, as PQS or as White–Lindsey, and to how many functions |
-| route | the same choice for a whole calculation. You make it with `nesting = :pqs` or `:wl`. The code calls it `:pqs_source_box` or `:white_lindsey_low_order` |
+| route | the same choice for a whole calculation. You make it with `nesting = :pqs` or `:wl`. |
 | retained unit | the functions that one contraction makes: of a whole shell in PQS, of one face, edge or corner in White–Lindsey |
 | terminal block | the final functions of one retained unit, with their coefficients. All blocks together are the final basis |
 | support | the lattice points on which a block has coefficients |

@@ -560,209 +560,6 @@ function _pqs_source_box_route_driver_terminal_parent_axes(parent)
     )
 end
 
-function _pqs_source_box_route_driver_terminal_nuclear_positions(parent)
-    return Tuple(
-        ntuple(axis -> Float64(location[axis]), 3)
-        for location in parent.atom_locations
-    )
-end
-
-function cartesian_shells(parent, route_family)
-    if parent.system_classification === :one_center && route_family === :pqs_source_box
-        parent.standard_setup.q >= 2 || throw(ArgumentError("PQS source-box route skeleton requires q >= 2"))
-    end
-    parent_axes = _pqs_source_box_route_driver_terminal_parent_axes(parent)
-    nuclear_positions =
-        _pqs_source_box_route_driver_terminal_nuclear_positions(parent)
-    policy =
-        parent.system_classification == :one_center ?
-        CartesianShellification.OneCenterShellification(;
-            core_side = parent.standard_setup.core_cube_side,
-            q = parent.standard_setup.n_s,
-        ) :
-        CartesianShellification.AtomOutwardShellification(;
-            core_side = parent.standard_setup.core_cube_side,
-            q = parent.standard_setup.n_s,
-            bond_axis = parent.bond_axis,
-            outer_by_layer = get(parent.spacing_inputs, :outer_by_layer, false),
-        )
-    plan = CartesianShellification.shellify(parent_axes, nuclear_positions, policy)
-    scaffold = CartesianShellification.scaffold(plan; route_family)
-    return (; shellification_plan = plan, shellification_scaffold = scaffold, route_family)
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_family(route_family)
-    route_family == :white_lindsey_low_order &&
-        return :white_lindsey_low_order
-    route_family == :pqs_source_box && return :pqs
-    return nothing
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_policy(
-    route_lowering_family,
-    retained_q,
-)
-    route_lowering_family == :white_lindsey_low_order &&
-        return CartesianTerminalLowering.WhiteLindseyLowering()
-    if route_lowering_family == :pqs
-        q = _pqs_source_box_route_driver_positive_integer(retained_q, :q)
-        return CartesianTerminalLowering.PQSLowering(q = q)
-    end
-    return nothing
-end
-
-function _pqs_source_box_route_driver_wl_contract_with_retained_count(contract, q::Int)
-    contract.lowering_kind === :white_lindsey_boundary_strata || return contract
-    return CartesianTerminalLowering.TerminalLoweringContract(
-        contract.contract_key,
-        contract.terminal_region_key,
-        contract.terminal_region_role,
-        contract.terminal_region_kind,
-        contract.lowering_kind,
-        contract.owned_support,
-        contract.source_cpbs,
-        contract.retained_rule,
-        contract.realization_rule,
-        contract.final_unit_granularity,
-        contract.materialized,
-        merge(contract.metadata, (; white_lindsey_retained_count_1d = q)),
-    )
-end
-
-function _pqs_source_box_route_driver_wl_retained_count_plan(plan, retained_q)
-    CartesianTerminalLowering.policy_kind(plan.policy) === :white_lindsey_terminal_lowering ||
-        return plan
-    q = _pqs_source_box_route_driver_positive_integer(retained_q, :q)
-    selected = CartesianTerminalLowering.TerminalLoweringContract[
-        _pqs_source_box_route_driver_wl_contract_with_retained_count(contract, Int(q))
-        for contract in CartesianTerminalLowering.selected_contracts(plan)
-    ]
-    return CartesianTerminalLowering.TerminalLoweringPlan(
-        plan.policy, plan.available_contracts, selected, plan.summary, plan.metadata)
-end
-
-function _pqs_source_box_route_driver_complete_shell_source_dimensions(parent, region, q::Int)
-    raw = region.raw_region
-    isnothing(raw.inner_exclusion_box) &&
-        throw(ArgumentError("shared complete-shell source dimensions require an inner exclusion box"))
-    basis = (; nuclei = parent.standard_setup.atom_locations)
-    retention = _nested_resolve_complete_shell_retention(q)
-    live_timing = timing_live_enabled()
-    set_timing_live!(false)
-    try
-        return _nested_diatomic_source_box_dimension_plan(
-            basis,
-            parent.parent_axis_bundle_object,
-            raw.outer_box,
-            raw.inner_exclusion_box,
-            retention;
-            bond_axis = get(raw.metadata, :bond_axis, parent.bond_axis),
-            nside = q,
-            selected_q = q,
-            shared_shell_angular_resolution_scale = get(parent.spacing_inputs, :angular_resolution_scale, 1.4),
-            support_count = raw.support_count,
-        )
-    finally
-        set_timing_live!(live_timing)
-    end
-end
-
-function _pqs_source_box_route_driver_aspect_shell_contract(contract, dimensions)
-    wl_metadata = contract.lowering_kind === :white_lindsey_boundary_strata ?
-        merge(contract.metadata, (;
-            source_mode_shape = dimensions.source_mode_dims,
-            source_mode_policy =
-                :diatomic_shared_shell_adaptive_angular_source_box,
-        )) : nothing
-    return CartesianTerminalLowering.TerminalLoweringContract(
-        contract.contract_key,
-        contract.terminal_region_key,
-        contract.terminal_region_role,
-        contract.terminal_region_kind,
-        contract.lowering_kind,
-        contract.owned_support,
-        contract.source_cpbs,
-        contract.retained_rule,
-        contract.realization_rule,
-        contract.final_unit_granularity,
-        contract.materialized,
-        isnothing(wl_metadata) ? merge(contract.metadata, (;
-            source_mode_shape = dimensions.source_mode_dims,
-            raw_source_dims = dimensions.raw_source_dims,
-            selected_q = dimensions.selected_q,
-            raw_q = dimensions.raw_q,
-            raw_L = dimensions.raw_L,
-            L = dimensions.raw_L,
-            axis_selector_retained_counts =
-                dimensions.axis_selector_retained_counts,
-            pqs_retained_count =
-                _nested_diatomic_projected_q_shell_retained_count(
-                    dimensions.source_mode_dims,
-                ),
-            source_mode_policy =
-                :diatomic_shared_shell_adaptive_angular_source_box,
-        )) : wl_metadata,
-    )
-end
-
-function _pqs_source_box_route_driver_aspect_shell_lowering_plan(
-    parent,
-    shellification_plan,
-    plan,
-    retained_q,
-)
-    plan isa CartesianTerminalLowering.TerminalLoweringPlan || return plan
-    policy_kind = CartesianTerminalLowering.policy_kind(plan.policy)
-    policy_kind in (:pqs_terminal_lowering, :white_lindsey_terminal_lowering) ||
-        return plan
-    parent.system_classification === :bond_aligned_diatomic || return plan
-    parent.bond_axis === :z || return plan
-    q = _pqs_source_box_route_driver_positive_integer(
-        policy_kind === :pqs_terminal_lowering ?
-        retained_q : parent.standard_setup.n_s,
-        :q,
-    )
-    region_by_key = Dict(
-        region.key => region for region in
-        CartesianShellification.terminal_regions(shellification_plan)
-    )
-    dimensions_by_region = Dict{Symbol,Any}()
-    # Next to a heavier nucleus the lattice around a light one is far finer across the bond than along it. A shell that is more
-    # than three times as long as wide gets more functions along the bond, by the same rule as a shell around both nuclei.
-    function long_and_thin(box)
-        width(axis) = (centers = _nested_axis_pgdg(parent.parent_axis_bundle_object, axis).centers;
-            range = box[_nested_axis_index(axis)]; centers[last(range)] - centers[first(range)])
-        return width(:z) > 3 * width(:x)
-    end
-    function enriched(contract)
-        contract.lowering_kind in
-            (:pqs_filled_source_cpb, :white_lindsey_boundary_strata) ||
-            return contract
-        contract.terminal_region_kind === :complete_shell || return contract
-        region = get(region_by_key, contract.terminal_region_key, nothing)
-        isnothing(region) && return contract
-        own = region.role === :atom_local_shell
-        region.role === :shared_molecular_shell || own && long_and_thin(region.raw_region.outer_box) || return contract
-        dimensions = get!(dimensions_by_region, contract.terminal_region_key) do
-            _pqs_source_box_route_driver_complete_shell_source_dimensions(
-                parent,
-                region,
-                q,
-            )
-        end
-        own && return _pqs_source_box_route_driver_atom_shell_contract(contract, (q, q, dimensions.source_mode_dims[3]))
-        return _pqs_source_box_route_driver_aspect_shell_contract(contract, dimensions)
-    end
-    available = CartesianTerminalLowering.TerminalLoweringContract[
-        enriched(contract) for contract in CartesianTerminalLowering.available_contracts(plan)
-    ]
-    selected = CartesianTerminalLowering.TerminalLoweringContract[
-        enriched(contract) for contract in CartesianTerminalLowering.selected_contracts(plan)
-    ]
-    return CartesianTerminalLowering.TerminalLoweringPlan(
-        plan.policy, available, selected, plan.summary, plan.metadata)
-end
-
 function _pqs_source_box_route_driver_source_mode_overrides(overrides, route_q)
     q = _pqs_source_box_route_driver_positive_integer(route_q, :q)
     normalized = NamedTuple{(:role, :shell_index, :owner, :source_q),
@@ -799,549 +596,58 @@ function _pqs_source_box_route_driver_source_mode_overrides(overrides, route_q)
     return normalized
 end
 
-function _pqs_source_box_route_driver_atom_shell_contract(contract, shape)
-    return CartesianTerminalLowering.TerminalLoweringContract(
-        contract.contract_key, contract.terminal_region_key,
-        contract.terminal_region_role, contract.terminal_region_kind,
-        contract.lowering_kind, contract.owned_support, contract.source_cpbs,
-        contract.retained_rule, contract.realization_rule,
-        contract.final_unit_granularity, contract.materialized,
-        merge(contract.metadata, (; source_mode_shape = shape,
-            pqs_retained_count =
-                _nested_diatomic_projected_q_shell_retained_count(shape))))
-end
-
-function _pqs_source_box_route_driver_source_mode_override_plan(
-    parent, shellification_plan, plan, normalized)
-    isempty(normalized) && return plan
-    plan isa CartesianTerminalLowering.TerminalLoweringPlan ||
-        throw(ArgumentError("source_mode_overrides require a terminal lowering plan"))
-    CartesianTerminalLowering.policy_kind(plan.policy) === :pqs_terminal_lowering ||
-        throw(ArgumentError("source_mode_overrides require PQS lowering"))
-    regions = CartesianShellification.terminal_regions(shellification_plan)
-    region_by_key = Dict(region.key => region for region in regions)
-    selected = CartesianTerminalLowering.selected_contracts(plan)
-    eligible = Dict(contract.terminal_region_key => contract for contract in selected
-        if contract.lowering_kind === :pqs_filled_source_cpb &&
-            contract.terminal_region_kind === :complete_shell)
-    match_map = Dict{Symbol,Any}()
+function _shell_shapes(parent, regions, is_wl, overrides)
+    ns = parent.standard_setup.n_s
+    normalized = _pqs_source_box_route_driver_source_mode_overrides(overrides, parent.standard_setup.q)
+    if !isempty(normalized)
+        parent.system_classification === :bond_aligned_diatomic ||
+            throw(ArgumentError("source_mode_overrides require a bond-aligned diatomic"))
+        parent.bond_axis === :z ||
+            throw(ArgumentError("source_mode_overrides require the z-axis diatomic path"))
+        is_wl && throw(ArgumentError("source_mode_overrides require PQS lowering"))
+    end
+    orders = fill(ns, length(regions))
     for override in normalized
-        matches = [region for region in regions
-            if region.role === override.role &&
-                region.raw_region.shell_index == override.shell_index &&
-                haskey(eligible, region.key)]
+        matches = findall(r -> r.role === override.role && r.shell_index == override.shell_index, regions)
         if override.role === :atom_local_shell
             length(matches) == 2 || throw(ArgumentError(
                 "atom-local source_mode_overrides must match a complete symmetric owner pair"))
-            sort([Int(region.raw_region.atom_index) for region in matches]) == [1, 2] ||
+            sort([regions[i].atom_index for i in matches]) == [1, 2] ||
                 throw(ArgumentError("atom-local source_mode_overrides owner pair is incomplete"))
         else
             length(matches) == 1 || throw(ArgumentError(
                 "shared-shell source_mode_overrides must match exactly one region"))
         end
-        for region in matches
-            match_map[region.key] = override
+        orders[matches] .= override.source_q
+    end
+
+    bundles = parent.parent_axis_bundle_object
+    # A light atom next to a heavy one can have a much finer grid across the bond.
+    # If a shell is over three times as long as wide, use the angle rule along z.
+    function long_and_thin(box)
+        width(axis, range) = let centers = _nested_axis_pgdg(bundles, axis).centers
+            centers[last(range)] - centers[first(range)]
+        end
+        return width(:z, box[3]) > 3 * width(:x, box[1])
+    end
+
+    shapes = Vector{Union{Nothing,NTuple{3,Int}}}(nothing, length(regions))
+    for (i, region) in pairs(regions)
+        region.region_kind === :complete_shell || continue
+        q = orders[i]
+        shared = region.role === :shared_molecular_shell
+        if shared || (parent.bond_axis === :z && q == ns && long_and_thin(region.outer_box))
+            shape = _nested_diatomic_source_box_dimension_plan(
+                (; nuclei = parent.atom_locations), bundles, region.outer_box, region.inner_box,
+                _nested_resolve_complete_shell_retention(q); bond_axis = :z, nside = q,
+                shared_shell_angular_resolution_scale = parent.spacing_inputs.angular_resolution_scale,
+            ).source_mode_dims
+            shapes[i] = shared ? shape : (q, q, shape[3])
+        else
+            shapes[i] = (q, q, q)
         end
     end
-    dimensions = Dict{Symbol,Any}()
-    function rewritten(contract)
-        contract.lowering_kind === :pqs_filled_source_cpb || return contract
-        contract.terminal_region_kind === :complete_shell || return contract
-        override = get(match_map, contract.terminal_region_key, nothing)
-        isnothing(override) && return contract
-        region = region_by_key[contract.terminal_region_key]
-        override.role === :atom_local_shell &&
-            return _pqs_source_box_route_driver_atom_shell_contract(
-                contract, ntuple(_ -> override.source_q, 3))
-        dims = get!(dimensions, contract.terminal_region_key) do
-            _pqs_source_box_route_driver_complete_shell_source_dimensions(
-                parent, region, override.source_q)
-        end
-        return _pqs_source_box_route_driver_aspect_shell_contract(contract, dims)
-    end
-    available_contracts = CartesianTerminalLowering.TerminalLoweringContract[
-        rewritten(contract) for contract in
-        CartesianTerminalLowering.available_contracts(plan)]
-    selected_contracts = CartesianTerminalLowering.TerminalLoweringContract[
-        rewritten(contract) for contract in selected]
-    return CartesianTerminalLowering.TerminalLoweringPlan(
-        plan.policy, available_contracts, selected_contracts,
-        plan.summary, plan.metadata)
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_plan(
-    parent,
-    shellification_plan,
-    route_lowering_family,
-    retained_q,
-    source_mode_overrides,
-)
-    normalized_overrides =
-        _pqs_source_box_route_driver_source_mode_overrides(
-            source_mode_overrides, retained_q)
-    if !isempty(normalized_overrides)
-        parent.system_classification === :bond_aligned_diatomic ||
-            throw(ArgumentError(
-                "source_mode_overrides require a bond-aligned diatomic"))
-        parent.bond_axis === :z || throw(ArgumentError(
-            "source_mode_overrides require the z-axis diatomic path"))
-    end
-    shellification_plan isa CartesianShellification.ShellificationPlan || return nothing
-
-    policy =
-        _pqs_source_box_route_driver_terminal_lowering_policy(
-            route_lowering_family,
-            retained_q,
-        )
-    if isnothing(policy)
-        isempty(normalized_overrides) && return nothing
-        throw(ArgumentError("source_mode_overrides require PQS lowering"))
-    end
-    plan = CartesianTerminalLowering.lower_terminal_regions(shellification_plan, policy)
-    plan = _pqs_source_box_route_driver_wl_retained_count_plan(plan, retained_q)
-    plan = _pqs_source_box_route_driver_aspect_shell_lowering_plan(
-        parent,
-        shellification_plan,
-        plan,
-        retained_q,
-    )
-    return _pqs_source_box_route_driver_source_mode_override_plan(
-        parent, shellification_plan, plan, normalized_overrides)
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_metadata(
-    contract,
-    field::Symbol,
-    default = nothing,
-)
-    return hasproperty(contract.metadata, field) ?
-           getproperty(contract.metadata, field) :
-           default
-end
-
-function _pqs_source_box_route_driver_terminal_region_key(unit)
-    return Symbol("terminal_region_", string(unit.terminal_region_order_index))
-end
-
-function _pqs_source_box_route_driver_unit_for_terminal_lowering_contract(
-    unit_inventory,
-    contract,
-)
-    matched_unit = nothing
-    match_count = 0
-    for unit in unit_inventory.terminal_region_units
-        _pqs_source_box_route_driver_terminal_region_key(unit) ==
-            contract.terminal_region_key || continue
-        matched_unit = unit
-        match_count += 1
-    end
-    match_count == 1 ||
-        throw(
-            ArgumentError(
-                "expected exactly one terminal-region unit for $(contract.terminal_region_key)",
-            ),
-        )
-    return matched_unit
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_source_cpb_plan_kind(
-    contract,
-)
-    kind = CartesianTerminalLowering.lowering_kind(contract)
-    kind === :direct_core_identity_cpb && return :direct_coordinate_product_source
-    kind == :white_lindsey_boundary_strata &&
-        return :complete_shell_boundary_strata
-    kind == :pqs_filled_source_cpb && return :filled_source_cpb
-    return :terminal_lowering_source_cpb
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_source_cpb_plan_box(
-    contract,
-)
-    source_cpbs = CartesianTerminalLowering.source_cpbs(contract)
-    length(source_cpbs) == 1 || return nothing
-    return CartesianCPB.intervals(only(source_cpbs))
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_source_family_counts(
-    contract,
-)
-    return (;
-        facet_cpb =
-            _pqs_source_box_route_driver_terminal_lowering_metadata(
-                contract,
-                :facet_count,
-                0,
-            ),
-        edge_cpb =
-            _pqs_source_box_route_driver_terminal_lowering_metadata(
-                contract,
-                :edge_count,
-                0,
-            ),
-        corner_cpb =
-            _pqs_source_box_route_driver_terminal_lowering_metadata(
-                contract,
-                :corner_count,
-                0,
-            ),
-    )
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_retained_rule(contract)
-    kind = CartesianTerminalLowering.lowering_kind(contract)
-    kind == :white_lindsey_boundary_strata &&
-        return :white_lindsey_boundary_strata_children
-    kind == :pqs_filled_source_cpb &&
-        return :boundary_comx_product_mode_selection
-    return contract.retained_rule
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_shell_realization_status(
-    contract,
-)
-    kind = CartesianTerminalLowering.lowering_kind(contract)
-    kind == :pqs_filled_source_cpb &&
-        return :projection_lowdin_planned_not_materialized
-    return :not_materialized
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_final_granularity(
-    contract,
-)
-    kind = CartesianTerminalLowering.lowering_kind(contract)
-    kind == :white_lindsey_boundary_strata &&
-        return :white_lindsey_boundary_strata_children_planned
-    kind == :pqs_filled_source_cpb &&
-        return :single_pqs_shell_realized_unit_planned
-    return :single_direct_source_cpb
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_contract_record(
-    contract,
-    unit,
-    contract_index::Int,
-)
-    lowering_kind = CartesianTerminalLowering.lowering_kind(contract)
-    source_cpbs = CartesianTerminalLowering.source_cpbs(contract)
-    source_cpb_plan_box =
-        _pqs_source_box_route_driver_terminal_lowering_source_cpb_plan_box(
-            contract,
-        )
-    source_cpb_count = length(source_cpbs)
-    identity_like =
-        _pqs_source_box_route_driver_terminal_lowering_metadata(
-            contract,
-            :identity_like,
-            false,
-        )
-    source_cpb_plan_equals_owned_support =
-        unit.terminal_region_kind != :complete_shell
-    source_mode_shape =
-        _pqs_source_box_route_driver_terminal_lowering_metadata(
-            contract,
-            :source_mode_shape,
-            nothing,
-        )
-    return (;
-        object_kind = :cartesian_terminal_region_lowering_contract,
-        status = :planned_not_materialized,
-        contract_index,
-        contract_key =
-            Symbol(String(unit.unit_key), "_", String(lowering_kind)),
-        terminal_region_key = contract.terminal_region_key,
-        unit_index = unit.unit_index,
-        unit_key = unit.unit_key,
-        unit_role = unit.unit_role,
-        unit_kind = unit.unit_kind,
-        terminal_region_order_index = unit.terminal_region_order_index,
-        terminal_region_role = unit.terminal_region_role,
-        terminal_region_kind = unit.terminal_region_kind,
-        lowering_contract_kind = lowering_kind,
-        outer_box = unit.outer_box,
-        box = unit.outer_box,
-        inner_exclusion_box = unit.inner_exclusion_box,
-        support_count = unit.support_count,
-        owned_support_status = unit.owned_support_status,
-        owned_support_is_cpb = unit.owned_support_is_cpb,
-        shellification_region_is_cpb = unit.shellification_region_is_cpb,
-        shellification_region_is_lowering_source =
-            unit.shellification_region_is_lowering_source,
-        source_cpb = source_cpb_count == 1 ? only(source_cpbs) : nothing,
-        source_cpbs,
-        source_cpb_plan_status = :planned_not_materialized,
-        source_cpb_plan_box,
-        source_cpb_plan_kind =
-            _pqs_source_box_route_driver_terminal_lowering_source_cpb_plan_kind(
-                contract,
-            ),
-        source_cpb_plan_equals_owned_support,
-        source_cpb_count,
-        source_cpb_family_counts =
-            _pqs_source_box_route_driver_terminal_lowering_source_family_counts(
-                contract,
-            ),
-        identity_like_source_contract = identity_like,
-        retained_rule =
-            _pqs_source_box_route_driver_terminal_lowering_retained_rule(
-                contract,
-            ),
-        source_mode_shape,
-        q =
-            _pqs_source_box_route_driver_terminal_lowering_metadata(
-                contract,
-                :q,
-                nothing,
-            ),
-        L =
-            _pqs_source_box_route_driver_terminal_lowering_metadata(
-                contract,
-                :L,
-                nothing,
-            ),
-        aspect_ratio =
-            _pqs_source_box_route_driver_terminal_lowering_metadata(
-                contract,
-                :aspect_ratio,
-                nothing,
-            ),
-        intermediate_retained_space_status =
-            lowering_kind === :pqs_filled_source_cpb ?
-            :planned_not_materialized :
-            :not_materialized,
-        shell_realization_status =
-            _pqs_source_box_route_driver_terminal_lowering_shell_realization_status(
-                contract,
-            ),
-        face_edge_corner_decomposition_required =
-            lowering_kind == :white_lindsey_boundary_strata,
-        final_unit_count_planned =
-            lowering_kind == :white_lindsey_boundary_strata ? source_cpb_count : 1,
-        final_unit_granularity =
-            _pqs_source_box_route_driver_terminal_lowering_final_granularity(
-                contract,
-            ),
-        metadata = merge(
-            unit.metadata,
-            (;
-                terminal_lowering_contract_key = contract.contract_key,
-                terminal_lowering_plan_contract = true,
-            ),
-        ),
-        provenance = (;
-            source = :terminal_lowering_plan_compatibility_adapter,
-            unit_inventory_source =
-                :_cartesian_terminal_shellification_region_unit_inventory,
-            unit_key = unit.unit_key,
-            terminal_region_key = contract.terminal_region_key,
-            terminal_region_role = unit.terminal_region_role,
-            terminal_region_kind = unit.terminal_region_kind,
-        ),
-    )
-end
-
-function _pqs_source_box_route_driver_terminal_lowering_contract_inventory_from_plan(
-    terminal_lowering_plan,
-    unit_inventory,
-)
-    terminal_lowering_plan isa CartesianTerminalLowering.TerminalLoweringPlan ||
-        throw(
-            ArgumentError(
-                "terminal lowering compatibility inventory requires a TerminalLoweringPlan",
-            ),
-        )
-    unit_inventory.object_kind == :cartesian_terminal_region_unit_inventory ||
-        throw(
-            ArgumentError(
-                "terminal lowering compatibility inventory requires a terminal-region unit inventory",
-            ),
-        )
-
-    typed_contracts =
-        CartesianTerminalLowering.available_contracts(terminal_lowering_plan)
-    lowering_contracts = [
-        _pqs_source_box_route_driver_terminal_lowering_contract_record(
-            contract,
-            _pqs_source_box_route_driver_unit_for_terminal_lowering_contract(
-                unit_inventory,
-                contract,
-            ),
-            contract_index,
-        )
-        for (contract_index, contract) in enumerate(typed_contracts)
-    ]
-    return (;
-        lowering_contract_count = length(lowering_contracts),
-        lowering_contracts,
-        lowering_contract_kinds =
-            [contract.lowering_contract_kind for contract in lowering_contracts],
-        lowering_contract_kind_counts =
-            _cartesian_terminal_region_lowering_contract_kind_counts(
-                lowering_contracts,
-            ),
-    )
-end
-
-function _pqs_source_box_route_driver_retained_unit_with_metadata(unit, metadata)
-    return CartesianRetainedUnits.RetainedUnitRecord(
-        unit.unit_key, unit.unit_index, unit.unit_kind, unit.source_contract_key,
-        unit.terminal_region_key, unit.terminal_region_role,
-        unit.terminal_region_kind, unit.lowering_kind, unit.retained_rule,
-        unit.realization_rule, unit.owned_support, unit.source_cpbs,
-        unit.source_cpb_index, unit.dimension_status, unit.dimension,
-        unit.column_range_status, unit.column_range, unit.route_core_final_unit,
-        unit.materialized, metadata,
-    )
-end
-
-function _pqs_source_box_route_driver_native_shell_index_by_region(shellification_plan)
-    indices = Dict{Symbol,Int}()
-    for region in CartesianShellification.terminal_regions(shellification_plan)
-        raw_index = region.raw_region.shell_index
-        raw_index isa Integer && raw_index > 0 || continue
-        indices[region.key] = Int(raw_index)
-    end
-    return indices
-end
-
-function _pqs_source_box_route_driver_enriched_retained_unit_plan(
-    shellification_plan, retained_unit_plan,
-)
-    shell_index_by_region =
-        _pqs_source_box_route_driver_native_shell_index_by_region(shellification_plan)
-    isempty(shell_index_by_region) && return retained_unit_plan
-    units, changed = CartesianRetainedUnits.RetainedUnitRecord[], false
-    for unit in CartesianRetainedUnits.units(retained_unit_plan)
-        metadata = unit.metadata
-        shell_index = get(shell_index_by_region, unit.terminal_region_key, nothing)
-        metadata = isnothing(shell_index) ? metadata :
-            merge(metadata, (; terminal_region_shell_index = shell_index))
-        unit_changed = metadata !== unit.metadata
-        changed |= unit_changed
-        push!(units, unit_changed ?
-            _pqs_source_box_route_driver_retained_unit_with_metadata(unit, metadata) : unit)
-    end
-    changed || return retained_unit_plan
-    return CartesianRetainedUnits.RetainedUnitPlan(
-        retained_unit_plan.policy,
-        retained_unit_plan.lowering_plan,
-        units,
-        retained_unit_plan.summary,
-        retained_unit_plan.metadata,
-    )
-end
-
-function _pqs_source_box_route_driver_unit_stage_low_order_summary(
-    parent, shells; source_mode_overrides = ())
-    shellification_plan = get(shells, :shellification_plan, nothing)
-    shellification_scaffold = shells.shellification_scaffold
-    (isnothing(shellification_plan) || isnothing(shellification_scaffold)) &&
-        return nothing
-
-    unit_inventory =
-        _cartesian_terminal_shellification_region_unit_inventory(
-            shellification_scaffold,
-        )
-    route_lowering_family =
-        _pqs_source_box_route_driver_terminal_lowering_family(
-            shells.route_family)
-    lowering_plan =
-        _pqs_source_box_route_driver_terminal_lowering_plan(
-            parent,
-            shellification_plan,
-            route_lowering_family,
-            parent.standard_setup.q,
-            source_mode_overrides,
-        )
-    lowering_contract_inventory =
-        lowering_plan isa CartesianTerminalLowering.TerminalLoweringPlan ?
-        _pqs_source_box_route_driver_terminal_lowering_contract_inventory_from_plan(
-            lowering_plan,
-            unit_inventory,
-        ) :
-        nothing
-    retained_unit_plan =
-        lowering_plan isa CartesianTerminalLowering.TerminalLoweringPlan ?
-        CartesianRetainedUnits.retained_unit_plan(lowering_plan) :
-        nothing
-    if retained_unit_plan isa CartesianRetainedUnits.RetainedUnitPlan
-        retained_unit_plan = _pqs_source_box_route_driver_enriched_retained_unit_plan(
-            shellification_plan,
-            retained_unit_plan,
-        )
-    end
-
-    return (;
-        lowering_contract_inventory,
-        retained_unit_plan,
-    )
-end
-
-function cartesian_units(parent, shells; source_mode_overrides = ())
-    low_order_units = _pqs_source_box_route_driver_unit_stage_low_order_summary(
-        parent, shells; source_mode_overrides)
-    return (; parent, low_order_units, shells.route_family)
-end
-
-function _pqs_source_box_route_driver_transform_stage_low_order_summary(units)
-    low_order_units = get(units, :low_order_units, nothing)
-    isnothing(low_order_units) && return nothing
-
-    retained_unit_plan = low_order_units.retained_unit_plan
-    retained_unit_transform_contract_plan =
-        retained_unit_plan isa CartesianRetainedUnits.RetainedUnitPlan ?
-        CartesianRetainedUnitTransformContracts.retained_unit_transform_contract_plan(
-            retained_unit_plan,
-        ) :
-        nothing
-    terminal_retained_rule_plan =
-        _pqs_source_box_route_driver_terminal_retained_rule_plan(
-            units.parent,
-            low_order_units,
-            retained_unit_plan,
-            retained_unit_transform_contract_plan,
-        )
-    return (;
-        retained_unit_transform_contract_plan,
-        terminal_retained_rule_plan,
-    )
-end
-
-function _pqs_source_box_route_driver_terminal_basis_realization(
-    units,
-    low_order_transforms,
-)
-    isnothing(low_order_transforms) && return nothing
-    contract_plan = low_order_transforms.retained_unit_transform_contract_plan
-    contracts =
-        CartesianRetainedUnitTransformContracts.transform_contracts(contract_plan)
-    if units.route_family === :pqs_source_box
-        plan = low_order_transforms.terminal_retained_rule_plan
-        plan.status === :available_terminal_retained_rule_plan ||
-            throw(ArgumentError("the basis cannot be built: $(plan.blocker)"))
-        return CartesianFinalBasisRealization.pqs_terminal_basis_realization(
-            plan.support_plan.terminal_support_records,
-            plan.records,
-            contracts,
-            units.parent.parent_axis_bundle_object,
-        )
-    elseif units.route_family === :white_lindsey_low_order
-        retained_units =
-            CartesianRetainedUnits.units(contract_plan.retained_unit_plan)
-        return CartesianFinalBasisRealization.white_lindsey_terminal_basis_realization(
-            retained_units,
-            contracts,
-            units.parent.parent_axis_bundle_object,
-        )
-    end
-    return nothing
-end
-
-function cartesian_transforms(units)
-    low_order_transforms = _pqs_source_box_route_driver_transform_stage_low_order_summary(units)
-    terminal_basis_realization = _pqs_source_box_route_driver_terminal_basis_realization(
-        units, low_order_transforms)
-    return (; units.route_family, low_order_transforms, terminal_basis_realization)
+    return shapes
 end
 
 function _collinear_terminal_basis(axes, bundles, z, core_side, nref, outer_count, scale; q=nothing)
@@ -1375,23 +681,12 @@ function _collinear_terminal_basis(axes, bundles, z, core_side, nref, outer_coun
             all(0 < shape[a] <= length(outer[a]) for a in 1:3) ||
                 throw(ArgumentError("prescribed q shell dimensions exceed source intervals"))
         end
-        modes = _nested_projected_q_shell_boundary_comx_product_modes(shape)
-        record = (unit_key = Symbol("shell_", length(blocks) + 1),
-            support_indices = indices, support_states = states,
-            outer_box = outer, source_mode_shape = shape)
-        rule = (retained_rule_kind = :boundary_comx_product_mode_selection,
-            transform_kind = :source_mode_column_selector, source_mode_dims = shape,
-            source_mode_ordering = :x_major_y_major_z_fast,
-            retained_column_indices = modes.column_indices,
-            retained_mode_indices = modes.mode_indices, retained_count = length(modes.column_indices))
-        result = C._realize_shell((support_record = record,),
-            (metadata = (raw_product_source_retained_rule = rule,),),
-            bundles, overlaps, 1e-10, 1e-14)
-        append_block!(:shell, result...)
+        coefficients = C._realize_shell(states, outer, shape, bundles, overlaps, 1e-10, 1e-14)
+        append_block!(:shell, indices, states, coefficients)
     end
     function slab!(piece)
         result = C._terminal_compact_thin_slab_block(
-            [CartesianCPB.cpb(piece.box)], piece.metadata, bundles)
+            piece.box, piece.axis, piece.side, outer_count, bundles)
         _, states, coefficients = result
         C._matrix_identity_error(coefficients' *
             C._support_action(states, states, coefficients, overlaps)) <= 1e-10 ||
@@ -1436,8 +731,8 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
     function direct!(kind, box, excluded)
         indices, states = support(box, excluded)
         isempty(indices) && return
-        record = (unit_key=Symbol(kind, "_", length(pqs)+1), support_indices=indices, support_states=states)
-        C._append_direct!(pqs, (support_record=record,), bundles, overlaps, nextcol(pqs), 1e-10)
+        key = Symbol(kind, "_", length(pqs)+1)
+        C._append_direct!(pqs, key, indices, states, bundles, overlaps, nextcol(pqs), 1e-10)
         push!(wl, last(pqs))
     end
     function shell!(outer, inner, merged)
@@ -1455,25 +750,17 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
         all(shape .<= length.(outer)) || throw(ArgumentError("rectangle shell counts exceed source"))
         indices, states = support(outer, (inner,))
         key = Symbol("shell_", length(pqs)+1)
-        modes = _nested_projected_q_shell_boundary_comx_product_modes(shape)
         n = prod(shape) - prod(shape .- 2)
-        record = (unit_key=key, support_indices=indices, support_states=states,
-            outer_box=outer, source_mode_shape=shape)
-        rule = (retained_rule_kind=:boundary_comx_product_mode_selection,
-            transform_kind=:source_mode_column_selector, source_mode_dims=shape,
-            source_mode_ordering=:x_major_y_major_z_fast, retained_column_indices=modes.column_indices,
-            retained_mode_indices=modes.mode_indices, retained_count=n)
-        @timeg "rectangle PQS realization" C._push_block!(pqs, key, C._realize_shell(
-            (support_record=record,), (metadata=(raw_product_source_retained_rule=rule,),),
-            bundles, overlaps, 1e-10, 1e-14)..., nextcol(pqs))
+        @timeg "rectangle PQS realization" begin
+            coefficients = C._realize_shell(states, outer, shape, bundles, overlaps, 1e-10, 1e-14)
+            C._push_block!(pqs, key, indices, states, coefficients, nextcol(pqs))
+        end
         @timeg "rectangle WL realization" begin
             strata = CartesianCPB.complete_shell_boundary_strata(CartesianCPB.cpb(outer), CartesianCPB.cpb(inner))
             coefficients = zeros(length(indices), n)
             col = 0
             for cpb in strata.all_strata
-                rows, _, c = C._wl_boundary_stratum_block((source_cpbs=(cpb,),
-                    terminal_region_role=:shared_molecular_shell,
-                    metadata=(white_lindsey_retained_count_1d=ns-2, source_mode_shape=shape)), bundles)
+                rows, _, c = C._wl_boundary_stratum_block(cpb, shape, bundles)
                 coefficients[searchsortedfirst.(Ref(indices), rows), col .+ Base.axes(c, 2)] .= c
                 col += size(c, 2)
             end

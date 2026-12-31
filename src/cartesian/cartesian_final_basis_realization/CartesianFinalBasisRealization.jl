@@ -1,16 +1,4 @@
-"""
-    CartesianFinalBasisRealization
-
-Internal terminal/final-basis realization and operator-transfer seam.
-
-This module owns the common terminal-basis object consumed by the staged
-Cartesian Hamiltonian producer. It realizes PQS terminal shells, the narrow
-White-Lindsey low-order terminal-basis seam, terminal one-body products, IDA
-interaction assembly, and Residual-Gaussian augmented-operator compatibility
-
-It does not build raw source operator blocks, RHF results, driver public inputs,
-exports, or artifact schemas.
-"""
+# Localized functions on the lattice and matrix elements between them.
 module CartesianFinalBasisRealization
 
 using ..CartesianResidualGaussians
