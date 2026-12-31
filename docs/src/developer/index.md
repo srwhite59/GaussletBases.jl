@@ -48,6 +48,12 @@ The times are for a Mac Studio with Julia 1.13.6, with the longer cases and with
 long. It runs every group for each branch, without the longer cases. Once a week it runs everything, with the newest Julia
 (`published_atoms` with the oldest one that the library supports).
 
+The Python programs (the export from PySCF and `diatomic.py`) have their own tests, which take about three minutes. They need PySCF, h5py and basis-set-exchange:
+
+    python test/python_programs.py
+
+GitHub runs them for each branch, too.
+
 ## Working on the source
 
 The installation takes about a minute, because it makes the usual calls once and keeps their compiled code

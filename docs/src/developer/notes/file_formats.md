@@ -123,9 +123,9 @@ rescales each Gaussian until its norm agrees with `source_overlap`. Then the who
 only. The exporter converts spherical orbitals with PySCF's own matrix, so no sign convention of harmonics enters.
 
 The reader refuses unknown names, a changed byte, and orbitals that are not orthonormal to 1e-8. The exporter refuses
-effective core potentials, complex, periodic and restricted open-shell calculations, and it never overwrites a file.
+effective core potentials, complex and periodic calculations. It does not overwrite files, unless you add `--replace`. Then it replaces the two files when the new ones are complete.
 
-*Not recorded:* empty orbitals, orbital energies, the total energy, and the name of the basis set. Nothing in the file
+*Not recorded:* empty orbitals and the name of the basis set. Nothing in the file
 proves that the orbitals solve the Hartree–Fock equations; whoever runs the exporter vouches for that.
 
 ## Reference density of an atom

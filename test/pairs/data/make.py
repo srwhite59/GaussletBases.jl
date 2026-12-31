@@ -30,9 +30,7 @@ calculations = {
 for name, (method, atoms, spin, basis) in calculations.items():
     field = method(gto.M(atom=atoms, unit="Bohr", spin=spin, charge=-1 if name == "h_minus" else 0, basis=basis, verbose=0))
     field.conv_tol = 1e-13
-    for old in here.glob(name + ".*"):
-        old.unlink()
     with tempfile.TemporaryDirectory() as folder:
         field.chkfile = folder + "/scf.chk"
         print(name, field.kernel())
-        subprocess.run([sys.executable, exporter, "--checkpoint", field.chkfile, "--output", here / (name + ".toml")], check=True)
+        subprocess.run([sys.executable, exporter, "--checkpoint", field.chkfile, "--output", here / (name + ".toml"), "--replace"], check=True)
