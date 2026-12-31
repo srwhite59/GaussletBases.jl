@@ -21,6 +21,11 @@
   For a system with added Gaussians use `one_body_hamiltonian(system.hamiltonian)`. For a Qiu–White atom read
   `operators.one_body_hamiltonian`. Added Gaussians or `screened_hartree_correction` can improve the energy near a nucleus.
   Neither forces the 1s energy to be exact.
+- Example 29 is gone, and with it the row that has Gaussians on each axis (`GaussletBases.hybrid_mapped_ordinary_basis`, which was not public).
+
+### Added
+
+- Example 43 computes LiH from h and V alone: Hartree–Fock, then the correlation energy to second order (MP2). It needs no other program.
 
 ### Mistakes that no longer give a wrong number without a message
 

@@ -38,6 +38,7 @@ julia --project=. examples/04_hydrogen_ground_state.jl
 
 | Program | What it shows |
 | :--- | :--- |
+| `43_lithium_hydride_mp2.jl` | LiH from h and V alone: Hartree–Fock, then the correlation energy to second order (MP2). It takes about 40 seconds and needs no other program. |
 | `39_pqs_h2plus.jl` | H₂⁺ in the two kinds of shells |
 | `41_pqs_h2plus_table1.jl` | the table of H₂⁺ from *Projected q-Shells for Nested Gausslet Bases*. It takes about a minute. |
 | `40_screened_hartree_fixed_density.jl` | the correction of [Hartree screening](manual/reference_density_hartree_screening.md) for two Gaussian orbitals |
@@ -56,10 +57,6 @@ Every gausslet is a sum of Gaussians, and all integrals are done with these. Thi
 | `14_radial_primitive_operators.jl` | the same for radial functions |
 | `23_cartesian_hydrogen_coulomb_expansion.jl`, `24_mapped_cartesian_hydrogen.jl` | hydrogen in products of gausslets, written out by hand: 1/r becomes a sum of Gaussians, and each one is a product of three factors |
 | `25_mapped_cartesian_hydrogen_backends.jl` | `mapped_ordinary_one_body_operators` for stretched gausslets, with a Gaussian sum and with numerical integration |
-
-## Older experiments
-
-`29_hybrid_mapped_cartesian_hydrogen.jl` adds Gaussians to a row.
 
 ## Pictures of a basis
 

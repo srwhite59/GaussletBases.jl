@@ -637,7 +637,7 @@ The full lattice is large: with 15 functions along each axis it has 3,375. [`car
   stretched one of the gausslets.
 - `residual_keep_policy`: `:near_null_only` leaves out a combination of the Gaussians if the overlap matrix of what they add to the lattice has an eigenvalue of 1e-7 or less for it.
   `:legacy_profile` means the same.
-- `timing = true` prints how long each step takes.
+- `timing = true` prints a table of the times of all steps at the end.
 """
 function ordinary_cartesian_qiu_white_operators(
     basis::MappedUniformBasis,
