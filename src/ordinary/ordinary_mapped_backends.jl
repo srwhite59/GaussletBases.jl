@@ -574,33 +574,6 @@ function mapped_ordinary_one_body_operators(
     )
 end
 
-function mapped_ordinary_one_body_operators(
-    basis::HybridMappedOrdinaryBasis1D;
-    exponents::AbstractVector{<:Real} = Float64[],
-    center::Real = 0.0,
-)
-    exponents_value = Float64[Float64(exponent) for exponent in exponents]
-    center_value = Float64(center)
-    overlap = Matrix{Float64}(overlap_matrix(basis))
-    kinetic = Matrix{Float64}(kinetic_matrix(basis))
-    gaussian_factors = Matrix{Float64}[
-        Matrix{Float64}(factor) for factor in gaussian_factor_matrices(
-            basis;
-            exponents = exponents_value,
-            center = center_value,
-        )
-    ]
-    return MappedOrdinaryOneBody1D(
-        basis,
-        basis.backend,
-        overlap,
-        kinetic,
-        gaussian_factors,
-        exponents_value,
-        center_value,
-    )
-end
-
 function _orthonormalize_cartesian_1d(
     overlap::AbstractMatrix{<:Real},
     operators::AbstractVector{<:AbstractMatrix{<:Real}},
@@ -661,19 +634,6 @@ function mapped_cartesian_hydrogen_energy(
         exponents = expansion.exponents,
         center = 0.0,
         backend = backend,
-    )
-    return _mapped_cartesian_hydrogen_energy(operators, expansion; Z = Z)
-end
-
-function mapped_cartesian_hydrogen_energy(
-    basis::HybridMappedOrdinaryBasis1D;
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
-    Z::Real = 1.0,
-)
-    operators = mapped_ordinary_one_body_operators(
-        basis;
-        exponents = expansion.exponents,
-        center = 0.0,
     )
     return _mapped_cartesian_hydrogen_energy(operators, expansion; Z = Z)
 end

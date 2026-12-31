@@ -1,6 +1,6 @@
 # Older constructions
 
-These calls are used in examples 25, 29 and 38.
+These calls are used in examples 25 and 38.
 
 ## Residual Gaussians on a full lattice
 
@@ -14,7 +14,7 @@ legacy_s_gaussian_data
 
 ## Matrices of one stretched row
 
-Examples 25 and 29 use these functions to compare two calculations of the energy of hydrogen.
+Example 25 uses these functions to compare two calculations of the energy of hydrogen.
 
 ```@docs
 mapped_ordinary_one_body_operators

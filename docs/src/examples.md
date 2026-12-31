@@ -57,10 +57,6 @@ Every gausslet is a sum of Gaussians, and all integrals are done with these. Thi
 | `23_cartesian_hydrogen_coulomb_expansion.jl`, `24_mapped_cartesian_hydrogen.jl` | hydrogen in products of gausslets, written out by hand: 1/r becomes a sum of Gaussians, and each one is a product of three factors |
 | `25_mapped_cartesian_hydrogen_backends.jl` | `mapped_ordinary_one_body_operators` for stretched gausslets, with a Gaussian sum and with numerical integration |
 
-## Older experiments
-
-`29_hybrid_mapped_cartesian_hydrogen.jl` adds Gaussians to a row.
-
 ## Pictures of a basis
 
 The folder [`viz`](https://github.com/srwhite59/GaussletBases.jl/tree/main/viz) has three small programs that draw points. `showpoints2d.jl` makes
