@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased
+
+### Mistakes that no longer give a wrong number without a message
+
+These calls now stop:
+- `match_hartree_fock` for a reference that lost the orbitals of one spin, or whose orbitals are not orthonormal in the overlap matrix of their Gaussians;
+- `onsite_shift` for functions that are no gausslets, as when `gausslets` names the added Gaussians too;
+- `density_density_restricted_fock`, `stationary_fock_one_body_correction` and the `egoi_` functions for a matrix that is not square or not symmetric.
+  Pass `Symmetric(A)` if only one triangle is filled;
+- `fock_matrix`, `fock_matrix_alpha`, `fock_matrix_beta`, `uhf_energy`, `uhf_step` and `uhf_scf` for a density with more than one electron of one spin in an
+  orbital, such as the sum of both spins, or one that is not symmetric;
+- `atomic_operators` for a grid on which the inner radial functions are not orthonormal;
+- `atomic_contact_integrals` for weights on the sphere that do not add up to 4π, and this call and `atomic_interaction` for angular bases that were made for other radii;
+- `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two;
+- `fit_asinh_mapping_for_strength` if the functions reach `xmax` only with a useless spacing at the nucleus. It gave a box of another size;
+- `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave functions at infinity.
+
+These calls now warn:
+- `pair_energies` and `fit_onsite_pair_correction` if the orbitals are no solution of Hartree–Fock for h and V, as when one of them has another order;
+- `atomic_pair_correction` if a reference is the pair energy of another atom in the table, as when those of Li and H⁻ are exchanged;
+- `match_hartree_fock` if the reference does not say for which nuclei it was made;
+- `screened_hartree_correction` if a fitted field does not belong to the reference density;
+- `cartesian_residual_gto_mwg_system` if a nucleus loses all its added Gaussians through `below_cutoff = :drop`;
+- `build_atomic_shell_local_angular_assembly` if harmonics up to l = 256 do not describe the angular functions, as for points crowded at the poles.
+
+### Corrected
+- `lanczos_ground_state` could call an excited state converged. Without `v0` it began with a vector that stays the same when the two electrons change
+  places, so it never found a lowest state that changes its sign, such as the triplet of two electrons in p functions. Other energies stay the same within
+  `tol`, but the number of steps can differ.
+- `build_atomic_injected_angular_hfdmrg_payload` and `build_atomic_injected_angular_hfdmrg_hf_adapter` gave five electrons for `nelec = 4, nup = 3`.
+  The other spin now gets the rest, and numbers that do not fit each other stop the call.
+- `xofu` of an `AsinhMapping` returned infinity far from the nucleus where `sinh` is too large for a number.
+
 ## v0.5.0
 
 ### Fewer public names

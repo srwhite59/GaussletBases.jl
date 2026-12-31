@@ -42,6 +42,10 @@ function Base.show(io::IO, assembly::AtomicShellLocalInjectedAngularAssembly)
     )
 end
 
+# The angular bases were made for certain distances from the nucleus.
+_check_shell_radii(radii, assembly) = isapprox(radii, assembly.shell_radii; rtol = 1.0e-6) || throw(ArgumentError(
+    "the angular bases were not made for these radial functions: they belong to the distances $(assembly.shell_radii) and not to $radii. Both are in bohr, from the nucleus outward"))
+
 """
     atomic_contact_integrals(basis, assembly; radial_grid, angular_quadrature, supplements = nothing, supplement_labels = nothing)
 
@@ -55,7 +59,7 @@ They are what a correction needs that acts when two electrons meet. The result h
 [`materialize_atomic_contact_integrals`](@ref) makes the matrices, and [`write_atomic_contact_integrals_jld2`](@ref) a file.
 
 - `basis` holds the radial functions, `assembly` their angular ones ([`build_atomic_shell_local_angular_assembly`](@ref)).
-- `radial_grid` and `angular_quadrature = (; directions, weights)` are the points for the integrals. The products of four functions need a
+- `radial_grid` and `angular_quadrature = (; directions, weights)` are the points for the integrals. The weights on the sphere add up to 4π. The products of four functions need a
   finer grid than the overlaps. `diagnostics.overlap` of the result only says how well the grid does the overlaps, so repeat the calculation
   with more points.
 - `supplements = (; grid, reduced_values, channels)` adds functions `u(r)/r · Y_lm`, with a column of u on the points of the same radial
@@ -67,6 +71,7 @@ functions.
 """
 function atomic_contact_integrals(rb::RadialBasis, assembly::AtomicShellLocalInjectedAngularAssembly; kwargs...)
     ranges = [o:o+d-1 for (o, d) in zip(assembly.shell_offsets, assembly.shell_dimensions)]
+    _check_shell_radii(centers(rb), assembly)
     return atomic_contact_integrals(rb, assembly.shells, ranges;
         labels=reduce(vcat, [p.labels for p in assembly.profiles]; init=String[]), kwargs...)
 end
@@ -80,6 +85,8 @@ function atomic_contact_integrals(rb::RadialBasis, shells::AbstractVector, range
     xyz, wa = angular_quadrature.directions, angular_quadrature.weights
     wa isa AbstractVector{<:Real} && size(xyz, 1) == length(wa) > 0 && all(x -> isfinite(x) && x > 0, wa) ||
         throw(ArgumentError("sphere weights must be finite, positive and match directions"))
+    isapprox(sum(wa), 4pi; rtol = 1.0e-6) || throw(ArgumentError("the weights on the sphere add up to $(sum(wa)), but they must add up to 4π. " *
+        "Some programs give weights that add up to 1"))
     length(shells) == length(ranges) == length(rb) > 0 ||
         throw(DimensionMismatch("one actual angular shell and range per radial function required"))
     offset = 1
@@ -697,6 +704,9 @@ function _assemble_shell_local_angular_profiles(
         shell_interaction_lexpand[i] = interaction_moment_data.lexpand
         shell_interaction_tail[i] = interaction_moment_data.tail
     end
+    missing_part, worst = findmax(shell_kinetic_tail)
+    missing_part < 1.0e-4 || @warn "Harmonics up to l = $(shell_kinetic_lcap[worst]) do not describe the angular functions of radial function $worst: " *
+        "$(round(missing_part; sigdigits = 3)) of one is missing. So the kinetic energy and V come out wrong. Perhaps some of its points lie much closer together than the others"
 
     shell_dimensions = [shell.final_count for shell in shells]
     shell_offsets = cumsum(vcat(1, shell_dimensions[1:end-1]))

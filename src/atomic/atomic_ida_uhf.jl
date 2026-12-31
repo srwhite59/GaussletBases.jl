@@ -18,7 +18,12 @@ end
 function _validate_spin_density(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real}, name::AbstractString)
     size(density) == size(ops.one_body.hamiltonian) ||
         throw(DimensionMismatch("$(name) must have size $(size(ops.one_body.hamiltonian))"))
-    return Matrix{Float64}(density)
+    result = Matrix{Float64}(density)
+    maximum(abs, result - transpose(result)) < 1.0e-6 || throw(ArgumentError("$name must be symmetric"))
+    largest = eigmax(Symmetric(result))
+    largest < 1.01 || throw(ArgumentError("an orbital of $name holds $largest electrons, but there is room for one of each spin. " *
+        "Take the density of one spin, from orthonormal orbitals"))
+    return result
 end
 
 function _validate_occupation_count(norbitals::Int, nocc::Integer, name::AbstractString)
@@ -92,8 +97,8 @@ function uhf_step(
     nalpha = _validate_occupation_count(norbitals, nalpha, "nalpha")
     nbeta = _validate_occupation_count(norbitals, nbeta, "nbeta")
 
-    fock_alpha = fock_matrix_alpha(ops, density_alpha_matrix, density_beta_matrix)
-    fock_beta = fock_matrix_beta(ops, density_alpha_matrix, density_beta_matrix)
+    fock_alpha = _fock_of_one_spin(ops, density_alpha_matrix, density_beta_matrix)
+    fock_beta = _fock_of_one_spin(ops, density_beta_matrix, density_alpha_matrix)
     alpha_solution = _diagonalize_fock(fock_alpha, nalpha)
     beta_solution = _diagonalize_fock(fock_beta, nbeta)
 
@@ -208,8 +213,8 @@ function uhf_scf(
 
     density_alpha, density_beta = start === nothing ? _initial_uhf_densities(ops, nalpha, nbeta) :
         (_validate_spin_density(ops, start[1], "start[1]"), _validate_spin_density(ops, start[2], "start[2]"))
-    fock_alpha = fock_matrix_alpha(ops, density_alpha, density_beta)
-    fock_beta = fock_matrix_beta(ops, density_alpha, density_beta)
+    fock_alpha = _fock_of_one_spin(ops, density_alpha, density_beta)
+    fock_beta = _fock_of_one_spin(ops, density_beta, density_alpha)
     one_body = ops.one_body.hamiltonian
     energy = (dot(one_body + fock_alpha, density_alpha) + dot(one_body + fock_beta, density_beta)) / 2
     energies = Float64[]
@@ -223,8 +228,8 @@ function uhf_scf(
         new_alpha = _diagonalize_fock(fock_alpha, nalpha).density
         new_beta = _diagonalize_fock(fock_beta, nbeta).density
         change_alpha, change_beta = new_alpha - density_alpha, new_beta - density_beta
-        fock_change_alpha = fock_matrix_alpha(ops, new_alpha, new_beta) - fock_alpha
-        fock_change_beta = fock_matrix_beta(ops, new_alpha, new_beta) - fock_beta
+        fock_change_alpha = _fock_of_one_spin(ops, new_alpha, new_beta) - fock_alpha
+        fock_change_beta = _fock_of_one_spin(ops, new_beta, new_alpha) - fock_beta
 
         # With the part x of the change the energy is E + slope x + curvature x^2. Take the x with the lowest energy, at most 1 - damping. So
         # the energy does not rise, and the iteration cannot run in circles (Cances and Le Bris, 2000). Slopes below 1e-12 of the energy count
@@ -248,8 +253,8 @@ function uhf_scf(
         end
     end
 
-    final_alpha = fock_matrix_alpha(ops, density_alpha, density_beta)
-    final_beta = fock_matrix_beta(ops, density_alpha, density_beta)
+    final_alpha = _fock_of_one_spin(ops, density_alpha, density_beta)
+    final_beta = _fock_of_one_spin(ops, density_beta, density_alpha)
     alpha_solution = _diagonalize_fock(final_alpha, nalpha)
     beta_solution = _diagonalize_fock(final_beta, nbeta)
     final_energy = uhf_energy(ops, density_alpha, density_beta)
