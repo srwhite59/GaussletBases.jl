@@ -292,7 +292,9 @@ the most important orbitals, then transform V to them. CCSD(T) sees 160 orbitals
 
 ## LiH along the bond
 
-`diatomic.py` with q = 3 gives these errors of the CCSD(T) energy, in mHa, with 486 to 502 functions:
+`diatomic.py` with q = 3 gives these errors of the CCSD(T) energy, in mHa, with 486 to 502 functions. The program uses `below_cutoff = :drop` as the paper does, but at these distances no Gaussian is left
+out. For a curve with a larger q or other atoms take this setting out of `diatomic.jl`, so that the program stops if it would leave something out, and
+[use the same Gaussians everywhere](@ref "Energies at several distances").
 
 | LiH, distance in bohr | 2.4 | 2.7 | 3.015 | 3.4 | 4.0 | 4.5 | 5.0 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
