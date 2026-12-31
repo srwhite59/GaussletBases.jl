@@ -40,6 +40,7 @@ These calls now stop:
 These calls now warn:
 - `pair_energies` and `fit_onsite_pair_correction` if the orbitals miss a solution of restricted or unrestricted Hartree–Fock for h and V by 0.01 Ha or more, as when one of them has another order;
 - `atomic_pair_correction` if a reference is the pair energy of another atom in the table, as when those of Li and H⁻ are exchanged;
+- `atomic_pair_correction` if the correction is so strong that `V_ii` became zero where the atoms have 0.02 electrons or more, as for LiH at 4.5 bohr with q = 3;
 - `match_hartree_fock` if the reference does not say for which nuclei it was made;
 - `screened_hartree_correction` if a fitted field gives the reference density a self-repulsion more than 10% from its own;
 - `cartesian_residual_gto_mwg_system` if a nucleus loses all its added Gaussians through `below_cutoff = :drop`;
@@ -52,6 +53,8 @@ These calls now warn:
 - `build_atomic_injected_angular_hfdmrg_payload` and `build_atomic_injected_angular_hfdmrg_hf_adapter` gave five electrons for `nelec = 4, nup = 3`.
   The other spin now gets the rest, and numbers that do not fit each other stop the call.
 - `xofu` of an `AsinhMapping` returned infinity or a far too large distance some hundred bohr from the nucleus, where `sinh` is enormous.
+- `bin/export_pyscf_cartesian_gto.py` could leave one of its two files behind if it was interrupted. With the new option `--replace` it replaces the files of an earlier export, but only
+  when the new ones are complete. The example programs do so too. Before, they deleted the old files first.
 
 ## v0.5.0
 
