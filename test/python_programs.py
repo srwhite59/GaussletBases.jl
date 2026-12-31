@@ -120,8 +120,10 @@ class Exporter(WithFolder):
         self.assertIn("pseudopotential", self.export("--replace", ok=False))
         self.assertEqual(self.files(), old)
         self.calculate(scf.RHF, atom="He 0 0 0", basis="cc-pvtz")
-        self.assertIn("overwrite the checkpoint", run(sys.executable, exporter, "--checkpoint", self.folder / "out.f64", "--output", self.folder / "out.toml",
-                                                      "--replace", ok=False))
+        for checkpoint in ("out.f64", "OUT.f64"):                          # the same file on a disk that does not tell the two names apart
+            if (self.folder / checkpoint).exists():
+                self.assertIn("overwrite the checkpoint", run(sys.executable, exporter, "--checkpoint", self.folder / checkpoint,
+                                                              "--output", self.folder / "out.toml", "--replace", ok=False))
         program = load(exporter)
         arguments = [str(exporter), "--checkpoint", str(self.folder / "scf.chk"), "--output", str(self.folder / "out.toml"), "--replace"]
         with mock.patch.object(sys, "argv", arguments), mock.patch.object(program, "write_manifest", side_effect=OSError("the disk is full")):
