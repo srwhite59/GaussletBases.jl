@@ -58,8 +58,8 @@ These calls now warn:
 
 ### Faster
 - h and V of a molecule take about a third of the time they took. With two processor cores N₂ took 7 seconds in place of 21 at q = 3
-  (537 functions) and 23 in place of 66 at q = 4 (1,088 functions). The numbers are the same to rounding: the largest change was
-  4e-9 Ha in h, in the row of an added Gaussian, and 1.2e-11 Ha in V.
+  (537 functions) and 23 in place of 66 at q = 4 (1,088 functions). The numbers are the same to rounding. In a dozen molecules and
+  atoms the largest change was 4e-9 Ha in h, for an added Gaussian, and 2e-11 Ha in V.
 
 ## v0.5.0
 
