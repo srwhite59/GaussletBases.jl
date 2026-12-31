@@ -283,7 +283,9 @@ function xofu(mapping::AsinhMapping, u::Real)
 
     signu = sign(uval)
     target = abs(uval)
+    isfinite(target) || throw(ArgumentError("xofu needs a finite u, not $u"))
     hi = min(mapping.a * sinh(mapping.s * target), mapping.tail_spacing * target)          # each of the two is an upper bound, and sinh can overflow
+    hi = max(hi, floatmin())                                                                # and it can also be rounded to zero
     while uofx(mapping, hi) < target
         hi *= 2.0
     end

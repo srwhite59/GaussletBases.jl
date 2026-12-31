@@ -317,7 +317,7 @@ function _build_screened_hartree_correction(
         abs(fit_validation_error) <= representation_atol || throw(ArgumentError(
             "screened-Hartree fitted-potential consistency validation error $(fit_validation_error) exceeds $(representation_atol)"))
     else
-        # Nobody knows the error of this fit, but a field in another order than the orbitals gives far more than any fit.
+        # Nobody knows the error of this fit. A field in another order than the orbitals usually gives far more than any fit, but not always.
         abs(consistency_error) <= 0.1 * abs(E0_G) || @warn "The field gives the reference density a self-repulsion that is far from the " *
             "one it comes with. Perhaps its functions stand in another order than those of the orbitals, or it belongs to another density." from_field = E0_G + consistency_error exact = Float64(E0_G)
     end

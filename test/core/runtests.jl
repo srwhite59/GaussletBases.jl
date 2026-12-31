@@ -813,6 +813,8 @@ end
     for map in (AsinhMapping(c = 0.05, s = 0.2), AsinhMapping(c = 0.05, s = 1.0), AsinhMapping(c = 0.5, s = 2.0)), x in (-7880.0, -750.0, 1.0e-3, 200.0, 1500.0, 1.0e6)
         @test xofu(map, uofx(map, x)) ≈ x rtol = 1.0e-10
     end
+    @test_throws "finite u" xofu(AsinhMapping(c = 0.05, s = 0.2), NaN)
+    @test 0 <= xofu(AsinhMapping(c = 0.05, s = 0.2), nextfloat(0.0)) < 1.0e-300
     @test_throws "finite tail_spacing" AsinhMapping(c = 0.05, s = 0.2, tail_spacing = Inf)
     @test_throws "finite tail_spacing" CombinedInvsqrtMapping(centers = [0.0], core_ranges = [0.1], amplitudes = [1.0], tail_spacing = Inf)
     mapped = build_basis(MappedUniformBasisSpec(:G10;

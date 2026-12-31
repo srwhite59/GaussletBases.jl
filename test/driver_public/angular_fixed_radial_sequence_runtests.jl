@@ -276,6 +276,12 @@ end
         (angular_quadrature=(directions=xyz, weights=-wa),))...)
     @test_throws "must add up to 4π" atomic_contact_integrals(rb, shells, ranges; merge(kw,
         (angular_quadrature=(directions=xyz, weights=wa ./ 4pi),))...)
+    # The weights as a row of a table in single precision. A sum in single precision would miss 4π.
+    table = Float32.(permutedims(hcat(xyz, wa)))
+    row = view(table, 4, :)
+    @test !isapprox(foldl(+, row), 4pi; rtol=1.0e-6)
+    single = atomic_contact_integrals(rb, shells, ranges; merge(kw, (angular_quadrature=(directions=xyz, weights=row),))...)
+    @test materialize_atomic_contact_integrals(single).U ≈ dense.U rtol=1e-6
     assembly = build_atomic_shell_local_angular_assembly(centers(rb); shell_orders=fill(32, length(rb)))
     from_assembly = atomic_contact_integrals(rb, assembly; radial_grid=grid, angular_quadrature=aq)
     @test length(from_assembly.site_map) == 32length(rb)

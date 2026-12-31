@@ -9,7 +9,7 @@ _moved(gaussians, shift) = CartesianGaussianShellSupplementRepresentation3D(gaus
 # The nuclei of the reference must be those of the system that count.
 function _check_nuclei(hamiltonian, center_weights, packet, shift)
     identity = get(packet.provenance, :external_cartesian_gto, nothing)
-    isnothing(identity) && return @warn "The reference does not say for which nuclei it was made, so nobody can check that they are those of the system. " *
+    all(name -> hasproperty(identity, name), (:nuclear_charges, :nuclear_positions)) || return @warn "The reference does not say for which nuclei it was made, so nobody can check that they are those of the system. " *
         "If you built it from a file, hand on the `provenance` of that file"
     nuclei(charges, places) = sort([(place..., Z) for (Z, place) in zip(charges, places) if Z != 0])
     ours = nuclei(center_weights .* hamiltonian.nuclear_charges, Tuple.(eachrow(hamiltonian.nuclear_positions)))
@@ -34,9 +34,12 @@ function _reference_orbitals(system, packet::ExternalGTOOrbitalPacket, shift)
     end
     identity = get(packet.provenance, :external_cartesian_gto, nothing)
     counts = map(block -> isnothing(block) ? 0 : size(block.coefficients, 2), blocks)
-    electrons = isnothing(identity) ? counts : (get(identity, :nalpha, counts[1]), get(identity, :nbeta, counts[2]))
+    recorded(name, otherwise) = hasproperty(identity, name) ? getproperty(identity, name) : otherwise
+    electrons = (recorded(:nalpha, counts[1]), recorded(:nbeta, counts[2]))
     counts == electrons || throw(ArgumentError(
         "the reference was made for $(electrons[1]) + $(electrons[2]) electrons of the two spins, but it holds $(counts[1]) + $(counts[2]) orbitals"))
+    sum(counts) == recorded(:electron_count, sum(counts)) || throw(ArgumentError(
+        "the reference was made for $(identity.electron_count) electrons, but it holds $(counts[1]) + $(counts[2]) orbitals of the two spins"))
     return orbitals
 end
 

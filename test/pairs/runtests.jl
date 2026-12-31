@@ -287,12 +287,15 @@ end
     (; nuclear_charges, nuclear_positions, energy) = lih.provenance.external_cartesian_gto
     @test known.one_body == (@test_logs match_hartree_fock(system, rebuilt(lih; provenance = (; external_cartesian_gto = (; nuclear_charges, nuclear_positions, energy))))).one_body
     @test unknown.one_body == known.one_body && known.energy == lih.provenance.external_cartesian_gto.energy
+    @test_logs (:warn, r"does not say for which nuclei") match_hartree_fock(system, rebuilt(lih; provenance = (; external_cartesian_gto = (; energy))))
     alone = (; center_weights = [1, 0], shift = (0, 0, -distance / 2))
     @test_throws "2 + 1 electrons of the two spins, but it holds 2 + 0" match_hartree_fock(system, rebuilt(li; beta = nothing); alone...)
+    total = (; external_cartesian_gto = Base.structdiff(li.provenance.external_cartesian_gto, NamedTuple{(:nalpha, :nbeta)}))
+    @test_throws "made for 3 electrons, but it holds 2 + 0" match_hartree_fock(system, rebuilt(li; beta = nothing, provenance = total); alone...)
     turned = ExternalGTOOrbitalSpinBlock(:restricted, Matrix(qr(lih.alpha.coefficients).Q), lih.alpha.occupations; lih.alpha.energies)
     @test_throws "not orthonormal in the overlap matrix" match_hartree_fock(system, rebuilt(lih; alpha = turned))
 
-    # The shift holds for gausslets only. All functions, or V of another order, are no gausslets.
+    # The shift holds for gausslets only. With all functions the call stops.
     weights, gausslets = integral_weights(system), gausslet_range(system)
     @test all(i -> 5 < weights[i]^2 * V[i, i]^3 < 20, gausslets)
     @test_throws "do not fit together for a gausslet" onsite_shift(V, weights; gausslets = eachindex(weights))

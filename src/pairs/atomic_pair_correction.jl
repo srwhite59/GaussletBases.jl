@@ -48,7 +48,7 @@ end
 function _check_references(packet, references)
     identity = get(packet.provenance, :external_cartesian_gto, nothing)
     all(name -> hasproperty(identity, name), (:nalpha, :nbeta, :nuclear_charges)) || return
-    electrons = identity.nalpha + identity.nbeta
+    electrons = Int(identity.nalpha + identity.nbeta)
     symbols = ["H-", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne"]
     own = sum(identity.nuclear_charges) == 1 && electrons == 2 ? "H-" : 2 <= electrons <= 10 && sum(identity.nuclear_charges) == electrons ? symbols[electrons] : nothing
     isnothing(own) && return

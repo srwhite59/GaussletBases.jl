@@ -91,7 +91,7 @@ function atomic_contact_integrals(rb::RadialBasis, shells::AbstractVector, range
     xyz, wa = angular_quadrature.directions, angular_quadrature.weights
     wa isa AbstractVector{<:Real} && size(xyz, 1) == length(wa) > 0 && all(x -> isfinite(x) && x > 0, wa) ||
         throw(ArgumentError("sphere weights must be finite, positive and match directions"))
-    isapprox(sum(wa), 4pi; rtol = 1.0e-6) || throw(ArgumentError("the weights on the sphere add up to $(sum(wa)), but they must add up to 4π. " *
+    isapprox(sum(Float64, wa), 4pi; rtol = 1.0e-6) || throw(ArgumentError("the weights on the sphere add up to $(sum(Float64, wa)), but they must add up to 4π. " *
         "Some programs give weights that add up to 1"))
     length(shells) == length(ranges) == length(rb) > 0 ||
         throw(DimensionMismatch("one actual angular shell and range per radial function required"))
