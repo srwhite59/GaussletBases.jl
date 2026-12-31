@@ -12,10 +12,6 @@ function _cartesian_labels(orbitals::AbstractVector{<:OrdinaryCartesianOrbital3D
     return String[String(orbital.label) for orbital in orbitals]
 end
 
-function _cartesian_labels(orbitals::AbstractVector{<:_AtomicCartesianShellOrbital3D})
-    return String[String(orbital.label) for orbital in orbitals]
-end
-
 function _cartesian_center_matrix(
     orbitals::AbstractVector{<:CartesianProductOrbital3D},
 )
@@ -36,18 +32,6 @@ function _cartesian_center_matrix(
         centers_out[row, 1] = orbital.x
         centers_out[row, 2] = orbital.y
         centers_out[row, 3] = orbital.z
-    end
-    return centers_out
-end
-
-function _cartesian_center_matrix(
-    orbitals::AbstractVector{<:_AtomicCartesianShellOrbital3D},
-)
-    centers_out = Matrix{Float64}(undef, length(orbitals), 3)
-    for (row, orbital) in pairs(orbitals)
-        centers_out[row, 1] = orbital.center[1]
-        centers_out[row, 2] = orbital.center[2]
-        centers_out[row, 3] = orbital.center[3]
     end
     return centers_out
 end
@@ -206,22 +190,6 @@ end
 
 basis_metadata(basis::AbstractBondAlignedOrdinaryQWBasis3D) = basis_representation(basis).metadata
 
-function _cartesian_bond_aligned_build_metadata(
-    basis::AbstractBondAlignedOrdinaryQWBasis3D,
-)
-    representation = basis_representation(basis)
-    route_metadata = representation.metadata.route_metadata
-    return (
-        carried_representation = representation,
-        parent_representation = representation,
-        carried_metadata = representation.metadata,
-        parent_metadata = representation.metadata,
-        carried_route_metadata = route_metadata,
-        parent_route_metadata = route_metadata,
-        basis_family = route_metadata.basis_family,
-    )
-end
-
 function _cartesian_parent_axis_representations(parent_basis)
     parent_basis isa MappedUniformBasis && return _cartesian_axis_representations(parent_basis)
     parent_basis isa AbstractBondAlignedOrdinaryQWBasis3D &&
@@ -352,19 +320,3 @@ function basis_representation(fixed_block::_NestedFixedBlock3D)
 end
 
 basis_metadata(fixed_block::_NestedFixedBlock3D) = basis_representation(fixed_block).metadata
-
-function _cartesian_bond_aligned_build_metadata(
-    fixed_block::_NestedFixedBlock3D{<:AbstractBondAlignedOrdinaryQWBasis3D},
-)
-    carried_representation = basis_representation(fixed_block)
-    parent_representation = basis_representation(fixed_block.parent_basis)
-    return (
-        carried_representation = carried_representation,
-        parent_representation = parent_representation,
-        carried_metadata = carried_representation.metadata,
-        parent_metadata = parent_representation.metadata,
-        carried_route_metadata = carried_representation.metadata.route_metadata,
-        parent_route_metadata = parent_representation.metadata.route_metadata,
-        basis_family = parent_representation.metadata.route_metadata.basis_family,
-    )
-end

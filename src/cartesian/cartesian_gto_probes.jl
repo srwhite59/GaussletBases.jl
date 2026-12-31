@@ -172,10 +172,6 @@ function _cartesian_supplement_orbital_representation(
     )
 end
 
-function _cartesian_supplement_kind(::Nothing)
-    return :none
-end
-
 function _cartesian_supplement_kind(::LegacyAtomicGaussianSupplement)
     return :atomic_cartesian_shell
 end
@@ -258,10 +254,6 @@ function _cartesian_empty_supplement_representation()
         CartesianGaussianShellOrbitalRepresentation3D[],
         _cartesian_supplement_metadata(nothing),
     )
-end
-
-function _cartesian_supplement_representation(::Nothing)
-    return _cartesian_empty_supplement_representation()
 end
 
 function _cartesian_supplement_representation(

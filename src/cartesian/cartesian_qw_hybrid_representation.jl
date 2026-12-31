@@ -2,8 +2,6 @@ function _qwrg_cartesian_parent_representation(
     operators::OrdinaryCartesianOperators3D,
 )
     basis = operators.basis
-    basis isa _NestedFixedBlock3D && return basis_representation(basis)
-    basis isa AbstractBondAlignedOrdinaryQWBasis3D && return basis_representation(basis)
     basis isa MappedUniformBasis && return _cartesian_direct_product_representation(basis)
     throw(
         ArgumentError(

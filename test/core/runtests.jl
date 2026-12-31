@@ -188,14 +188,19 @@ end
     # Residual Gaussians are refused on these blocks: with `:mwg` their coupling was combined without the integrals of the gausslets.
     supplement = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", basis.nuclei; lmax = 0)
     @test_throws ArgumentError ordinary_cartesian_qiu_white_operators(result.fixed_block, supplement)
-    # The block holds V, so it must get the same sum for 1/r as the attraction to the nuclei. In a box of 25 bohr the gausslets at the
-    # corners are so wide that both sums give them the same repulsion.
-    large_box = bond_aligned_diatomic_nested_fixed_block(bond_aligned_diatomic_nested_fixed_source(bond_aligned_homonuclear_qw_basis(
-        family = :G10, bond_length = 1.4, core_spacing = 0.6, xmax_parallel = 25.0, xmax_transverse = 25.0, bond_axis = :z)))
-    for block in (result.fixed_block, large_box.fixed_block)
-        operators(expansion) = ordinary_cartesian_qiu_white_operators(block; expansion, nuclear_charges = [1.0, 1.0])
-        @test operators(coulomb_gaussian_expansion()).interaction_matrix ≈ block.pair_sum atol = 1.0e-12
-        @test_throws "another sum" operators(coulomb_gaussian_expansion(doacc = false))
+end
+
+@testset "One Coulomb expansion in small and large boxes" begin
+    z, Z = [-0.7, 0.7], [1.0, 1.0]
+    expansion = coulomb_gaussian_expansion()
+    supplement = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", [(0.0, 0.0, r) for r in z]; lmax = 0)
+    for (spacing, extent) in ((0.7, 2.0), (0.6, 25.0))
+        row = cartesian_collinear_working_basis(z, Z; q = 3, core_spacing = spacing, transverse_spacing = spacing,
+            padding_parallel = extent - 0.7, padding_transverse = extent, tail_spacing = 10.0, expansion)
+        V = cartesian_collinear_operators(row, z, Z; expansion).electron_electron_ida
+        augmented = cartesian_residual_gto_mwg_system(row, z, Z; supplement = basis_representation(supplement), expansion)
+        @test augmented.hamiltonian.electron_electron_ida[axes(V)...] ≈ V atol = 1.0e-12
+        @test_throws ArgumentError cartesian_collinear_operators(row, z, Z; expansion = coulomb_gaussian_expansion(doacc = false))
     end
 end
 

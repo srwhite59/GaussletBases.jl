@@ -8,6 +8,9 @@
   `one_center_atomic_legacy_profile_fixed_block`) and their shell counts and report are gone. Use
   `cartesian_base_working_basis` for the functions and `cartesian_base_hamiltonian` for h and V.
   Choose `nesting = :wl` for White–Lindsey shells. The old shell report has no equivalent.
+- `ordinary_cartesian_qiu_white_operators` no longer takes a diatomic basis or a nested block. Use
+  `cartesian_residual_gto_mwg_system` with added Gaussians or `cartesian_base_hamiltonian` without them.
+  The call for one atom on a full lattice stays.
 - The hydrogenic 1s shift (`HydrogenicCoreBranchCorrectionSpec` and `ordinary_cartesian_corrected_branch`) and
   `assembled_one_body_hamiltonian` are gone. Use `one_body_hamiltonian` for a current Hamiltonian. For a Qiu–White atom read
   `operators.one_body_hamiltonian`. Added Gaussians or `screened_hartree_correction` can improve the energy near a nucleus.

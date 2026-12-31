@@ -136,7 +136,7 @@ The current code is concentrated in:
 
 - `src/ordinary/ordinary_qw_operator_assembly.jl`
   - `ordinary_cartesian_qiu_white_operators(...)`
-    the public functions: full product grid with Gaussians, and nested blocks without them
+    one atom on a full product grid with Gaussians
   - `_qwrg_interaction_matrix_nearest(...)`
     step `8a`, nearest-center / GGT residual interaction
   - `_qwrg_interaction_matrix_mwg(...)`
@@ -147,8 +147,6 @@ The current code is concentrated in:
 - `src/ordinary/ordinary_qw_raw_blocks.jl`
   - `_qwrg_atomic_cartesian_blocks_3d(...)`
     active atomic-centered 3D supplement raw-block path
-  - `_qwrg_diatomic_cartesian_shell_blocks_3d(...)`
-    active molecular shell raw-block path
 - `src/ordinary/legacy_basis_adapter.jl`
   - `legacy_atomic_gaussian_supplement` reads the Gaussian set for step 3
 

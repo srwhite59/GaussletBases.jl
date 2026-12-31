@@ -206,10 +206,7 @@ end
     Y = cross_overlap(second, bases[1])
     @test opnorm(Y) <= 1 + 1.0e-10
     @test Y * gto_overlap_matrix(bases[1], sets[1]) ≈ gto_overlap_matrix(second, sets[1]) atol = 1.0e-10
-    # A molecule's gausslets without Gaussians.
-    molecule = bond_aligned_homonuclear_qw_basis(
-        bond_length = 1.4, core_spacing = 0.7, xmax_parallel = 4.0, xmax_transverse = 3.0, bond_axis = :z)
-    pure = basis_representation(ordinary_cartesian_qiu_white_operators(molecule; nuclear_charges = [1.0, 1.0]))
+    pure = GaussletBases._cartesian_direct_product_representation(grid)
     @test cross_overlap(pure, pure) ≈ I atol = 1.0e-12
 end
 
