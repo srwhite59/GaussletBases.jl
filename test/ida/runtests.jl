@@ -835,8 +835,7 @@ end
     @test long.converged && long.iterations > 300
     @test long.value ≈ ground_state_energy(with_p) atol = 1.0e-10
 
-    # Two electrons in p functions alone, Z = 4: the lowest state changes its sign when they change places. A start that does not change finds
-    # only states that do not, here one that is 75 mHa higher.
+    # Two electrons in p functions alone, Z = 4: the lowest state changes its sign when they change places. A start without a sign change misses it.
     rb = build_basis(RadialBasisSpec(:G10; count = 7, mapping = AsinhMapping(c = 0.25, s = 0.5), xgaussian_count = 0))
     p_functions = YlmChannelSet(1, [YlmChannel(1, m) for m in -1:1])
     triplet = atomic_ida_two_electron_problem(atomic_ida_operators(atomic_operators(rb, radial_quadrature(rb); Z = 4.0, lmax = 1), p_functions))
@@ -846,8 +845,9 @@ end
     @test found.converged
     @test found.value ≈ lowest atol = 1.0e-10
     @test norm(reshape(found.vector, n, n) + reshape(found.vector, n, n)') < 1.0e-5
-    even = lanczos_ground_state(triplet; krylovdim = dimension, maxiter = dimension, tol = 1.0e-7, v0 = ones(dimension))
-    @test even.converged && even.value > lowest + 0.05
+    exchange = Matrix{Float64}(I, dimension, dimension)[:, vec(permutedims(reshape(1:dimension, n, n)))]
+    without_change = eigmin(Symmetric(triplet.hamiltonian + 1.0e3 .* (I - exchange) ./ 2))          # the states that change sign lie 1000 Ha higher here
+    @test without_change - lowest ≈ 0.306811859 atol = 1.0e-6
 
     weak = [-1.0 5e-9; 5e-9 -2.0]
     start = [1.0, 0.0]

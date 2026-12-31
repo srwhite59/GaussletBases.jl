@@ -155,6 +155,14 @@ _model_fit(args...; keep...) = Logging.with_logger(() -> fit_onsite_pair_correct
     for (V4, up4) in ((V3, reverse(c3; dims = 1)), (reverse(V3), c3))
         @test_logs (:warn, r"not the Hartree–Fock orbitals of h and V") pair_energies(h3, V4, up4, c3)
     end
+    # Three sites with a restricted open shell. Its energy is lowest when both spins share the closed orbital, but each spin alone would change.
+    h5 = [0.0 -1.0 0.0; -1.0 41/48 -1.0; 0.0 -1.0 0.0]
+    V5 = [1.0 0.5 0.25; 0.5 1.0 0.5; 0.25 0.5 1.0]
+    closed, open_shell, empty = [1.0, 1.0, 1.0] / sqrt(3), [1.0, 0.0, -1.0] / sqrt(2), [1.0, -2.0, 1.0] / sqrt(6)
+    @test_logs pair_energies(h5, V5, [closed open_shell], closed[:, :])
+    @test_logs pair_energies(h5, V5, closed[:, :], [open_shell closed])
+    @test_logs (:warn, r"not the Hartree–Fock orbitals of h and V") pair_energies(h5, V5, [closed empty], closed[:, :])
+    @test_logs (:warn, r"not the Hartree–Fock orbitals of h and V") pair_energies(h5 + Diagonal([0.0, 0.1, 0.0]), V5, [closed open_shell], closed[:, :])
 
     @test_throws "h must be symmetric" pair_energies(h + [i == 1 && j == 2 for i in 1:7, j in 1:7], V, down, down)
     @test_throws "corrected must be symmetric" pair_energies(h, V, down, down; corrected = V + [i == 1 && j == 2 for i in 1:7, j in 1:7])
@@ -275,6 +283,9 @@ end
     rebuilt(packet; provenance = packet.provenance, alpha = packet.alpha, beta = packet.beta) = ExternalGTOOrbitalPacket(packet.probes, packet.S_GG, alpha; beta, provenance)
     unknown = @test_logs (:warn, r"does not say for which nuclei") match_hartree_fock(system, rebuilt(lih; provenance = (;)); energy = -7.986061590719936)
     known = @test_logs match_hartree_fock(system, rebuilt(lih))
+    # Nuclei without the numbers of electrons are enough for the check of the nuclei.
+    (; nuclear_charges, nuclear_positions, energy) = lih.provenance.external_cartesian_gto
+    @test known.one_body == (@test_logs match_hartree_fock(system, rebuilt(lih; provenance = (; external_cartesian_gto = (; nuclear_charges, nuclear_positions, energy))))).one_body
     @test unknown.one_body == known.one_body && known.energy == lih.provenance.external_cartesian_gto.energy
     alone = (; center_weights = [1, 0], shift = (0, 0, -distance / 2))
     @test_throws "2 + 1 electrons of the two spins, but it holds 2 + 0" match_hartree_fock(system, rebuilt(li; beta = nothing); alone...)

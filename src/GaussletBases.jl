@@ -595,7 +595,7 @@ errors of the basis and of the approximated V. The second can bring the energy b
 function ground_state_energy end
 
 """
-    lanczos_ground_state(problem; krylovdim=200, maxiter=200, tol=1e-10, v0=nothing)
+    lanczos_ground_state(problem; krylovdim=400, maxiter=400, tol=1e-10, v0=nothing)
 
 The lowest energy and its state for two electrons, from the Lanczos method. The result has the fields `value`, `vector`, `residual`,
 `iterations` and `converged`. **Look at `converged`:** in stretched bases h has very large eigenvalues, and then the method often needs more

@@ -34,8 +34,9 @@ function _reference_orbitals(system, packet::ExternalGTOOrbitalPacket, shift)
     end
     identity = get(packet.provenance, :external_cartesian_gto, nothing)
     counts = map(block -> isnothing(block) ? 0 : size(block.coefficients, 2), blocks)
-    isnothing(identity) || counts == (identity.nalpha, identity.nbeta) || throw(ArgumentError(
-        "the reference was made for $(identity.nalpha) + $(identity.nbeta) electrons of the two spins, but it holds $(counts[1]) + $(counts[2]) orbitals"))
+    electrons = isnothing(identity) ? counts : (get(identity, :nalpha, counts[1]), get(identity, :nbeta, counts[2]))
+    counts == electrons || throw(ArgumentError(
+        "the reference was made for $(electrons[1]) + $(electrons[2]) electrons of the two spins, but it holds $(counts[1]) + $(counts[2]) orbitals"))
     return orbitals
 end
 

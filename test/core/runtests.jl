@@ -809,8 +809,10 @@ end
     # A fine map still ends at xmax. If the nucleus would get a spacing without use, the call stops.
     @test xofu(fit_asinh_mapping_for_strength(s = 0.5, npoints = 121, xmax = 20.0), 60.0) ≈ 20.0 rtol = 1.0e-12
     @test_throws "Take a smaller s" fit_asinh_mapping_for_strength(s = 0.5, npoints = 151, xmax = 20.0)
-    # Far out sinh(s u) is too large for a number, and the inverse is still right.
-    @test xofu(AsinhMapping(c = 0.05, s = 1.0), uofx(AsinhMapping(c = 0.05, s = 1.0), 7880.0)) ≈ 7880.0 rtol = 1.0e-12
+    # The inverse stays right far out, where sinh(s u) is enormous or too large for a number.
+    for map in (AsinhMapping(c = 0.05, s = 0.2), AsinhMapping(c = 0.05, s = 1.0), AsinhMapping(c = 0.5, s = 2.0)), x in (-7880.0, -750.0, 1.0e-3, 200.0, 1500.0, 1.0e6)
+        @test xofu(map, uofx(map, x)) ≈ x rtol = 1.0e-10
+    end
     @test_throws "finite tail_spacing" AsinhMapping(c = 0.05, s = 0.2, tail_spacing = Inf)
     @test_throws "finite tail_spacing" CombinedInvsqrtMapping(centers = [0.0], core_ranges = [0.1], amplitudes = [1.0], tail_spacing = Inf)
     mapped = build_basis(MappedUniformBasisSpec(:G10;

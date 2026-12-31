@@ -18,7 +18,7 @@ These calls now stop:
 - `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave functions at infinity.
 
 These calls now warn:
-- `pair_energies` and `fit_onsite_pair_correction` if the orbitals are no solution of Hartree–Fock for h and V, as when one of them has another order;
+- `pair_energies` and `fit_onsite_pair_correction` if the orbitals are no solution of restricted or unrestricted Hartree–Fock for h and V, as when one of them has another order;
 - `atomic_pair_correction` if a reference is the pair energy of another atom in the table, as when those of Li and H⁻ are exchanged;
 - `match_hartree_fock` if the reference does not say for which nuclei it was made;
 - `screened_hartree_correction` if a fitted field does not belong to the reference density;
@@ -27,11 +27,11 @@ These calls now warn:
 
 ### Corrected
 - `lanczos_ground_state` could call an excited state converged. Without `v0` it began with a vector that stays the same when the two electrons change
-  places, so it never found a lowest state that changes its sign, such as the triplet of two electrons in p functions. Other energies stay the same within
-  `tol`, but the number of steps can differ.
+  places, so it could miss a lowest state that changes its sign, such as the triplet of two electrons in p functions. For other states a converged
+  energy stays the same within `tol`, but the method now needs more steps, and `krylovdim` and `maxiter` are 400 without a value of yours, not 200.
 - `build_atomic_injected_angular_hfdmrg_payload` and `build_atomic_injected_angular_hfdmrg_hf_adapter` gave five electrons for `nelec = 4, nup = 3`.
   The other spin now gets the rest, and numbers that do not fit each other stop the call.
-- `xofu` of an `AsinhMapping` returned infinity far from the nucleus where `sinh` is too large for a number.
+- `xofu` of an `AsinhMapping` returned infinity or a far too large distance some hundred bohr from the nucleus, where `sinh` is enormous.
 
 ## v0.5.0
 

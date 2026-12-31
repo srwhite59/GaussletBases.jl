@@ -125,7 +125,9 @@ end
     paper_map = AsinhMapping(c = 0.2 / (2 * 10.0), s = 0.2)
     analytic_mapped = build_basis(prototype; mapping = paper_map)
     numerical_mapped = GaussletBases._paper_parity_numerical_reference_basis(mapping = paper_map)
-    # Equal steps of 0.001 bohr miss the Gaussians near this nucleus, which are 0.0002 bohr wide.
+    # Steps of 0.001 bohr miss the narrower of the two Gaussians at this nucleus, which is 0.0002 bohr wide.
+    coarse = RadialQuadratureGrid(GaussletBases._make_erf_grid(; h = 0.001, rmax = 80.0, sigma = 3.0, s0 = 6.5)...; mapping = paper_map)
+    @test_throws "overlaps of the inner radial functions are wrong" atomic_operators(analytic_mapped, coarse; Z = 10.0, lmax = 2)
     paper_grid = radial_quadrature(analytic_mapped)
     analytic_ops = atomic_operators(analytic_mapped, paper_grid; Z = 10.0, lmax = 2)
     numerical_ops = atomic_operators(numerical_mapped, paper_grid; Z = 10.0, lmax = 2)

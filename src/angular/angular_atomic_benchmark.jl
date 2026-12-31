@@ -1308,6 +1308,7 @@ The result is an [`AtomicInjectedAngularHFDMRGHFAdapter`](@ref), and [`run_atomi
 - `radial_operators` comes from [`atomic_operators`](@ref), and `shell_orders` has a number of points on the sphere for each radial
   function. The further keywords are those of [`build_atomic_shell_local_angular_assembly`](@ref).
 - Without `nup` and `ndn` the call divides `nelec` electrons between the two spins. If you give `nelec` and one of the two, the other spin gets the rest.
+  Without `nelec` a spin that you leave out gets one electron.
 - V is [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. It comes from
   [`atomic_interaction`](@ref), which explains `interaction_lmax`.
 """

@@ -283,24 +283,21 @@ function xofu(mapping::AsinhMapping, u::Real)
 
     signu = sign(uval)
     target = abs(uval)
-    hi = max(mapping.a * sinh(mapping.s * target), mapping.tail_spacing * target)
-    isfinite(hi) || (hi = mapping.tail_spacing * target)          # each of the two is an upper bound, and sinh can overflow
-    hi = max(hi, mapping.a)
+    hi = min(mapping.a * sinh(mapping.s * target), mapping.tail_spacing * target)          # each of the two is an upper bound, and sinh can overflow
     while uofx(mapping, hi) < target
         hi *= 2.0
     end
 
     lo = 0.0
-    for _ in 1:200
+    while true
         mid = 0.5 * (lo + hi)
+        (mid == lo || mid == hi) && return signu * mid              # no number lies between the two
         if uofx(mapping, mid) < target
             lo = mid
         else
             hi = mid
         end
     end
-
-    return signu * 0.5 * (lo + hi)
 end
 
 """

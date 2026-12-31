@@ -47,7 +47,7 @@ end
 # A reference that is the number of another atom in the table, as when the lists for Li and H are exchanged. The fit would hide it in the strengths.
 function _check_references(packet, references)
     identity = get(packet.provenance, :external_cartesian_gto, nothing)
-    isnothing(identity) && return
+    all(name -> hasproperty(identity, name), (:nalpha, :nbeta, :nuclear_charges)) || return
     electrons = identity.nalpha + identity.nbeta
     symbols = ["H-", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne"]
     own = sum(identity.nuclear_charges) == 1 && electrons == 2 ? "H-" : 2 <= electrons <= 10 && sum(identity.nuclear_charges) == electrons ? symbols[electrons] : nothing

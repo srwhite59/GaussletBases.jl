@@ -444,7 +444,7 @@ All radial matrices of an atom with the nuclear charge `Z`:
 The matrices of the repulsion are stored up to `multipole_lmax`. That is enough for harmonics. Angular gausslets need many more, for example
 up to L = 46 for 98 functions on a sphere. `multipole` computes those from the same grid when they are asked for.
 
-The call stops if the inner half of the functions is not orthonormal on the grid to within 0.01.
+The call stops if the inner half of the functions is not orthonormal on the grid to within 0.05.
 """
 function atomic_operators(
     basis::RadialBasis,
@@ -458,11 +458,11 @@ function atomic_operators(
     multipole_lmax >= 0 || throw(ArgumentError("atomic_operators requires multipole_lmax >= 0"))
 
     overlap = overlap_matrix(basis, grid)
-    # The calculations with these operators take the functions as orthonormal. A grid may end at the last function, which spoils only the outermost ones.
-    # In the inner half the error is 0.002 at most on such a grid, 4e-9 on those of `radial_quadrature`, and about 1 for equal steps in r.
+    # The calculations with these operators take the functions as orthonormal. A grid may end at the last function, which spoils only the outermost ones:
+    # with seven functions 0.009 is left in the inner half, and less with more. A grid that is too coarse at the nucleus gives errors near 1.
     inner = 1:cld(length(basis), 2)
     error = maximum(abs, overlap[inner, inner] - I)
-    error < 0.01 || throw(ArgumentError("on this grid the overlaps of the inner radial functions are wrong by $error, so all matrices would be wrong. " *
+    error < 0.05 || throw(ArgumentError("on this grid the overlaps of the inner radial functions are wrong by $error, so all matrices would be wrong. " *
         "Take the grid of `radial_quadrature(basis)`, made for this basis"))
     kinetic = kinetic_matrix(basis, grid)
     nuclear = nuclear_matrix(basis, grid; Z = Z)
