@@ -53,7 +53,7 @@ function _check_references(packet, references)
     own = sum(identity.nuclear_charges) == 1 && electrons == 2 ? "H-" : 2 <= electrons <= 10 && sum(identity.nuclear_charges) == electrons ? symbols[electrons] : nothing
     isnothing(own) && return
     values(symbol) = (pairs = atomic_pair_energies(symbol); round.((pairs.core, pairs.valence); digits = 9))
-    close(reference, symbol) = any(value -> abs(reference - value) < 5.0e-6, values(symbol))
+    close(reference, symbol) = any(value -> value != 0 && abs(reference - value) < 5.0e-7, values(symbol))
     for reference in references, symbol in symbols
         close(reference, own) || !close(reference, symbol) || @warn "The reference $reference Ha is a pair energy of $symbol, but the file with the pairs " *
             "is of $own. `atomic_pair_energies(\"$own\")` gives (core, valence) = $(values(own))"
