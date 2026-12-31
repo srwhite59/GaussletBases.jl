@@ -293,10 +293,13 @@ end
     @test_throws DimensionMismatch density_density_restricted_fock(h, V, [2.0; 0.0;;])
     @test_throws "D must be symmetric" density_density_restricted_fock(h, V, [1.0 1.0; 0.0 1.0])
     @test_throws "h must be symmetric" density_density_restricted_fock([1.0e6 -1.0; 0.0 1.0e6], V, D)            # not hidden by a large diagonal
-    # A product in single precision is symmetric only within its rounding.
+    # A product in single precision is symmetric only within its rounding. Here numbers of some 1000 Ha cancel, as in the projection of a Fock matrix.
     turn = Float32[cos(0.3) sin(0.3) 0; -sin(0.3) cos(0.3) 0; 0 0 1] * Float32[1 0 0; 0 cos(0.7) sin(0.7); 0 -sin(0.7) cos(0.7)]
-    turned = turn' * (Float32[-0.9 0 0; 0 -0.9004 0; 0 0 -0.9007] * turn)
-    @test turned != turned' && GaussletBases._hc_input("h", turned) ≈ turned
+    large = Float32.(1.0e3 .* (I - turn[:, 1:2] * turn[:, 1:2]') - 0.9 * turn[:, 1:2] * turn[:, 1:2]')
+    turned = turn[:, 1:2]' * (large * turn[:, 1:2])
+    @test 1.0e-6 < abs(turned[1, 2] - turned[2, 1]) && GaussletBases._hc_input("h", turned) ≈ turned
+    @test_throws "must be symmetric" GaussletBases._hc_input("h", triu(turned + [0 1; 1 0]))
+    @test GaussletBases._hc_input("h", [1.0 0.0; 1.0e-17 1.0]) ≈ I
     @test corrected.one_body_hamiltonian != he.one_body_hamiltonian
 end
 
