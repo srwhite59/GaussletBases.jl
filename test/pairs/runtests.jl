@@ -355,6 +355,11 @@ end
     @test abs(sum(error(; corrected = result.correction.interaction))) < 0.1 * abs(sum(error()))
     @test result.kept > 0.99
 
+    # At 4.5 bohr this basis fits badly, and the strength of hydrogen takes V away where the electrons are.
+    far = cartesian_residual_gto_mwg_system((; nuclei..., atom_locations = [(0.0, 0.0, -2.25), (0.0, 0.0, 2.25)]); basis = (; q = 3),
+        supplement = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1))
+    @test_logs (:warn, r"too strong for this basis at this geometry") atomic_pair_correction(far, [lithium, hydrogen])
+
     @test_throws "2 nuclei, but 1 atoms" atomic_pair_correction(system, [lithium])
     @test_throws "the neutral atom has 2" atomic_pair_correction(system, [merge(lithium, (; reference = h_minus, groups = hydrogen.groups)), hydrogen])
     # The orbitals of the neutral atom can be named by themselves.

@@ -20,6 +20,7 @@ These calls now stop:
 These calls now warn:
 - `pair_energies` and `fit_onsite_pair_correction` if the orbitals miss a solution of restricted or unrestricted Hartree–Fock for h and V by 0.01 Ha or more, as when one of them has another order;
 - `atomic_pair_correction` if a reference is the pair energy of another atom in the table, as when those of Li and H⁻ are exchanged;
+- `atomic_pair_correction` if the correction is so strong that `V_ii` became zero where the atoms have 0.02 electrons or more, as for LiH at 4.5 bohr with q = 3;
 - `match_hartree_fock` if the reference does not say for which nuclei it was made;
 - `screened_hartree_correction` if a fitted field gives the reference density a self-repulsion more than 10% from its own;
 - `cartesian_residual_gto_mwg_system` if a nucleus loses all its added Gaussians through `below_cutoff = :drop`;
