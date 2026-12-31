@@ -12,10 +12,9 @@ function _pqs_source_box_route_driver_terminal_products(terminal_basis_realizati
     n = terminal_basis_realization.final_dimension
     K = zeros(Float64, n, n)
     C = CartesianFinalBasisRealization
-    buffers = C._terminal_operator_buffers(terminal_basis_realization)
-    C._assemble_terminal_product_operator!(K, terminal_basis_realization, T[1], S[2], S[3], buffers...)
-    C._assemble_terminal_product_operator!(K, terminal_basis_realization, S[1], T[2], S[3], buffers...)
-    C._assemble_terminal_product_operator!(K, terminal_basis_realization, S[1], S[2], T[3], buffers...)
+    C.assemble_terminal_product_operator!(K, terminal_basis_realization, T[1], S[2], S[3])
+    C.assemble_terminal_product_operator!(K, terminal_basis_realization, S[1], T[2], S[3])
+    C.assemble_terminal_product_operator!(K, terminal_basis_realization, S[1], S[2], T[3])
     return (; kinetic = K)
 end
 

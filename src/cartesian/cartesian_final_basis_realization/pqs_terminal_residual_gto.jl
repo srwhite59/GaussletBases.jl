@@ -732,12 +732,7 @@ function pqs_terminal_residual_gto_augmented_products(basis::CartesianTerminalBa
     pgdg = Tuple(_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
     S = Tuple(axis.overlap for axis in pgdg)
     scratch_GG = zeros(Float64, basis.final_dimension, basis.final_dimension)
-    product_action_buffer = Ref(Matrix{Float64}(undef, 0, 0))
-    product_tile_buffer = Ref(Matrix{Float64}(undef, 0, 0))
-    product_block_buffer = Ref(Matrix{Float64}(undef, 0, 0))
-    product!(ax, ay, az) = _assemble_terminal_product_operator!(
-        scratch_GG, basis, ax, ay, az,
-        product_action_buffer, product_tile_buffer, product_block_buffer)
+    product!(ax, ay, az) = assemble_terminal_product_operator!(scratch_GG, basis, ax, ay, az)
     kinetic_GG = if isnothing(base_kinetic)
         product!(pgdg[1].kinetic, S[2], S[3])
         product!(S[1], pgdg[2].kinetic, S[3])

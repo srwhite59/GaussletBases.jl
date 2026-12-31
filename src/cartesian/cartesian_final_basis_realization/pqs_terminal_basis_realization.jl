@@ -62,21 +62,40 @@ function _buffer_view!(buffer, nrow, ncol)
     end
     return @view matrix[1:nrow, 1:ncol]
 end
-function _support_action(left, right, coefficients, overlaps)
-    result = zeros(Float64, length(left), size(coefficients, 2))
-    scratch = Ref(Matrix{Float64}(undef, 0, 0))
-    return _support_action!(result, left, right, coefficients, overlaps, scratch)
+# The lattice points of `states` as columns along z. Columns with the same z are together: each group has these z, the x and y of its columns, and
+# where each point stands in `states` (one column of the matrix for each x, y).
+function _support_columns(states)
+    points = Dict{NTuple{2,Int},Vector{Int}}()
+    order = NTuple{2,Int}[]
+    for (index, (x, y, _)) in enumerate(states)
+        push!(get!(() -> (push!(order, (x, y)); Int[]), points, (x, y)), index)
+    end
+    groups = Dict{Vector{Int},Vector{NTuple{2,Int}}}()
+    for xy in order
+        push!(get!(Vector{NTuple{2,Int}}, groups, [states[index][3] for index in points[xy]]), xy)
+    end
+    return [(; z, xy, positions = stack(points[column] for column in xy)) for (z, xy) in sort!(collect(groups); by = first)]
 end
-function _support_action!(result, left, right, coefficients, overlaps, scratch)
-    fill!(result, 0.0)
-    maxcols = max(1, _TERMINAL_WORKSPACE_BYTES ÷ (8 * max(length(left), 1)))
-    cross_buffer = _buffer_view!(scratch, length(left), min(length(right), maxcols))
-    for firstcol in 1:maxcols:length(right)
-        cols = firstcol:min(firstcol + maxcols - 1, length(right))
-        ncols = length(cols)
-        cross = @view cross_buffer[:, 1:ncols]
-        _support_cross!(cross, left, @view(right[cols]), overlaps)
-        mul!(result, cross, @view(coefficients[cols, :]), 1.0, 1.0)
+
+# K C for the product K_ij = s(x_i, x_j) s(y_i, y_j) s(z_i, z_j): first the sum over x and y, then the one over z.
+_support_action(left, right, coefficients, overlaps) =
+    _column_action(_support_columns(left), _support_columns(right), length(left), coefficients, overlaps)
+
+function _column_action(left_groups, right_groups, nleft, coefficients, overlaps)
+    sx, sy, sz = overlaps
+    ncols = size(coefficients, 2)
+    result = zeros(Float64, nleft, ncols)
+    for to in right_groups
+        C = reshape(coefficients[vec(transpose(to.positions)), :], length(to.xy), :)
+        for from in left_groups
+            xy = [sx[ix, jx] * sy[iy, jy] for (ix, iy) in from.xy, (jx, jy) in to.xy]
+            partial = reshape(xy * C, length(from.xy), length(to.z), ncols)
+            z = transpose(sz[from.z, to.z])
+            points = vec(transpose(from.positions))
+            for column in 1:ncols
+                result[points, column] .+= vec(partial[:, :, column] * z)
+            end
+        end
     end
     return result
 end
