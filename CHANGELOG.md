@@ -61,6 +61,11 @@ These calls now warn:
 - `bin/export_pyscf_cartesian_gto.py` could leave one of its two files behind if it was interrupted. With the new option `--replace` it replaces the files of an earlier export, but only
   when the new ones are complete. The example programs do so too. Before, they deleted the old files first.
 
+### Faster
+- h and V of a molecule take about a third of the time they took, and `fit_onsite_pair_correction` and `atomic_pair_correction` about two thirds.
+  With two processor cores N₂ took 7 seconds in place of 21 at q = 3 (537 functions), 23 in place of 66 at q = 4 (1,088 functions), and the fit
+  of its correction at q = 3 took 20 in place of 33. The numbers are the same to rounding: 4e-9 Ha or less in h, 1e-11 in V and 1e-9 in the strengths.
+
 ## v0.5.0
 
 ### Fewer public names

@@ -98,8 +98,7 @@ using TOML
         n, m = r.base_dimension, r.candidate_count
         pg = C._r3_validate_pgdg_expansion(b, e)
         Sgg = zeros(n,n)
-        C._assemble_terminal_product_operator!(Sgg, t, map(a->a.overlap,pg)...,
-            C._terminal_operator_buffers(t)...)
+        C.assemble_terminal_product_operator!(Sgg, t, map(a->a.overlap,pg)...)
         raw = C._r3a_qw_blocks(t, b, A, locations, e)
         X, Sa = raw.mixed.overlap, raw.self.overlap
         T = [Matrix{Float64}(I,n,n) r.T_G; zeros(m,n) r.T_A]
@@ -233,8 +232,8 @@ using TOML
         T=[Matrix{Float64}(I,n,n) r.T_G; zeros(size(S_AA,1),n) r.T_A]
         pg=ntuple(k->GB._nested_axis_pgdg(w.parent_axis_bundles,(:x,:y,:z)[k]),3)
         Sgg=zeros(n,n)
-        C._assemble_terminal_product_operator!(Sgg,w.terminal_basis,pg[1].overlap,
-            pg[2].overlap,pg[3].overlap,C._terminal_operator_buffers(w.terminal_basis)...)
+        C.assemble_terminal_product_operator!(Sgg,w.terminal_basis,pg[1].overlap,
+            pg[2].overlap,pg[3].overlap)
         metric=[Sgg X; X' S_AA]
         S=T'*metric*T
         ortho=norm(S-I,Inf)

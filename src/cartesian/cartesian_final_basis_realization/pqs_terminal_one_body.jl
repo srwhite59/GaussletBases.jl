@@ -7,40 +7,6 @@ function _check_terminal_axis_factor(axis, n, name)
     return axis
 end
 
-function _add_terminal_product_block!(
-    destination, left, right, axes, factor, mirror, action_buffer, tile_buffer, block_buffer)
-    ncols = isnothing(right.coefficients) ?
-        length(right.support_states) :
-        size(right.coefficients, 2)
-    action = _buffer_view!(action_buffer, length(left.support_states), ncols)
-    fill!(action, 0.0)
-    maxcols = max(1, _TERMINAL_WORKSPACE_BYTES ÷ (8 * max(length(left.support_states), 1)))
-    tile_buffer_view = _buffer_view!(
-        tile_buffer, length(left.support_states), min(length(right.support_states), maxcols))
-    for firstcol in 1:maxcols:length(right.support_states)
-        cols = firstcol:min(firstcol + maxcols - 1, length(right.support_states))
-        tile = @view tile_buffer_view[:, 1:length(cols)]
-        _support_cross!(tile, left.support_states, @view(right.support_states[cols]), axes)
-        if isnothing(right.coefficients)
-            @view(action[:, cols]) .+= tile
-        else
-            mul!(action, tile, @view(right.coefficients[cols, :]), 1.0, 1.0)
-        end
-    end
-    rows = left.column_range
-    cols = right.column_range
-    if isnothing(left.coefficients)
-        destination[rows, cols] .+= factor .* action
-        mirror && (destination[cols, rows] .+= factor .* transpose(action))
-        return destination
-    end
-    block = _buffer_view!(block_buffer, size(left.coefficients, 2), ncols)
-    mul!(block, transpose(left.coefficients), action)
-    destination[rows, cols] .+= factor .* block
-    mirror && (destination[cols, rows] .+= factor .* transpose(block))
-    return destination
-end
-
 function _terminal_factor_terms(factors)
     factors isa AbstractArray{<:Real,3} && return factors
     isempty(factors) && throw(ArgumentError("terminal Gaussian factor packet is empty"))
@@ -70,57 +36,41 @@ function _check_terminal_factor_terms(terms, nterms, n, name)
     return terms
 end
 
+# action = K C for the coefficients C of `right`, with K_ij = sum over the Gaussians of f(x_i, x_j) f(y_i, y_j) f(z_i, z_j). For columns i and j the sum is a
+# matrix product: one factor holds the products of the parts in x and y, the other the part in z.
 function _fill_terminal_gaussian_sum_action!(
     action, left, right, weighted_fx, factor_terms, tile_buffer)
     _, fy, fz = factor_terms
-    nterms = size(weighted_fx, 1)
+    nterms, nleft = size(weighted_fx, 1), length(left.support_states)
     fill!(action, 0.0)
-    maxcols = max(1, _TERMINAL_WORKSPACE_BYTES ÷ (8 * max(length(left.support_states), 1)))
-    tile_buffer_view = _buffer_view!(
-        tile_buffer, length(left.support_states), min(length(right.support_states), maxcols))
-    for firstcol in 1:maxcols:length(right.support_states)
-        cols = firstcol:min(firstcol + maxcols - 1, length(right.support_states))
-        tile = @view tile_buffer_view[:, 1:length(cols)]
-        @inbounds for (jj, j) in enumerate(cols)
-            jx, jy, jz = right.support_states[j]
-            i = 1
-            while i <= length(left.support_states) - 3
-                ix1, iy1, iz1 = left.support_states[i]
-                ix2, iy2, iz2 = left.support_states[i + 1]
-                ix3, iy3, iz3 = left.support_states[i + 2]
-                ix4, iy4, iz4 = left.support_states[i + 3]
-                value1 = value2 = value3 = value4 = 0.0
-                for term in 1:nterms
-                    value1 += weighted_fx[term, ix1, jx] *
-                        fy[term, iy1, jy] * fz[term, iz1, jz]
-                    value2 += weighted_fx[term, ix2, jx] *
-                        fy[term, iy2, jy] * fz[term, iz2, jz]
-                    value3 += weighted_fx[term, ix3, jx] *
-                        fy[term, iy3, jy] * fz[term, iz3, jz]
-                    value4 += weighted_fx[term, ix4, jx] *
-                        fy[term, iy4, jy] * fz[term, iz4, jz]
+    left_groups = _support_columns(left.support_states)
+    longest = maximum(max(nleft, nterms * length(group.xy)) for group in left_groups)
+    for to in _support_columns(right.support_states)
+        nz = length(to.z)
+        batch = max(1, _TERMINAL_WORKSPACE_BYTES ÷ (8 * longest * nz))
+        for first_column in 1:batch:length(to.xy)
+            columns = first_column:min(first_column + batch - 1, length(to.xy))
+            tile = _buffer_view!(tile_buffer, nleft, nz * length(columns))
+            for from in left_groups
+                xy = Array{Float64}(undef, nterms, length(from.xy), length(columns))
+                @inbounds for (b, column) in enumerate(columns), (a, (ix, iy)) in enumerate(from.xy)
+                    jx, jy = to.xy[column]
+                    @simd for term in 1:nterms
+                        xy[term, a, b] = weighted_fx[term, ix, jx] * fy[term, iy, jy]
+                    end
                 end
-                tile[i, jj] = value1
-                tile[i + 1, jj] = value2
-                tile[i + 2, jj] = value3
-                tile[i + 3, jj] = value4
-                i += 4
-            end
-            while i <= length(left.support_states)
-                ix, iy, iz = left.support_states[i]
-                value = 0.0
-                for term in 1:nterms
-                    value += weighted_fx[term, ix, jx] *
-                        fy[term, iy, jy] * fz[term, iz, jz]
+                z = reshape(fz[:, from.z, to.z], nterms, :)
+                sums = reshape(transpose(z) * reshape(xy, nterms, :), length(from.z), nz, length(from.xy), length(columns))
+                @inbounds for b in eachindex(columns), d in 1:nz, a in eachindex(from.xy), c in eachindex(from.z)
+                    tile[from.positions[c, a], d + (b - 1) * nz] = sums[c, d, a, b]
                 end
-                tile[i, jj] = value
-                i += 1
             end
-        end
-        if isnothing(right.coefficients)
-            @views action[:, cols] .+= tile
-        else
-            mul!(action, tile, @view(right.coefficients[cols, :]), 1.0, 1.0)
+            points = vec(to.positions[:, columns])
+            if isnothing(right.coefficients)
+                action[:, points] .= tile
+            else
+                mul!(action, tile, right.coefficients[points, :], 1.0, 1.0)
+            end
         end
     end
     return action
@@ -164,6 +114,18 @@ function _terminal_operator_buffers(basis::CartesianTerminalBasisRealization)
     return buffer(action), buffer(tile), buffer(block)
 end
 
+function _add_terminal_block!(destination, left, right, action, factor, mirror, block_buffer)
+    rows, cols = left.column_range, right.column_range
+    block = action
+    if !isnothing(left.coefficients)
+        block = _buffer_view!(block_buffer, size(left.coefficients, 2), size(action, 2))
+        mul!(block, transpose(left.coefficients), action)
+    end
+    @views destination[rows, cols] .+= factor .* block
+    mirror && @views destination[cols, rows] .+= factor .* transpose(block)
+    return destination
+end
+
 function _add_terminal_gaussian_sum_block!(
     destination, left, right, weighted_fx, factor_terms, factor, mirror,
     action_buffer, tile_buffer, block_buffer)
@@ -173,18 +135,7 @@ function _add_terminal_gaussian_sum_block!(
     action = _buffer_view!(action_buffer, length(left.support_states), ncols)
     _fill_terminal_gaussian_sum_action!(
         action, left, right, weighted_fx, factor_terms, tile_buffer)
-    rows = left.column_range
-    cols = right.column_range
-    if isnothing(left.coefficients)
-        @views destination[rows, cols] .+= factor .* action
-        mirror && @views destination[cols, rows] .+= factor .* transpose(action)
-        return destination
-    end
-    block = _buffer_view!(block_buffer, size(left.coefficients, 2), ncols)
-    mul!(block, transpose(left.coefficients), action)
-    @views destination[rows, cols] .+= factor .* block
-    mirror && @views destination[cols, rows] .+= factor .* transpose(block)
-    return destination
+    return _add_terminal_block!(destination, left, right, action, factor, mirror, block_buffer)
 end
 
 function _accumulate_terminal_gaussian_sum!(
@@ -253,23 +204,6 @@ function assemble_terminal_product_operator!(
     axis_z;
     scale = 1.0,
 )
-    action_buffer, tile_buffer, block_buffer = _terminal_operator_buffers(basis)
-    return _assemble_terminal_product_operator!(
-        destination, basis, axis_x, axis_y, axis_z,
-        action_buffer, tile_buffer, block_buffer; scale = scale)
-end
-
-function _assemble_terminal_product_operator!(
-    destination,
-    basis::CartesianTerminalBasisRealization,
-    axis_x,
-    axis_y,
-    axis_z,
-    action_buffer,
-    tile_buffer,
-    block_buffer;
-    scale = 1.0,
-)
     size(destination) == (basis.final_dimension, basis.final_dimension) ||
         throw(DimensionMismatch("terminal product destination size is wrong"))
     max_state = (0, 0, 0)
@@ -281,13 +215,15 @@ function _assemble_terminal_product_operator!(
         _check_terminal_axis_factor(axis_y, max_state[2], "y"),
         _check_terminal_axis_factor(axis_z, max_state[3], "z"),
     )
-    factor = Float64(scale)
-    for right in eachindex(basis.blocks), left in 1:right
-        left_block = basis.blocks[left]
-        right_block = basis.blocks[right]
-        _add_terminal_product_block!(
-            destination, left_block, right_block, axes, factor, left != right,
-            action_buffer, tile_buffer, block_buffer)
+    columns = [_support_columns(block.support_states) for block in basis.blocks]
+    block_buffer = Ref(Matrix{Float64}(undef, 0, 0))
+    for (r, right) in enumerate(basis.blocks)
+        nright = length(right.support_states)
+        coefficients = isnothing(right.coefficients) ? Matrix{Float64}(I, nright, nright) : right.coefficients
+        for (l, left) in enumerate(basis.blocks[1:r])
+            action = _column_action(columns[l], columns[r], length(left.support_states), coefficients, axes)
+            _add_terminal_block!(destination, left, right, action, Float64(scale), l != r, block_buffer)
+        end
     end
     return destination
 end
