@@ -212,26 +212,29 @@ end
         x = [0.0, 0.0, 0.6, 0.8, 0.0, 0.0, 0.0]
         y = reverse(x)
         z = [0.0, 0.0, 0.0, -0.8, 0.6, 0.0, 0.0]
-        C = hcat(kron(x, y, y), kron(x, y, z))
+        C = hcat(kron(x, y, y), kron(x, y, z), kron(y, z, x))
         states = [(i, j, k) for i in 1:7 for j in 1:7 for k in 1:7]
         support = findall(row -> !iszero(row), eachrow(C))
         places = hcat([diag(C' * A * C) for A in position_matrices(gausslets)]...)
         m = gausslets.metadata
         metadata = CartesianBasisMetadata3D(:contracted, m.axis_sharing, m.axis_metadata, m.parent_kind,
-            m.parent_axis_counts, n, size(C, 2), nothing, ["a", "b"], places, (;))
+            m.parent_axis_counts, n, size(C, 2), nothing, ["a", "b", "c"], places, (;))
         points = [0.1 -0.3 0.2; -0.5 0.6 0.7; 0.4 0.2 -0.8]
         product_overlap = C' * cross_overlap(gausslets, gausslets)
         mixed_overlap = C' * cross_overlap(gausslets, second)
-        u = normalize(1:size(mixed_overlap, 2))
+        u, v = normalize(1:size(mixed_overlap, 2)), normalize(1:size(C, 2))
         for (indices, rows) in ((nothing, nothing), (support, states[support]))
             contracted = CartesianBasisRepresentation3D(metadata, gausslets.axis_representations, :dense, C,
                 gausslets.parent_labels, gausslets.parent_centers, indices, rows, (;))
             @test cross_overlap(contracted, gausslets) ≈ product_overlap atol = 1.0e-12
             @test cross_overlap(contracted, second) ≈ mixed_overlap atol = 1.0e-12
+            @test cross_overlap(gausslets, contracted) ≈ product_overlap' atol = 1.0e-12
+            @test cross_overlap(second, contracted) ≈ mixed_overlap' atol = 1.0e-12
             @test gto_overlap_matrix(contracted, sets[2]) ≈ C' * projected[2] atol = 1.0e-12
             for materialize_projector in (true, false)
                 result = transfer_orbitals(u, second, contracted; materialize_projector)
                 @test result.coefficients ≈ mixed_overlap * u atol = 1.0e-12
+                @test transfer_orbitals(v, contracted, second; materialize_projector).coefficients ≈ mixed_overlap' * v atol = 1.0e-12
             end
             @test evaluate_basis(contracted, points) ≈ evaluate_basis(gausslets, points) * C atol = 1.0e-12
             @test centers(contracted) ≈ places atol = 1.0e-12
