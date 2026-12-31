@@ -85,40 +85,6 @@ function gaussian_coulomb_pair_matrix(
     return _gaussian_coulomb_pair_matrix_compressed_checked(orbitals, expansion)
 end
 
-function _gaussian_coulomb_pair_matrix_general(
-    orbitals::AbstractVector{<:CartesianGaussianShellOrbitalRepresentation3D};
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
-    max_orbitals = 64,
-)
-    orbital_count = length(orbitals)
-    _validate_gaussian_coulomb_orbital_count(orbital_count, max_orbitals)
-    for orbital in orbitals
-        _validate_gaussian_coulomb_orbital(orbital)
-    end
-    return _gaussian_coulomb_pair_matrix_general_checked(orbitals, expansion)
-end
-
-function _gaussian_coulomb_pair_matrix_general_checked(
-    orbitals::AbstractVector{<:CartesianGaussianShellOrbitalRepresentation3D},
-    expansion::CoulombGaussianExpansion,
-)
-    orbital_count = length(orbitals)
-    pair_count = orbital_count^2
-    pair_terms = Vector{Vector{_GaussianCoulombPairTerm3D}}(undef, pair_count)
-    for p in 1:orbital_count, q in 1:orbital_count
-        pair_terms[gaussian_coulomb_pair_index(p, q, orbital_count)] =
-            _gaussian_coulomb_pair_terms(orbitals[p], orbitals[q])
-    end
-
-    matrix = zeros(Float64, pair_count, pair_count)
-    for column in 1:pair_count, row in 1:column
-        value = _gaussian_coulomb_pair_integral(pair_terms[row], pair_terms[column], expansion)
-        matrix[row, column] = value
-        matrix[column, row] = value
-    end
-    return matrix
-end
-
 function gaussian_coulomb_pair_matrix(
     supplement::CartesianGaussianShellSupplementRepresentation3D;
     expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),

@@ -114,7 +114,6 @@ combinations of parent gausslets, which nothing uses.
   order. In 86 bases with a core spacing up to twice the default the right V was at most 4.8 percent off. A V in which only
   the residual Gaussians stand at another place is often off by less than 10 percent and passes.
 - Rows longer than 100 bohr are refused, because the 45 Gaussians for 1/r die out there while V does not.
-- `atomic_reference_packet_matrix_check` compares J0 of the two fits, but nothing calls it.
 
 ## Atoms with an open shell
 

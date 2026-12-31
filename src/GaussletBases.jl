@@ -47,9 +47,6 @@ export AbstractFunction1D,
        cartesian_collinear_working_basis,
        cartesian_collinear_operators,
        cartesian_residual_gto_mwg_system,
-       CartesianBasisTransferDiagnostics,
-       CartesianBasisProjector3D,
-       CartesianOrbitalTransferResult,
        @timeg,
        timing_enabled,
        timing_live_enabled,
@@ -61,7 +58,6 @@ export AbstractFunction1D,
        timing_report,
        cross_overlap,
        gto_overlap_matrix,
-       gto_occupancy_matrix,
        ExternalGTOOrbitalSpinBlock,
        ExternalGTOOrbitalPacket,
        ExternalGTOOrbitalSpinImport,
@@ -76,59 +72,21 @@ export AbstractFunction1D,
        gaussian_coulomb_pair_index,
        gaussian_coulomb_pair_matrix,
        EGOIDensityDensityCorrectionResult,
-       StationaryFockCorrectionResult,
        HamiltonianCorrectionResult,
-       OrdinaryProjectedHamiltonianCorrectionTarget,
        egoi_target_product_matrix,
        egoi_target_coulomb_matrix,
        egoi_density_density_correction,
        projected_orbital_density,
        density_density_restricted_fock,
-       occupied_virtual_fock_residual,
        stationary_fock_one_body_correction,
        egoi_stationary_hamiltonian_correction,
        ordinary_cartesian_projected_gaussian_target,
-       ordinary_cartesian_egoi_stationary_correction,
-       CartesianGTOSubspaceProjectionResult,
-       RadialYlmSolidHarmonicGTOFit,
-       RadialYlmCartesianGTOAdapter,
-       RadialYlmCartesianProjectionResult,
        fit_radial_ylm_to_solid_harmonic_gto,
-       evaluate_radial_ylm_gto_fit,
        radial_ylm_fit_cartesian_gto_adapter,
        project_radial_ylm_gto_adapter_to_cartesian,
-       project_cartesian_gto_to_supplement_subspace,
-       BasisBox1D,
-       BasisPartition1D,
-       HierarchicalBasisBox1D,
-       HierarchicalBasisPartition1D,
-       LeafLocalPGDG1D,
-       LeafGaussianSpec1D,
-       GlobalMappedPrimitiveLayer1D,
-       LeafBoxContraction1D,
-       LeafBoxContractionLayer1D,
        UniformBasisSpec,
        MappedUniformBasisSpec,
-       LegacyAtomicGaussianShell,
-       LegacyAtomicGaussianSupplement,
-       LegacyBondAlignedDiatomicGaussianSupplement,
        LegacyBondAlignedHeteronuclearGaussianSupplement,
-       LegacySGaussianData,
-       BondAlignedDiatomicQWBasis3D,
-       BondAlignedHomonuclearChainQWBasis3D,
-       AxisAlignedHomonuclearSquareLatticeQWBasis3D,
-       BondAlignedDiatomicGeometryPoint3D,
-       BondAlignedDiatomicGeometryNucleus3D,
-       BondAlignedDiatomicGeometryBox3D,
-       BondAlignedDiatomicGeometryPayload3D,
-       BondAlignedDiatomicGeometryPlaneSlice3D,
-       MappedOrdinaryOneBody1D,
-       CartesianProductOrbital3D,
-       OrdinaryCartesianOrbital3D,
-       QiuWhiteHybridOrbital3D,
-       QWRGResidualSpaceDiagnostics,
-       OrdinaryCartesianOperators3D,
-       QiuWhiteResidualGaussianOperators,
        HalfLineBasisSpec,
        RadialBasisSpec,
        RadialBoundaryPrototype,
@@ -141,15 +99,9 @@ export AbstractFunction1D,
        Gausslet,
        UniformBasis,
        MappedUniformBasis,
-       MappedPGDGPrototype1D,
-       MappedPGDGLocalized1D,
        HalfLineBasis,
        RadialBasis,
-       MappedGausslet,
-       BoundaryGausslet,
        RadialGausslet,
-       StencilTerm,
-       FunctionStencil,
        value,
        direct_value,
        derivative,
@@ -165,34 +117,13 @@ export AbstractFunction1D,
        build_paper_parity_radial_basis,
        basis_metadata,
        basis_representation,
-       basis_partition,
-       hierarchical_partition,
-       build_leaf_pgdg,
-       augment_leaf_pgdg,
-       build_global_mapped_primitive_layer,
-       contract_leaf_boxes,
-       refine_partition,
-        primitive_set,
-        boxes,
-        leaf_boxes,
-        leaf_contractions,
-        leaf_primitive_indices,
-        primitive_origins,
-        primitive_leaf_boxes,
-        box_indices,
-        box_level,
-        box_parent,
-       box_children,
-       box_block,
-       box_coupling,
+       primitive_set,
        basis_spec,
        family,
        mapping,
        centers,
        reference_centers,
        integral_weights,
-       contract_primitive_vector,
-       contract_primitive_diagonal,
        contract_primitive_matrix,
        CoulombGaussianExpansion,
        coulomb_gaussian_expansion,
@@ -202,63 +133,40 @@ export AbstractFunction1D,
        sliced_h1_bandwidth,
        sliced_vee,
        sliced_row!,
-       mapped_pgdg_prototype,
-       mapped_pgdg_localized,
        legacy_atomic_gaussian_supplement,
        legacy_bond_aligned_diatomic_gaussian_supplement,
        legacy_bond_aligned_heteronuclear_gaussian_supplement,
        legacy_s_gaussian_data,
        bond_aligned_homonuclear_qw_basis,
-       bond_aligned_homonuclear_chain_qw_basis,
-       axis_aligned_homonuclear_square_lattice_qw_basis,
-       bond_aligned_heteronuclear_qw_basis,
        bond_aligned_diatomic_nested_fixed_source,
        bond_aligned_diatomic_nested_fixed_block,
        bond_aligned_diatomic_nested_geometry_diagnostics,
-       bond_aligned_homonuclear_chain_geometry_diagnostics,
-       axis_aligned_homonuclear_square_lattice_geometry_diagnostics,
-       build_one_center_atomic_full_parent_shell_sequence,
        one_center_atomic_full_parent_fixed_block,
-       build_one_center_atomic_legacy_profile_shell_sequence,
        one_center_atomic_legacy_profile_fixed_block,
-       TimedNestedFixedBlockBuild,
-       OneCenterAtomicNestedLayerStructure,
-       OneCenterAtomicNestedStructureDiagnostics,
        one_center_atomic_nested_structure_diagnostics,
        one_center_atomic_nested_structure_report,
        bond_aligned_diatomic_geometry_payload,
        bond_aligned_diatomic_source_geometry_payload,
-       bond_aligned_diatomic_plane_slice,
        SpherePointSetProvenance,
        SpherePointSet,
-       CuratedSpherePointSet,
        CubatureSpherePointSet, cubature_sphere_point_set_names, cubature_sphere_point_set,
        coiflet_angular_profile,
        ShellLocalInjectedAngularBasis,
-       ShellLocalAngularProfileKey,
        ShellLocalAngularProfile,
-       ShellLocalAngularProfileOverlap,
        AtomicFixedRadialAngularSequenceLevel,
        AtomicFixedRadialAngularSequenceOverlapSidecar,
        AtomicFixedRadialAngularSequence,
        AtomicShellLocalInjectedAngularAssembly,
        AtomicInjectedAngularOneBodyBenchmark,
        AtomicInjectedAngularCartesianMomentBundle,
-       AtomicInjectedAngularHFStyleBenchmark,
        AtomicInjectedAngularHFDMRGHFAdapter,
-       AtomicInjectedAngularSmallEDBenchmark,
-       fibonacci_sphere_point_set,
-       optimize_sphere_point_set,
        sphere_point_set,
        sphere_point_set_orders,
-       curated_sphere_point_set,
-       curated_sphere_point_set_orders,
        shell_local_angular_profile,
        adjacent_shell_local_angular_profile_overlap,
        build_atomic_fixed_radial_angular_sequence,
        atomic_fixed_radial_angular_level_dense_payload,
        atomic_fixed_radial_angular_overlap_sidecar_payload,
-       atomic_fixed_radial_legacy_dmrgatom_payload,
        build_shell_local_injected_angular_basis,
        assign_atomic_angular_shell_orders,
        build_atomic_shell_local_angular_assembly,
@@ -267,40 +175,24 @@ export AbstractFunction1D,
        build_atomic_injected_angular_hf_style_benchmark,
        build_atomic_injected_angular_hfdmrg_payload,
        build_atomic_injected_angular_hfdmrg_hf_adapter,
-       build_atomic_injected_angular_hfdmrg_hf_seeds,
        build_atomic_injected_angular_small_ed_benchmark,
        shell_local_injected_angular_diagnostics,
-       atomic_shell_local_angular_diagnostics,
        atomic_injected_angular_one_body_diagnostics,
-       atomic_injected_angular_hf_style_diagnostics,
        atomic_injected_angular_hfdmrg_hf_adapter_diagnostics,
        atomic_injected_angular_small_ed_diagnostics,
        run_atomic_injected_angular_hfdmrg_hf,
        mapped_ordinary_one_body_operators,
        mapped_cartesian_hydrogen_energy,
-       ordinary_sho_hamiltonian,
-       ordinary_sho_spectrum,
-       ordinary_cartesian_product_operators,
        ordinary_cartesian_qiu_white_operators,
-       HydrogenicCoreProjectorCorrectionSpec,
        HydrogenicCoreBranchCorrectionSpec,
-       OrdinaryCartesianCorrectionResult,
-       OrdinaryCartesianBranchCorrectionResult,
-       apply_ordinary_cartesian_corrections,
        ordinary_cartesian_corrected_branch,
        assembled_one_body_hamiltonian,
-       nested_cartesian_operators,
-       diagnose_qwrg_residual_space,
-       ordinary_cartesian_vee_expectation,
-       angular_benchmark_exact_hamv6_payload,
        atomic_hamv6_payload,
        atomic_ida_density_interaction_matrix,
        fullida_dense_payload,
        sliced_ham_payload,
-       write_angular_benchmark_exact_hamv6_jld2,
        write_atomic_fixed_radial_angular_level_jld2,
        write_atomic_fixed_radial_angular_overlap_sidecar_jld2,
-       write_atomic_fixed_radial_legacy_dmrgatom_jld2,
        write_atomic_hamv6_jld2,
        write_cartesian_ida_hamiltonian,
        write_fullida_dense_jld2,
@@ -463,7 +355,7 @@ function integral_weight end
 """
     stencil(f)
 
-The function f as a sum of simple functions, a `FunctionStencil`.
+The function f as a sum of simple functions. Use [`terms`](@ref) to inspect each term.
 """
 function stencil end
 function stencil_matrix end
@@ -479,109 +371,9 @@ function basis_metadata end
 function basis_representation end
 function cross_overlap end
 function gto_overlap_matrix end
-function gto_occupancy_matrix end
 function basis_projector end
 function transfer_orbitals end
-function basis_partition end
-function hierarchical_partition end
-function build_leaf_pgdg end
-function augment_leaf_pgdg end
-function build_global_mapped_primitive_layer end
-function contract_leaf_boxes end
-function refine_partition end
 function primitive_set end
-
-"""
-    boxes(partition)
-
-Return stored box records in partition order; treat the vector and records as read-only.
-"""
-function boxes end
-
-"""
-    leaf_boxes(hierarchy)
-
-Select hierarchy nodes with no children, preserving stored order. Treat the
-returned records and their contained vectors as read-only.
-"""
-function leaf_boxes end
-
-"""
-    leaf_contractions(layer)
-
-Return stored `LeafBoxContraction1D` records in order; treat them as read-only.
-"""
-function leaf_contractions end
-
-"""
-    leaf_primitive_indices(generator, leaf_box_index)
-
-Return the global primitive-index range owned by the selected leaf box.
-"""
-function leaf_primitive_indices end
-
-"""
-    primitive_origins(generator)
-
-Return the stored primitive-aligned provenance labels. Treat the returned
-vector as read-only.
-"""
-function primitive_origins end
-
-"""
-    primitive_leaf_boxes(generator)
-
-Return the stored primitive-aligned leaf-box provenance. Treat the returned
-vector as read-only.
-"""
-function primitive_leaf_boxes end
-
-"""
-    box_indices(partition, box_index)
-
-Return the selected box's stored basis-index vector; treat it as read-only.
-"""
-function box_indices end
-
-"""
-    box_level(hierarchy, box_index)
-
-Return the selected hierarchy node's level.
-"""
-function box_level end
-
-"""
-    box_parent(hierarchy, box_index)
-
-Return the parent identifier, or `nothing` when the selected node is a root.
-"""
-function box_parent end
-
-"""
-    box_children(hierarchy, box_index)
-
-Return the selected node's stored child identifiers. Treat the returned vector
-as read-only.
-"""
-function box_children end
-
-"""
-    box_block(matrix, partition, box_index)
-    box_block(representation, partition, operator_name, box_index)
-
-Materialize a fresh `Matrix{Float64}` copy of one diagonal box block. A
-`BasisRepresentation1D` call selects the named operator.
-"""
-function box_block end
-
-"""
-    box_coupling(matrix, partition, box_i, box_j)
-    box_coupling(representation, partition, operator_name, box_i, box_j)
-
-Materialize a fresh `Matrix{Float64}` copy of the rectangular block between
-two boxes. A `BasisRepresentation1D` call selects the named operator.
-"""
-function box_coupling end
 
 """
     basis_spec(object)
@@ -624,8 +416,6 @@ function reference_centers end
 The integral `w_i` of each function of a basis. V is divided by them. They are not the weights of a grid.
 """
 function integral_weights end
-function contract_primitive_vector end
-function contract_primitive_diagonal end
 function contract_primitive_matrix end
 function coulomb_gaussian_expansion end
 function mapped_pgdg_prototype end
@@ -634,14 +424,25 @@ function hybrid_mapped_ordinary_basis end
 function bond_aligned_diatomic_nested_fixed_source end
 function bond_aligned_diatomic_nested_fixed_block end
 function bond_aligned_diatomic_nested_geometry_diagnostics end
-function bond_aligned_homonuclear_chain_geometry_diagnostics end
-function axis_aligned_homonuclear_square_lattice_qw_basis end
-function axis_aligned_homonuclear_square_lattice_geometry_diagnostics end
 function build_one_center_atomic_full_parent_shell_sequence end
 function one_center_atomic_full_parent_fixed_block end
-function build_one_center_atomic_legacy_profile_shell_sequence end
 function one_center_atomic_legacy_profile_fixed_block end
+"""
+    one_center_atomic_nested_structure_diagnostics(basis; nside)
+    one_center_atomic_nested_structure_diagnostics(fixed_block; nside)
+
+Counts the functions of a nested basis for one atom: those on the faces, edges and corners of each shell, and all together, beside the numbers that `nside`
+gives for complete shells. The core is a cube with `core_side_count` functions along each side. `basis` is the stretched row of functions, and `fixed_block` the result of
+[`one_center_atomic_full_parent_fixed_block`](@ref) or [`one_center_atomic_legacy_profile_fixed_block`](@ref).
+[`one_center_atomic_nested_structure_report`](@ref) returns the result as text.
+"""
 function one_center_atomic_nested_structure_diagnostics end
+"""
+    one_center_atomic_nested_structure_report(diagnostics)
+
+The result of [`one_center_atomic_nested_structure_diagnostics`](@ref) as text, one item per line: the counts, whether they
+are as expected, and the outer and inner box of points of each shell.
+"""
 function one_center_atomic_nested_structure_report end
 """
     bond_aligned_diatomic_geometry_payload(object...)
@@ -663,29 +464,20 @@ or stable serialization format.
 """
 function bond_aligned_diatomic_geometry_payload end
 function bond_aligned_diatomic_source_geometry_payload end
-function bond_aligned_diatomic_plane_slice end
 function _qwrg_bond_aligned_axis_bundles end
 function mapped_ordinary_one_body_operators end
 function mapped_cartesian_hydrogen_energy end
-function ordinary_sho_hamiltonian end
-function ordinary_sho_spectrum end
-function ordinary_cartesian_product_operators end
 function ordinary_cartesian_qiu_white_operators end
-function apply_ordinary_cartesian_corrections end
 function ordinary_cartesian_corrected_branch end
 function assembled_one_body_hamiltonian end
-function diagnose_qwrg_residual_space end
 function ordinary_cartesian_1s2_check end
 function ordinary_cartesian_vee_expectation end
-function nested_cartesian_operators end
-function angular_benchmark_exact_hamv6_payload end
 function build_atomic_fixed_radial_angular_sequence end
 function atomic_fixed_radial_angular_level_dense_payload end
 function atomic_fixed_radial_angular_overlap_sidecar_payload end
 function build_atomic_injected_angular_cartesian_moments end
 function fullida_dense_payload end
 function sliced_ham_payload end
-function write_angular_benchmark_exact_hamv6_jld2 end
 function write_atomic_fixed_radial_angular_level_jld2 end
 function write_atomic_fixed_radial_angular_overlap_sidecar_jld2 end
 function write_fullida_dense_jld2 end
@@ -697,16 +489,12 @@ function egoi_target_coulomb_matrix end
 function egoi_density_density_correction end
 function projected_orbital_density end
 function density_density_restricted_fock end
-function occupied_virtual_fock_residual end
 function stationary_fock_one_body_correction end
 function egoi_stationary_hamiltonian_correction end
 function ordinary_cartesian_projected_gaussian_target end
-function ordinary_cartesian_egoi_stationary_correction end
 function fit_radial_ylm_to_solid_harmonic_gto end
-function evaluate_radial_ylm_gto_fit end
 function radial_ylm_fit_cartesian_gto_adapter end
 function project_radial_ylm_gto_adapter_to_cartesian end
-function project_cartesian_gto_to_supplement_subspace end
 function radial_quadrature end
 function quadrature_points end
 function quadrature_weights end
@@ -728,8 +516,9 @@ function channel_overlap end
 """
     orbitals(operators)
 
-The functions of an atom in the order of its matrices, each an [`AtomicOrbital`](@ref): first all radial functions with the first harmonic,
-then all with the second, and so on. Do not change the list.
+The functions of a basis in the order of its matrices. For an atom each is an [`AtomicOrbital`](@ref): first all radial functions with the first
+harmonic, then all with the second, and so on. For the operators of [`ordinary_cartesian_qiu_white_operators`](@ref) each has a `kind`, a
+`label` and a center `x`, `y`, `z`. Do not change the list.
 """
 function orbitals end
 
@@ -820,7 +609,8 @@ function multipole end
 """
     coefficients(object)
 
-The stored coefficients of a sum of functions, in the order of `primitives(object)`.
+The stored coefficients of a sum of functions. For a function of a basis they are in the order of `primitives(object)`, and for the result
+of [`fit_radial_ylm_to_solid_harmonic_gto`](@ref) in the order of its `exponents`, with a column for each orbital.
 """
 function coefficients end
 function primitives end
@@ -828,7 +618,7 @@ function primitives end
 """
     terms(stencil)
 
-The parts of a sum of functions, each a `StencilTerm` with a coefficient and a simple function.
+The terms of the sum. Each has a `coefficient` and a simple function, `primitive`.
 """
 function terms end
 
@@ -903,7 +693,6 @@ using .TimeG: @timeg,
              reset_timing_report!,
              current_timing_report,
              timing_report
-include("foundation/internal/wavelet_filters.jl")
 include("foundation/families.jl")
 include("foundation/bases.jl")
 include("foundation/quadrature.jl")
@@ -915,7 +704,6 @@ include("ordinary/ordinary_pgdg_refinement_masks.jl")
 include("ordinary/ordinary_hybrid.jl")
 include("ordinary/legacy_basis_adapter.jl")
 include("ordinary/ordinary_mapped_backends.jl")
-include("ordinary/ordinary_sho.jl")
 include("ordinary/ordinary_pair_factors.jl")
 include("cartesian/cartesian_nested_faces.jl")
 include("cartesian/cartesian_nested_owned_units.jl")
@@ -932,7 +720,6 @@ include("cartesian/cartesian_shellification/CartesianShellification.jl")
 include("cartesian/cartesian_terminal_lowering/CartesianTerminalLowering.jl")
 include("cartesian/cartesian_retained_units/CartesianRetainedUnits.jl")
 include("cartesian/cartesian_retained_unit_transform_contracts/CartesianRetainedUnitTransformContracts.jl")
-include("cartesian/cartesian_nested_experimental_geometries.jl")
 include("cartesian/cartesian_gaussian_axis_integrals.jl")
 include("cartesian/cartesian_ida_hamiltonian.jl")
 include("ordinary/ordinary_qw_types_and_bases.jl")
@@ -970,10 +757,6 @@ include("cartesian/cartesian_functions.jl")
 include("cartesian/gaussian_coulomb_reference.jl")
 include("cartesian/hamiltonian_corrections.jl")
 include("cartesian/bond_aligned_diatomic_geometry.jl")
-include("foundation/partitions.jl")
-include("foundation/hierarchical_partitions.jl")
-include("foundation/leaf_pgdg.jl")
-include("foundation/global_leaf_contraction.jl")
 include("foundation/diagnostics.jl")
 include("radial/radial_boundary_prototypes.jl")
 include("radial/operators.jl")

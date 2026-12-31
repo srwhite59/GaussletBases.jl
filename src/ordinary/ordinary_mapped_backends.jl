@@ -644,15 +644,11 @@ function _mapped_cartesian_hydrogen_energy(
 end
 
 """
-    mapped_cartesian_hydrogen_energy(
-        basis::MappedUniformBasis;
-        expansion = coulomb_gaussian_expansion(),
-        Z = 1.0,
-        backend = :pgdg_experimental,
-    )
+    mapped_cartesian_hydrogen_energy(basis; expansion = coulomb_gaussian_expansion(), Z = 1.0, backend = :pgdg_experimental)
+    mapped_cartesian_hydrogen_energy(operators, expansion; Z = 1.0)
 
-Build the current mapped Cartesian hydrogen one-body Hamiltonian with the
-chosen backend and return its ground-state energy.
+The lowest energy of one electron at a nucleus of charge `Z`, in hartree. The basis is the product of one stretched row of functions along x, y and
+z. `operators` are the integrals of the row from [`mapped_ordinary_one_body_operators`](@ref), made with the exponents of `expansion`.
 """
 function mapped_cartesian_hydrogen_energy(
     basis::MappedUniformBasis;

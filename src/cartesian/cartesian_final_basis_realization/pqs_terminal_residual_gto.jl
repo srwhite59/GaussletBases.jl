@@ -9,8 +9,7 @@ function _r3_validate_pgdg_expansion(bundles, expansion)
     expansion isa getfield(_GB_PARENT, :CoulombGaussianExpansion) ||
         throw(ArgumentError("expansion must be a sum for 1/r from coulomb_gaussian_expansion"))
     pgdg = Tuple(_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
-    all(axis -> axis.exponents == expansion.exponents, pgdg) ||
-        throw(ArgumentError("expansion is not the sum for 1/r that the basis was made with. Use the same one in both calls"))
+    _check_pgdg_expansion(pgdg, expansion)
     return pgdg
 end
 function _r3_validate_residual_contract(

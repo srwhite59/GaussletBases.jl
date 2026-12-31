@@ -13,9 +13,6 @@ construction](cartesian_ida_overview.md). The steps are numbered because comment
    - two equivalent transverse axes
    - one shared mapped Cartesian parent box before any split
 
-   This page does not define the final policy for arbitrary molecules, and it
-   does not replace the separate chain or lattice policies.
-
 2. Start from one shared working box and peel outer shells first.
    The source builder still uses the established rectangular-shell language on
    the parent mapped grid:
@@ -273,23 +270,8 @@ Qualitatively, the landed real path gives:
 That is close to the sandbox trend, but the real code path is the one that
 should be documented.
 
-## Current Recommendation and Support Boundary
+## Where this applies
 
-The landed support boundary is:
-
-- the updated source geometry policy is active on the real bond-aligned
-  homonuclear diatomic nested source path
-- the same helper machinery now also affects some diatomic split diagnostics
-  shared with heteronuclear fixtures
-- this page does not claim that chain, lattice, or arbitrary molecular routes
-  already use the same full policy
-
-So the current public recommendation is:
-
-- use this page as the algorithm reference for the bond-aligned homonuclear
-  diatomic source builder
-- treat heteronuclear, chain, and broader molecular routes as separate support
-  boundaries unless their pages are updated explicitly
-
-This keeps the documentation aligned with the landed code rather than
-overclaiming unlanded generalizations.
+This is the geometry of the older nested basis for two like atoms.
+For two unlike atoms use `cartesian_base_hamiltonian`. For chains see
+[the construction along a line](../manual/molecules.md).

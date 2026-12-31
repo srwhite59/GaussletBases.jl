@@ -6,7 +6,6 @@ How to bring orbitals into a gausslet basis. From one Cartesian basis to another
 
 ```@docs
 gto_overlap_matrix
-gto_occupancy_matrix
 cross_overlap
 ```
 
@@ -38,9 +37,6 @@ These functions work only for the [older bases](older.md). For the results of `c
 ```@docs
 basis_projector
 transfer_orbitals
-CartesianBasisProjector3D
-CartesianBasisTransferDiagnostics
-CartesianOrbitalTransferResult
 CartesianBasisRepresentation3D
 CartesianBasisMetadata3D
 ```
@@ -51,12 +47,6 @@ An atomic orbital in radial functions is fitted by Gaussians. These can then be 
 
 ```@docs
 fit_radial_ylm_to_solid_harmonic_gto
-evaluate_radial_ylm_gto_fit
 radial_ylm_fit_cartesian_gto_adapter
 project_radial_ylm_gto_adapter_to_cartesian
-project_cartesian_gto_to_supplement_subspace
-RadialYlmSolidHarmonicGTOFit
-RadialYlmCartesianGTOAdapter
-RadialYlmCartesianProjectionResult
-CartesianGTOSubspaceProjectionResult
 ```

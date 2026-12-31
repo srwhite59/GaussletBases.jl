@@ -101,14 +101,11 @@ function _pqs_source_cpb(unit::CartesianRetainedUnits.RetainedUnitRecord)
     return source_cpb
 end
 
-function _raw_product_source_unavailable_metadata(status::Symbol, blocker::Symbol)
+function _raw_product_source_unavailable_metadata(status::Symbol)
     return (;
         raw_product_source_plan = nothing,
-        raw_product_source_summary =
-            CartesianRawProductSources.unavailable_summary(status, blocker),
         raw_product_source_plan_status = status,
         raw_product_source_retained_rule = nothing,
-        raw_product_source_retained_rule_summary = nothing,
     )
 end
 
@@ -118,13 +115,11 @@ function _raw_product_source_contract_metadata(unit::CartesianRetainedUnits.Reta
     dims = _pqs_source_mode_dims(unit)
     isnothing(dims) && return _raw_product_source_unavailable_metadata(
         :blocked_missing_source_mode_dims,
-        :missing_pqs_source_mode_dims,
     )
 
     source_cpb = _pqs_source_cpb(unit)
     isnothing(source_cpb) && return _raw_product_source_unavailable_metadata(
         :blocked_missing_pqs_source_cpb,
-        :missing_single_filled_pqs_source_cpb,
     )
 
     raw_plan = CartesianRawProductSources.raw_product_box_plan(
@@ -137,16 +132,12 @@ function _raw_product_source_contract_metadata(unit::CartesianRetainedUnits.Reta
             source_contract_key = unit.source_contract_key,
         ),
     )
-    raw_summary = CartesianRawProductSources.summary(raw_plan)
     retained_rule =
         CartesianRawProductSources.pqs_boundary_product_mode_retained_rule(raw_plan)
-    retained_rule_summary = CartesianRawProductSources.summary(retained_rule)
     return (;
         raw_product_source_plan = raw_plan,
-        raw_product_source_summary = raw_summary,
-        raw_product_source_plan_status = raw_summary.status,
+        raw_product_source_plan_status = :available_raw_product_box_plan,
         raw_product_source_retained_rule = retained_rule,
-        raw_product_source_retained_rule_summary = retained_rule_summary,
     )
 end
 

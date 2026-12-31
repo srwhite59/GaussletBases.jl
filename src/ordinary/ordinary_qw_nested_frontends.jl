@@ -373,8 +373,6 @@ function _nested_source_shared_shell_dimensions end
 
 function _nested_source_shared_shell_provenance end
 
-_nested_source_fixed_dimension(source) = _nested_glass_box_fixed_dimension(source)
-
 _nested_glass_box_contract_audit(source) = _nested_source_contract_audit(source)
 
 _nested_glass_box_layer_dimensions(source) = _nested_source_shared_shell_dimensions(source)
@@ -629,7 +627,7 @@ end
 
 """
     bond_aligned_diatomic_nested_geometry_diagnostics(source)
-    bond_aligned_diatomic_nested_geometry_diagnostics(basis::BondAlignedDiatomicQWBasis3D; kwargs...)
+    bond_aligned_diatomic_nested_geometry_diagnostics(basis; kwargs...)
 
 Inspect route-specific nested-diatomic geometry, child/shared-shell retention,
 shell counts and dimensions, actual shared-shell provenance, fixed dimension,

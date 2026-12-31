@@ -17,17 +17,12 @@ module CartesianRetainedUnitTransformContracts
 using ..CartesianRetainedUnits
 using ..CartesianRawProductSources
 
-const CRU = CartesianRetainedUnits
-const CRPS = CartesianRawProductSources
-
 export RetainedUnitTransformContractPolicy,
        MetadataOnlyRetainedUnitTransformContracts,
        RetainedUnitTransformContract,
        RetainedUnitTransformContractPlan,
        retained_unit_transform_contract_plan,
-       transform_contracts,
-       unavailable_summary,
-       summary
+       transform_contracts
 
 # File organization:
 #

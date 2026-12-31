@@ -6,13 +6,6 @@ function _pqs_source_box_route_driver_centered_factor_terms(pgdg, expansion, cen
     return ops.gaussian_factors
 end
 
-function _pqs_source_box_route_driver_validate_pgdg_expansion(pgdg, expansion)
-    length(pgdg) == 3 || throw(DimensionMismatch("PQS IDA requires three PGDG axes"))
-    all(axis -> axis.exponents == expansion.exponents, pgdg) ||
-        throw(ArgumentError("expansion is not the sum for 1/r that the basis was made with. Use the same one in both calls"))
-    return nothing
-end
-
 function _pqs_source_box_route_driver_terminal_products(terminal_basis_realization, pgdg)
     S = Tuple(axis.overlap for axis in pgdg)
     T = Tuple(axis.kinetic for axis in pgdg)
@@ -27,7 +20,7 @@ function _pqs_source_box_route_driver_terminal_products(terminal_basis_realizati
 end
 
 function _pqs_source_box_route_driver_terminal_unit_nuclear(terminal_basis_realization, expansion, pgdg, atom_locations::Vector{NTuple{3,Float64}})
-    _pqs_source_box_route_driver_validate_pgdg_expansion(pgdg, expansion)
+    _check_pgdg_expansion(pgdg, expansion)
     n = terminal_basis_realization.final_dimension
     C = CartesianFinalBasisRealization
     U = Matrix{Float64}[]
@@ -45,7 +38,7 @@ function _pqs_source_box_route_driver_terminal_unit_nuclear(terminal_basis_reali
 end
 
 function _pqs_source_box_route_driver_terminal_vee(terminal_basis_realization, expansion, pgdg)
-    _pqs_source_box_route_driver_validate_pgdg_expansion(pgdg, expansion)
+    _check_pgdg_expansion(pgdg, expansion)
     V = zeros(Float64, terminal_basis_realization.final_dimension,
         terminal_basis_realization.final_dimension)
     CartesianFinalBasisRealization.assemble_terminal_ida_interaction!(
@@ -58,7 +51,7 @@ end
 
 function _collinear_complete_operators(terminal, bundles, z, Z, expansion)
     pgdg = ntuple(a -> _nested_axis_pgdg(bundles, (:x, :y, :z)[a]), 3)
-    _pqs_source_box_route_driver_validate_pgdg_expansion(pgdg, expansion)
+    _check_pgdg_expansion(pgdg, expansion)
     one_body = @timeg "collinear.kinetic" _pqs_source_box_route_driver_terminal_products(terminal, pgdg).kinetic
     C = CartesianFinalBasisRealization
     buffers = C._terminal_operator_buffers(terminal)
@@ -83,7 +76,7 @@ end
 
 function _h4_terminal_operators(terminal, bundles, nuclear_axes, locations, expansion)
     pgdg = ntuple(a -> _nested_axis_pgdg(bundles, (:x, :y, :z)[a]), 3)
-    _pqs_source_box_route_driver_validate_pgdg_expansion(pgdg, expansion)
+    _check_pgdg_expansion(pgdg, expansion)
     one_body = @timeg "rectangle.kinetic" _pqs_source_box_route_driver_terminal_products(terminal, pgdg).kinetic
     C = CartesianFinalBasisRealization
     # Each x center occurs with each y center, so the two sums factor term by term.

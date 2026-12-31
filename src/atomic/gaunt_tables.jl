@@ -50,17 +50,12 @@ end
 gaunt_hasblock(table::GauntTable, L::Int, l1::Int, l2::Int) = !isempty(gaunt_block(table, L, l1, l2))
 gaunt_nnz(table::GauntTable) = sum(gaunt_nnz(table, L) for L in 0:table.Lmax)
 gaunt_nnz(table::GauntTable, L::Int) = sum(length, table.blocks[L + 1])
-gaunt_nnz(table::GauntTable, L::Int, l1::Int, l2::Int) = length(gaunt_block(table, L, l1, l2))
 
 function gaunt_each_block(table::GauntTable, L::Int)
     blocks = table.blocks[L + 1]
     return ((l1 - 1, l2 - 1, blocks[l1, l2])
         for l1 in axes(blocks, 1), l2 in axes(blocks, 2)
         if !isempty(blocks[l1, l2]))
-end
-
-function gaunt_each_nonzero(table::GauntTable, L::Int, l1::Int, l2::Int)
-    return ((entry.m1, entry.M, entry.m2, entry.val) for entry in gaunt_block(table, L, l1, l2))
 end
 
 function gaunt_value(
@@ -78,14 +73,6 @@ function gaunt_value(
         end
     end
     return zero(T)
-end
-
-function gaunt_allowed_triples(lmax::Int; Lmax::Int = 2 * lmax)
-    triples = NTuple{3,Int}[]
-    for L in 0:Lmax, l1 in 0:lmax, l2 in 0:lmax
-        gaunt_legal_triple(l1, l2, L) && push!(triples, (l1, l2, L))
-    end
-    return triples
 end
 
 function _factorial_table(nmax::Int)
@@ -282,4 +269,3 @@ function build_gaunt_table(
     end
     return GauntTable{T}(lmax, Lmax, blocks)
 end
-

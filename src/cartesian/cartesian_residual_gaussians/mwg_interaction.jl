@@ -37,9 +37,8 @@ function _mwg_axis_pairs(bundles, expansion, residual_centers, residual_widths)
         throw(ArgumentError("residual MWG requires a producer-owned Coulomb expansion"))
     for axis in 1:3
         pgdg = bundle(axis).pgdg_intermediate
-        length(pgdg.exponents) == length(expansion) &&
-            pgdg.exponents == expansion.exponents ||
-            throw(ArgumentError("residual MWG PGDG Coulomb exponent sequence mismatch"))
+        _check_coulomb_exponents(pgdg.exponents, expansion,
+            "residual MWG PGDG Coulomb exponent sequence mismatch"; check_count = true)
     end
     effective = getfield(_RG_PARENT, :_qwrg_effective_gaussians)(residual_centers, residual_widths)
     split = ntuple(axis -> getfield(_RG_PARENT, :_qwrg_split_block_matrices)(

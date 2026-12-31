@@ -54,6 +54,10 @@ atomic_pair_energies
 A few orbitals are chosen, for example those of the core. V is changed so that their products get the exact repulsion. This is called EGOI, for exact Gaussian
 orbital integrals. Then h is changed so that the chosen orbitals stay the Hartree–Fock solution. The functions must be orthonormal.
 
+For an older Qiu–White basis, `ordinary_cartesian_projected_gaussian_target` gives
+`projected_orbitals`, `exact_target` and `occupations`. Pass them after h and V to
+`egoi_stationary_hamiltonian_correction`. Check first that the basis is orthonormal.
+
 **Look at the size of the change.** If it is large, or if large terms cancel, the result is not reliable, even when the chosen orbitals are right.
 
 ```@docs
@@ -64,11 +68,7 @@ EGOIDensityDensityCorrectionResult
 egoi_target_product_matrix
 egoi_target_coulomb_matrix
 stationary_fock_one_body_correction
-StationaryFockCorrectionResult
 projected_orbital_density
 density_density_restricted_fock
-occupied_virtual_fock_residual
-ordinary_cartesian_egoi_stationary_correction
 ordinary_cartesian_projected_gaussian_target
-OrdinaryProjectedHamiltonianCorrectionTarget
 ```

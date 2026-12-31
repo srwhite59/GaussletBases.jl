@@ -96,8 +96,8 @@ The repo now has the primitive pieces described on this page:
 - first shell packet propagation on those face pieces
 
 The repo has moved beyond this primitive stage for the active atomic line. For
-the landed nonrecursive fixed-block route, coverage rule, shell-plus-core,
-corrected complete-shell source, and fixed-block adapter, use:
+the landed nonrecursive fixed-block route, coverage rule,
+complete-shell source, and fixed-block adapter, use:
 [Cartesian nested atomic nonrecursive route](cartesian_nested_atomic_nonrecursive_route.md)
 
 ## Relation To Other Pages

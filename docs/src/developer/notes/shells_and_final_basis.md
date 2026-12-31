@@ -58,7 +58,7 @@ and `xmax_transverse` across it, both measured from the middle of the molecule. 
 bond. The term x/T is measured from there too, so the lattice moves along with the molecule.
 
 The code replaces each distorted Gaussian by a plain one with the local width and makes the axis orthonormal again
-(`mapped_pgdg_localized`, `src/ordinary/ordinary_pgdg.jl`; see
+(`GaussletBases.mapped_pgdg_localized`, `src/ordinary/ordinary_pgdg.jl`; see
 [How a Cartesian basis is built](../../algorithms/cartesian_ida_overview.md)). So all 1D integrals are analytic. The nearest
 site stands for a nucleus when the code lays out the boxes. The potential uses the true position.
 

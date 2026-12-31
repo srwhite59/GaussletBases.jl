@@ -97,25 +97,6 @@ struct BondAlignedDiatomicGeometryPayload3D
     shell_provenance::Vector{BondAlignedDiatomicGeometryShellProvenance3D}
 end
 
-"""
-    BondAlignedDiatomicGeometryPlaneSlice3D
-
-Strict/near-strict representative-plane selection result for a
-[`BondAlignedDiatomicGeometryPayload3D`](@ref).
-"""
-struct BondAlignedDiatomicGeometryPlaneSlice3D
-    points::Vector{BondAlignedDiatomicGeometryPoint3D}
-    nuclei::Vector{BondAlignedDiatomicGeometryNucleus3D}
-    bond_axis::Symbol
-    box_outlines::Vector{BondAlignedDiatomicGeometryBox3D}
-    shell_provenance::Vector{BondAlignedDiatomicGeometryShellProvenance3D}
-    plane_axis::Symbol
-    plane_value::Float64
-    plane_tol::Float64
-    selected_count::Int
-    total_count::Int
-end
-
 function Base.show(io::IO, payload::BondAlignedDiatomicGeometryPayload3D)
     print(
         io,
@@ -129,25 +110,6 @@ function Base.show(io::IO, payload::BondAlignedDiatomicGeometryPayload3D)
         length(payload.box_outlines),
         ", nshells=",
         length(payload.shell_provenance),
-        ")",
-    )
-end
-
-function Base.show(io::IO, slice::BondAlignedDiatomicGeometryPlaneSlice3D)
-    print(
-        io,
-        "BondAlignedDiatomicGeometryPlaneSlice3D(axis=:",
-        slice.plane_axis,
-        ", value=",
-        slice.plane_value,
-        ", tol=",
-        slice.plane_tol,
-        ", selected=",
-        slice.selected_count,
-        "/",
-        slice.total_count,
-        ", nshells=",
-        length(slice.shell_provenance),
         ")",
     )
 end
@@ -199,15 +161,6 @@ function _bond_aligned_full_box(
     )
 end
 
-function _bond_aligned_default_plane_axis(
-    bond_axis::Symbol,
-)
-    bond_axis == :z && return :y
-    bond_axis == :x && return :z
-    bond_axis == :y && return :z
-    throw(ArgumentError("bond-aligned diatomic plane selection requires bond_axis = :x, :y, or :z"))
-end
-
 function _bond_aligned_same_basis_geometry(
     left::BondAlignedDiatomicQWBasis3D,
     right::BondAlignedDiatomicQWBasis3D,
@@ -219,26 +172,6 @@ function _bond_aligned_same_basis_geometry(
         length(left.basis_y) == length(right.basis_y) &&
         length(left.basis_z) == length(right.basis_z)
     )
-end
-
-function _bond_aligned_point_coordinate(
-    point::BondAlignedDiatomicGeometryPoint3D,
-    axis::Symbol,
-)
-    axis == :x && return point.x
-    axis == :y && return point.y
-    axis == :z && return point.z
-    throw(ArgumentError("plane selection requires plane_axis = :x, :y, or :z"))
-end
-
-function _bond_aligned_nucleus_coordinate(
-    point::BondAlignedDiatomicGeometryNucleus3D,
-    axis::Symbol,
-)
-    axis == :x && return point.x
-    axis == :y && return point.y
-    axis == :z && return point.z
-    throw(ArgumentError("plane selection requires plane_axis = :x, :y, or :z"))
 end
 
 function _bond_aligned_ordinary_points(
@@ -733,52 +666,5 @@ function bond_aligned_diatomic_geometry_payload(
         source.basis.bond_axis,
         _bond_aligned_nested_box_outlines(source),
         _bond_aligned_nested_shell_provenance(source),
-    )
-end
-
-"""
-    bond_aligned_diatomic_plane_slice(
-        payload::BondAlignedDiatomicGeometryPayload3D;
-        plane_axis = nothing,
-        plane_value = 0.0,
-        plane_tol = 1.0e-8,
-    )
-
-Select one strict/near-strict representative plane from a bond-aligned
-diatomic geometry payload.
-
-The helper does not apply any faded off-plane logic; it keeps only points and
-nuclei within `plane_tol` of the requested plane.
-"""
-function bond_aligned_diatomic_plane_slice(
-    payload::BondAlignedDiatomicGeometryPayload3D;
-    plane_axis::Union{Nothing,Symbol} = nothing,
-    plane_value::Real = 0.0,
-    plane_tol::Real = 1.0e-8,
-)
-    axis = plane_axis === nothing ? _bond_aligned_default_plane_axis(payload.bond_axis) : plane_axis
-    tol_value = Float64(plane_tol)
-    tol_value >= 0.0 || throw(ArgumentError("bond-aligned diatomic plane selection requires plane_tol >= 0"))
-    plane_value_float = Float64(plane_value)
-
-    selected_points = [
-        point for point in payload.points if
-        abs(_bond_aligned_point_coordinate(point, axis) - plane_value_float) <= tol_value
-    ]
-    selected_nuclei = [
-        nucleus for nucleus in payload.nuclei if
-        abs(_bond_aligned_nucleus_coordinate(nucleus, axis) - plane_value_float) <= tol_value
-    ]
-    return BondAlignedDiatomicGeometryPlaneSlice3D(
-        selected_points,
-        selected_nuclei,
-        payload.bond_axis,
-        payload.box_outlines,
-        payload.shell_provenance,
-        axis,
-        plane_value_float,
-        tol_value,
-        length(selected_points),
-        length(payload.points),
     )
 end

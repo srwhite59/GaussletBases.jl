@@ -47,18 +47,8 @@ module CartesianRouteCore
 
 using ..CartesianCPB
 
-import ..CartesianCPB: role, support_count
-
-const CPB = CartesianCPB
 const CoordinateProductBox = CartesianCPB.CoordinateProductBox
 const cpb = CartesianCPB.cpb
-const filled_cpb = CartesianCPB.filled_cpb
-const slab_cpb = CartesianCPB.slab_cpb
-const complete_shell_boundary_strata = CartesianCPB.complete_shell_boundary_strata
-const intervals = CartesianCPB.intervals
-const shape = CartesianCPB.shape
-const codimension = CartesianCPB.codimension
-
 # Export policy:
 # These exports are internal-to-GaussletBases conveniences, not public package
 # API. External package users should not rely on this module. Route-driver code
@@ -72,28 +62,16 @@ export CoordinateProductBox,
        ShellRealization,
        FinalRetainedUnit,
        cpb,
-       filled_cpb,
-       slab_cpb,
        complete_shell_support,
-       complete_shell_boundary_strata,
        shellification_region,
        lowering_source,
-       white_lindsey_boundary_strata_lowering,
        pqs_filled_source_lowering,
        intermediate_retained_space,
        boundary_product_mode_count,
        shell_realization,
        trivial_shell_realization,
        pqs_shell_realization,
-       final_retained_unit,
-       intervals,
-       shape,
-       codimension,
-       role,
-       support_count,
-       owned_support,
-       source_cpbs,
-       lowering_recipe
+       final_retained_unit
 
 # File organization:
 #
@@ -109,25 +87,5 @@ export CoordinateProductBox,
 include("shellification_regions.jl")
 include("lowering_sources.jl")
 include("retained_spaces.jl")
-
-# Example: White--Lindsey complete-shell lowering
-#
-# outer = filled_cpb(1:5, 1:5, 1:5; role = :outer_box)
-# inner = filled_cpb(2:4, 2:4, 2:4; role = :inner_box)
-# support = complete_shell_support(outer, inner)
-# region = shellification_region(:atom_local_shell, support)
-# strata = complete_shell_boundary_strata(outer, inner)
-# lowering = white_lindsey_boundary_strata_lowering(region, strata.all_strata)
-#
-# Example: PQS complete-shell lowering
-#
-# source = filled_cpb(1:5, 1:5, 1:5; role = :pqs_source_box)
-# lowering = pqs_filled_source_lowering(region, source)
-# space = intermediate_retained_space(
-#     lowering;
-#     retained_rule = :pqs_boundary_comx_product_modes,
-#     source_mode_dims = (5, 5, 5),
-# )
-# realization = pqs_shell_realization(space, region)
 
 end # module CartesianRouteCore

@@ -8,10 +8,6 @@ The stored coefficients are ordered by integer fine-grid offsets
 `-support_radius:support_radius` and are built directly from the analytic
 Gaussian quasi-refinement formula in the documentation of
 `_analytic_ternary_gaussian_refinement_mask`.
-
-This internal object is intentionally narrow. It provides the first practical
-stored mask and local application helpers, but not the full hierarchy
-machinery.
 """
 struct _TernaryGaussianRefinementMask1D
     factor::Int
@@ -113,60 +109,4 @@ function _refinement_mask_residue_ripple(mask::_TernaryGaussianRefinementMask1D)
     sums = _refinement_mask_residue_sums(mask)
     mean_value = sum(sums) / length(sums)
     return maximum(abs(value / mean_value - 1.0) for value in sums)
-end
-
-function _apply_gaussian_refinement_mask(
-    mask::_TernaryGaussianRefinementMask1D,
-    coefficients::AbstractVector{<:Real};
-    offset::Integer = 0,
-)
-    T = promote_type(Float64, eltype(coefficients))
-    ncoarse = length(coefficients)
-    fine_offset = mask.factor * Int(offset) - mask.support_radius
-    nfine = ncoarse == 0 ? 0 : mask.factor * (ncoarse - 1) + 1 + 2 * mask.support_radius
-    fine_coefficients = zeros(T, nfine)
-    if ncoarse == 0
-        return (offset = fine_offset, coefficients = fine_coefficients)
-    end
-
-    for coarse_index in eachindex(coefficients)
-        coarse_site = Int(offset) + coarse_index - 1
-        center_site = mask.factor * coarse_site
-        amplitude = coefficients[coarse_index]
-        for (local_index, local_offset) in enumerate(_refinement_mask_offsets(mask))
-            fine_index = center_site + local_offset - fine_offset + 1
-            fine_coefficients[fine_index] += amplitude * mask.coefficients[local_index]
-        end
-    end
-    return (offset = fine_offset, coefficients = fine_coefficients)
-end
-
-function _apply_gaussian_refinement_mask(
-    mask::_TernaryGaussianRefinementMask1D,
-    line::NamedTuple{(:offset, :coefficients)},
-)
-    return _apply_gaussian_refinement_mask(mask, line.coefficients; offset = line.offset)
-end
-
-function _apply_gaussian_refinement_mask_repeated(
-    mask::_TernaryGaussianRefinementMask1D,
-    coefficients::AbstractVector{<:Real};
-    levels::Integer,
-    offset::Integer = 0,
-)
-    levels >= 0 || throw(ArgumentError("repeated refinement requires levels >= 0"))
-    line = (offset = Int(offset), coefficients = collect(coefficients))
-    for _ in 1:levels
-        line = _apply_gaussian_refinement_mask(mask, line)
-    end
-    return line
-end
-
-function _apply_gaussian_refinement_mask_repeated(
-    mask::_TernaryGaussianRefinementMask1D,
-    line::NamedTuple{(:offset, :coefficients)},
-    ;
-    levels::Integer,
-)
-    return _apply_gaussian_refinement_mask_repeated(mask, line.coefficients; levels = levels, offset = line.offset)
 end

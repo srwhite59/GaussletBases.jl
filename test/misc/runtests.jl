@@ -1,33 +1,8 @@
 using SHA
 
-@testset "occupied-first capture contract" begin
+@testset "Union of protected occupied orbitals" begin
     CRG = GaussletBases.CartesianResidualGaussians
     S = Matrix{Float64}(I, 3, 3)
-    X = [0.5 0.0 0.0; 0.0 0.8 0.0; 0.0 0.0 0.2; 0.0 0.0 0.0]
-    Y = reshape([1.0, 0.0, 0.0], 3, 1)
-    result = CRG.occupied_first_injection_geometry(
-        4, X, S, Y; optional_capture_cutoff = 0.5)
-    diagnostics = result.diagnostics
-    @test diagnostics.occupied_base_capture_singular_values == [0.5]
-    @test diagnostics.occupied_base_capture_min == 0.25
-    @test diagnostics.occupied_recovery_after_mandatory_inclusion_singular_values ≈ [1.0]
-    @test diagnostics.occupied_recovery_after_mandatory_inclusion_loss <=
-        diagnostics.capture_tol
-    @test diagnostics.complement_metric_minimum_eigenvalue ≈ 0.36
-    @test diagnostics.raw_full_capture_range[1] >= -diagnostics.capture_tol
-    @test diagnostics.raw_full_capture_range[2] <= 1 + diagnostics.capture_tol
-    @test collect(diagnostics.raw_complement_capture_range) ≈ [0.04, 0.64]
-    @test result.capture_eigenvalues ≈ [0.64, 0.04]
-
-    malformed_X = copy(X)
-    malformed_X[1, 1] = 1.1
-    @test_throws ArgumentError CRG.occupied_first_injection_geometry(
-        4, malformed_X, S, Y)
-    @test_throws ArgumentError CRG._rg_validate_capture_eigenvalues(
-        [-0.01, 0.5], diagnostics.capture_tol, "synthetic capture")
-    @test_throws ArgumentError CRG._rg_validate_capture_eigenvalues(
-        [0.5, 1.01], diagnostics.capture_tol, "synthetic capture")
-
     Y1 = reshape([1.0, 0.0, 0.0], 3, 1)
     Y2 = reshape([0.6, 0.8, 0.0], 3, 1)
     union_result = CRG.protected_occupied_union(S, [Y1, Y2])
@@ -242,7 +217,14 @@ end
     map = white_lindsey_atomic_mapping(Z = 2.0, d = 0.2, tail_spacing = 10.0)
     basis = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = map, reference_spacing = 1.0))
     # a core of 5³ functions and two shells of 5³ − 3³ each
-    @test size(one_center_atomic_full_parent_fixed_block(basis; nside = 5).coefficient_matrix, 2) == 125 + 2 * 98
+    nested = one_center_atomic_full_parent_fixed_block(basis; nside = 5)
+    @test size(nested.coefficient_matrix, 2) == 125 + 2 * 98
+    counts = one_center_atomic_nested_structure_diagnostics(nested; nside = 5)
+    @test (counts.core_side_count, counts.shell_layer_count, counts.expected_shell_increment) == (5, 2, 98) && counts.layers_match_expected
+    @test occursin("total_actual_gausslet_count = 321\n", one_center_atomic_nested_structure_report(counts))
+    @test one_center_atomic_nested_structure_diagnostics(basis; nside = 5).total_actual_gausslet_count == 321
+    core = one_center_atomic_legacy_profile_fixed_block(basis; working_box = 3:7, nside = 5)          # a core without shells
+    @test one_center_atomic_nested_structure_diagnostics(core; nside = 5).total_actual_gausslet_count == 125
     @test_throws ArgumentError one_center_atomic_full_parent_fixed_block(basis; nside = 6)
     @test_throws ArgumentError one_center_atomic_nested_structure_diagnostics(9; nside = 6)
     axis = GaussletBases._mapped_ordinary_gausslet_1d_bundle(basis;
@@ -259,7 +241,7 @@ end
     check = GaussletBases.ordinary_cartesian_1s2_check(he)
     @test -2 <= check.orbital_energy <= -2 + 6.0e-4 # exact: -Z²/2
     @test check.vee_expectation ≈ 1.25 rtol = 0.03 # exact: 5Z/8
-    @test ordinary_cartesian_vee_expectation(he, 3 .* check.orbital) ≈ check.vee_expectation rtol = 1.0e-12
+    @test GaussletBases.ordinary_cartesian_vee_expectation(he, 3 .* check.orbital) ≈ check.vee_expectation rtol = 1.0e-12
 
     # The 1s orbital of the Gaussians: V gets its exact self-repulsion, and with two electrons in it the Fock matrix of the corrected
     # Hamiltonian couples it to nothing else.
@@ -288,8 +270,17 @@ end
     @test only(ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; 1.0;;]).exact_target) ≈ 2 / sqrt(pi) rtol = 1.0e-3
     compact = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = coulomb_gaussian_expansion(doacc = false), Z = 2.0)
     @test_throws "sum for 1/r" ordinary_cartesian_projected_gaussian_target(compact, probes, orbital; expansion)
+    # Equal lengths are insufficient. The operator uses both arrays of the sum.
+    for field in (:coefficients, :exponents)
+        changed = deepcopy(expansion)
+        terms = getproperty(changed, field)
+        terms[1] = nextfloat(terms[1])
+        @test_throws ArgumentError ordinary_cartesian_projected_gaussian_target(he, probes, orbital; expansion = changed)
+    end
     @test 1.0e-10 < abs(only(ordinary_cartesian_projected_gaussian_target(compact, probes, orbital).exact_target) - only(target.exact_target)) < 1.0e-6
-    corrected = ordinary_cartesian_egoi_stationary_correction(he; target)
+    @test norm(he.overlap - I, Inf) ≤ 1.0e-8
+    corrected = egoi_stationary_hamiltonian_correction(assembled_one_body_hamiltonian(he), he.interaction_matrix,
+        target.projected_orbitals, target.exact_target, target.occupations)
     q = target.projected_orbitals[:, 1]
     exact = only(target.exact_target)
     @test exact ≈ 1.25 rtol = 5.0e-3
@@ -402,13 +393,6 @@ if _RUN_SLOW_TESTS
             _grid,
             _ops,
             _rep,
-            partition,
-            hierarchy,
-            pgdg,
-            augmented_pgdg,
-            spec,
-            global_layer,
-            contracted_layer,
             _channels,
             _atom,
             _ida,
@@ -416,15 +400,6 @@ if _RUN_SLOW_TESTS
 
         @test occursin("HalfLineBasisSpec(", sprint(show, hb_spec))
         @test occursin("HalfLineBasis(length=", sprint(show, hb))
-        @test occursin("BasisPartition1D(nbasis=3, nboxes=3)", sprint(show, partition))
-        @test occursin("BasisBox1D(index=1", sprint(show, boxes(partition)[1]))
-        @test occursin("HierarchicalBasisPartition1D(nbasis=3, nboxes=5, nleaves=4)", sprint(show, hierarchy))
-        @test occursin("HierarchicalBasisBox1D(index=4", sprint(show, boxes(hierarchy)[4]))
-        @test occursin("LeafLocalPGDG1D(nleaves=4, nbasis=8, primitives_per_leaf=2, naugmented=0)", sprint(show, pgdg))
-        @test occursin("LeafLocalPGDG1D(nleaves=4, nbasis=9, primitives_per_leaf=2, naugmented=1)", sprint(show, augmented_pgdg))
-        @test occursin("LeafGaussianSpec1D(relative_position=0.5, width_scale=0.2)", sprint(show, spec))
-        @test occursin("GlobalMappedPrimitiveLayer1D(nbasis=", sprint(show, global_layer))
-        @test occursin("LeafBoxContractionLayer1D(nleaves=4", sprint(show, contracted_layer))
     end
 end
 
@@ -436,5 +411,5 @@ end
         print(length(tables), " ", all(name -> getfield(GaussletBases, name)[] === nothing, tables), " ", timing_enabled(), " ",
             timing_live_enabled())
         """
-    @test readchomp(`$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $program`) == "6 true true true"
+    @test readchomp(`$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $program`) == "5 true true true"
 end

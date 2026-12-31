@@ -209,13 +209,6 @@ function Base.show(io::IO, bundle::AtomicInjectedAngularCartesianMomentBundle)
     )
 end
 
-function _orthonormalize_columns(columns::AbstractMatrix{<:Real})
-    matrix = Matrix{Float64}(columns)
-    ncols = size(matrix, 2)
-    q = Matrix(qr(matrix).Q)
-    return q[:, 1:ncols]
-end
-
 function _validated_hfdmrg_seed(
     seed::AbstractMatrix{<:Real},
     norb::Int,
@@ -1186,8 +1179,9 @@ end
     build_atomic_injected_angular_hf_style_benchmark(radial_operators; nelec = 2, shell_orders, maxiter = 50, damping = 0.25, tol = 1e-8, kwargs...)
 
 Hartree–Fock for an atom with closed shells and `nelec` electrons, in radial functions times angular gausslets, and in the same radial
-functions times spherical harmonics. The result is an [`AtomicInjectedAngularHFStyleBenchmark`](@ref), which says when the two can be
-compared.
+functions times spherical harmonics. Check `converged` in both `scf_result` and `exact_scf_result` before comparing their energies.
+The second calculation includes all harmonics up to `one_body.exact_common_lmax`. Compare only closed shells.
+The interaction `interaction` is [already divided by the integrals](@ref "Is V divided by the integrals?").
 
 `nelec` must be even. Each step takes the part `damping` of the old density and the rest of the new one, until the change is below `tol`.
 `interaction_lmax` limits L in the repulsion, see [`atomic_interaction`](@ref). The further keywords are those of
@@ -1301,45 +1295,6 @@ function build_atomic_injected_angular_hf_style_benchmark(
         scf_result,
         exact_scf_result,
         interaction_lmax_plan,
-    )
-end
-
-"""
-    atomic_injected_angular_hf_style_diagnostics(result)
-
-A summary of a Hartree–Fock calculation: the two energies and their difference, whether both iterations converged, and in how many steps.
-"""
-function atomic_injected_angular_hf_style_diagnostics(
-    benchmark::AtomicInjectedAngularHFStyleBenchmark,
-)
-    full = benchmark.scf_result
-    exact = benchmark.exact_scf_result
-    ncompare = min(4, length(full.orbital_energies), length(exact.orbital_energies))
-
-    return (
-        nshells = length(benchmark.one_body.angular_assembly.shells),
-        total_dim = size(benchmark.one_body.overlap, 1),
-        shell_orders = copy(benchmark.one_body.angular_assembly.shell_orders),
-        exact_common_lmax = benchmark.one_body.exact_common_lmax,
-        benchmark.interaction_lmax_plan...,
-        interaction_symmetry_error = opnorm(benchmark.interaction - transpose(benchmark.interaction), Inf),
-        full_converged = full.converged,
-        full_iterations = full.iterations,
-        full_energy = full.energy,
-        full_residual = isempty(full.residuals) ? Inf : full.residuals[end],
-        full_electron_count_error = full.electron_count_error,
-        exact_converged = exact.converged,
-        exact_iterations = exact.iterations,
-        exact_energy = exact.energy,
-        exact_residual = isempty(exact.residuals) ? Inf : exact.residuals[end],
-        exact_electron_count_error = exact.electron_count_error,
-        energy_difference_to_exact_reference = full.energy - exact.energy,
-        ground_orbital_energy_error = abs(full.orbital_energies[1] - exact.orbital_energies[1]),
-        orbital_energy_count = ncompare,
-        full_low_orbital_energies = full.orbital_energies[1:ncompare],
-        exact_low_orbital_energies = exact.orbital_energies[1:ncompare],
-        exact_reference_low_orbital_error =
-            maximum(abs.(full.orbital_energies[1:ncompare] .- exact.orbital_energies[1:ncompare])),
     )
 end
 
@@ -1694,8 +1649,7 @@ end
 
 The exact ground state of two electrons in an atom, in radial functions times angular gausslets. V is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. The keywords are those of
-[`build_atomic_injected_angular_hf_style_benchmark`](@ref), and the result is an [`AtomicInjectedAngularSmallEDBenchmark`](@ref) with the
-energy in `lanczos_result.value`.
+[`build_atomic_injected_angular_hf_style_benchmark`](@ref). The energy is in `lanczos_result.value`.
 """
 function build_atomic_injected_angular_small_ed_benchmark(
     radial_ops::RadialAtomicOperators;

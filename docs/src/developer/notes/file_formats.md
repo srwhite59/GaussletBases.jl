@@ -33,7 +33,6 @@ in the group `bridge`. A star (*) marks a function that is not exported: call it
 | Atom, in blocks | `meta/format = "atomic_ida_sliced_v1"` | `write_sliced_ham_jld2` | other programs |
 | Atom, in blocks, for slicedmrgutils | `meta/format = "atomic_hamv6_v1"` | `write_atomic_hamv6_jld2` | `HamIO` there |
 | Atom, angular gausslets | `bridge/format = "angular_fixed_radial_dense_v1"` | `write_atomic_fixed_radial_angular_level_jld2` | other programs |
-| The same for `dmrgatom.jl` | `"legacy_dmrgatom_dense_v1"` | `write_atomic_fixed_radial_legacy_dmrgatom_jld2` | GaussletModules |
 | Overlap of two angular bases | `"angular_fixed_radial_profile_overlap_v1"` | `write_atomic_fixed_radial_angular_overlap_sidecar_jld2` | other programs |
 | Contact integrals of an atom | no name | `write_atomic_contact_integrals_jld2` | other programs |
 
@@ -170,8 +169,7 @@ nonzero elements. In `Vblocks`, V between function p of slice n and function q o
 matrix of pairs: row and column are both (p − 1) · dims[m] + q.
 
 *Order in a slice.* Sliced file: l = 0, then the other l from the largest down, each with m = 0, −1, 1, −2, 2, …
-HamV6 file: m = 0, −1, 1, −2, 2, …, each with rising l. `write_angular_benchmark_exact_hamv6_jld2` writes a HamV6 file
-too, but only for the low-l reference basis of a test, not for the angular gausslets.
+HamV6 file: m = 0, −1, 1, −2, 2, …, each with rising l.
 
 ## Atoms: radial gausslets times angular gausslets
 
@@ -186,9 +184,7 @@ file. Take `basis.injected_channels` and `basis.injected_overlap` from the same 
 harmonics that keep the factor (−1)^m of the complex ones: m = 1 is −x, m = −1 is −y and m = 0 is z, times √(3/4π)/r.
 
 The overlap file holds one matrix `overlap`: rows are the functions of the `source` basis, columns those of the
-`target`. It serves every shell, because the angular functions do not depend on the radius. The file for `dmrgatom.jl`
-adds `basis_centers`, the radius times the direction of the point that dominates the function. They only serve to order
-the orbitals and are not mean positions.
+`target`. It serves every shell, because the angular functions do not depend on the radius.
 
 The file of contact integrals holds `U`\_ij = ∫ φ\_i² φ\_j², `T`\_ij = ∫ φ\_i³ φ\_j, and **`w`\_i = (∫ φ\_i)², the square of
 the integral**. T is not symmetric and changes sign with φ\_i or φ\_j. `harmonics` gives the signs of the added functions
@@ -198,13 +194,15 @@ that belong to one spherical harmonic. The file has neither a name nor a version
 
 - `data/angular/SpherePoints.jld2`, read by `sphere_point_set`: `xyzsets[N]` is `(points, ratio)` for N points, or
   `nothing`. The points are N × 3 unit vectors, and the ratio is the largest over the smallest distance between nearest
-  neighbors. There are 122 sets from 10 to 580 points, without weights. `curated_sphere_points.toml` repeats three.
+  neighbors. There are 122 sets from 10 to 580 points, without weights.
 - `data/angular/cubature_sphere_points.toml`, read by `cubature_sphere_point_set`: 15 symmetric sets with positive
   weights that add up to 4π, the degree up to which they integrate exactly, and the default `l_inject`, `l_flat`, β.
 - `data/radial/paper_parity_g10_k6_x2.jld2`, read by `radial_boundary_prototype`: the 32 innermost radial functions of
   the paper, in the coordinate before the map, each with a positive integral. `runtime/final_coefficients_f64` holds
   their coefficients over half-line Gaussians (centers and one width are given), then over two functions x exp(−x²/2α²).
-  The loader does not check the checksums, and it takes the two α from the source, not from the file.
+  The loader does not check the checksums, and it takes the two α from the source, not from the file. The program that
+  made the file with 256-bit numbers is in `src/radial/radial_boundary_prototypes.jl` of release 0.4.0 and before. The test
+  group `radial` makes the functions again by a numerical construction and compares.
 - `data/legacy/BasisSets`, read by `legacy_atomic_gaussian_supplement` and the two calls for diatomics: 59 Gaussian basis
   sets as text. A set starts with `#BASIS SET: <Element> <name>`, a shell with a line like `C    S`, and each primitive
   is a line `exponent coefficient`. The coefficients multiply normalized primitives and need no common scale. The Basis

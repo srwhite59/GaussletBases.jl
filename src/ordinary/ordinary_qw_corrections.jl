@@ -1,62 +1,13 @@
-# Post-assembly Qiu-White-style correction diagnostics for ordinary Cartesian
-# operators. The public surfaces below expose only projector-based one-body
-# corrections, with ESOI as explicit opt-in. The broad mode-carrying
-# HydrogenicCoreCorrectionSpec remains internal; :local_exact is diagnostic
-# only, and a first-order local variant remains unsupported.
-
-"""
-    HydrogenicCoreProjectorCorrectionSpec(; Z, nucleus=(0.0, 0.0, 0.0),
-        include_esoi=false, local_orbital_index=nothing)
-
-Public post-assembly hydrogenic core correction specification for
-[`OrdinaryCartesianOperators3D`](@ref). The one-body correction is the
-projector reference route: the lowest finite-basis hydrogenic core orbital is
-shifted to the exact `-Z^2/2` eigenvalue. Set `include_esoi=true` to also apply
-the local ESOI-style two-body correction that calibrates the same core orbital's
-`1s^2` Coulomb scalar to `5Z/8`.
-
-The correction is applied after operator assembly. Corrected payloads keep the
-total one-body and interaction matrices as authoritative and deliberately drop
-decomposition sidecars (`kinetic_one_body === nothing`,
-`nuclear_one_body_by_center === nothing`, `nuclear_term_storage == :total_only`).
-`local_orbital_index` is only an optional override for the local basis function
-used by ESOI; by default the nearest non-residual local orbital to `nucleus` is
-selected.
-"""
-struct HydrogenicCoreProjectorCorrectionSpec
-    Z::Float64
-    nucleus::NTuple{3,Float64}
-    include_esoi::Bool
-    local_orbital_index::Union{Nothing,Int}
-end
-
-function HydrogenicCoreProjectorCorrectionSpec(;
-    Z::Real,
-    nucleus = (0.0, 0.0, 0.0),
-    include_esoi::Bool = false,
-    local_orbital_index::Union{Nothing,Integer} = nothing,
-)
-    return HydrogenicCoreProjectorCorrectionSpec(
-        Float64(Z),
-        _ordinary_cartesian_correction_nucleus_tuple(nucleus),
-        include_esoi,
-        local_orbital_index === nothing ? nothing : Int(local_orbital_index),
-    )
-end
-
 """
     HydrogenicCoreBranchCorrectionSpec(; Z, nucleus=(0.0, 0.0, 0.0),
         include_esoi=false, orbital_selector=:localized_lowest,
         local_orbital_index=nothing, reference_nuclear_charges=nothing)
 
-Public branch-level hydrogenic core correction specification. This is the
-matrix-level companion to [`HydrogenicCoreProjectorCorrectionSpec`](@ref) for
-counterpoise and branch Hamiltonian work: the one-body branch matrix is first
-assembled with explicit or stored operator nuclear charges, then the projector
-reference correction is applied to the selected core orbital.
+For a counterpoise calculation or another choice of nuclear charges, assemble the
+one-body matrix with the chosen charges and apply a projector correction to
+the selected core orbital.
 
-This public branch surface supports one correction or a collection of
-corrections for one assembled branch matrix. The default
+Pass one correction or a collection of corrections to [`ordinary_cartesian_corrected_branch`](@ref). The default
 `orbital_selector = :localized_lowest` partitions final-basis orbitals by their
 nearest carried nucleus, diagonalizes the selected center-local subspace, embeds
 that local core orbital back into the full final basis, and applies the
@@ -148,19 +99,6 @@ function HydrogenicCoreCorrectionSpec(;
 end
 
 """
-    OrdinaryCartesianCorrectionResult
-
-Result returned by [`apply_ordinary_cartesian_corrections`](@ref). `operators`
-contains the corrected [`OrdinaryCartesianOperators3D`](@ref), while
-`diagnostics` records the selected local orbital, core eigenvalue shifts,
-`1s^2` Coulomb scalar before/after values, and closed-shell proxy energies.
-"""
-struct OrdinaryCartesianCorrectionResult
-    operators::OrdinaryCartesianOperators3D
-    diagnostics::NamedTuple
-end
-
-"""
     OrdinaryCartesianBranchCorrectionResult
 
 Matrix-level result returned by [`ordinary_cartesian_corrected_branch`](@ref).
@@ -171,7 +109,7 @@ interaction matrix after any optional ESOI corrections, `one_body_delta` and
 deltas, and `diagnostics` is a branch-level `NamedTuple` containing branch
 nuclear charges, correction count, overlap error, corrected center indices, and
 a tuple of per-correction diagnostic `NamedTuple`s. This result deliberately
-does not claim to be a new [`OrdinaryCartesianOperators3D`](@ref) payload.
+does not claim to be a new `OrdinaryCartesianOperators3D` payload.
 """
 struct OrdinaryCartesianBranchCorrectionResult
     one_body_hamiltonian::Matrix{Float64}
@@ -257,51 +195,6 @@ function _ordinary_cartesian_select_local_orbital(
     return best_index, best_orbital, sqrt(best_radius2)
 end
 
-function _ordinary_cartesian_projector_corrected_hamiltonian(
-    h::AbstractMatrix{<:Real},
-    Z::Real,
-)
-    initial_eigenvalue, initial_orbital = _ordinary_cartesian_lowest_orbital(h)
-    target = -0.5 * Float64(Z)^2
-    shift = target - initial_eigenvalue
-    corrected_h = Matrix{Float64}(h) .+ shift .* (initial_orbital * transpose(initial_orbital))
-    corrected_eigenvalue, corrected_orbital = _ordinary_cartesian_lowest_orbital(corrected_h)
-    return (
-        h = corrected_h,
-        target = target,
-        initial_eigenvalue = initial_eigenvalue,
-        initial_orbital = initial_orbital,
-        shift = shift,
-        corrected_eigenvalue = corrected_eigenvalue,
-        corrected_orbital = corrected_orbital,
-    )
-end
-
-function _ordinary_cartesian_projector_corrected_hamiltonian(
-    h::AbstractMatrix{<:Real},
-    Z::Real,
-    orbital::AbstractVector{<:Real},
-)
-    selected_orbital = Vector{Float64}(orbital)
-    selected_orbital ./= norm(selected_orbital)
-    initial_expectation = _ordinary_cartesian_one_body_expectation(h, selected_orbital)
-    target = -0.5 * Float64(Z)^2
-    shift = target - initial_expectation
-    corrected_h = Matrix{Float64}(h) .+ shift .* (selected_orbital * transpose(selected_orbital))
-    corrected_expectation = _ordinary_cartesian_one_body_expectation(corrected_h, selected_orbital)
-    corrected_eigenvalue, corrected_global_orbital = _ordinary_cartesian_lowest_orbital(corrected_h)
-    return (
-        h = corrected_h,
-        target = target,
-        initial_expectation = initial_expectation,
-        selected_orbital = selected_orbital,
-        shift = shift,
-        corrected_expectation = corrected_expectation,
-        corrected_eigenvalue = corrected_eigenvalue,
-        corrected_global_orbital = corrected_global_orbital,
-    )
-end
-
 function _ordinary_cartesian_projector_delta_from_reference(
     application_h::AbstractMatrix{<:Real},
     reference_h::AbstractMatrix{<:Real},
@@ -336,120 +229,6 @@ function _ordinary_cartesian_projector_delta_from_reference(
     )
 end
 
-function _ordinary_cartesian_lowest_with_diagonal_shift(
-    h::AbstractMatrix{<:Real},
-    local_index::Integer,
-    shift::Real,
-)
-    shifted = Matrix{Float64}(h)
-    shifted[local_index, local_index] += Float64(shift)
-    eigenvalue, orbital = _ordinary_cartesian_lowest_orbital(shifted)
-    return eigenvalue, orbital, shifted
-end
-
-function _ordinary_cartesian_local_exact_corrected_hamiltonian(
-    h::AbstractMatrix{<:Real},
-    Z::Real,
-    local_index::Integer;
-    eig_tol::Real = 1.0e-11,
-    maxiter::Integer = 80,
-)
-    # Diagnostic-only local alternative to the projector reference: solve for a
-    # single diagonal shift whose lowest hydrogenic eigenvalue is exact.
-    initial_eigenvalue, initial_orbital = _ordinary_cartesian_lowest_orbital(h)
-    target = -0.5 * Float64(Z)^2
-    initial_residual = initial_eigenvalue - target
-    if abs(initial_residual) <= Float64(eig_tol)
-        return (
-            h = Matrix{Float64}(h),
-            target = target,
-            initial_eigenvalue = initial_eigenvalue,
-            initial_orbital = initial_orbital,
-            shift = 0.0,
-            corrected_eigenvalue = initial_eigenvalue,
-            corrected_orbital = initial_orbital,
-            bracket_iterations = 0,
-            bisection_iterations = 0,
-        )
-    end
-
-    local_weight = max(abs2(initial_orbital[local_index]), eps(Float64))
-    trial_step = (target - initial_eigenvalue) / local_weight
-    trial_step == 0.0 && (trial_step = initial_residual > 0.0 ? -1.0 : 1.0)
-
-    lower_shift = 0.0
-    upper_shift = 0.0
-    lower_value = initial_residual
-    upper_value = initial_residual
-    bracket_iterations = 0
-    if initial_residual > 0.0
-        lower_shift = trial_step < 0.0 ? trial_step : -abs(trial_step)
-        while true
-            bracket_iterations += 1
-            lower_value =
-                _ordinary_cartesian_lowest_with_diagonal_shift(h, local_index, lower_shift)[1] -
-                target
-            lower_value <= 0.0 && break
-            bracket_iterations < maxiter || throw(
-                ErrorException("failed to bracket local_exact hydrogenic one-body correction below target"),
-            )
-            lower_shift *= 2.0
-        end
-    else
-        upper_shift = trial_step > 0.0 ? trial_step : abs(trial_step)
-        while true
-            bracket_iterations += 1
-            upper_value =
-                _ordinary_cartesian_lowest_with_diagonal_shift(h, local_index, upper_shift)[1] -
-                target
-            upper_value >= 0.0 && break
-            bracket_iterations < maxiter || throw(
-                ErrorException("failed to bracket local_exact hydrogenic one-body correction above target"),
-            )
-            upper_shift *= 2.0
-        end
-    end
-
-    corrected_shift = 0.0
-    corrected_eigenvalue = initial_eigenvalue
-    corrected_orbital = initial_orbital
-    corrected_h = Matrix{Float64}(h)
-    bisection_iterations = 0
-    for iteration in 1:maxiter
-        bisection_iterations = iteration
-        midpoint = 0.5 * (lower_shift + upper_shift)
-        eigenvalue, orbital, shifted =
-            _ordinary_cartesian_lowest_with_diagonal_shift(h, local_index, midpoint)
-        residual = eigenvalue - target
-        corrected_shift = midpoint
-        corrected_eigenvalue = eigenvalue
-        corrected_orbital = orbital
-        corrected_h = shifted
-        abs(residual) <= Float64(eig_tol) && break
-        if residual <= 0.0
-            lower_shift = midpoint
-            lower_value = residual
-        else
-            upper_shift = midpoint
-            upper_value = residual
-        end
-        abs(upper_shift - lower_shift) <= max(1.0, abs(midpoint)) * 1.0e-13 && break
-    end
-
-    return (
-        h = corrected_h,
-        target = target,
-        initial_eigenvalue = initial_eigenvalue,
-        initial_orbital = initial_orbital,
-        shift = corrected_shift,
-        corrected_eigenvalue = corrected_eigenvalue,
-        corrected_orbital = corrected_orbital,
-        bracket_iterations = bracket_iterations,
-        bisection_iterations = bisection_iterations,
-        bracket_residuals = (lower = lower_value, upper = upper_value),
-    )
-end
-
 function _ordinary_cartesian_esoi_corrected_interaction(
     v::AbstractMatrix{<:Real},
     orbital::AbstractVector{<:Real},
@@ -477,184 +256,6 @@ function _ordinary_cartesian_esoi_corrected_interaction(
         shift = shift,
         scalar_delta = target - initial_j,
         density_weight = density_weight,
-    )
-end
-
-function _ordinary_cartesian_operators_with_corrections(
-    operators::OrdinaryCartesianOperators3D,
-    one_body_hamiltonian::AbstractMatrix{<:Real},
-    interaction_matrix::AbstractMatrix{<:Real},
-)
-    # Post-assembly corrections invalidate exact one-body decomposition sidecars:
-    # the total matrices remain authoritative, while kinetic/nuclear split
-    # provenance is deliberately downgraded.
-    nuclear_charges =
-        operators.nuclear_charges === nothing ? nothing : copy(operators.nuclear_charges)
-    return OrdinaryCartesianOperators3D(
-        operators.basis,
-        operators.gaussian_data,
-        operators.gausslet_backend,
-        operators.interaction_treatment,
-        operators.expansion,
-        copy(operators.overlap),
-        Matrix{Float64}(one_body_hamiltonian),
-        Matrix{Float64}(interaction_matrix),
-        copy(operators.orbital_data),
-        operators.gausslet_count,
-        operators.residual_count,
-        copy(operators.raw_to_final),
-        copy(operators.residual_centers),
-        copy(operators.residual_widths),
-        copy(operators.residual_nucleus_indices),
-        nuclear_charges,
-        nothing,
-        nothing,
-        :total_only,
-    )
-end
-
-function _ordinary_cartesian_corrected_matrices(
-    operators::OrdinaryCartesianOperators3D,
-    initial_h::AbstractMatrix{<:Real},
-    initial_v::AbstractMatrix{<:Real},
-    spec::HydrogenicCoreCorrectionSpec;
-    overlap_error::Real,
-    extra_diagnostics::NamedTuple = (;),
-)
-    initial_h = Matrix{Float64}(initial_h)
-    initial_v = Matrix{Float64}(initial_v)
-    initial_eigenvalue, initial_orbital = _ordinary_cartesian_lowest_orbital(initial_h)
-    target_eigenvalue = -0.5 * spec.Z^2
-    local_index, local_orbital, local_distance =
-        _ordinary_cartesian_select_local_orbital(operators, spec)
-
-    corrected_h = initial_h
-    corrected_eigenvalue = initial_eigenvalue
-    corrected_orbital = initial_orbital
-    one_body_shift = 0.0
-    local_exact_bracket_iterations = 0
-    local_exact_bisection_iterations = 0
-    if spec.one_body_mode == :projector
-        one_body = _ordinary_cartesian_projector_corrected_hamiltonian(initial_h, spec.Z)
-        corrected_h = one_body.h
-        corrected_eigenvalue = one_body.corrected_eigenvalue
-        corrected_orbital = one_body.corrected_orbital
-        one_body_shift = one_body.shift
-    elseif spec.one_body_mode == :none
-        # Leave the one-body matrix untouched and use the uncorrected core
-        # orbital for any requested two-body scalar calibration.
-    elseif spec.one_body_mode == :local_exact
-        one_body =
-            _ordinary_cartesian_local_exact_corrected_hamiltonian(initial_h, spec.Z, local_index)
-        corrected_h = one_body.h
-        corrected_eigenvalue = one_body.corrected_eigenvalue
-        corrected_orbital = one_body.corrected_orbital
-        one_body_shift = one_body.shift
-        local_exact_bracket_iterations = one_body.bracket_iterations
-        local_exact_bisection_iterations = one_body.bisection_iterations
-    end
-
-    corrected_v = initial_v
-    two_body_target = 5.0 * spec.Z / 8.0
-    initial_j = _ordinary_cartesian_ida_coulomb_scalar(initial_v, corrected_orbital)
-    corrected_j = initial_j
-    two_body_shift = 0.0
-    two_body_scalar_delta = 0.0
-    local_density_weight = begin
-        weights = abs2.(corrected_orbital)
-        weights ./= sum(weights)
-        weights[local_index]
-    end
-    if spec.two_body_mode == :esoi_local
-        two_body =
-            _ordinary_cartesian_esoi_corrected_interaction(initial_v, corrected_orbital, spec.Z, local_index)
-        corrected_v = two_body.v
-        two_body_target = two_body.target
-        initial_j = two_body.initial_j
-        corrected_j = two_body.corrected_j
-        two_body_shift = two_body.shift
-        two_body_scalar_delta = two_body.scalar_delta
-        local_density_weight = two_body.density_weight
-    elseif spec.two_body_mode == :none
-        # Keep the interaction unchanged.
-    end
-
-    proxy_initial_energy =
-        _ordinary_cartesian_closed_shell_proxy_energy(initial_h, initial_v, initial_orbital)
-    proxy_corrected_energy =
-        _ordinary_cartesian_closed_shell_proxy_energy(corrected_h, corrected_v, corrected_orbital)
-    proxy_target_energy = -spec.Z^2 + 5.0 * spec.Z / 8.0
-
-    diagnostics = (
-        Z = spec.Z,
-        nucleus = spec.nucleus,
-        one_body_mode = spec.one_body_mode,
-        two_body_mode = spec.two_body_mode,
-        local_selection = spec.local_selection,
-        local_orbital_index = local_index,
-        local_orbital_label = local_orbital.label,
-        local_orbital_kind = local_orbital.kind,
-        local_orbital_center = (local_orbital.x, local_orbital.y, local_orbital.z),
-        local_orbital_distance = local_distance,
-        local_density_weight = local_density_weight,
-        overlap_error = overlap_error,
-        exact_lowest_core_eigenvalue = target_eigenvalue,
-        initial_lowest_core_eigenvalue = initial_eigenvalue,
-        corrected_lowest_core_eigenvalue = corrected_eigenvalue,
-        one_body_shift = one_body_shift,
-        local_exact_bracket_iterations = local_exact_bracket_iterations,
-        local_exact_bisection_iterations = local_exact_bisection_iterations,
-        exact_1s_coulomb = two_body_target,
-        initial_1s_coulomb = initial_j,
-        corrected_1s_coulomb = corrected_j,
-        two_body_scalar_delta = two_body_scalar_delta,
-        two_body_local_shift = two_body_shift,
-        closed_shell_initial_energy = proxy_initial_energy,
-        closed_shell_corrected_energy = proxy_corrected_energy,
-        closed_shell_target_energy = proxy_target_energy,
-    )
-    return (
-        one_body_hamiltonian = corrected_h,
-        interaction_matrix = corrected_v,
-        diagnostics = merge(diagnostics, extra_diagnostics),
-    )
-end
-
-function _apply_ordinary_cartesian_corrections(
-    operators::OrdinaryCartesianOperators3D,
-    spec::HydrogenicCoreCorrectionSpec;
-    overlap_tol::Real = 1.0e-8,
-)
-    overlap_error = norm(operators.overlap - I, Inf)
-    overlap_error <= Float64(overlap_tol) || throw(
-        ArgumentError(
-            "_apply_ordinary_cartesian_corrections currently requires an orthonormal final ordinary Cartesian basis; got overlap error $(overlap_error)",
-        ),
-    )
-
-    matrices = _ordinary_cartesian_corrected_matrices(
-        operators,
-        operators.one_body_hamiltonian,
-        operators.interaction_matrix,
-        spec;
-        overlap_error = overlap_error,
-    )
-    corrected_operators = _ordinary_cartesian_operators_with_corrections(
-        operators,
-        matrices.one_body_hamiltonian,
-        matrices.interaction_matrix,
-    )
-    return OrdinaryCartesianCorrectionResult(corrected_operators, matrices.diagnostics)
-end
-
-function _ordinary_cartesian_internal_spec(spec::HydrogenicCoreProjectorCorrectionSpec)
-    return HydrogenicCoreCorrectionSpec(;
-        Z = spec.Z,
-        nucleus = spec.nucleus,
-        one_body_mode = :projector,
-        two_body_mode = spec.include_esoi ? :esoi_local : :none,
-        local_selection = spec.local_orbital_index === nothing ? :nearest_nonresidual : :explicit,
-        local_orbital_index = spec.local_orbital_index,
     )
 end
 
@@ -1045,50 +646,6 @@ function _ordinary_cartesian_check_duplicate_branch_center!(
     return nothing
 end
 
-"""
-    apply_ordinary_cartesian_corrections(operators, spec; overlap_tol=1e-8)
-    apply_ordinary_cartesian_corrections(operators; Z, nucleus=(0,0,0),
-        include_esoi=false, local_orbital_index=nothing, overlap_tol=1e-8)
-
-Apply the public projector-based hydrogenic core correction to an assembled
-[`OrdinaryCartesianOperators3D`](@ref). By default this fixes only the lowest
-one-body hydrogenic core eigenvalue to `-Z^2/2`. Pass `include_esoi=true` to
-also calibrate the corresponding closed-shell `1s^2` Coulomb scalar to `5Z/8`.
-
-This is a post-assembly transform. The returned operators preserve the total
-matrices, but corrected payloads no longer have a clean kinetic/nuclear
-decomposition; the invalid sidecars are dropped and `nuclear_term_storage` is
-set to `:total_only`.
-"""
-function apply_ordinary_cartesian_corrections(
-    operators::OrdinaryCartesianOperators3D,
-    spec::HydrogenicCoreProjectorCorrectionSpec;
-    overlap_tol::Real = 1.0e-8,
-)
-    return _apply_ordinary_cartesian_corrections(
-        operators,
-        _ordinary_cartesian_internal_spec(spec);
-        overlap_tol = overlap_tol,
-    )
-end
-
-function apply_ordinary_cartesian_corrections(
-    operators::OrdinaryCartesianOperators3D;
-    Z::Real,
-    nucleus = (0.0, 0.0, 0.0),
-    include_esoi::Bool = false,
-    local_orbital_index::Union{Nothing,Integer} = nothing,
-    overlap_tol::Real = 1.0e-8,
-)
-    spec = HydrogenicCoreProjectorCorrectionSpec(;
-        Z = Z,
-        nucleus = nucleus,
-        include_esoi = include_esoi,
-        local_orbital_index = local_orbital_index,
-    )
-    return apply_ordinary_cartesian_corrections(operators, spec; overlap_tol = overlap_tol)
-end
-
 function _ordinary_cartesian_branch_nuclear_charges(
     operators::OrdinaryCartesianOperators3D,
     nuclear_charges,
@@ -1108,8 +665,7 @@ end
     ordinary_cartesian_corrected_branch(operators; nuclear_charges=nothing, corrections,
         overlap_tol=1e-8)
 
-Apply a narrow branch-level hydrogenic correction to an
-[`OrdinaryCartesianOperators3D`](@ref) payload and return corrected matrices.
+Apply a hydrogenic correction to the result of [`ordinary_cartesian_qiu_white_operators`](@ref).
 The one-body branch matrix is assembled with `assembled_one_body_hamiltonian`
 using explicit `nuclear_charges` or `operators.nuclear_charges`, then one or more
 [`HydrogenicCoreBranchCorrectionSpec`](@ref)s are applied sequentially.
@@ -1118,9 +674,8 @@ This is the intended public entry point for branch/counterpoise correction
 work. The default `orbital_selector = :localized_lowest` uses the selected
 center-local subspace. `orbital_selector = :global_lowest` remains available
 only for single-correction debug/reference calls. Multi-correction calls reject
-duplicate localized center indices. The result is a matrix-level
-[`OrdinaryCartesianBranchCorrectionResult`](@ref), not a transformed
-`OrdinaryCartesianOperators3D`. Its interaction is, like the one in `operators`,
+duplicate localized center indices. The corrected matrices are `one_body_hamiltonian`
+and `interaction_matrix`. The interaction is, like the one in `operators`,
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
 function ordinary_cartesian_corrected_branch(

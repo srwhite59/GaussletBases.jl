@@ -28,7 +28,3 @@ function source_mode_indices(
         for iz in 1:nz
     ]
 end
-
-function source_mode_count(dims)
-    return prod(_normalize_source_mode_dims(dims))
-end

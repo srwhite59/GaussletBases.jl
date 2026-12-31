@@ -35,11 +35,6 @@ function _pqs_route_driver_parent_source_box(counts)
     return (x = 1:counts.x, y = 1:counts.y, z = 1:counts.z)
 end
 
-function _pqs_route_driver_type_label(object)
-    isnothing(object) && return "unavailable"
-    return string(nameof(typeof(object)))
-end
-
 struct _PQSRouteDriverInventoryRows
     labels::Vector{Symbol}
     values::Vector{Any}
@@ -317,9 +312,8 @@ function _cartesian_axis_bundle_from_parent_basis_object(parent_basis_object, pa
             backend,
         )
         pgdg = bundle.pgdg_intermediate
-        length(pgdg.exponents) == length(expansion) &&
-            pgdg.exponents == expansion.exponents ||
-            throw(ArgumentError("parent PGDG Coulomb exponent sequence mismatch"))
+        _check_coulomb_exponents(pgdg.exponents, expansion,
+            "parent PGDG Coulomb exponent sequence mismatch"; check_count = true)
         return bundle
     end
     return _CartesianNestedAxisBundles3D(
@@ -710,15 +704,6 @@ function _pqs_source_box_route_driver_unit_inventory(retained_units)
     )
 end
 
-function _pqs_source_box_route_driver_inventory_map_matches(existing, derived)
-    length(keys(existing)) == length(keys(derived)) || return false
-    for key in keys(derived)
-        hasproperty(existing, key) || return false
-        getproperty(existing, key) == getproperty(derived, key) || return false
-    end
-    return true
-end
-
 function _pqs_source_box_route_driver_pair_inventory(
     pair_entries;
     expected_families = nothing,
@@ -970,10 +955,6 @@ function _pqs_source_box_route_driver_terminal_lowering_family(route_family)
         return :white_lindsey_low_order
     route_family == :pqs_source_box && return :pqs
     return nothing
-end
-
-function _pqs_source_box_route_driver_empty_terminal_lowering_contract_kind_counts()
-    return _cartesian_terminal_region_lowering_contract_kind_counts(())
 end
 
 function _pqs_source_box_route_driver_terminal_lowering_policy(
@@ -1778,203 +1759,6 @@ function cartesian_transforms(units, recipe)
             _pqs_source_box_route_driver_unit_rows(retained_units, :retained_range),
         retained_dimension =
             _pqs_source_box_route_driver_inventory_retained_dimension(retained_units),
-    )
-end
-
-function _pqs_source_box_route_driver_pair_keys_from_entries(pair_entries)
-    return [pair.pair_key for pair in pair_entries]
-end
-
-function _pqs_source_box_route_driver_pair_stage_low_order_summary(
-    transforms,
-)
-    low_order_transforms = get(transforms, :low_order_transforms, nothing)
-    isnothing(low_order_transforms) && return nothing
-
-    return (;
-        shellification_kind = get(transforms, :shellification_kind, nothing),
-        pair_entries = transforms.pair_entries,
-        pair_keys = _pqs_source_box_route_driver_pair_keys_from_entries(
-            transforms.pair_entries),
-        pair_family_counts = transforms.pair_family_counts,
-    )
-end
-
-function cartesian_pair_terms(units, transforms, recipe)
-    low_order_pairs =
-        _pqs_source_box_route_driver_pair_stage_low_order_summary(
-            transforms,
-        )
-
-    return (;
-        route_family = recipe.route_family,
-        route_kind = recipe.route_kind,
-        retained_dimension = transforms.retained_dimension,
-        low_order_pairs,
-        pair_entries = transforms.pair_entries,
-        pair_keys = _pqs_source_box_route_driver_pair_keys_from_entries(
-            transforms.pair_entries),
-        pair_family_counts = transforms.pair_family_counts,
-    )
-end
-
-function _pqs_source_box_route_driver_assembly_stage_low_order_summary(pairs)
-    low_order_pairs =
-        hasproperty(pairs, :low_order_pairs) ? pairs.low_order_pairs : nothing
-    isnothing(low_order_pairs) && return nothing
-
-    pair_entries = hasproperty(low_order_pairs, :pair_entries) ?
-                   low_order_pairs.pair_entries :
-                   pairs.pair_entries
-    return (;
-        shellification_kind = low_order_pairs.shellification_kind,
-        pair_entries,
-        pair_keys = _pqs_source_box_route_driver_pair_keys_from_entries(
-            pair_entries),
-        pair_family_counts = hasproperty(low_order_pairs, :pair_family_counts) ?
-                             low_order_pairs.pair_family_counts :
-                             pairs.pair_family_counts,
-    )
-end
-
-function _pqs_source_box_route_driver_descriptor_property(
-    object,
-    key::Symbol,
-    default = nothing,
-)
-    object isa NamedTuple && haskey(object, key) && return getfield(object, key)
-    hasproperty(object, key) && return getproperty(object, key)
-    return default
-end
-
-function _pqs_source_box_route_driver_complete_core_shell_center_records(parent)
-    center_table =
-        hasproperty(parent, :center_table) ? parent.center_table : nothing
-    isnothing(center_table) && return nothing, (:center_table,)
-    centers = Tuple(center_table)
-    isempty(centers) && return nothing, (:center_table,)
-    records = Tuple(
-        (;
-            center_key = center.center_key,
-            center_index = center.center_index,
-            location = center.location,
-            charge = Float64(center.nuclear_charge),
-            nuclear_charge = Float64(center.nuclear_charge),
-        ) for center in centers
-    )
-    return records, ()
-end
-
-function _pqs_source_box_route_driver_complete_core_shell_axis_layers(
-    parent_axis_bundle_object,
-)
-    missing = Symbol[]
-    layers = Dict{Symbol,Any}()
-    for axis in (:x, :y, :z)
-        pgdg = _nested_axis_pgdg(parent_axis_bundle_object, axis)
-        if isnothing(pgdg)
-            push!(missing, Symbol(axis, "_pgdg_intermediate"))
-            continue
-        end
-        layer =
-            _pqs_source_box_route_driver_descriptor_property(
-                pgdg,
-                :auxiliary_layer,
-            )
-        if isnothing(layer)
-            push!(missing, Symbol(axis, "_auxiliary_layer"))
-            continue
-        end
-        layers[axis] = layer
-    end
-    isempty(missing) || return nothing, Tuple(missing)
-    return (x = layers[:x], y = layers[:y], z = layers[:z]), ()
-end
-
-function cartesian_assembly(parent, shells, units, transforms, pairs, recipe)
-    low_order_assembly =
-        _pqs_source_box_route_driver_assembly_stage_low_order_summary(pairs)
-    return (;
-        route_family = get(shells, :route_family, recipe.route_family),
-        route_kind = get(shells, :route_kind, recipe.route_kind),
-        route_shape = get(shells, :route_shape, nothing),
-        low_order_assembly,
-    )
-end
-
-function cartesian_report(system, parent, assembly, recipe)
-    standard_setup = parent.standard_setup
-    low_order_assembly = assembly.low_order_assembly
-
-    source_recipe =
-        recipe.route_family == :pqs_source_box ? recipe.source_box : recipe.white_lindsey
-    private_rhf_inputs = get(recipe, :private_rhf_inputs, (;))
-    system_metadata = (;
-        atom_symbols = parent.atom_symbols,
-        nuclear_charges = parent.nuclear_charges,
-        atom_locations = parent.atom_locations,
-        nup = get(system, :nup, nothing),
-        ndn = get(system, :ndn, nothing),
-        bond_axis = parent.bond_axis,
-        bond_length = get(system, :bond_length, nothing),
-        radius = get(system, :radius, nothing),
-        map_backend = get(system, :map_backend, nothing),
-    )
-    recipe_metadata = (;
-        route_family = recipe.route_family,
-        route_kind = recipe.route_kind,
-        route_shape = get(source_recipe, :route_shape, nothing),
-        q = standard_setup.q,
-        n_s = standard_setup.n_s,
-        core_cube_side = standard_setup.core_cube_side,
-        reference_spacing = standard_setup.reference_spacing,
-        tail_spacing = standard_setup.tail_spacing,
-        q_to_core_spacing_rule = standard_setup.q_to_core_spacing_rule,
-        core_spacing = standard_setup.core_spacing,
-        mapping_s_factor = standard_setup.mapping_s_factor,
-        mapping_s_standard = standard_setup.mapping_s_standard,
-        mapping_s_effective = standard_setup.mapping_s_effective,
-        xmax_parallel = standard_setup.xmax_parallel,
-        xmax_transverse = standard_setup.xmax_transverse,
-        terms = recipe.terms,
-        pair_factor_normalization = recipe.pair_factor_normalization,
-        supplement_policy = get(recipe, :supplement_policy, nothing),
-        run_final_basis = get(recipe, :run_final_basis, false),
-        run_h1 = get(recipe, :run_h1, false),
-        run_h1_j = get(recipe, :run_h1_j, false),
-        run_private_rhf = get(private_rhf_inputs, :run_private_rhf, false),
-        product_body_rule = get(source_recipe, :product_body_rule, nothing),
-        pqs_retained_rule = get(source_recipe, :pqs_retained_rule, nothing),
-        product_retained_rule = get(source_recipe, :product_retained_rule, nothing),
-        white_lindsey_mapping_rule = get(source_recipe, :mapping_rule, nothing),
-        white_lindsey_nesting_rule = get(source_recipe, :nesting_rule, nothing),
-        white_lindsey_retained_rule = get(source_recipe, :retained_rule, nothing),
-        white_lindsey_operator_rule = get(source_recipe, :operator_rule, nothing),
-    )
-    parent_summary = (;
-        atom_count = parent.atom_count,
-        system_classification = parent.system_classification,
-        center_table = parent.center_table,
-        axis_counts = parent.axis_counts,
-        physical_box = parent.physical_box,
-    )
-    route_summary = (;
-        route_shape = get(assembly, :route_shape, nothing),
-        shellification_kind = get(low_order_assembly, :shellification_kind, nothing),
-    )
-
-    return (;
-        generated_at = Base.Libc.strftime("%Y-%m-%dT%H:%M:%S", time()),
-        route_family = get(assembly, :route_family, recipe.route_family),
-        route_kind = get(assembly, :route_kind, recipe.route_kind),
-        standard_setup,
-        system_metadata,
-        recipe_metadata,
-        parent_summary,
-        route_summary,
-        parent_basis_object = parent.parent_basis_object,
-        parent_axis_bundle_object = parent.parent_axis_bundle_object,
-        axis_bundle_backend = parent.parent_inputs.parent_axis_bundle_backend,
     )
 end
 

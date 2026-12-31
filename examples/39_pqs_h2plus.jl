@@ -47,8 +47,7 @@ end
 for method in (:pqs, :wl)
     result = build_h2plus(method)
     println(
-        result.method,
-        ": dimension=293, lowest H1 energy=", result.energy,
-        ", eigen-residual=", result.residual,
+        "H2+ at 2 bohr with ", result.method, " shells, 293 functions: electron ", result.energy, " Ha, with the repulsion of the nuclei ",
+        result.energy + 0.5, " Ha (exact -0.602634), residual ", result.residual,
     )
 end

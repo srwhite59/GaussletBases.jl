@@ -1,8 +1,9 @@
 # How the code is organized
 
 This page is a map of `src` for someone who opens it for the first time and wants to change something.
-`src/GaussletBases.jl` lists the public names and then includes the other files. A name that is not in its list is private.
-Call it as `GaussletBases.name`, or as `GaussletBases.Module.name` if a module holds it.
+`src/GaussletBases.jl` lists the public names and then includes the other files. To work with a result, call the
+function that makes it. Most of the types that store results are private. Tests refer to them as
+`GaussletBases.name`, or as `GaussletBases.Module.name` if a module holds them.
 
 ## The path of a calculation
 
@@ -24,12 +25,12 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 
 | Folder | Lines, in thousands | What it holds | Open first |
 | :--- | :--- | :--- | :--- |
-| `foundation` | 6 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
-| `radial` | 3 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
-| `atomic` | 3 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
+| `foundation` | 5 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
+| `radial` | 2 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
+| `atomic` | 2 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
 | `angular` | 5 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
-| `ordinary` | 13 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, older product and Qiu–White bases | `ordinary_mapped_backends.jl` |
-| `cartesian` | 40 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
+| `ordinary` | 11 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, older product and Qiu–White bases | `ordinary_mapped_backends.jl` |
+| `cartesian` | 33 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
 
 Each folder inside `cartesian` is one module.
 
@@ -63,7 +64,7 @@ on a line, `_collinear_terminal_basis` does steps 4 to 6. Hartree screening is a
 **Two generations.** The steps above are the present one. The older one makes a *fixed block*: a whole nested basis with its
 matrices. It is in `cartesian_nested_faces.jl`, `cartesian_nested_diatomic.jl`, `cartesian_nested_atomic.jl` and
 `cartesian_nested_owned_units.jl`, and `ordinary/ordinary_qw_*.jl` compute its Hamiltonian. Its public calls include
-`bond_aligned_diatomic_nested_fixed_block`, `one_center_atomic_full_parent_fixed_block` and `nested_cartesian_operators`. Do
+`bond_aligned_diatomic_nested_fixed_block`, `one_center_atomic_full_parent_fixed_block` and `ordinary_cartesian_qiu_white_operators`. Do
 not build anything new on it. The present one still uses about 2,000 lines of these older files:
 
 | File | Lines used | What they do | How they are called |
@@ -150,9 +151,7 @@ The page [For developers](index.md) says how to run a group of tests.
 | `write_cartesian_ida_hamiltonian` | the kinetic matrix; for each nucleus, the attraction to a unit charge there; V; charges, positions and numbers of electrons. `read_cartesian_ida_hamiltonian` computes the nuclear repulsion. With the keyword `hamfile`, `cartesian_base_hamiltonian` writes this file and adds the input and a center for each function |
 | `write_fullida_dense_jld2` | H, V and the number of harmonics for each radial function |
 | `write_sliced_ham_jld2`, `write_atomic_hamv6_jld2` | H, its kinetic and nuclear parts, and V, in blocks, one for each pair of radial functions, with l and m. The two list the harmonics in different orders |
-| `write_angular_benchmark_exact_hamv6_jld2` | the same, only for the harmonics that an angular basis contains exactly |
 | `write_atomic_fixed_radial_angular_level_jld2` | H, V and orbitals to start from |
-| `write_atomic_fixed_radial_legacy_dmrgatom_jld2` | for the program `dmrgatom.jl`: H, V and a center for each function |
 | `write_atomic_fixed_radial_angular_overlap_sidecar_jld2` | the overlap of two angular bases |
 | `write_atomic_contact_integrals_jld2` | ∫ φ\_i² φ\_j², ∫ φ\_i³ φ\_j and w\_i² |
 
@@ -171,15 +170,9 @@ Rules 26 to 33 of `AGENTS.md` come first. These habits make the code easy to rea
 
 ## Parts that nothing uses at present
 
-1. `cartesian_nested_experimental_geometries.jl`, and about 1,500 lines of `cartesian_nested_faces.jl`: the methods that take one
-   set of matrices for all three axes. Four functions beside them stay. Every shell needs `_nested_doside_1d`,
-   `_nested_interval_data` and `_cartesian_source_box_axis_transform`. The older blocks for one atom need
-   `_nested_fixed_block(sequence, bundle)`.
-2. `foundation/partitions.jl`, `hierarchical_partitions.jl`, `leaf_pgdg.jl` and `global_leaf_contraction.jl`. Only tests and
-   examples 9 to 13 use them. Their 28 names are public, so they go only at a release that the changelog names (rule 26).
-3. Records that no result reads. `pqs_source_box_route_driver_skeletons.jl` and the mask from
-   `ordinary/ordinary_pgdg_refinement_masks.jl` are made in every run, so remove them together with the lines that make
-   them. The functions `cartesian_pair_terms`, `cartesian_assembly` and `cartesian_report` have no caller in the library.
+The calculation makes some records that no result reads. These include the records from
+`pqs_source_box_route_driver_skeletons.jl` and the mask from `ordinary/ordinary_pgdg_refinement_masks.jl`.
+Remove them together with the calls that make them.
 
 Search the programs outside the library before you remove any of these (rule 9). `represented_molecular_hartree.jl` also has no
 caller in the library, but it stays: its test is the only independent check of the fitted field of an atom.

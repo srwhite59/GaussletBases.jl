@@ -39,53 +39,6 @@ function lowering_source(
 end
 
 """
-    source_cpbs(source_or_unit)
-
-Return the CPBs used as lowering sources for a lowering source or final
-retained unit.
-"""
-source_cpbs(source::LoweringSource) = source.source_cpbs
-
-"""
-    lowering_recipe(source_or_unit)
-
-Return the symbolic lowering recipe, such as `:white_lindsey_boundary_strata`
-or `:pqs_filled_source_cpb`.
-"""
-lowering_recipe(source::LoweringSource) = source.recipe
-owned_support(source::LoweringSource) = owned_support(source.owned_region)
-support_count(source::LoweringSource) = sum(support_count, source.source_cpbs; init = 0)
-
-"""
-    white_lindsey_boundary_strata_lowering(region, strata; metadata = (;))
-
-Construct a White--Lindsey lowering source from boundary-stratum CPBs.
-
-The `strata` are usually the 6 facet CPBs, 12 edge CPBs, and 8 corner CPBs of a
-complete shell. This is LW-specific; PQS should not use this as its primary
-shell construction.
-"""
-function white_lindsey_boundary_strata_lowering(
-    region::ShellificationRegion,
-    strata;
-    metadata = (;),
-)
-    strata_tuple = Tuple(strata)
-    isempty(strata_tuple) &&
-        throw(ArgumentError("White-Lindsey boundary-stratum lowering requires CPB strata"))
-    all(cpb -> cpb isa CoordinateProductBox, strata_tuple) ||
-        throw(ArgumentError("White-Lindsey boundary-stratum lowering requires CPBs"))
-    all(cpb -> CartesianCPB.codimension(cpb) >= 1, strata_tuple) ||
-        throw(ArgumentError("White-Lindsey boundary-stratum CPBs should be codimension >= 1"))
-    return lowering_source(
-        :white_lindsey_boundary_strata,
-        region,
-        strata_tuple;
-        metadata = merge((; lowering_family = :boundary_stratum_cpbs), NamedTuple(metadata)),
-    )
-end
-
-"""
     pqs_filled_source_lowering(region, source_cpb; metadata = (;))
 
 Construct a PQS lowering source from one filled source CPB.

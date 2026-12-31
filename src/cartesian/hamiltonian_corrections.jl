@@ -93,14 +93,6 @@ function _hc_matrix_delta_diagnostics(delta::AbstractMatrix{<:Real}, baseline::A
     )
 end
 
-function _hc_residual_diagnostics(residual::AbstractMatrix{<:Real})
-    residual_matrix = Matrix{Float64}(residual)
-    return (
-        fro = _hc_fro_norm(residual_matrix),
-        max = _hc_max_abs(residual_matrix),
-    )
-end
-
 function _hc_qr_orthonormalize_columns(matrix::AbstractMatrix{<:Real})
     dense = Matrix{Float64}(matrix)
     column_count = size(dense, 2)
@@ -313,28 +305,10 @@ function density_density_restricted_fock(
 end
 
 """
-    occupied_virtual_fock_residual(F, Q)
-
-(1 − P) F P, where P projects on the occupied orbitals, the columns of Q in an orthonormal basis. It is zero for a solution of Hartree–Fock.
-"""
-function occupied_virtual_fock_residual(
-    F::AbstractMatrix{<:Real},
-    Qocc::AbstractMatrix{<:Real},
-)
-    fock = _hc_symmetrize(F)
-    q, _singular_values, _rank = _hc_qr_orthonormalize_columns(Qocc)
-    size(fock, 1) == size(q, 1) || throw(
-        DimensionMismatch("F dimension must match occupied orbital row count"),
-    )
-    projector = q * transpose(q)
-    return Matrix{Float64}(fock * projector - projector * fock * projector)
-end
-
-"""
     stationary_fock_one_body_correction(F, Q)
 
 A symmetric change of h that makes the occupied orbitals Q a solution of Hartree–Fock: it cancels (1 − P) F P and its transpose. The basis
-must be orthonormal. The result is a [`StationaryFockCorrectionResult`](@ref).
+must be orthonormal. Add `result.one_body_delta` to h. The corrected Fock matrix is `result.fock_matrix`.
 """
 function stationary_fock_one_body_correction(
     F::AbstractMatrix{<:Real},
@@ -477,8 +451,9 @@ function ordinary_cartesian_projected_gaussian_target(
     expansion::CoulombGaussianExpansion = operators.expansion,
     max_orbitals = 64,
 )
-    expansion.coefficients == operators.expansion.coefficients && expansion.exponents == operators.expansion.exponents ||
-        throw(ArgumentError("expansion is not the sum for 1/r of the operators. Leave it out to take theirs"))
+    message = "expansion is not the sum for 1/r of the operators. Leave it out to take theirs"
+    expansion.coefficients == operators.expansion.coefficients || throw(ArgumentError(message))
+    _check_coulomb_exponents(expansion.exponents, operators.expansion, message)
     coefficient_matrix = Matrix{Float64}(coefficients)
     selected_indices =
         indices === nothing ? collect(axes(coefficient_matrix, 2)) : Int[Int(index) for index in indices]
@@ -553,60 +528,6 @@ function ordinary_cartesian_projected_gaussian_target(
         exact_target,
         occupation_values,
         selected_indices,
-        diagnostics,
-    )
-end
-
-"""
-    ordinary_cartesian_egoi_stationary_correction(operators; target, nuclear_charges = nothing, include_egoi = true, include_stationary = true,
-        regularization = 1e-18, overlap_tol = 1e-8)
-
-[`egoi_stationary_hamiltonian_correction`](@ref) for the older bases of `ordinary_cartesian_qiu_white_operators`, with the orbitals from
-[`ordinary_cartesian_projected_gaussian_target`](@ref). V of the result is
-[already divided by the integrals](@ref "Is V divided by the integrals?") of the functions, like the one of `operators`.
-"""
-function ordinary_cartesian_egoi_stationary_correction(
-    operators::OrdinaryCartesianOperators3D;
-    target::OrdinaryProjectedHamiltonianCorrectionTarget,
-    nuclear_charges = nothing,
-    include_egoi::Bool = true,
-    include_stationary::Bool = true,
-    regularization::Real = 1.0e-18,
-    overlap_tol::Real = 1.0e-8,
-)
-    overlap_error = norm(operators.overlap - I, Inf)
-    overlap_error <= Float64(overlap_tol) || throw(
-        ArgumentError(
-            "ordinary_cartesian_egoi_stationary_correction requires an orthonormal final ordinary basis; got overlap error $(overlap_error)",
-        ),
-    )
-    charges = nuclear_charges === nothing ? operators.nuclear_charges : nuclear_charges
-    h = assembled_one_body_hamiltonian(operators; nuclear_charges = charges)
-    result = egoi_stationary_hamiltonian_correction(
-        h,
-        operators.interaction_matrix,
-        target.projected_orbitals,
-        target.exact_target,
-        target.occupations;
-        include_egoi,
-        include_stationary,
-        regularization,
-    )
-    diagnostics = merge(
-        result.diagnostics,
-        (
-            ordinary_adapter = (
-                overlap_error = overlap_error,
-                nuclear_charges = charges === nothing ? nothing : Tuple(Float64.(collect(charges))),
-            ),
-            target = target.diagnostics,
-        ),
-    )
-    return HamiltonianCorrectionResult(
-        result.one_body_hamiltonian,
-        result.interaction_matrix,
-        result.one_body_delta,
-        result.interaction_delta,
         diagnostics,
     )
 end

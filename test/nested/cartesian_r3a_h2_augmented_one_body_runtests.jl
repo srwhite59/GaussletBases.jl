@@ -276,6 +276,7 @@ elapsed = @elapsed @testset "R3-A H2 augmented one-body and moments" begin
     Y_injected, B_injected = injected.injected_A, injected.injected_G
     Qp_injected = CRG.injection_complement(B_injected, 3)
     @test size(Y_injected) == (2, 1)
+    @test B_injected ≈ X_injected * Y_injected atol = 1.0e-12
     @test size(Qp_injected) == (3, 2)
     @test maximum(abs, transpose(Y_injected) * S_injected * Y_injected - I) <= 1.0e-12
     @test maximum(abs, transpose(B_injected) * Qp_injected) <= 1.0e-12

@@ -743,9 +743,9 @@ end
     l0_design = GaussletBases._radial_ylm_solid_harmonic_gto_design_matrix(points, 0, exponents)
     l0_target = l0_design * [1.2, -0.35, 0.08, 0.015]
     l0_fit = fit_radial_ylm_to_solid_harmonic_gto(grid, l0_target, exponents; l = 0, m = 0)
-    l0_reconstructed = evaluate_radial_ylm_gto_fit(l0_fit, grid)
+    l0_reconstructed = GaussletBases._radial_ylm_solid_harmonic_gto_design_matrix(points, l0_fit.l, l0_fit.exponents) * coefficients(l0_fit)
 
-    @test l0_fit isa RadialYlmSolidHarmonicGTOFit
+    @test l0_fit isa GaussletBases.RadialYlmSolidHarmonicGTOFit
     @test l0_fit.radial_convention == :reduced_u_over_r
     @test l0_fit.diagnostics.cartesian_conversion_status == :deferred_solid_harmonic_to_cartesian
     @test l0_fit.diagnostics.radial_grid_size == length(points)
@@ -808,7 +808,7 @@ end
             coefficient_columns isa AbstractVector ?
             reshape(Float64.(coefficient_columns), :, 1) :
             Matrix{Float64}(coefficient_columns)
-        return RadialYlmSolidHarmonicGTOFit(
+        return GaussletBases.RadialYlmSolidHarmonicGTOFit(
             :reduced_u_over_r,
             l,
             m,
@@ -865,7 +865,7 @@ end
 
     beta = 0.7
     s_adapter = radial_ylm_fit_cartesian_gto_adapter(synthetic_fit(0, 0, [beta], [1.0]))
-    @test s_adapter isa RadialYlmCartesianGTOAdapter
+    @test s_adapter isa GaussletBases.RadialYlmCartesianGTOAdapter
     @test s_adapter.diagnostics.gto_overlap_matrix_compatible
     @test s_adapter.diagnostics.real_ylm_normalization == :included_in_cartesian_coefficient_map
     @test s_adapter.diagnostics.cartesian_primitive_normalization == :axiswise_normalized_cartesian_gaussian
@@ -947,7 +947,7 @@ end
             reshape(Float64.(coefficient_columns), :, 1) :
             Matrix{Float64}(coefficient_columns)
         column_count = size(coefficients_matrix, 2)
-        return RadialYlmSolidHarmonicGTOFit(
+        return GaussletBases.RadialYlmSolidHarmonicGTOFit(
             :reduced_u_over_r,
             l,
             m,
@@ -978,7 +978,7 @@ end
 
     result = project_radial_ylm_gto_adapter_to_cartesian(basis, p_adapter)
     direct = gto_overlap_matrix(basis, p_adapter.supplement) * p_adapter.coefficient_map
-    @test result isa RadialYlmCartesianProjectionResult
+    @test result isa GaussletBases.RadialYlmCartesianProjectionResult
     @test result.projected_overlap == result.cartesian_coefficients
     @test result.projected_overlap ≈ direct atol = 0.0 rtol = 0.0
     @test size(result.gto_overlap) == (length(basis)^3, length(p_adapter.supplement.orbitals))
@@ -1068,84 +1068,6 @@ end
     @test !bad_diagnostic_result.diagnostics.final_overlap_trustworthy
     @test bad_diagnostic_result.diagnostics.self_overlap_use ==
           :diagnostic_only_not_used_for_projection
-end
-
-@testset "Cartesian GTO supplement subspace projection diagnostics" begin
-    function subspace_synthetic_fit(l, m, exponents, coefficient_columns)
-        coefficients_matrix =
-            coefficient_columns isa AbstractVector ?
-            reshape(Float64.(coefficient_columns), :, 1) :
-            Matrix{Float64}(coefficient_columns)
-        return RadialYlmSolidHarmonicGTOFit(
-            :reduced_u_over_r,
-            l,
-            m,
-            Float64.(exponents),
-            coefficients_matrix,
-            (; radial_convention = :reduced_u_over_r, l, m),
-        )
-    end
-
-    beta = 0.7
-    d_adapter = radial_ylm_fit_cartesian_gto_adapter(
-        subspace_synthetic_fit(2, 0, [beta], [1.0]),
-    )
-    d_supplement = d_adapter.supplement
-
-    identity_result = project_cartesian_gto_to_supplement_subspace(
-        d_supplement,
-        d_supplement,
-    )
-    @test identity_result isa CartesianGTOSubspaceProjectionResult
-    @test identity_result.subspace_coefficients ≈
-          Matrix{Float64}(I, length(d_supplement.orbitals), length(d_supplement.orbitals)) atol = 1.0e-10
-    @test maximum(identity_result.diagnostics.residual_norms) < 1.0e-7
-    @test identity_result.diagnostics.source_kind == :cartesian_gto_supplement
-    @test identity_result.diagnostics.source_column_kind == :default_source_columns
-    @test all(identity_result.diagnostics.normalized_capture_singular_values .≈ 1.0)
-
-    complete_result = project_cartesian_gto_to_supplement_subspace(
-        d_adapter,
-        d_supplement,
-    )
-    @test size(complete_result.subspace_coefficients) == (length(d_supplement.orbitals), 1)
-    @test only(complete_result.diagnostics.residual_norms) < 1.0e-7
-    @test only(complete_result.diagnostics.relative_residual_norms) < 1.0e-7
-    @test only(complete_result.diagnostics.normalized_capture_singular_values) ≈ 1.0 atol = 1.0e-10
-    @test complete_result.diagnostics.source_kind == :radial_ylm_cartesian_gto_adapter
-    @test complete_result.diagnostics.source_labels == [orbital.label for orbital in d_supplement.orbitals]
-    @test complete_result.diagnostics.subspace_labels == [orbital.label for orbital in d_supplement.orbitals]
-
-    incomplete_supplement = CartesianGaussianShellSupplementRepresentation3D(
-        :incomplete_d_probe,
-        d_supplement.orbitals[1:2],
-        (; source = :subspace_projection_test),
-    )
-    incomplete_result = project_cartesian_gto_to_supplement_subspace(
-        d_adapter,
-        incomplete_supplement,
-    )
-    @test only(incomplete_result.diagnostics.residual_norms) > 1.0e-6
-    @test only(incomplete_result.diagnostics.relative_residual_norms) > 1.0e-6
-    @test only(incomplete_result.diagnostics.normalized_capture_singular_values) < 1.0
-    @test incomplete_result.diagnostics.subspace_labels ==
-          [orbital.label for orbital in incomplete_supplement.orbitals]
-
-    scaled_result = project_cartesian_gto_to_supplement_subspace(
-        d_adapter,
-        d_supplement;
-        source_coefficients = 10.0 .* d_adapter.coefficient_map,
-    )
-    @test only(scaled_result.diagnostics.raw_subspace_coefficients_singular_values) ≈
-          10.0 * only(complete_result.diagnostics.raw_subspace_coefficients_singular_values) rtol = 1.0e-12
-    @test only(scaled_result.diagnostics.normalized_capture_singular_values) ≈
-          only(complete_result.diagnostics.normalized_capture_singular_values) rtol = 1.0e-12
-
-    @test complete_result.diagnostics.source_orbital_count == length(d_supplement.orbitals)
-    @test complete_result.diagnostics.subspace_orbital_count == length(d_supplement.orbitals)
-    @test complete_result.diagnostics.source_column_count == 1
-    @test complete_result.diagnostics.source_metric_rank == length(d_supplement.orbitals)
-    @test complete_result.diagnostics.subspace_metric_rank == length(d_supplement.orbitals)
 end
 
 @testset "Radial atomic operators" begin

@@ -538,3 +538,35 @@ The matrix `½ ∫ p_μ′ p_ν′ dx` of the kinetic energy between simple func
 function kinetic_matrix(set::PrimitiveSet1D)
     return _primitive_kinetic_matrix(set, _select_primitive_matrix_backend(set))
 end
+
+function _primitive_x2_matrix(
+    set::PrimitiveSet1D,
+    ::_NumericalPrimitiveMatrixBackend,
+)
+    return only(_converged_integrals(_primitive_extents(set), "x2 matrix") do points, weights
+        values = _primitive_sample_matrix(set, points)
+        (_symmetrize_primitive_matrix(transpose(values) * (weights .* points .^ 2 .* values)),)
+    end)
+end
+
+function _primitive_x2_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend)
+    matrix = zeros(Float64, length(set), length(set))
+    for a in 1:length(set)
+        pa = primitives(set)[a]
+        for b in a:length(set)
+            pb = primitives(set)[b]
+            value_ab = _gaussian_x2(pa, pb)
+            matrix[a, b] = value_ab
+            matrix[b, a] = value_ab
+        end
+    end
+    return matrix
+end
+
+function _x2_matrix(set::PrimitiveSet1D)
+    return _primitive_x2_matrix(set, _select_primitive_matrix_backend(set))
+end
+
+function _x2_matrix(basis_like)
+    return contract_primitive_matrix(basis_like, _x2_matrix(primitive_set(basis_like)))
+end

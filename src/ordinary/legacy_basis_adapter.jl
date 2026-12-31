@@ -15,7 +15,7 @@ end
     LegacyAtomicGaussianSupplement
 
 The Gaussians of a named set for one atom, from [`legacy_atomic_gaussian_supplement`](@ref). `shells` holds them all, as
-[`LegacyAtomicGaussianShell`](@ref). `basis_representation(set).orbitals` gives them as functions in space.
+`LegacyAtomicGaussianShell`. `basis_representation(set).orbitals` gives them as functions in space.
 
 The other fields describe the s functions along one axis: `primitive_exponents`, `primitive_widths` and `primitive_gaussians` for the single
 Gaussians, `contraction_matrix`, and in `widths` and `gaussians` one Gaussian for each contracted function, with the same mean square width.
@@ -35,8 +35,6 @@ struct LegacyAtomicGaussianSupplement
     uncontracted::Bool
     max_width::Union{Nothing, Float64}
 end
-
-const LegacySGaussianData = LegacyAtomicGaussianSupplement
 
 const _LEGACY_ATOMIC_CARTESIAN_MAX_L = 6
 const _LEGACY_BOND_ALIGNED_DIATOMIC_CARTESIAN_MAX_L = 6

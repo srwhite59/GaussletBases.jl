@@ -279,25 +279,6 @@ function _qwrg_residual_space_analysis(
     )
 end
 
-function diagnose_qwrg_residual_space(
-    gausslet_overlap::AbstractMatrix{<:Real},
-    overlap_ga::AbstractMatrix{<:Real},
-    overlap_aa::AbstractMatrix{<:Real},
-    ;
-    keep_policy::Symbol = :near_null_only,
-    keep_abs_tol::Real = _QWRG_RESIDUAL_KEEP_ABS_TOL,
-    accept_tol::Real = _QWRG_RESIDUAL_ACCEPT_TOL,
-)
-    return _qwrg_residual_space_analysis(
-        gausslet_overlap,
-        overlap_ga,
-        overlap_aa;
-        keep_policy = keep_policy,
-        keep_abs_tol = keep_abs_tol,
-        accept_tol = accept_tol,
-    ).diagnostics
-end
-
 function _qwrg_residual_space(
     gausslet_overlap::AbstractMatrix{<:Real},
     overlap_ga::AbstractMatrix{<:Real},

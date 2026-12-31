@@ -15,6 +15,9 @@ julia> length(row)
 
 ## One gausslet
 
+Use `basis[i]` for one function and `stencil(basis[i])` for its expansion.
+`terms` gives the individual terms, each with a `coefficient` and a `primitive`.
+
 ```@docs
 Gausslet
 GaussletFamily
@@ -86,8 +89,6 @@ primitive_set
 PrimitiveSet1D
 stencil_matrix
 contract_primitive_matrix
-contract_primitive_vector
-contract_primitive_diagonal
 position_matrix
 gaussian_factor_matrix
 gaussian_factor_matrices
@@ -95,11 +96,7 @@ Gaussian
 HalfLineGaussian
 XGaussian
 Distorted
-MappedGausslet
-BoundaryGausslet
 RadialGausslet
-StencilTerm
-FunctionStencil
 ```
 
 ## General types

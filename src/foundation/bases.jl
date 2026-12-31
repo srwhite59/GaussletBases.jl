@@ -204,15 +204,6 @@ function _sample_xgaussian_intervals(xgaussians::Vector{XGaussian}, xgrid::Vecto
     return samples
 end
 
-function _interval_weighted_sum(sample::_IntervalSampledSetupVector, weights::Vector{Float64})
-    total = 0.0
-    @inbounds for local_index in eachindex(sample.values)
-        grid_index = sample.first_index + local_index - 1
-        total += sample.values[local_index] * weights[grid_index]
-    end
-    return total
-end
-
 function _interval_weighted_dot(
     a::_IntervalSampledSetupVector,
     b::_IntervalSampledSetupVector,
@@ -1213,31 +1204,6 @@ reference_center(f::RadialGausslet) = f.basis.reference_center_data[f.index]
 integral_weight(f::MappedGausslet) = f.basis.integral_weight_data[f.index]
 integral_weight(f::BoundaryGausslet) = f.basis.integral_weight_data[f.index]
 integral_weight(f::RadialGausslet) = f.basis.integral_weight_data[f.index]
-
-"""
-    contract_primitive_vector(basis, v)
-
-Makes Sᵀ v, with S from [`stencil_matrix`](@ref). If v holds the integrals of the simple functions, these are the integrals of the basis
-functions.
-"""
-function contract_primitive_vector(basis, vmu::AbstractVector)
-    coefficient_matrix = stencil_matrix(basis)
-    length(vmu) == size(coefficient_matrix, 1) ||
-        throw(DimensionMismatch("primitive vector length does not match stencil_matrix(basis) rows"))
-    return coefficient_matrix' * vmu
-end
-
-"""
-    contract_primitive_diagonal(basis, d)
-
-Makes Sᵀ D S, with S from [`stencil_matrix`](@ref) and the diagonal matrix D of the numbers d.
-"""
-function contract_primitive_diagonal(basis, dmu::AbstractVector)
-    coefficient_matrix = stencil_matrix(basis)
-    length(dmu) == size(coefficient_matrix, 1) ||
-        throw(DimensionMismatch("primitive diagonal length does not match stencil_matrix(basis) rows"))
-    return coefficient_matrix' * Diagonal(dmu) * coefficient_matrix
-end
 
 """
     contract_primitive_matrix(basis, A)

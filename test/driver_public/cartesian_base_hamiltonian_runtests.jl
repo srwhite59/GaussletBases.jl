@@ -537,6 +537,9 @@ end
             end
         end
         @test_throws ArgumentError cartesian_collinear_operators(w, z, Z; expansion = coulomb_gaussian_expansion())
+        changed_sum = deepcopy(expansion)
+        changed_sum.exponents[end] = nextfloat(changed_sum.exponents[end])
+        @test_throws ArgumentError cartesian_collinear_operators(w, z, Z; expansion = changed_sum)
         @test all(pgdg[i].gaussian_factor_terms == borrowed_factors[i] for i in 1:3)
     end
     # Three surviving groups: test exact direct gaps and realize the exterior slabs.
@@ -669,33 +672,33 @@ end
 end
 
 @testset "Cartesian occupied transfer rejects lost rank before QR" begin
-    diagnostics = CartesianBasisTransferDiagnostics(2, 2, :test, nothing)
+    diagnostics = GaussletBases.CartesianBasisTransferDiagnostics(2, 2, :test, nothing)
     occupied = Matrix{Float64}(I, 2, 2)
-    projector = CartesianBasisProjector3D([1.0 0.0; 0.0 0.0], diagnostics)
+    projector = GaussletBases.CartesianBasisProjector3D([1.0 0.0; 0.0 0.0], diagnostics)
     @test transfer_orbitals(occupied[:, 2], projector).coefficients == zeros(2)
     @test transfer_orbitals(occupied[:, 2:2], projector).coefficients == zeros(2, 1)
     @test_throws ArgumentError transfer_orbitals(occupied, projector)
     @test transfer_orbitals(2occupied, projector).coefficients == 2projector.matrix
-    nonfinite = CartesianBasisProjector3D([1.0 0.0; 0.0 Inf], diagnostics)
+    nonfinite = GaussletBases.CartesianBasisProjector3D([1.0 0.0; 0.0 Inf], diagnostics)
     @test_throws ArgumentError transfer_orbitals(occupied, nonfinite)
 
-    contraction = CartesianBasisProjector3D([1.0 0.0; 0.0 0.8], diagnostics)
+    contraction = GaussletBases.CartesianBasisProjector3D([1.0 0.0; 0.0 0.8], diagnostics)
     cleaned = transfer_orbitals(occupied, contraction)
     @test cleaned.coefficients == occupied
     @test cleaned.diagnostics.kept_norm ≈ 0.8 atol = 1.0e-14
     @test transfer_orbitals([3.0 1.0; 4.0 -2.0], contraction).diagnostics.kept_norm ≈ 0.8 atol = 1.0e-14
     @test transfer_orbitals([3.0, 4.0], contraction).diagnostics.kept_norm ≈ hypot(0.6, 0.64) atol = 1.0e-14
     # The scale of an orbital does not matter: the target below has nothing of the second one.
-    first_only = CartesianBasisProjector3D([1.0 0.0; 0.0 0.0], diagnostics)
+    first_only = GaussletBases.CartesianBasisProjector3D([1.0 0.0; 0.0 0.0], diagnostics)
     @test all(transfer_orbitals([1.0 0.0; 0.0 scale], first_only).diagnostics.kept_norm == 0 for scale in (1.0e-8, 1.0e-13))
     @test transfer_orbitals([1.5e308, 1.5e308], first_only).diagnostics.kept_norm ≈ sqrt(0.5) atol = 1.0e-14
     # The third orbital is nearly the sum of the others, and the small rest is lost. An orbital that stands there twice loses nothing.
-    plane = CartesianBasisProjector3D([1.0 0.0 0.0; 0.0 1.0 0.0], CartesianBasisTransferDiagnostics(3, 2, :test, nothing))
+    plane = GaussletBases.CartesianBasisProjector3D([1.0 0.0 0.0; 0.0 1.0 0.0], GaussletBases.CartesianBasisTransferDiagnostics(3, 2, :test, nothing))
     @test transfer_orbitals([1.0 0.0 1.0; 0.0 1.0 1.0; 0.0 0.0 1.0e-13], plane).diagnostics.kept_norm == 0
     @test transfer_orbitals([0.6 1.8 1.0; 0.8 2.4 0.0; 0.0 0.0 0.0], plane).diagnostics.kept_norm ≈ 1 atol = 1.0e-14
     @test transfer_orbitals([1.0 1.0; 1.0 1.0+5.0e-12; 0.0 0.0], plane).diagnostics.kept_norm ≈ 1 atol = 1.0e-14
     # Two orbitals in a target with one function: one combination is lost, whatever the overlap.
-    one_function = CartesianBasisProjector3D([0.6 0.8], CartesianBasisTransferDiagnostics(2, 1, :test, nothing))
+    one_function = GaussletBases.CartesianBasisProjector3D([0.6 0.8], GaussletBases.CartesianBasisTransferDiagnostics(2, 1, :test, nothing))
     @test transfer_orbitals([1.0 1.0; 0.0 1.0], one_function).diagnostics.kept_norm == 0
 
     axis = build_basis(MappedUniformBasisSpec(:G10; count=3,
@@ -749,10 +752,14 @@ end
     @test distance(moved.one_body, centered.one_body) < 1.0e-9
     @test distance(moved.electron_electron_ida, centered.electron_electron_ida) < 1.0e-9
 
-    # The older rows and squares of equal atoms
-    older_row(shift) = bond_aligned_homonuclear_chain_qw_basis(chain_coordinates = [-1.8, 0.0, 1.8] .+ shift)
-    square(shift) = axis_aligned_homonuclear_square_lattice_qw_basis(x_coordinates = [-0.9, 0.9] .+ shift, y_coordinates = [-0.9, 0.9] .- shift)
-    @test centers(older_row(5.3).basis_z) .- 5.3 ≈ centers(older_row(0.0).basis_z) atol = 1.0e-12
-    @test centers(square(5.3).basis_x) .- 5.3 ≈ centers(square(0.0).basis_x) atol = 1.0e-12
-    @test centers(square(5.3).basis_y) .+ 5.3 ≈ centers(square(0.0).basis_y) atol = 1.0e-12
+    # Translating all centers of a fitted map translates its row of gausslets.
+    function mapped_row(sites, shift)
+        m = fit_combined_invsqrt_mapping(centers = sites .+ shift, core_ranges = fill(sqrt(0.5), length(sites)),
+            target_spacings = fill(0.5, length(sites)), tail_spacing = 10.0, origin = shift)
+        n = GaussletBases._qwrg_mapped_odd_count_for_interval(m, first(sites) + shift - 4, last(sites) + shift + 4)
+        return centers(build_basis(MappedUniformBasisSpec(:G10; count = n, mapping = m)))
+    end
+    for (sites, shift) in (([-1.8, 0.0, 1.8], 5.3), ([-0.9, 0.9], 5.3), ([-0.9, 0.9], -5.3))
+        @test mapped_row(sites, shift) .- shift ≈ mapped_row(sites, 0.0) atol = 1.0e-12
+    end
 end

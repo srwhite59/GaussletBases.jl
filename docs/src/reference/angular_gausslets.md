@@ -12,13 +12,15 @@ evaluate_angular_basis
 angular_moments
 real_spherical_harmonic
 adjacent_shell_local_angular_profile_overlap
-ShellLocalAngularProfileOverlap
 build_shell_local_injected_angular_basis
 ShellLocalInjectedAngularBasis
 shell_local_injected_angular_diagnostics
 ```
 
 ## Points on the sphere
+
+Use `sphere_point_set(n)` for a stored set, including 15, 32 and 51 points.
+To choose the points yourself, pass a matrix of coordinates to `SpherePointSet`.
 
 ```@docs
 cubature_sphere_point_set_names
@@ -28,11 +30,6 @@ sphere_point_set
 sphere_point_set_orders
 SpherePointSet
 SpherePointSetProvenance
-curated_sphere_point_set
-curated_sphere_point_set_orders
-CuratedSpherePointSet
-fibonacci_sphere_point_set
-optimize_sphere_point_set
 ```
 
 ## An atom
@@ -46,7 +43,6 @@ AtomicInjectedAngularOneBodyBenchmark
 atomic_interaction
 build_atomic_injected_angular_cartesian_moments
 AtomicInjectedAngularCartesianMomentBundle
-atomic_shell_local_angular_diagnostics
 atomic_injected_angular_one_body_diagnostics
 ```
 
@@ -69,7 +65,6 @@ AtomicGaussletSystem
 build_atomic_injected_angular_hfdmrg_payload
 build_atomic_injected_angular_hfdmrg_hf_adapter
 AtomicInjectedAngularHFDMRGHFAdapter
-build_atomic_injected_angular_hfdmrg_hf_seeds
 run_atomic_injected_angular_hfdmrg_hf
 atomic_injected_angular_hfdmrg_hf_adapter_diagnostics
 ```
@@ -95,9 +90,6 @@ write_atomic_contact_integrals_jld2
 
 ```@docs
 build_atomic_injected_angular_hf_style_benchmark
-AtomicInjectedAngularHFStyleBenchmark
-atomic_injected_angular_hf_style_diagnostics
 build_atomic_injected_angular_small_ed_benchmark
-AtomicInjectedAngularSmallEDBenchmark
 atomic_injected_angular_small_ed_diagnostics
 ```

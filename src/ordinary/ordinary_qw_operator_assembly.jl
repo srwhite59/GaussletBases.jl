@@ -267,10 +267,6 @@ function _pure_bond_aligned_nested_route_label(
 )
     basis_family == :bond_aligned_diatomic &&
         return "bond-aligned diatomic nested ordinary_cartesian_qiu_white_operators"
-    basis_family == :bond_aligned_homonuclear_chain &&
-        return "experimental bond-aligned homonuclear chain nested ordinary_cartesian_qiu_white_operators"
-    basis_family == :axis_aligned_homonuclear_square_lattice &&
-        return "experimental axis-aligned homonuclear square-lattice nested ordinary_cartesian_qiu_white_operators"
     throw(ArgumentError("unsupported pure bond-aligned basis_family = :$(basis_family)"))
 end
 
@@ -487,10 +483,6 @@ _resolved_nuclear_term_storage(storage::Symbol, ::BondAlignedDiatomicQWBasis3D) 
     storage == :auto ? :by_center : storage
 _resolved_nuclear_term_storage(
     storage::Symbol,
-    ::Union{BondAlignedHomonuclearChainQWBasis3D,AxisAlignedHomonuclearSquareLatticeQWBasis3D},
-) = storage == :auto ? :total_only : storage
-_resolved_nuclear_term_storage(
-    storage::Symbol,
     fixed_block::_NestedFixedBlock3D{<:AbstractBondAlignedOrdinaryQWBasis3D},
 ) = _resolved_nuclear_term_storage(storage, fixed_block.parent_basis)
 
@@ -555,7 +547,7 @@ function _assemble_one_body_hamiltonian(
 end
 
 """
-    assembled_one_body_hamiltonian(operators::OrdinaryCartesianOperators3D;
+    assembled_one_body_hamiltonian(operators;
                                    nuclear_charges = operators.nuclear_charges)
 
 Reassemble the final-basis one-body Hamiltonian from stored kinetic and
@@ -1433,7 +1425,7 @@ end
 
 """
     ordinary_cartesian_qiu_white_operators(
-        basis::BondAlignedDiatomicQWBasis3D;
+        basis;
         nuclear_charges = basis.nuclear_charges,
         expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :ggt_nearest,
@@ -1446,7 +1438,7 @@ diatomic distortion path.
 
 This first molecular pass is intentionally narrow:
 
-- one bond-aligned homonuclear diatomic basis object
+- one basis for two equal nuclei, from [`bond_aligned_homonuclear_qw_basis`](@ref)
 - no nested fixed block yet
 - no molecular Gaussian supplement yet
 - the final basis is the distorted 3D gausslet product basis itself, so the
@@ -1455,90 +1447,6 @@ This first molecular pass is intentionally narrow:
 """
 function ordinary_cartesian_qiu_white_operators(
     basis::BondAlignedDiatomicQWBasis3D;
-    nuclear_charges::AbstractVector{<:Real} = basis.nuclear_charges,
-    nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
-    interaction_treatment::Symbol = :ggt_nearest,
-    gausslet_backend::Symbol = :numerical_reference,
-    timing::Bool = false,
-)
-    context = _normalized_bond_aligned_build_context(basis)
-    return _ordinary_cartesian_qiu_white_operators_pure_bond_aligned(
-        context;
-        nuclear_charges = nuclear_charges,
-        nuclear_term_storage = nuclear_term_storage,
-        expansion = expansion,
-        interaction_treatment = interaction_treatment,
-        gausslet_backend = gausslet_backend,
-        timing = timing,
-    )
-end
-
-"""
-    ordinary_cartesian_qiu_white_operators(
-        basis::BondAlignedHomonuclearChainQWBasis3D;
-        nuclear_charges = basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(),
-        interaction_treatment = :ggt_nearest,
-        gausslet_backend = :numerical_reference,
-        timing = false,
-    )
-
-Build the first experimental ordinary QW reference Hamiltonian on the
-homonuclear chain distortion path.
-
-This chain milestone is intentionally narrow:
-
-- homonuclear linear chains only
-- ordinary QW product basis only
-- no nested chain splitting
-- no molecular-shell supplement route
-- this pure direct-product route accepts `gausslet_backend = :pgdg_localized_experimental`
-"""
-function ordinary_cartesian_qiu_white_operators(
-    basis::BondAlignedHomonuclearChainQWBasis3D;
-    nuclear_charges::AbstractVector{<:Real} = basis.nuclear_charges,
-    nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
-    interaction_treatment::Symbol = :ggt_nearest,
-    gausslet_backend::Symbol = :numerical_reference,
-    timing::Bool = false,
-)
-    context = _normalized_bond_aligned_build_context(basis)
-    return _ordinary_cartesian_qiu_white_operators_pure_bond_aligned(
-        context;
-        nuclear_charges = nuclear_charges,
-        nuclear_term_storage = nuclear_term_storage,
-        expansion = expansion,
-        interaction_treatment = interaction_treatment,
-        gausslet_backend = gausslet_backend,
-        timing = timing,
-    )
-end
-
-"""
-    ordinary_cartesian_qiu_white_operators(
-        basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D;
-        nuclear_charges = basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(),
-        interaction_treatment = :ggt_nearest,
-        gausslet_backend = :numerical_reference,
-        timing = false,
-    )
-
-Build the first experimental ordinary QW reference Hamiltonian on the
-homonuclear square-lattice distortion path.
-
-This lattice milestone is intentionally narrow:
-
-- homonuclear `n × n` square lattices only
-- ordinary QW product basis only
-- no nested planar splitting
-- no molecular-shell supplement route
-- this pure direct-product route accepts `gausslet_backend = :pgdg_localized_experimental`
-"""
-function ordinary_cartesian_qiu_white_operators(
-    basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D;
     nuclear_charges::AbstractVector{<:Real} = basis.nuclear_charges,
     nuclear_term_storage::Symbol = :auto,
     expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
@@ -2417,7 +2325,7 @@ end
 """
     ordinary_cartesian_qiu_white_operators(
         basis::MappedUniformBasis,
-        gaussian_data::LegacyAtomicGaussianSupplement;
+        gaussian_data;
         expansion = coulomb_gaussian_expansion(),
         Z = 2.0,
         interaction_treatment = :mwg,
@@ -2458,9 +2366,6 @@ This path now uses the explicit atomic-centered 3D Cartesian shell route for
 all active atomic supplement content up to `lmax <= 6`, including pure `s`
 shells.
 
-`nested_profile` selects the shell/working-box geometry contract. It is
-independent of supplement residual retention.
-
 `residual_keep_policy = :near_null_only` is now the canonical atomic
 supplement keep contract. It keeps orthogonalized residual directions with
 residual-overlap eigenvalue `> 1e-7`.
@@ -2497,7 +2402,7 @@ end
 
 """
     ordinary_cartesian_qiu_white_operators(
-        fixed_block::_NestedFixedBlock3D{<:BondAlignedDiatomicQWBasis3D};
+        fixed_block;
         nuclear_charges = fixed_block.parent_basis.nuclear_charges,
         expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :ggt_nearest,
@@ -2509,12 +2414,11 @@ Build the first bond-aligned diatomic nested fixed-block ordinary QW path.
 
 This is intentionally narrower than the atomic hybrid route:
 
-- it consumes the already-assembled bond-aligned diatomic `_NestedFixedBlock3D`
+- it takes the nested basis for two nuclei, which is the field `fixed_block` of what [`bond_aligned_diatomic_nested_fixed_block`](@ref) returns
 - it keeps the residual-Gaussian sector empty
 - it supports only `interaction_treatment = :ggt_nearest`
-- this pure prebuilt nested fixed-block route accepts
-  `gausslet_backend = :pgdg_localized_experimental` when the nested
-  representation remains a pure Cartesian parent space
+- it accepts `gausslet_backend = :pgdg_localized_experimental` for the operators. The nested basis itself is always made with
+  `:numerical_reference`
 
 The point of this first pass is to validate the diatomic fixed-block geometry
 and transferred packet cleanly before molecular Gaussian completion is added.
@@ -2542,99 +2446,8 @@ end
 
 """
     ordinary_cartesian_qiu_white_operators(
-        fixed_block::_NestedFixedBlock3D{<:BondAlignedHomonuclearChainQWBasis3D};
-        nuclear_charges = fixed_block.parent_basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(),
-        interaction_treatment = :ggt_nearest,
-        gausslet_backend = :numerical_reference,
-        timing = false,
-    )
-
-Build the first experimental bond-aligned homonuclear-chain nested fixed-block
-ordinary QW path.
-
-This path is intentionally narrow:
-
-- homonuclear chains only
-- nested fixed-block route only
-- no supplement route
-- no residual-Gaussian sector
-- no claim that the odd-chain split policy is settled globally
-- this pure prebuilt nested fixed-block route accepts
-  `gausslet_backend = :pgdg_localized_experimental` when the nested
-  representation remains a pure Cartesian parent space
-"""
-function ordinary_cartesian_qiu_white_operators(
-    fixed_block::_NestedFixedBlock3D{<:BondAlignedHomonuclearChainQWBasis3D};
-    nuclear_charges::AbstractVector{<:Real} = fixed_block.parent_basis.nuclear_charges,
-    nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
-    interaction_treatment::Symbol = :ggt_nearest,
-    gausslet_backend::Symbol = :numerical_reference,
-    timing::Bool = false,
-)
-    context = _normalized_bond_aligned_build_context(fixed_block)
-    return _ordinary_cartesian_qiu_white_operators_pure_bond_aligned(
-        context;
-        nuclear_charges = nuclear_charges,
-        nuclear_term_storage = nuclear_term_storage,
-        expansion = expansion,
-        interaction_treatment = interaction_treatment,
-        gausslet_backend = gausslet_backend,
-        timing = timing,
-    )
-end
-
-"""
-    ordinary_cartesian_qiu_white_operators(
-        fixed_block::_NestedFixedBlock3D{<:AxisAlignedHomonuclearSquareLatticeQWBasis3D};
-        nuclear_charges = fixed_block.parent_basis.nuclear_charges,
-        expansion = coulomb_gaussian_expansion(),
-        interaction_treatment = :ggt_nearest,
-        gausslet_backend = :numerical_reference,
-        timing = false,
-    )
-
-Build the first experimental nested fixed-block ordinary-QW square-lattice
-Hamiltonian.
-
-This path is intentionally narrow:
-
-- homonuclear square lattices only
-- nested fixed-block route only
-- no supplement route
-- no residual-Gaussian sector
-- no claim that the planar split policy is settled globally
-- this pure prebuilt nested fixed-block route accepts
-  `gausslet_backend = :pgdg_localized_experimental` when the nested
-  representation remains a pure Cartesian parent space
-"""
-function ordinary_cartesian_qiu_white_operators(
-    fixed_block::_NestedFixedBlock3D{<:AxisAlignedHomonuclearSquareLatticeQWBasis3D};
-    nuclear_charges::AbstractVector{<:Real} = fixed_block.parent_basis.nuclear_charges,
-    nuclear_term_storage::Symbol = :auto,
-    expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
-    interaction_treatment::Symbol = :ggt_nearest,
-    gausslet_backend::Symbol = :numerical_reference,
-    timing::Bool = false,
-)
-    context = _normalized_bond_aligned_build_context(fixed_block)
-    return _ordinary_cartesian_qiu_white_operators_pure_bond_aligned(
-        context;
-        nuclear_charges = nuclear_charges,
-        nuclear_term_storage = nuclear_term_storage,
-        expansion = expansion,
-        interaction_treatment = interaction_treatment,
-        gausslet_backend = gausslet_backend,
-        timing = timing,
-    )
-end
-
-
-"""
-    ordinary_cartesian_qiu_white_operators(
-        basis::BondAlignedDiatomicQWBasis3D,
-        gaussian_data::LegacyBondAlignedDiatomicGaussianSupplement;
+        basis,
+        gaussian_data;
         nuclear_charges = basis.nuclear_charges,
         expansion = coulomb_gaussian_expansion(),
         interaction_treatment = :mwg,
@@ -2647,7 +2460,7 @@ supplement and residual-Gaussian completion.
 
 This first molecular supplement pass is intentionally narrow:
 
-- one bond-aligned diatomic basis
+- one basis for two equal nuclei, from [`bond_aligned_homonuclear_qw_basis`](@ref)
 - one explicit two-center molecular shell supplement built from a named atomic
   basis, with Cartesian shell content through `lmax <= 6`
 - `interaction_treatment = :mwg` as the preferred matched-width residual
@@ -2682,9 +2495,9 @@ function ordinary_cartesian_qiu_white_operators(
 end
 
 """
-    ordinary_cartesian_qiu_white_operators(fixed_block::_NestedFixedBlock3D, gaussian_data; kwargs...)
+    ordinary_cartesian_qiu_white_operators(fixed_block, gaussian_data; kwargs...)
 
-Stop with an error. Until version 0.2.1 this call added residual Gaussians to an older kind of nested basis. With
+Stop with an error. `fixed_block` is an older nested basis, for one nucleus or two. Until version 0.2.1 this call added residual Gaussians to an older kind of nested basis. With
 `interaction_treatment = :mwg` it left out the integrals w of the gausslets, so that the interaction between gausslets and
 Gaussians came out several times too large. With `:ggt_nearest` it copied this interaction from the nearest gausslet, which is
 crude. Use [`cartesian_residual_gto_mwg_system`](@ref), whose nested basis follows the paper on projected q-shells. It takes
@@ -2704,74 +2517,4 @@ function ordinary_cartesian_qiu_white_operators(
         "their interaction with the gausslets came out several times too large, and :ggt_nearest is a crude approximation. " *
         "Use cartesian_residual_gto_mwg_system(system; basis, supplement). Its documentation shows the three arguments. " *
         "Version 0.2.1 repeats old runs."))
-end
-
-"""
-    ordinary_cartesian_product_operators(...)
-
-Compatibility-preserving clearer name for the direct-product Cartesian routes
-within the ordinary Cartesian operator family. This includes both pure
-Cartesian product routes and direct-product residual-Gaussian hybrid routes.
-"""
-function ordinary_cartesian_product_operators(
-    basis::AbstractBondAlignedOrdinaryQWBasis3D;
-    kwargs...,
-)
-    return ordinary_cartesian_qiu_white_operators(basis; kwargs...)
-end
-
-function ordinary_cartesian_product_operators(
-    basis::MappedUniformBasis,
-    gaussian_data::LegacyAtomicGaussianSupplement;
-    kwargs...,
-)
-    return ordinary_cartesian_qiu_white_operators(basis, gaussian_data; kwargs...)
-end
-
-function ordinary_cartesian_product_operators(
-    basis::BondAlignedDiatomicQWBasis3D,
-    gaussian_data::Union{
-        LegacyBondAlignedDiatomicGaussianSupplement,
-        LegacyBondAlignedHeteronuclearGaussianSupplement,
-    };
-    kwargs...,
-)
-    return ordinary_cartesian_qiu_white_operators(basis, gaussian_data; kwargs...)
-end
-
-"""
-    nested_cartesian_operators(...)
-
-Hamiltonian of an older nested basis for two atoms, a chain or a square lattice of hydrogen atoms, without Gaussians: the
-same as [`ordinary_cartesian_qiu_white_operators`](@ref) of the block. With Gaussians it stops with an error that names the
-function to use.
-"""
-function nested_cartesian_operators(
-    fixed_block::Union{
-        _NestedFixedBlock3D{<:BondAlignedDiatomicQWBasis3D},
-        _NestedFixedBlock3D{<:BondAlignedHomonuclearChainQWBasis3D},
-        _NestedFixedBlock3D{<:AxisAlignedHomonuclearSquareLatticeQWBasis3D},
-    };
-    kwargs...,
-)
-    return ordinary_cartesian_qiu_white_operators(fixed_block; kwargs...)
-end
-
-function nested_cartesian_operators(
-    fixed_block::_NestedFixedBlock3D,
-    gaussian_data::LegacyAtomicGaussianSupplement;
-    kwargs...,
-)
-    return ordinary_cartesian_qiu_white_operators(fixed_block, gaussian_data; kwargs...)
-end
-
-function nested_cartesian_operators(
-    fixed_block::_NestedFixedBlock3D{<:BondAlignedDiatomicQWBasis3D},
-    gaussian_data::Union{
-        LegacyBondAlignedDiatomicGaussianSupplement,
-        LegacyBondAlignedHeteronuclearGaussianSupplement,
-    };
-    kwargs...,
-)
-    return ordinary_cartesian_qiu_white_operators(fixed_block, gaussian_data; kwargs...)
 end

@@ -58,6 +58,7 @@ It prints −2.8616799956 Ha, with 36 functions. The exact Hartree–Fock energy
   with `c = s / (2Z)` serves every atom.
 - `rmax` is how far the row reaches. The last function sits there or up to one step beyond it.
 - `lmax` is the largest angular momentum of the harmonics.
+- For hydrogen take `Z = 1.0` and `nbeta = 0`. It gives −0.5 Ha to nine digits.
 
 For neon take `Z = 10.0`, `lmax = 1` in both places, and five electrons of each spin. The result is −128.547098 Ha, again the exact
 Hartree–Fock energy to these digits.
@@ -81,7 +82,7 @@ E_nuclei = nuclear_repulsion(molecule.hamiltonian)
 println(size(h, 1), " functions")
 ```
 
-The calls for nuclei on a line, and a few others, also print how long their parts take. `set_timing_live!(false)` turns this off.
+Some calls, among them most of those for the older Cartesian bases, print how long their parts take. `set_timing_live!(false)` turns this off.
 
 Three short words stand in many names. `ida` is the integral diagonal approximation, which makes V a matrix with two indices. `gto` means
 Gaussian orbitals, such as those of cc-pVTZ. `mwg` means matched-width Gaussians, which stand for the added functions in V. `:G10`, further

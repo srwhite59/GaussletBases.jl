@@ -48,8 +48,6 @@ function OrdinaryCartesianOrbital3D(
     )
 end
 
-const QiuWhiteHybridOrbital3D = OrdinaryCartesianOrbital3D
-
 function Base.show(io::IO, orbital::OrdinaryCartesianOrbital3D)
     print(
         io,
@@ -118,14 +116,6 @@ struct OrdinaryCartesianOperators3D{B,D}
     nuclear_one_body_by_center::Union{Nothing,Vector{Matrix{Float64}}}
     nuclear_term_storage::Symbol
 end
-
-"""
-    QiuWhiteResidualGaussianOperators
-
-Compatibility alias for [`OrdinaryCartesianOperators3D`](@ref), retained from
-v0.2.0. It introduces no distinct operator representation or numerical route.
-"""
-const QiuWhiteResidualGaussianOperators = OrdinaryCartesianOperators3D
 
 function OrdinaryCartesianOperators3D(
     basis,
@@ -290,8 +280,7 @@ abstract type AbstractBondAlignedOrdinaryQWBasis3D end
     BondAlignedDiatomicQWBasis3D
 
 Container for a mapped Cartesian product basis whose distinguished axis follows
-one diatomic bond. Construct it with `bond_aligned_homonuclear_qw_basis` or
-`bond_aligned_heteronuclear_qw_basis`.
+one diatomic bond. Construct it with `bond_aligned_homonuclear_qw_basis`.
 
 The bond axis uses a combined two-center mapping, while the transverse axes
 share one single-center mapping. This is not a general molecular-geometry
@@ -320,81 +309,6 @@ function Base.show(io::IO, basis::BondAlignedDiatomicQWBasis3D)
         length(basis.basis_z),
         ", nuclei=",
         basis.nuclei,
-        ", nuclear_charges=",
-        basis.nuclear_charges,
-        ", target_core_spacing=",
-        basis.target_core_spacing,
-        ")",
-    )
-end
-
-"""
-    BondAlignedHomonuclearChainQWBasis3D
-
-Experimental ordinary QW basis container for a homonuclear linear chain on one
-distinguished Cartesian axis.
-"""
-struct BondAlignedHomonuclearChainQWBasis3D{B<:MappedUniformBasis} <: AbstractBondAlignedOrdinaryQWBasis3D
-    chain_axis::Symbol
-    basis_x::B
-    basis_y::B
-    basis_z::B
-    nuclei::Vector{NTuple{3,Float64}}
-    nuclear_charges::Vector{Float64}
-    chain_coordinates::Vector{Float64}
-    target_core_spacing::Float64
-end
-
-function Base.show(io::IO, basis::BondAlignedHomonuclearChainQWBasis3D)
-    print(
-        io,
-        "BondAlignedHomonuclearChainQWBasis3D(chain_axis=:",
-        basis.chain_axis,
-        ", natoms=",
-        length(basis.nuclei),
-        ", nx=",
-        length(basis.basis_x),
-        ", ny=",
-        length(basis.basis_y),
-        ", nz=",
-        length(basis.basis_z),
-        ", nuclear_charges=",
-        basis.nuclear_charges,
-        ", target_core_spacing=",
-        basis.target_core_spacing,
-        ")",
-    )
-end
-
-"""
-    AxisAlignedHomonuclearSquareLatticeQWBasis3D
-
-Experimental ordinary QW basis container for an axis-aligned homonuclear
-`n × n` square lattice in the `xy` plane.
-"""
-struct AxisAlignedHomonuclearSquareLatticeQWBasis3D{B<:MappedUniformBasis} <: AbstractBondAlignedOrdinaryQWBasis3D
-    lattice_size::Int
-    basis_x::B
-    basis_y::B
-    basis_z::B
-    nuclei::Vector{NTuple{3,Float64}}
-    nuclear_charges::Vector{Float64}
-    x_coordinates::Vector{Float64}
-    y_coordinates::Vector{Float64}
-    target_core_spacing::Float64
-end
-
-function Base.show(io::IO, basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D)
-    print(
-        io,
-        "AxisAlignedHomonuclearSquareLatticeQWBasis3D(n=",
-        basis.lattice_size,
-        ", nx=",
-        length(basis.basis_x),
-        ", ny=",
-        length(basis.basis_y),
-        ", nz=",
-        length(basis.basis_z),
         ", nuclear_charges=",
         basis.nuclear_charges,
         ", target_core_spacing=",
@@ -445,81 +359,6 @@ function _qwrg_mapped_odd_count_for_interval(
     return count
 end
 
-function _qwrg_centered_chain_coordinates(
-    natoms::Integer,
-    spacing::Real,
-)
-    natoms > 0 || throw(ArgumentError("homonuclear chain helper requires natoms > 0"))
-    spacing_value = Float64(spacing)
-    spacing_value > 0.0 || throw(ArgumentError("homonuclear chain helper requires spacing > 0"))
-    midpoint = 0.5 * (Int(natoms) + 1)
-    return Float64[(index - midpoint) * spacing_value for index in 1:Int(natoms)]
-end
-
-function _qwrg_validate_chain_coordinates(chain_coordinates::AbstractVector{<:Real})
-    length(chain_coordinates) > 0 || throw(ArgumentError("homonuclear chain basis requires at least one nuclear coordinate"))
-    values = Float64[Float64(value) for value in chain_coordinates]
-    issorted(values) || throw(ArgumentError("explicit homonuclear chain coordinates must be ordered along the chain axis"))
-    for index in 2:length(values)
-        values[index] > values[index - 1] || throw(ArgumentError("explicit homonuclear chain coordinates must be strictly increasing"))
-    end
-    return values
-end
-
-function _qwrg_validate_square_lattice_axis_coordinates(
-    x_coordinates::AbstractVector{<:Real},
-    y_coordinates::AbstractVector{<:Real};
-    atol::Float64 = 1.0e-10,
-    rtol::Float64 = 1.0e-8,
-)
-    x_values = _qwrg_validate_chain_coordinates(x_coordinates)
-    y_values = _qwrg_validate_chain_coordinates(y_coordinates)
-    length(x_values) == length(y_values) || throw(
-        ArgumentError("square lattice explicit coordinates require equally sized x and y coordinate lists"),
-    )
-    length(x_values) > 0 || throw(ArgumentError("square lattice explicit coordinates require at least one site per axis"))
-
-    if length(x_values) > 1
-        x_steps = diff(x_values)
-        y_steps = diff(y_values)
-        x_step = first(x_steps)
-        y_step = first(y_steps)
-        all(step -> isapprox(step, x_step; atol = atol, rtol = rtol), x_steps) || throw(
-            ArgumentError("square lattice explicit x coordinates must be uniformly spaced"),
-        )
-        all(step -> isapprox(step, y_step; atol = atol, rtol = rtol), y_steps) || throw(
-            ArgumentError("square lattice explicit y coordinates must be uniformly spaced"),
-        )
-        isapprox(x_step, y_step; atol = atol, rtol = rtol) || throw(
-            ArgumentError("square lattice explicit x and y coordinates must use the same lattice spacing"),
-        )
-    end
-
-    return x_values, y_values
-end
-
-function _qwrg_homonuclear_chain_nuclei(
-    chain_coordinates::AbstractVector{<:Real},
-    chain_axis::Symbol,
-)
-    coordinates = _qwrg_validate_chain_coordinates(chain_coordinates)
-    chain_axis == :x && return NTuple{3,Float64}[(value, 0.0, 0.0) for value in coordinates]
-    chain_axis == :y && return NTuple{3,Float64}[(0.0, value, 0.0) for value in coordinates]
-    chain_axis == :z && return NTuple{3,Float64}[(0.0, 0.0, value) for value in coordinates]
-    throw(ArgumentError("chain_axis must be :x, :y, or :z"))
-end
-
-function _qwrg_homonuclear_square_lattice_nuclei(
-    x_coordinates::AbstractVector{<:Real},
-    y_coordinates::AbstractVector{<:Real},
-)
-    x_values, y_values = _qwrg_validate_square_lattice_axis_coordinates(
-        x_coordinates,
-        y_coordinates,
-    )
-    return NTuple{3,Float64}[(x, y, 0.0) for y in y_values for x in x_values]
-end
-
 function _qwrg_bond_aligned_homonuclear_nuclei(
     bond_length::Real,
     bond_axis::Symbol,
@@ -531,37 +370,16 @@ function _qwrg_bond_aligned_homonuclear_nuclei(
     throw(ArgumentError("bond_axis must be :x, :y, or :z"))
 end
 
-function _qwrg_bond_aligned_diatomic_nuclei(
-    bond_length::Real,
-    bond_axis::Symbol,
-)
-    return _qwrg_bond_aligned_homonuclear_nuclei(bond_length, bond_axis)
-end
-
-function _qwrg_tighter_heavier_index(
-    core_spacings::NTuple{2,Float64},
-    nuclear_charges::NTuple{2,Float64},
-)
-    if core_spacings[1] < core_spacings[2]
-        return 1
-    elseif core_spacings[2] < core_spacings[1]
-        return 2
-    elseif nuclear_charges[1] >= nuclear_charges[2]
-        return 1
-    else
-        return 2
-    end
-end
-
 """
-    bond_aligned_homonuclear_qw_basis(; ...)
+    bond_aligned_homonuclear_qw_basis(; bond_length, nuclear_charge = 1.0, core_spacing = 0.5, tail_spacing = 10.0,
+                                      xmax_parallel = 8.0, xmax_transverse = 6.0, bond_axis = :z, family = :G10, reference_spacing = 1.0)
 
-Build the first bond-aligned homonuclear diatomic 3D product basis for the
-ordinary QW reference line.
+A full lattice of gausslets for two equal nuclei, `bond_length` bohr apart on the axis `bond_axis` and symmetric about the origin.
 
-The bond axis uses a combined multi-center inverse-sqrt-density mapping, while
-the two transverse axes share a single-center inverse-sqrt mapping at the
-common transverse projection.
+`core_spacing` is about the distance between neighbors at a nucleus and `tail_spacing` about the one far away, for `reference_spacing = 1`,
+which multiplies both. The real distances at a nucleus can be some percent larger. The lattice reaches at least to
+`xmax_parallel` along the bond and to `xmax_transverse` across it, both from the origin. All lengths are in bohr.
+For new work use [`cartesian_base_hamiltonian`](@ref), which needs far fewer functions.
 """
 function bond_aligned_homonuclear_qw_basis(;
     family = :G10,
@@ -637,343 +455,6 @@ function bond_aligned_homonuclear_qw_basis(;
     )
 end
 
-"""
-    bond_aligned_homonuclear_chain_qw_basis(; ...)
-
-Build the first experimental ordinary QW basis for a homonuclear linear chain.
-
-The chain axis uses a combined inverse-sqrt map fitted to all nuclear centers
-on that axis. The transverse axes share one single-center combined inverse-sqrt
-map at the common transverse projection.
-"""
-function bond_aligned_homonuclear_chain_qw_basis(;
-    family = :G10,
-    natoms::Union{Nothing,Integer} = nothing,
-    spacing::Union{Nothing,Real} = nothing,
-    chain_coordinates::Union{Nothing,AbstractVector{<:Real}} = nothing,
-    core_spacing::Real = 0.5,
-    xmax_parallel::Real = 4.0,
-    xmax_transverse::Real = 4.0,
-    chain_axis::Symbol = :z,
-    nuclear_charge::Real = 1.0,
-    reference_spacing::Real = 1.0,
-    tail_spacing::Real = 10.0,
-)
-    helper_mode = natoms !== nothing || spacing !== nothing
-    explicit_mode = chain_coordinates !== nothing
-    helper_mode ⊻ explicit_mode || throw(
-        ArgumentError("bond_aligned_homonuclear_chain_qw_basis requires either natoms+spacing or explicit chain_coordinates"),
-    )
-    helper_mode && (natoms === nothing || spacing === nothing) && throw(
-        ArgumentError("bond_aligned_homonuclear_chain_qw_basis requires both natoms and spacing in helper mode"),
-    )
-
-    core_spacing_value = Float64(core_spacing)
-    nuclear_charge_value = Float64(nuclear_charge)
-    xmax_parallel_value = Float64(xmax_parallel)
-    xmax_transverse_value = Float64(xmax_transverse)
-    core_spacing_value > 0.0 || throw(ArgumentError("bond_aligned_homonuclear_chain_qw_basis requires core_spacing > 0"))
-    nuclear_charge_value > 0.0 || throw(ArgumentError("bond_aligned_homonuclear_chain_qw_basis requires nuclear_charge > 0"))
-    xmax_parallel_value > 0.0 || throw(ArgumentError("bond_aligned_homonuclear_chain_qw_basis requires xmax_parallel > 0"))
-    xmax_transverse_value > 0.0 || throw(ArgumentError("bond_aligned_homonuclear_chain_qw_basis requires xmax_transverse > 0"))
-
-    chain_coordinate_values =
-        explicit_mode ? _qwrg_validate_chain_coordinates(chain_coordinates) :
-        _qwrg_centered_chain_coordinates(natoms, spacing)
-    nuclei = _qwrg_homonuclear_chain_nuclei(chain_coordinate_values, chain_axis)
-    core_range = sqrt(core_spacing_value / nuclear_charge_value)
-
-    parallel_mapping = fit_combined_invsqrt_mapping(
-        centers = chain_coordinate_values,
-        core_ranges = fill(core_range, length(chain_coordinate_values)),
-        target_spacings = fill(core_spacing_value, length(chain_coordinate_values)),
-        tail_spacing = tail_spacing,
-        origin = (first(chain_coordinate_values) + last(chain_coordinate_values)) / 2,
-    )
-    transverse_mapping = fit_combined_invsqrt_mapping(
-        centers = [0.0],
-        core_ranges = [core_range],
-        target_spacings = [core_spacing_value],
-        tail_spacing = tail_spacing,
-    )
-
-    count_parallel = _qwrg_mapped_odd_count_for_interval(
-        parallel_mapping,
-        minimum(chain_coordinate_values) - xmax_parallel_value,
-        maximum(chain_coordinate_values) + xmax_parallel_value;
-        reference_spacing = reference_spacing,
-    )
-    count_transverse = _qwrg_mapped_odd_count_for_extent(
-        transverse_mapping,
-        xmax_transverse_value;
-        reference_spacing = reference_spacing,
-    )
-
-    parallel_basis = build_basis(MappedUniformBasisSpec(
-        family;
-        count = count_parallel,
-        mapping = parallel_mapping,
-        reference_spacing = reference_spacing,
-    ))
-    transverse_basis = build_basis(MappedUniformBasisSpec(
-        family;
-        count = count_transverse,
-        mapping = transverse_mapping,
-        reference_spacing = reference_spacing,
-    ))
-
-    basis_x = chain_axis == :x ? parallel_basis : transverse_basis
-    basis_y = chain_axis == :y ? parallel_basis : transverse_basis
-    basis_z = chain_axis == :z ? parallel_basis : transverse_basis
-    return BondAlignedHomonuclearChainQWBasis3D(
-        chain_axis,
-        basis_x,
-        basis_y,
-        basis_z,
-        nuclei,
-        fill(nuclear_charge_value, length(nuclei)),
-        chain_coordinate_values,
-        core_spacing_value,
-    )
-end
-
-"""
-    axis_aligned_homonuclear_square_lattice_qw_basis(; ...)
-
-Build the first experimental ordinary QW basis for an axis-aligned homonuclear
-`n × n` square lattice in the `xy` plane.
-
-The in-plane `x` and `y` axes each use a combined inverse-sqrt map fitted to
-the unique lattice coordinates on that axis. The transverse `z` axis uses one
-shared single-center combined inverse-sqrt map at the common lattice plane.
-"""
-function axis_aligned_homonuclear_square_lattice_qw_basis(;
-    family = :G10,
-    n::Union{Nothing,Integer} = nothing,
-    spacing::Union{Nothing,Real} = nothing,
-    x_coordinates::Union{Nothing,AbstractVector{<:Real}} = nothing,
-    y_coordinates::Union{Nothing,AbstractVector{<:Real}} = nothing,
-    core_spacing::Real = 0.5,
-    xmax_in_plane::Real = 4.0,
-    xmax_transverse::Real = 4.0,
-    nuclear_charge::Real = 1.0,
-    reference_spacing::Real = 1.0,
-    tail_spacing::Real = 10.0,
-)
-    helper_mode = n !== nothing || spacing !== nothing
-    explicit_mode = x_coordinates !== nothing || y_coordinates !== nothing
-    helper_mode ⊻ explicit_mode || throw(
-        ArgumentError("axis_aligned_homonuclear_square_lattice_qw_basis requires either n+spacing or explicit x_coordinates+y_coordinates"),
-    )
-    helper_mode && (n === nothing || spacing === nothing) && throw(
-        ArgumentError("axis_aligned_homonuclear_square_lattice_qw_basis requires both n and spacing in helper mode"),
-    )
-    explicit_mode && (x_coordinates === nothing || y_coordinates === nothing) && throw(
-        ArgumentError("axis_aligned_homonuclear_square_lattice_qw_basis requires both x_coordinates and y_coordinates in explicit mode"),
-    )
-
-    core_spacing_value = Float64(core_spacing)
-    nuclear_charge_value = Float64(nuclear_charge)
-    xmax_in_plane_value = Float64(xmax_in_plane)
-    xmax_transverse_value = Float64(xmax_transverse)
-    core_spacing_value > 0.0 || throw(ArgumentError("axis_aligned_homonuclear_square_lattice_qw_basis requires core_spacing > 0"))
-    nuclear_charge_value > 0.0 || throw(ArgumentError("axis_aligned_homonuclear_square_lattice_qw_basis requires nuclear_charge > 0"))
-    xmax_in_plane_value > 0.0 || throw(ArgumentError("axis_aligned_homonuclear_square_lattice_qw_basis requires xmax_in_plane > 0"))
-    xmax_transverse_value > 0.0 || throw(ArgumentError("axis_aligned_homonuclear_square_lattice_qw_basis requires xmax_transverse > 0"))
-
-    x_coordinate_values, y_coordinate_values =
-        explicit_mode ? _qwrg_validate_square_lattice_axis_coordinates(
-            x_coordinates,
-            y_coordinates,
-        ) :
-        (
-            _qwrg_centered_chain_coordinates(n, spacing),
-            _qwrg_centered_chain_coordinates(n, spacing),
-        )
-    lattice_size = length(x_coordinate_values)
-    nuclei = _qwrg_homonuclear_square_lattice_nuclei(x_coordinate_values, y_coordinate_values)
-    core_range = sqrt(core_spacing_value / nuclear_charge_value)
-
-    x_mapping = fit_combined_invsqrt_mapping(
-        centers = x_coordinate_values,
-        core_ranges = fill(core_range, lattice_size),
-        target_spacings = fill(core_spacing_value, lattice_size),
-        tail_spacing = tail_spacing,
-        origin = (first(x_coordinate_values) + last(x_coordinate_values)) / 2,
-    )
-    y_mapping = fit_combined_invsqrt_mapping(
-        centers = y_coordinate_values,
-        core_ranges = fill(core_range, lattice_size),
-        target_spacings = fill(core_spacing_value, lattice_size),
-        tail_spacing = tail_spacing,
-        origin = (first(y_coordinate_values) + last(y_coordinate_values)) / 2,
-    )
-    z_mapping = fit_combined_invsqrt_mapping(
-        centers = [0.0],
-        core_ranges = [core_range],
-        target_spacings = [core_spacing_value],
-        tail_spacing = tail_spacing,
-    )
-
-    count_x = _qwrg_mapped_odd_count_for_interval(
-        x_mapping,
-        minimum(x_coordinate_values) - xmax_in_plane_value,
-        maximum(x_coordinate_values) + xmax_in_plane_value;
-        reference_spacing = reference_spacing,
-    )
-    count_y = _qwrg_mapped_odd_count_for_interval(
-        y_mapping,
-        minimum(y_coordinate_values) - xmax_in_plane_value,
-        maximum(y_coordinate_values) + xmax_in_plane_value;
-        reference_spacing = reference_spacing,
-    )
-    count_z = _qwrg_mapped_odd_count_for_extent(
-        z_mapping,
-        xmax_transverse_value;
-        reference_spacing = reference_spacing,
-    )
-
-    basis_x = build_basis(MappedUniformBasisSpec(
-        family;
-        count = count_x,
-        mapping = x_mapping,
-        reference_spacing = reference_spacing,
-    ))
-    basis_y = build_basis(MappedUniformBasisSpec(
-        family;
-        count = count_y,
-        mapping = y_mapping,
-        reference_spacing = reference_spacing,
-    ))
-    basis_z = build_basis(MappedUniformBasisSpec(
-        family;
-        count = count_z,
-        mapping = z_mapping,
-        reference_spacing = reference_spacing,
-    ))
-
-    return AxisAlignedHomonuclearSquareLatticeQWBasis3D(
-        lattice_size,
-        basis_x,
-        basis_y,
-        basis_z,
-        nuclei,
-        fill(nuclear_charge_value, length(nuclei)),
-        x_coordinate_values,
-        y_coordinate_values,
-        core_spacing_value,
-    )
-end
-
-"""
-    bond_aligned_heteronuclear_qw_basis(; ...)
-
-Build the first bond-aligned heteronuclear diatomic 3D product basis for the
-ordinary QW reference line.
-
-The bond axis stays on the current combined inverse-sqrt-density family, but
-now with explicit per-atom local spacing targets. The transverse axes still use
-one shared single-center inverse-sqrt mapping at the common transverse
-projection, controlled by the tighter/heavier side.
-"""
-function bond_aligned_heteronuclear_qw_basis(;
-    family = :G10,
-    atoms::Tuple{<:AbstractString,<:AbstractString},
-    bond_length::Real,
-    core_spacings::Tuple{<:Real,<:Real},
-    nuclear_charges::Tuple{<:Real,<:Real},
-    xmax_parallel::Real = 8.0,
-    xmax_transverse::Real = 6.0,
-    transverse_core_spacing::Union{Nothing,Real} = nothing,
-    bond_axis::Symbol = :z,
-    reference_spacing::Real = 1.0,
-    tail_spacing::Real = 10.0,
-)
-    atom_a = String(atoms[1])
-    atom_b = String(atoms[2])
-    !isempty(atom_a) || throw(ArgumentError("bond_aligned_heteronuclear_qw_basis requires a nonempty first atom label"))
-    !isempty(atom_b) || throw(ArgumentError("bond_aligned_heteronuclear_qw_basis requires a nonempty second atom label"))
-    core_spacing_values = (Float64(core_spacings[1]), Float64(core_spacings[2]))
-    nuclear_charge_values = (Float64(nuclear_charges[1]), Float64(nuclear_charges[2]))
-    all(value -> value > 0.0, core_spacing_values) || throw(
-        ArgumentError("bond_aligned_heteronuclear_qw_basis requires positive per-atom core spacings"),
-    )
-    all(value -> value > 0.0, nuclear_charge_values) || throw(
-        ArgumentError("bond_aligned_heteronuclear_qw_basis requires positive nuclear charges"),
-    )
-
-    nuclei = _qwrg_bond_aligned_diatomic_nuclei(bond_length, bond_axis)
-    parallel_centers = Float64[_qwrg_axis_coordinate(nucleus, bond_axis) for nucleus in nuclei]
-    parallel_core_ranges = [
-        sqrt(core_spacing_values[index] / nuclear_charge_values[index]) for index in 1:2
-    ]
-    transverse_index = _qwrg_tighter_heavier_index(core_spacing_values, nuclear_charge_values)
-    transverse_spacing_value =
-        transverse_core_spacing === nothing ? core_spacing_values[transverse_index] :
-        Float64(transverse_core_spacing)
-    transverse_spacing_value > 0.0 || throw(
-        ArgumentError("bond_aligned_heteronuclear_qw_basis requires transverse_core_spacing > 0 when provided"),
-    )
-    transverse_core_range = sqrt(
-        transverse_spacing_value / nuclear_charge_values[transverse_index],
-    )
-
-    # Alg Nested-Diatomic-Map step 4 and 6: keep the first heteronuclear bond
-    # axis on the same combined inverse-sqrt family with explicit per-atom
-    # spacing targets, and let the tighter/heavier side control the shared
-    # transverse map.
-    # See docs/src/algorithms/cartesian_nested_diatomic_coordinate_distortion.md.
-    parallel_mapping = fit_combined_invsqrt_mapping(
-        centers = parallel_centers,
-        core_ranges = parallel_core_ranges,
-        target_spacings = collect(core_spacing_values),
-        tail_spacing = tail_spacing,
-    )
-    transverse_mapping = fit_combined_invsqrt_mapping(
-        centers = [0.0],
-        core_ranges = [transverse_core_range],
-        target_spacings = [transverse_spacing_value],
-        tail_spacing = tail_spacing,
-    )
-
-    count_parallel = _qwrg_mapped_odd_count_for_extent(
-        parallel_mapping,
-        xmax_parallel;
-        reference_spacing = reference_spacing,
-    )
-    count_transverse = _qwrg_mapped_odd_count_for_extent(
-        transverse_mapping,
-        xmax_transverse;
-        reference_spacing = reference_spacing,
-    )
-
-    parallel_basis = build_basis(MappedUniformBasisSpec(
-        family;
-        count = count_parallel,
-        mapping = parallel_mapping,
-        reference_spacing = reference_spacing,
-    ))
-    transverse_basis = build_basis(MappedUniformBasisSpec(
-        family;
-        count = count_transverse,
-        mapping = transverse_mapping,
-        reference_spacing = reference_spacing,
-    ))
-
-    basis_x = bond_axis == :x ? parallel_basis : transverse_basis
-    basis_y = bond_axis == :y ? parallel_basis : transverse_basis
-    basis_z = bond_axis == :z ? parallel_basis : transverse_basis
-    return BondAlignedDiatomicQWBasis3D(
-        bond_axis,
-        basis_x,
-        basis_y,
-        basis_z,
-        nuclei,
-        collect(nuclear_charge_values),
-        transverse_spacing_value,
-    )
-end
-
 function _qwrg_basis_for_axis(
     basis::AbstractBondAlignedOrdinaryQWBasis3D,
     axis::Symbol,
@@ -987,7 +468,7 @@ end
 function _qwrg_bond_axis_local_spacings(
     basis::AbstractBondAlignedOrdinaryQWBasis3D,
 )
-    axis_symbol = basis isa BondAlignedDiatomicQWBasis3D ? basis.bond_axis : basis.chain_axis
+    axis_symbol = basis.bond_axis
     axis_basis = _qwrg_basis_for_axis(basis, axis_symbol)
     axis_mapping = mapping(axis_basis)
     return Float64[
@@ -999,119 +480,9 @@ end
 function _qwrg_bond_axis_order(
     basis::AbstractBondAlignedOrdinaryQWBasis3D,
 )
-    axis_symbol = basis isa BondAlignedDiatomicQWBasis3D ? basis.bond_axis : basis.chain_axis
+    axis_symbol = basis.bond_axis
     coordinates = Float64[_qwrg_axis_coordinate(nucleus, axis_symbol) for nucleus in basis.nuclei]
     return sortperm(coordinates), coordinates
-end
-
-"""
-    bond_aligned_homonuclear_chain_geometry_diagnostics(basis)
-
-Inspect an existing experimental homonuclear chain basis. The read-only result
-reports chain coordinates, mapped-axis and transverse centers, nucleus and
-midpoint spacings, mapping kinds, monotonicity, and axis-center symmetry error.
-This function constructs no nested source, Hamiltonian, or solver input.
-"""
-function bond_aligned_homonuclear_chain_geometry_diagnostics(
-    basis::BondAlignedHomonuclearChainQWBasis3D,
-)
-    axis_basis = _qwrg_basis_for_axis(basis, basis.chain_axis)
-    transverse_axis = basis.chain_axis == :x ? :y : :x
-    transverse_basis = _qwrg_basis_for_axis(basis, transverse_axis)
-    chain_coordinates = copy(basis.chain_coordinates)
-    midpoint_spacings = if length(chain_coordinates) <= 1
-        Float64[]
-    else
-        axis_mapping = mapping(axis_basis)
-        Float64[
-            1.0 / dudx(axis_mapping, 0.5 * (chain_coordinates[index] + chain_coordinates[index + 1])) for
-            index in 1:(length(chain_coordinates) - 1)
-        ]
-    end
-    return (
-        chain_axis = basis.chain_axis,
-        natoms = length(basis.nuclei),
-        chain_coordinates = chain_coordinates,
-        chain_axis_centers = centers(axis_basis),
-        transverse_centers = centers(transverse_basis),
-        local_spacings_at_nuclei = _qwrg_bond_axis_local_spacings(basis),
-        local_spacings_at_midpoints = midpoint_spacings,
-        axis_mapping_kind = typeof(mapping(axis_basis)),
-        transverse_mapping_kind = typeof(mapping(transverse_basis)),
-        axis_monotone = all(diff(centers(axis_basis)) .> 0.0),
-        axis_center_symmetry_error = maximum(abs.(centers(axis_basis) .+ reverse(centers(axis_basis)))),
-    )
-end
-
-"""
-    axis_aligned_homonuclear_square_lattice_geometry_diagnostics(basis)
-
-Inspect an existing axis-aligned homonuclear square basis. The read-only result
-reports x/y coordinates, Cartesian centers, nuclear, representative-midpoint,
-and plane-center spacings, mapping kinds, monotonicity and symmetry errors, and
-x-y center agreement. It constructs no nested source, Hamiltonian, solver
-input, arbitrary-orientation model, or heteronuclear model.
-"""
-function axis_aligned_homonuclear_square_lattice_geometry_diagnostics(
-    basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D,
-)
-    x_mapping = mapping(basis.basis_x)
-    y_mapping = mapping(basis.basis_y)
-    z_mapping = mapping(basis.basis_z)
-    x_centers = centers(basis.basis_x)
-    y_centers = centers(basis.basis_y)
-    z_centers = centers(basis.basis_z)
-    x_midpoints = if length(basis.x_coordinates) <= 1
-        Float64[]
-    else
-        Float64[
-            0.5 * (basis.x_coordinates[index] + basis.x_coordinates[index + 1]) for
-            index in 1:(length(basis.x_coordinates) - 1)
-        ]
-    end
-    y_midpoints = if length(basis.y_coordinates) <= 1
-        Float64[]
-    else
-        Float64[
-            0.5 * (basis.y_coordinates[index] + basis.y_coordinates[index + 1]) for
-            index in 1:(length(basis.y_coordinates) - 1)
-        ]
-    end
-
-    return (
-        lattice_size = basis.lattice_size,
-        natoms = length(basis.nuclei),
-        x_coordinates = copy(basis.x_coordinates),
-        y_coordinates = copy(basis.y_coordinates),
-        x_axis_centers = x_centers,
-        y_axis_centers = y_centers,
-        z_axis_centers = z_centers,
-        local_spacings_at_x_coordinates = Float64[
-            1.0 / dudx(x_mapping, coordinate) for coordinate in basis.x_coordinates
-        ],
-        local_spacings_at_y_coordinates = Float64[
-            1.0 / dudx(y_mapping, coordinate) for coordinate in basis.y_coordinates
-        ],
-        representative_midpoint_spacings_x = Float64[
-            1.0 / dudx(x_mapping, coordinate) for coordinate in x_midpoints
-        ],
-        representative_midpoint_spacings_y = Float64[
-            1.0 / dudx(y_mapping, coordinate) for coordinate in y_midpoints
-        ],
-        local_spacing_at_plane_center_x = 1.0 / dudx(x_mapping, 0.0),
-        local_spacing_at_plane_center_y = 1.0 / dudx(y_mapping, 0.0),
-        local_spacing_at_plane_center_z = 1.0 / dudx(z_mapping, 0.0),
-        x_mapping_kind = typeof(x_mapping),
-        y_mapping_kind = typeof(y_mapping),
-        z_mapping_kind = typeof(z_mapping),
-        x_axis_monotone = all(diff(x_centers) .> 0.0),
-        y_axis_monotone = all(diff(y_centers) .> 0.0),
-        z_axis_monotone = all(diff(z_centers) .> 0.0),
-        x_axis_center_symmetry_error = maximum(abs.(x_centers .+ reverse(x_centers))),
-        y_axis_center_symmetry_error = maximum(abs.(y_centers .+ reverse(y_centers))),
-        xy_axis_center_match_error = length(x_centers) == length(y_centers) ?
-            maximum(abs.(x_centers .- y_centers)) : Inf,
-    )
 end
 
 function Base.show(io::IO, operators::OrdinaryCartesianOperators3D)

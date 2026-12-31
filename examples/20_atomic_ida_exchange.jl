@@ -6,8 +6,8 @@ function dense_exchange_reference(ops::AtomicIDAOperators, density::AbstractMatr
     nchannels = length(ops.one_body.channels)
     norbitals = length(orbitals(ops))
     reference = zeros(Float64, norbitals, norbitals)
-    radial_multipoles = [radial_multipole(ops, L) for L in 0:GaussletBases.gaunt_Lmax(ops.gaunt_table)]
-    angular_kernels = [angular_kernel(ops, L) for L in 0:GaussletBases.gaunt_Lmax(ops.gaunt_table)]
+    radial_multipoles = [radial_multipole(ops, L) for L in 0:2maximum(channel.l for channel in ops.one_body.channels)]
+    angular_kernels = [angular_kernel(ops, L) for L in 0:2maximum(channel.l for channel in ops.one_body.channels)]
 
     orbital_index(channel_index, radial_index) = (channel_index - 1) * radial_dim + radial_index
 

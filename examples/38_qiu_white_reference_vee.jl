@@ -1,4 +1,5 @@
 using GaussletBases
+using LinearAlgebra
 
 basis_name = "cc-pVTZ"
 count = 9
@@ -20,7 +21,13 @@ qiu_white_mwg = ordinary_cartesian_qiu_white_operators(
     expansion = expansion,
     Z = z_value,
 )
-qiu_white_mwg_check = GaussletBases.ordinary_cartesian_1s2_check(qiu_white_mwg)
+# The energy of the lowest orbital, and the repulsion of two electrons in it.
+function lowest_orbital(operators)
+    levels, orbitals = eigen(Symmetric(operators.one_body_hamiltonian))
+    density = orbitals[:, 1] .^ 2
+    return (orbital_energy = levels[1], vee_expectation = dot(density, operators.interaction_matrix, density))
+end
+qiu_white_mwg_check = lowest_orbital(qiu_white_mwg)
 nearest_result, nearest_error = if run_nearest
     try
         qiu_white_nearest = ordinary_cartesian_qiu_white_operators(
@@ -33,7 +40,7 @@ nearest_result, nearest_error = if run_nearest
         (
             (
                 operators = qiu_white_nearest,
-                check = GaussletBases.ordinary_cartesian_1s2_check(qiu_white_nearest),
+                check = lowest_orbital(qiu_white_nearest),
             ),
             nothing,
         )

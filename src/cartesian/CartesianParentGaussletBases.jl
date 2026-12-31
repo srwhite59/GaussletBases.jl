@@ -2,24 +2,14 @@ module CartesianParentGaussletBases
 
 import ..GaussletBases: MappedUniformBasis,
                          BondAlignedDiatomicQWBasis3D,
-                         BondAlignedHomonuclearChainQWBasis3D,
-                         AxisAlignedHomonuclearSquareLatticeQWBasis3D,
                          _NestedFixedBlock3D,
                          centers
 
 export CartesianParentGaussletBasis3D,
        cartesian_parent_gausslet_basis,
        parent_axes,
-       axis_basis,
-       parent_box,
        parent_axis_counts,
-       parent_dimension,
-       parent_flat_index,
-       parent_unflat_index,
-       parent_center,
-       CartesianParentAxisFactorPacket3D,
-       parent_overlap_axis_factor_packet,
-       summary
+       parent_dimension
 
 """
     CartesianParentGaussletBasis3D
@@ -27,7 +17,7 @@ export CartesianParentGaussletBasis3D,
 Route-neutral identity object for a full Cartesian product gausslet parent.
 
 The parent basis owns only the axis bases, the full parent lattice index
-domain, Cartesian flattening/center lookup policy, axis sharing, and
+domain, axis sharing, and
 scientific route metadata. Backend state, operator packets, residuals,
 supplements, nested shell boxes, and working-box data belong to route-specific
 objects, not this parent identity.
@@ -178,39 +168,6 @@ function CartesianParentGaussletBasis3D(basis::BondAlignedDiatomicQWBasis3D)
     )
 end
 
-function CartesianParentGaussletBasis3D(basis::BondAlignedHomonuclearChainQWBasis3D)
-    return CartesianParentGaussletBasis3D(
-        basis.basis_x,
-        basis.basis_y,
-        basis.basis_z;
-        metadata = (
-            basis_family = :bond_aligned_homonuclear_chain,
-            chain_axis = basis.chain_axis,
-            chain_coordinates = Float64[Float64(value) for value in basis.chain_coordinates],
-            nuclei = copy(basis.nuclei),
-            nuclear_charges = copy(basis.nuclear_charges),
-            target_core_spacing = basis.target_core_spacing,
-        ),
-    )
-end
-
-function CartesianParentGaussletBasis3D(basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D)
-    return CartesianParentGaussletBasis3D(
-        basis.basis_x,
-        basis.basis_y,
-        basis.basis_z;
-        metadata = (
-            basis_family = :axis_aligned_homonuclear_square_lattice,
-            lattice_size = basis.lattice_size,
-            x_coordinates = Float64[Float64(value) for value in basis.x_coordinates],
-            y_coordinates = Float64[Float64(value) for value in basis.y_coordinates],
-            nuclei = copy(basis.nuclei),
-            nuclear_charges = copy(basis.nuclear_charges),
-            target_core_spacing = basis.target_core_spacing,
-        ),
-    )
-end
-
 cartesian_parent_gausslet_basis(parent::CartesianParentGaussletBasis3D) = parent
 
 cartesian_parent_gausslet_basis(object) = throw(
@@ -228,12 +185,6 @@ cartesian_parent_gausslet_basis(basis::MappedUniformBasis) =
 cartesian_parent_gausslet_basis(basis::BondAlignedDiatomicQWBasis3D) =
     CartesianParentGaussletBasis3D(basis)
 
-cartesian_parent_gausslet_basis(basis::BondAlignedHomonuclearChainQWBasis3D) =
-    CartesianParentGaussletBasis3D(basis)
-
-cartesian_parent_gausslet_basis(basis::AxisAlignedHomonuclearSquareLatticeQWBasis3D) =
-    CartesianParentGaussletBasis3D(basis)
-
 cartesian_parent_gausslet_basis(fixed_block::_NestedFixedBlock3D) =
     cartesian_parent_gausslet_basis(fixed_block.parent_basis)
 
@@ -241,15 +192,6 @@ CartesianParentGaussletBasis3D(fixed_block::_NestedFixedBlock3D) =
     cartesian_parent_gausslet_basis(fixed_block)
 
 parent_axes(parent::CartesianParentGaussletBasis3D) = parent.axes
-parent_box(parent::CartesianParentGaussletBasis3D) = parent.parent_box
-
-function axis_basis(parent::CartesianParentGaussletBasis3D, axis::Symbol)
-    axis == :x && return parent.axes.x
-    axis == :y && return parent.axes.y
-    axis == :z && return parent.axes.z
-    throw(ArgumentError("axis must be :x, :y, or :z"))
-end
-
 function parent_axis_counts(parent::CartesianParentGaussletBasis3D)
     return (
         length(parent.parent_box[1]),
@@ -259,58 +201,5 @@ function parent_axis_counts(parent::CartesianParentGaussletBasis3D)
 end
 
 parent_dimension(parent::CartesianParentGaussletBasis3D) = prod(parent_axis_counts(parent))
-
-function parent_flat_index(
-    parent::CartesianParentGaussletBasis3D,
-    ix::Integer,
-    iy::Integer,
-    iz::Integer,
-)
-    x_index = Int(ix)
-    y_index = Int(iy)
-    z_index = Int(iz)
-    box = parent.parent_box
-    x_index in box[1] || throw(ArgumentError("x index must lie inside parent_box"))
-    y_index in box[2] || throw(ArgumentError("y index must lie inside parent_box"))
-    z_index in box[3] || throw(ArgumentError("z index must lie inside parent_box"))
-    _nx, ny, nz = parent_axis_counts(parent)
-    return (x_index - 1) * ny * nz + (y_index - 1) * nz + z_index
-end
-
-function parent_unflat_index(parent::CartesianParentGaussletBasis3D, index::Integer)
-    flat_index = Int(index)
-    nx, ny, nz = parent_axis_counts(parent)
-    1 <= flat_index <= nx * ny * nz || throw(
-        ArgumentError("flat parent index must lie inside parent_box"),
-    )
-    shifted = flat_index - 1
-    plane = ny * nz
-    ix = shifted ÷ plane + 1
-    remainder = shifted % plane
-    iy = remainder ÷ nz + 1
-    iz = remainder % nz + 1
-    return (ix, iy, iz)
-end
-
-function parent_center(
-    parent::CartesianParentGaussletBasis3D,
-    ix::Integer,
-    iy::Integer,
-    iz::Integer,
-)
-    state = (Int(ix), Int(iy), Int(iz))
-    # Reuse parent_flat_index for bounds checking and to keep one ordering contract.
-    parent_flat_index(parent, state...)
-    return (
-        Float64(centers(parent.axes.x)[state[1]]),
-        Float64(centers(parent.axes.y)[state[2]]),
-        Float64(centers(parent.axes.z)[state[3]]),
-    )
-end
-
-parent_center(parent::CartesianParentGaussletBasis3D, state::NTuple{3,Int}) =
-    parent_center(parent, state...)
-
-include("CartesianParentAxisFactors.jl")
 
 end

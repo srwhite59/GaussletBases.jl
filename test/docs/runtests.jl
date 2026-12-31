@@ -1,16 +1,5 @@
 # The reference must list every public name, and the programs in the README, in the manual and in the descriptions must run.
 
-# Public names that the reference leaves out. Nothing uses them, and they go with the
-# other unused names.
-const _NAMES_NOT_IN_REFERENCE = (
-    :OneCenterAtomicNestedStructureDiagnostics,
-    :QiuWhiteHybridOrbital3D,
-    :ShellLocalAngularProfileKey,
-    :diagnose_qwrg_residual_space,
-    :one_center_atomic_nested_structure_diagnostics,
-    :one_center_atomic_nested_structure_report,
-)
-
 # All names in the ```@docs blocks of the reference. Building the website fails if one of
 # them has no documentation.
 function _names_in_reference()
@@ -71,7 +60,8 @@ end
         listed = _names_in_reference()
         public = filter(!=(:GaussletBases), names(GaussletBases))
         @test allunique(listed)
-        @test issetequal(setdiff(public, listed), _NAMES_NOT_IN_REFERENCE)
+        @test isempty(setdiff(listed, public))
+        @test isempty(setdiff(public, listed))
     end
 
     @testset "No underscores in running text" begin

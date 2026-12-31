@@ -126,7 +126,7 @@ Current split:
   - RG interaction terms kept in the same two-index IDA form
 - on the atomic line, the added 3D Gaussian orbitals used in this route may now
   come from the explicit atomic-centered Cartesian `s/p` supplement object
-  built from `LegacyAtomicGaussianSupplement`
+  made by `legacy_atomic_gaussian_supplement`
 - `src/ordinary/ordinary_hybrid.jl` adds Gaussians to the gausslets of each axis instead. It is
   another, older construction and not the Qiu-White route
 
@@ -150,9 +150,7 @@ The current code is concentrated in:
   - `_qwrg_diatomic_cartesian_shell_blocks_3d(...)`
     active molecular shell raw-block path
 - `src/ordinary/legacy_basis_adapter.jl`
-  - `LegacyAtomicGaussianSupplement`
-    shared named-basis loader object for the added 3D Gaussian orbitals in step
-    `3`
+  - `legacy_atomic_gaussian_supplement` reads the Gaussian set for step 3
 
 The older landed comments already follow this page reasonably well. The
 `# Alg QW-RG step ...` comments now live in the split files above.
