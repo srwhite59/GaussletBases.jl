@@ -95,7 +95,7 @@ nobody has confirmed since. All times were measured once.
   PQS and WL need the same L when you compare them.
 - **Put the nucleus on a grid point.** So the edge of the core has an odd number of functions,
   ``n_s + 1`` for even ``n_s``. The older atomic bases took ``n_s - 1`` without a message, and a run
-  recorded with 1,493 functions had 1,007. Since December 2026 they stop at an even ``n_s``.
+  recorded with 1,493 functions had 1,007. The present bases accept even ``n_s``.
 - **Measure lattice and box from the nuclei.** Until December 2026 both started at the origin. H₂ at
   R = 4 bohr had 1,253 functions when centered, but 1,221 when moved by 2 bohr along its axis, and
   its Hartree–Fock energy was 1.3 mHa higher. Set `xmax_parallel` to R/2 plus the padding. The
@@ -120,7 +120,7 @@ nobody has confirmed since. All times were measured once.
   would turn the constant 1 into 2 and 0 on the diagonal. `assemble_terminal_ida_interaction!` and
   `_terminal_mwg_fixed_residual` do this right. Until December 2026 an older nested basis omitted w
   between gausslets and residual Gaussians (with `:mwg`). The coupling was several times too large, and
-  the energy of C changed by 2.7 mHa. `ordinary_cartesian_qiu_white_operators` now refuses this case.
+  the energy of C changed by 2.7 mHa. That construction has been removed.
 - **Know whether a matrix is already divided by w.** Mistakes with w entered the code three times
   in 2026. Of the one-dimensional tables, `pair_factor_terms_raw` is not divided and
   `pair_factor_terms` is. In memory a finished matrix carries no label. The files say it, and

@@ -74,7 +74,8 @@ result of [`cartesian_residual_gto_mwg_system`](@ref). `atoms` has one entry for
   their energies. The call makes hybrids of them ([`atomic_hybrids`](@ref)). In B, C, O and F the 2p orbitals of `reference` must lie along x, y and z. PySCF gives them
   so only if it is told to ([The atomic approximation](@ref)).
 
-A reference that belongs to another atom of [`atomic_pair_energies`](@ref) gives a warning, but still a result.
+A reference that belongs to another atom of [`atomic_pair_energies`](@ref) gives a warning, but still a result. There is also a warning if the functions whose `V_ii` became zero hold 0.02
+electrons or more of the neutral atoms, because the correction is then too strong for this basis.
 
 The ion H⁻ needs many s functions down to very small exponents. With an ordinary set its strength comes out far too large.
 
@@ -107,5 +108,8 @@ function atomic_pair_correction(system::_CartesianResidualGTOMWGSystem, atoms; s
     end
     strengths = group_fractions(occupations; sites) * reduce(vcat, fit.lambdas for fit in fits)
     correction = onsite_pair_correction(V, strengths .* onsite_shift(V, weights; gausslets))
+    held = sum(occupations[correction.set_to_zero, :])
+    held < 0.02 || @warn "The correction set V_ii to zero on $(length(correction.set_to_zero)) functions, which hold $(round(held; sigdigits = 2)) electrons of the neutral atoms. " *
+        "It is too strong for this basis at this geometry, and its energies may be unreliable. Compare with a larger q" strengths = [fit.lambdas for fit in fits]
     return (; correction, lambdas = [fit.lambdas for fit in fits], kept = minimum(fit.kept for fit in fits))
 end

@@ -1906,8 +1906,8 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
         @timeg "rectangle exterior realization" begin
             all(!middle[j] || length(box[j]) >= ns for j in 1:3) ||
                 throw(ArgumentError("rectangle exterior counts exceed source"))
-            factors = ntuple(j -> middle[j] ? _nested_doside_1d(pgdg[j], box[j], ns;
-                enforce_symmetric_odd=false).local_coefficients : Matrix{Float64}(I, length(box[j]), length(box[j])), 3)
+            factors = ntuple(j -> middle[j] ? _nested_doside_1d(pgdg[j], box[j], ns).local_coefficients :
+                Matrix{Float64}(I, length(box[j]), length(box[j])), 3)
             indices, states = support(box)
             c = C._canonicalize!(kron(factors...), states, bundles, 1e-14)
             C._wl_validate_coefficients(states, c, overlaps, 1e-10)

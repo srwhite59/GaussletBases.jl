@@ -220,8 +220,9 @@ end
     transfer_orbitals(coefficients, projector)
 
 Takes orbitals from one Cartesian basis to another: C′ = S C, with the overlaps S between the two bases. The orbitals are the columns of
-`coefficients`. `source` and `target` are [`CartesianBasisRepresentation3D`](@ref), which exist for the older bases only, and `projector`
-comes from [`basis_projector`](@ref).
+`coefficients`. Both `source` and `target` are [`CartesianBasisRepresentation3D`](@ref) objects.
+For an atom on a full lattice made with [`ordinary_cartesian_qiu_white_operators`](@ref), use `basis_representation(operators)`.
+The second form takes the result of [`basis_projector`](@ref).
 The orbitals in the new basis are in `result.coefficients`.
 
 If there are two or more source orbitals and they are orthonormal, the returned ones are made orthonormal again, and the call stops if one

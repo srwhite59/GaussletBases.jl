@@ -206,31 +206,49 @@ end
     Y = cross_overlap(second, bases[1])
     @test opnorm(Y) <= 1 + 1.0e-10
     @test Y * gto_overlap_matrix(bases[1], sets[1]) ≈ gto_overlap_matrix(second, sets[1]) atol = 1.0e-10
-    # A molecule's gausslets without Gaussians.
-    molecule = bond_aligned_homonuclear_qw_basis(
-        bond_length = 1.4, core_spacing = 0.7, xmax_parallel = 4.0, xmax_transverse = 3.0, bond_axis = :z)
-    pure = basis_representation(ordinary_cartesian_qiu_white_operators(molecule; nuclear_charges = [1.0, 1.0]))
-    @test cross_overlap(pure, pure) ≈ I atol = 1.0e-12
-end
 
-@testset "Older atomic bases refuse an even shell size" begin
-    map = white_lindsey_atomic_mapping(Z = 2.0, d = 0.2, tail_spacing = 10.0)
-    basis = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = map, reference_spacing = 1.0))
-    # a core of 5³ functions and two shells of 5³ − 3³ each
-    nested = one_center_atomic_full_parent_fixed_block(basis; nside = 5)
-    @test size(nested.coefficient_matrix, 2) == 125 + 2 * 98
-    counts = one_center_atomic_nested_structure_diagnostics(nested; nside = 5)
-    @test (counts.core_side_count, counts.shell_layer_count, counts.expected_shell_increment) == (5, 2, 98) && counts.layers_match_expected
-    @test occursin("total_actual_gausslet_count = 321\n", one_center_atomic_nested_structure_report(counts))
-    @test one_center_atomic_nested_structure_diagnostics(basis; nside = 5).total_actual_gausslet_count == 321
-    core = one_center_atomic_legacy_profile_fixed_block(basis; working_box = 3:7, nside = 5)          # a core without shells
-    @test one_center_atomic_nested_structure_diagnostics(core; nside = 5).total_actual_gausslet_count == 125
-    @test_throws ArgumentError one_center_atomic_full_parent_fixed_block(basis; nside = 6)
-    @test_throws ArgumentError one_center_atomic_nested_structure_diagnostics(9; nside = 6)
-    axis = GaussletBases._mapped_ordinary_gausslet_1d_bundle(basis;
-        exponents = coulomb_gaussian_expansion().exponents, center = 0.0, backend = :auto, refinement_levels = 0)
-    @test GaussletBases._nested_doside_1d(axis, 1:9, 3).retained_count == 3
-    @test_throws ArgumentError GaussletBases._nested_doside_1d(axis, 1:9, 4)
+    @testset "Dense contraction of a product basis with and without explicit support" begin
+        # Each column is a product. The overlap with the second grid factors it along the three axes.
+        x = [0.0, 0.0, 0.6, 0.8, 0.0, 0.0, 0.0]
+        y = reverse(x)
+        z = [0.0, 0.0, 0.0, -0.8, 0.6, 0.0, 0.0]
+        C = hcat(kron(x, y, y), kron(x, y, z), kron(y, z, x))
+        states = [(i, j, k) for i in 1:7 for j in 1:7 for k in 1:7]
+        support = findall(row -> !iszero(row), eachrow(C))
+        places = hcat([diag(C' * A * C) for A in position_matrices(gausslets)]...)
+        m = gausslets.metadata
+        metadata = CartesianBasisMetadata3D(:contracted, m.axis_sharing, m.axis_metadata, m.parent_kind,
+            m.parent_axis_counts, n, size(C, 2), nothing, ["a", "b", "c"], places, (;))
+        points = [0.1 -0.3 0.2; -0.5 0.6 0.7; 0.4 0.2 -0.8]
+        product_overlap = C' * cross_overlap(gausslets, gausslets)
+        mixed_overlap = C' * cross_overlap(gausslets, second)
+        u, v = normalize(1:size(mixed_overlap, 2)), normalize(1:size(C, 2))
+        for (indices, rows) in ((nothing, nothing), (support, states[support]))
+            contracted = CartesianBasisRepresentation3D(metadata, gausslets.axis_representations, :dense, C,
+                gausslets.parent_labels, gausslets.parent_centers, indices, rows, (;))
+            @test cross_overlap(contracted, gausslets) ≈ product_overlap atol = 1.0e-12
+            @test cross_overlap(contracted, second) ≈ mixed_overlap atol = 1.0e-12
+            @test cross_overlap(gausslets, contracted) ≈ product_overlap' atol = 1.0e-12
+            @test cross_overlap(second, contracted) ≈ mixed_overlap' atol = 1.0e-12
+            @test gto_overlap_matrix(contracted, sets[2]) ≈ C' * projected[2] atol = 1.0e-12
+            for materialize_projector in (true, false)
+                result = transfer_orbitals(u, second, contracted; materialize_projector)
+                @test result.coefficients ≈ mixed_overlap * u atol = 1.0e-12
+                @test transfer_orbitals(v, contracted, second; materialize_projector).coefficients ≈ mixed_overlap' * v atol = 1.0e-12
+            end
+            @test evaluate_basis(contracted, points) ≈ evaluate_basis(gausslets, points) * C atol = 1.0e-12
+            @test centers(contracted) ≈ places atol = 1.0e-12
+            @test integral_weights(contracted) ≈ C' * integral_weights(gausslets) atol = 1.0e-12
+        end
+    end
+
+    # A molecule's gausslets without Gaussians.
+    h2 = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
+        atom_locations = [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)], nup = 1, ndn = 1)
+    parent = cartesian_base_working_basis(h2; basis = (; q = 3, core_spacing = 0.7, xmax_parallel = 4.0,
+        xmax_transverse = 3.0, tail_spacing = 10.0)).parent.parent_basis_object
+    pure = GaussletBases._cartesian_direct_product_representation(map(GaussletBases._cartesian_axis_representation, parent.axes))
+    @test cross_overlap(pure, pure) ≈ I atol = 1.0e-12
 end
 
 @testset "Older residual Gaussians: He and a corrected 1s orbital" begin
@@ -279,7 +297,7 @@ end
     end
     @test 1.0e-10 < abs(only(ordinary_cartesian_projected_gaussian_target(compact, probes, orbital).exact_target) - only(target.exact_target)) < 1.0e-6
     @test norm(he.overlap - I, Inf) ≤ 1.0e-8
-    corrected = egoi_stationary_hamiltonian_correction(assembled_one_body_hamiltonian(he), he.interaction_matrix,
+    corrected = egoi_stationary_hamiltonian_correction(he.one_body_hamiltonian, he.interaction_matrix,
         target.projected_orbitals, target.exact_target, target.occupations)
     q = target.projected_orbitals[:, 1]
     exact = only(target.exact_target)

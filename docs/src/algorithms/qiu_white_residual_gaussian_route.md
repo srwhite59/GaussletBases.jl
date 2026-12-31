@@ -16,10 +16,8 @@ because comments in the code name the numbers.
 
 3. Form the added three-dimensional Gaussian orbitals `A = {a_I}`, typically
    from a standard basis set.
-   On the current atomic QW routes, these added 3D orbitals can now come from
-   the true atomic-centered Cartesian supplement object built from the shared
-   named-basis loader, including active `s, p_x, p_y, p_z` content for
-   `lmax = 1`.
+   `legacy_atomic_gaussian_supplement` reads such a set for one atom, up to
+   `lmax = 6`.
    Code: `src/ordinary/legacy_basis_adapter.jl`, `src/ordinary/ordinary_qw_raw_blocks.jl`
 
 4. Define the residual Gaussians by orthogonalizing the added 3D Gaussian
@@ -103,40 +101,13 @@ residual Gaussians.
 The very approximate residual-Gaussian treatment is justified by the very low
 occupancies of the RGs.
 
-## Current Repo Status
+## Where the code is
 
-The repo now has a separate paper-faithful reference path for this algorithm.
-The former monolithic QW implementation file has been retired; the live route
-is split across the `ordinary_qw_*` files below.
-
-Current split:
-
-- `src/ordinary/ordinary_qw_types_and_bases.jl` owns QW basis/source data types and
-  constructors.
-- `src/ordinary/ordinary_qw_residuals.jl` owns residual-space diagnostics,
-  orthogonalization, keep policy, and stabilization.
-- `src/ordinary/ordinary_qw_raw_blocks.jl` owns supplement plumbing and raw
-  gausslet/Gaussian block construction.
-- `src/ordinary/ordinary_qw_operator_assembly.jl` owns the public operator entry points
-  and final Hamiltonian assembly described on this page:
-  - full 3D gausslet product basis first
-  - 3D residual Gaussians orthogonalized to that full space
-  - exact contracted 1D raw-space blocks assembled into the 3D one-body and
-    moment matrices, then transformed into the final basis
-  - RG interaction terms kept in the same two-index IDA form
-- on the atomic line, the added 3D Gaussian orbitals used in this route may now
-  come from the explicit atomic-centered Cartesian `s/p` supplement object
-  made by `legacy_atomic_gaussian_supplement`
-- `src/ordinary/ordinary_hybrid.jl` adds Gaussians to the gausslets of each axis instead. It is
-  another, older construction and not the Qiu-White route
-
-## Code Map
-
-The current code is concentrated in:
+Comments such as `# Alg QW-RG step 4: …` mark the steps.
 
 - `src/ordinary/ordinary_qw_operator_assembly.jl`
   - `ordinary_cartesian_qiu_white_operators(...)`
-    the public functions: full product grid with Gaussians, and nested blocks without them
+    one atom on a full product grid with Gaussians
   - `_qwrg_interaction_matrix_nearest(...)`
     step `8a`, nearest-center / GGT residual interaction
   - `_qwrg_interaction_matrix_mwg(...)`
@@ -146,31 +117,6 @@ The current code is concentrated in:
     steps `4`-`5`, residual-space construction and final-basis map
 - `src/ordinary/ordinary_qw_raw_blocks.jl`
   - `_qwrg_atomic_cartesian_blocks_3d(...)`
-    active atomic-centered 3D supplement raw-block path
-  - `_qwrg_diatomic_cartesian_shell_blocks_3d(...)`
-    active molecular shell raw-block path
+    step `6`, the matrices between gausslets and Gaussians
 - `src/ordinary/legacy_basis_adapter.jl`
   - `legacy_atomic_gaussian_supplement` reads the Gaussian set for step 3
-
-The older landed comments already follow this page reasonably well. The
-`# Alg QW-RG step ...` comments now live in the split files above.
-
-## Implementation Notes
-
-For this algorithm family, code comments should track the pseudocode steps.
-
-Recommended comment style:
-
-```julia
-# Alg QW-RG step 4: Define residual Gaussians by orthogonalizing 3D GTOs
-# to the full 3D gausslet space.
-# See docs/src/algorithms/qiu_white_residual_gaussian_route.md.
-```
-
-Guidelines:
-
-- use the same step number as in this page
-- keep the comment wording close to the pseudocode wording
-- include the docs path exactly
-- place the comment at the code block that implements that step
-- if the implementation is only partial, say so nearby in the code or docstring

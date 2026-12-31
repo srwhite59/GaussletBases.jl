@@ -35,8 +35,7 @@ function _wl_boundary_stratum_block(unit, bundles)
     retained_count(axis) = retained_counts[_terminal_face_axis_index(axis)]
     side(axis) = ParentGaussletBases._nested_doside_1d(
         _nested_axis_pgdg(bundles, axis), intervals[_terminal_face_axis_index(axis)],
-        retained_count(axis);
-        enforce_symmetric_odd = false)
+        retained_count(axis))
     stratum_kind = cpb.metadata.stratum_kind
     if stratum_kind === :facet_cpb
         fixed_axis = cpb.metadata.axis
