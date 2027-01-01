@@ -23,7 +23,7 @@ G are the gausslets, already orthonormal, and A the Gaussians to be added. S is 
 4. **Every λ must be above 1e-8.** Below it, the gausslets contain the combination already, or the Gaussians depend on each other. The call then stops
    and names a Gaussian to leave out. With `below_cutoff = :drop` it leaves out only the combination.
 5. **Make the rest orthonormal:** ``R = A_\perp M^{-1/2}``. If a combination was left out, the library takes ``R = A_\perp U \lambda^{-1/2}`` with the
-   others.
+   others. For equal λ, such as those of px, py and pz of an atom, the columns of U are px, py and pz, not a mixture.
 
 Steps 3 to 5 are done for the Gaussians of each atom separately. Then the functions of all atoms are made orthonormal together, so those of one atom
 can depend a little on the others.

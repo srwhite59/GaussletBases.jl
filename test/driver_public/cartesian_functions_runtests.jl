@@ -228,6 +228,8 @@ end
         "\n#BASIS SET: He less\n", shell("S", 9.0), shell("P", 0.8),
         "\n#BASIS SET: He twins\n", shell("S", 9.0), shell("S", 2.2), shell("S", 2.21),
         "\n#BASIS SET: He wide\n", shell("S", 0.1), shell("S", 9.0), shell("S", 2.2),
+        "\n#BASIS SET: He ties\nHe    S\n    2.2    0.8\n    2.9    0.3\n", shell("S", 2.2), shell("S", 2.9), shell("P", 1.0), shell("P", 1.02),
+        "\n#BASIS SET: He doubles\n", shell.("S", (9.0, 2.2, 2.2, 1.0, 1.0))...,
         "\n#BASIS SET: He columns\nHe    S\n    9.0    1.0    0.0    0.0\n    2.2    0.0    0.0    1.0\n    0.1    0.0    1.0    0.0\n")
     helium(set; settings...) = build(atom, basis, (; basis_by_center = [set], lmax = 1, basisfile = path, settings...))
     @test matrices(helium("full"; leave_out = [["s2", "p1"]]).hamiltonian) == matrices(helium("less").hamiltonian)
@@ -249,6 +251,12 @@ end
     for settings in ((; leave_out = advice), (; below_cutoff = :drop))
         @test helium("twins"; cutoff = 1.0e-4, settings...).residual.residual_dimension == 2
     end
+    # Here s1 is a combination of s2 and s3, with more of s2, and p1 and p2 are almost equal. Without any one of the three s functions the smallest eigenvalue is that
+    # of the p functions, above the cutoff. The advice is not s1, the contracted one, but s2, because s1 and s3 differ more than s1 and s2.
+    @test_throws "leave_out = [[\"s2\"]]" helium("ties"; cutoff = 1.0e-7)
+    # Two functions stand twice. Without one of them an eigenvalue still is zero up to rounding, and its size must not decide.
+    @test_throws "leave_out = [[\"s2\", \"s4\"]]" helium("doubles")
+    @test_throws "a basis without Gaussians" helium("twins"; cutoff = 1.0)
     # The advice repeats what is left out already.
     message = try helium("twins"; cutoff = 1.0e-4, leave_out = [["s1"]]) catch err; sprint(showerror, err) end
     @test occursin("leave_out = [[\"s1\", \"s", message)
