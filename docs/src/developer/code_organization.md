@@ -112,7 +112,7 @@ their Hamiltonians.
 
 | Change | Start in | Tests |
 | :--- | :--- | :--- |
-| A coordinate map | `foundation/mappings.jl`: a type with methods for `uofx`, `xofu`, `dudx`, `du2dx2`. The nested code picks its maps itself, in `_cartesian_one_center_parent_mapping`, `_cartesian_center_list_parent_axis` and `cartesian_collinear_working_basis` | `core`, `radial`, `cartesian` |
+| A coordinate map | `foundation/mappings.jl`: a type with methods for `uofx`, `xofu`, `dudx`, `du2dx2`. The nested code picks its maps itself, in `cartesian_parent` for one atom and in `_axis_for_nuclei` for more | `core`, `radial`, `cartesian` |
 | A set of angular points | give points and weights to `coiflet_angular_profile`, or add them to `data/angular/cubature_sphere_points.toml` | `angular_public` |
 | A one-electron operator for radial or angular gausslets | `radial/operators.jl`; `build_atomic_injected_angular_cartesian_moments` as a model | `radial`; `angular` |
 | A one-electron potential for nested gausslets | no change needed: `potential_matrix` takes any function of x, y and z (`cartesian_functions.jl`) | `cartesian` |

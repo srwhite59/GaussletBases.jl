@@ -1,409 +1,49 @@
-function _pqs_route_driver_axis_counts(parent_axis_counts)
-    isnothing(parent_axis_counts) && return nothing
-    if hasproperty(parent_axis_counts, :x)
-        return (
-            x = Int(parent_axis_counts.x),
-            y = Int(parent_axis_counts.y),
-            z = Int(parent_axis_counts.z),
-        )
-    end
-    length(parent_axis_counts) == 3 || throw(
-        ArgumentError("route driver parent_axis_counts must have three axes"),
-    )
-    return (
-        x = Int(parent_axis_counts[1]),
-        y = Int(parent_axis_counts[2]),
-        z = Int(parent_axis_counts[3]),
-    )
-end
-
-function _pqs_source_box_route_driver_positive_integer(value, name::Symbol)
-    if value isa Integer
-        result = Int(value)
-    elseif value isa Real && isinteger(value)
-        result = Int(value)
-    else
-        throw(ArgumentError("$(name) must be a positive integer"))
-    end
-    result > 0 || throw(ArgumentError("$(name) must be positive"))
-    return result
-end
-
-function _pqs_source_box_route_driver_positive_float(value, name::Symbol)
-    result = Float64(value)
-    isfinite(result) && result > 0.0 ||
-        throw(ArgumentError("$(name) must be finite and positive"))
-    return result
-end
-
-function _pqs_source_box_route_driver_public_ns_core_side(n_s)
-    n_s_int = _pqs_source_box_route_driver_positive_integer(n_s, :n_s)
-    core_cube_side = isodd(n_s_int) ? n_s_int : n_s_int + 1
-    core_cube_side > 0 && isodd(core_cube_side) && core_cube_side >= n_s_int ||
-        throw(ArgumentError("direct core side must be positive, odd, and at least n_s"))
-    return core_cube_side
-end
-
 # `core_spacing` is one number for all nuclei, or one for each.
 _spacing_at_each(nuclei, core_spacing::Real) = fill(Float64(core_spacing), length(nuclei))
 _spacing_at_each(nuclei, core_spacing) = length(core_spacing) == length(nuclei) ? Float64.(collect(core_spacing)) :
     throw(DimensionMismatch("core_spacing must hold one number for each nucleus"))
 
-function _pqs_source_box_route_driver_standard_setup(system_inputs, spacing_inputs)
-    q = _pqs_source_box_route_driver_positive_integer(spacing_inputs.q, :q)
-    n_s = _pqs_source_box_route_driver_positive_integer(spacing_inputs.n_s, :n_s)
-    core_cube_side = _pqs_source_box_route_driver_public_ns_core_side(n_s)
-    core_spacing = spacing_inputs.core_spacing
-    s_factor = _pqs_source_box_route_driver_positive_float(
-        get(spacing_inputs, :s_factor, 1.0), :s_factor)
-    mapping_s_standard_by_atom =
-        isnothing(core_spacing) ?
-        ntuple(_ -> nothing, length(system_inputs.nuclear_charges)) :
-        Tuple(sqrt(Float64(charge) * spacing) for (charge, spacing) in
-            zip(system_inputs.nuclear_charges, _spacing_at_each(system_inputs.nuclear_charges, core_spacing)))
-    mapping_s_effective_by_atom =
-        isnothing(core_spacing) ?
-        ntuple(_ -> nothing, length(system_inputs.nuclear_charges)) :
-        Tuple(s_factor * value for value in mapping_s_standard_by_atom)
-    parent_radius = max(Int(ceil(Float64(system_inputs.radius))), n_s)
-    parent_axis = -parent_radius:parent_radius
-    return (;
-        nuclear_charges = system_inputs.nuclear_charges,
-        atom_locations = system_inputs.atom_locations,
-        q,
-        radius = system_inputs.radius,
-        reference_spacing = spacing_inputs.reference_spacing,
-        tail_spacing = spacing_inputs.tail_spacing,
-        q_to_core_spacing_rule = spacing_inputs.q_to_core_spacing_rule,
-        core_spacing,
-        s_factor,
-        mapping_s_factor = s_factor,
-        mapping_s_standard = length(mapping_s_standard_by_atom) == 1 ?
-            only(mapping_s_standard_by_atom) : mapping_s_standard_by_atom,
-        mapping_s_effective = length(mapping_s_effective_by_atom) == 1 ?
-            only(mapping_s_effective_by_atom) : mapping_s_effective_by_atom,
-        mapping_s_standard_by_atom,
-        mapping_s_effective_by_atom,
-        xmax_parallel = get(spacing_inputs, :xmax_parallel, nothing),
-        xmax_transverse = get(spacing_inputs, :xmax_transverse, nothing),
-        n_s,
-        core_cube_side,
-        core_cube_side_rule = :public_ns_direct_core_side,
-        parent_box_rule = :radius_index_box,
-        parent_box = (x = parent_axis, y = parent_axis, z = parent_axis),
-        mapping_s = isnothing(core_spacing) ? nothing :
-            length(mapping_s_effective_by_atom) == 1 ?
-            only(mapping_s_effective_by_atom) : mapping_s_effective_by_atom,
-        mapping_s_by_atom = mapping_s_effective_by_atom,
-    )
+# One axis of the lattice of several nuclei at `positions` along it, from `low` to `high`. The map has the chosen spacing at each nucleus.
+# Nuclei at the same place on the axis count as one, with the smallest spacing and the narrowest core.
+function _axis_for_nuclei(positions, charges, low, high; core_spacing, tail_spacing, s_factor = 1.0, reference_spacing = 1.0)
+    centers = sort(unique(positions))
+    spacings = _spacing_at_each(positions, core_spacing)
+    smallest(values) = [minimum(values[isequal.(positions, center)]) for center in centers]
+    mapping = fit_combined_invsqrt_mapping(; centers, core_ranges = smallest(sqrt.(spacings ./ charges) ./ s_factor),
+        target_spacings = smallest(spacings), tail_spacing, origin = (first(centers) + last(centers)) / 2)
+    count = _qwrg_mapped_odd_count_for_interval(mapping, low, high; reference_spacing)
+    return build_basis(MappedUniformBasisSpec(:G10; count, mapping, reference_spacing))
 end
 
-function _cartesian_center_list_axis_records(
-    center_table,
-    axis_index::Int,
-    core_spacing,
-    s_factor::Real,
-)
-    records = Dict{Float64,Tuple{Float64,Float64}}()
-    for (center, target_spacing) in zip(center_table, _spacing_at_each(center_table, core_spacing))
-        coordinate = Float64(center.location[axis_index])
-        charge = Float64(center.nuclear_charge)
-        charge > 0.0 || throw(ArgumentError("Cartesian parent centers require positive nuclear charges"))
-        core_range = sqrt(target_spacing / charge) / Float64(s_factor)
-        records[coordinate] =
-            haskey(records, coordinate) ?
-            (min(records[coordinate][1], core_range), min(records[coordinate][2], target_spacing)) :
-            (core_range, target_spacing)
-    end
-    coordinates = sort(collect(keys(records)))
-    return coordinates,
-           [records[coordinate][1] for coordinate in coordinates],
-           [records[coordinate][2] for coordinate in coordinates]
-end
+# All integrals along one axis.
+_parent_axis_bundle(axis, expansion) = _mapped_ordinary_gausslet_1d_bundle(axis;
+    exponents = expansion.exponents, center = 0.0, backend = :pgdg_localized_experimental)
 
-function _cartesian_center_list_axis_extent(
-    center_table,
-    axis_index::Int,
-    standard_setup,
-)
-    coordinates = Float64[Float64(center.location[axis_index]) for center in center_table]
-    active_axis = maximum(coordinates) - minimum(coordinates) > 1.0e-12
-    requested =
-        active_axis ?
-        get(standard_setup, :xmax_parallel, nothing) :
-        get(standard_setup, :xmax_transverse, nothing)
-    return Float64(something(requested, standard_setup.radius))
-end
-
-function _cartesian_center_list_parent_axis(
-    center_table,
-    standard_setup,
-    parent_inputs,
-    axis_index::Int,
-)
-    isnothing(standard_setup.core_spacing) &&
-        throw(ArgumentError("center-list Cartesian parent construction requires core_spacing"))
-    coordinates, core_ranges, target_spacings =
-        _cartesian_center_list_axis_records(
-            center_table,
-            axis_index,
-            standard_setup.core_spacing,
-            standard_setup.s_factor,
-        )
-    # Lattice and box belong to the nuclei: both are measured from the middle between the outer ones.
-    middle = (first(coordinates) + last(coordinates)) / 2
-    mapping = fit_combined_invsqrt_mapping(
-        centers = coordinates,
-        core_ranges = core_ranges,
-        target_spacings = target_spacings,
-        tail_spacing = standard_setup.tail_spacing,
-        origin = middle,
-    )
-    extent = _cartesian_center_list_axis_extent(center_table, axis_index, standard_setup)
-    count = _qwrg_mapped_odd_count_for_interval(
-        mapping,
-        middle - extent,
-        middle + extent;
-        reference_spacing = standard_setup.reference_spacing,
-    )
-    family = get(parent_inputs, :parent_axis_family,
-        :G10)
-    axis = build_basis(MappedUniformBasisSpec(
-        family;
-        count,
-        mapping,
-        reference_spacing = standard_setup.reference_spacing,
-    ))
-    return axis, count
-end
-
-function _cartesian_center_list_parent_basis_object(
-    center_table,
-    standard_setup,
-    parent_inputs,
-)
-    axes_and_counts = ntuple(
-        axis_index ->
-            _cartesian_center_list_parent_axis(
-                center_table,
-                standard_setup,
-                parent_inputs,
-                axis_index,
-            ),
-        3,
-    )
-    axes = (x = axes_and_counts[1][1], y = axes_and_counts[2][1],
-        z = axes_and_counts[3][1])
-    counts = (x = axes_and_counts[1][2], y = axes_and_counts[2][2],
-        z = axes_and_counts[3][2])
-    return CartesianParentGaussletBases.CartesianParentGaussletBasis3D(
-        axes;
-        metadata = (
-            basis_family = :center_list_mapped_uniform_cartesian_product,
-            axis_basis_helper = :_cartesian_center_list_parent_basis_object,
-            reference_spacing = standard_setup.reference_spacing,
-            core_spacing = standard_setup.core_spacing,
-            mapping_s_factor = standard_setup.mapping_s_factor,
-            mapping_s_standard_by_atom = standard_setup.mapping_s_standard_by_atom,
-            mapping_s_effective_by_atom = standard_setup.mapping_s_effective_by_atom,
-            atom_symbols = Tuple(center.atom_symbol for center in center_table),
-            nuclear_charges = Tuple(center.nuclear_charge for center in center_table),
-            atom_locations = Tuple(center.location for center in center_table),
-            axis_counts = counts,
-        ),
-    )
-end
-
-function _cartesian_axis_bundle_from_parent_basis_object(parent_basis_object, parent_inputs)
-    axes = CartesianParentGaussletBases.parent_axes(parent_basis_object)
-    hasproperty(parent_inputs, :coulomb_expansion) ||
-        throw(ArgumentError("Cartesian parent inputs require a producer-owned Coulomb expansion"))
-    expansion = parent_inputs.coulomb_expansion
-    expansion isa CoulombGaussianExpansion ||
-        throw(ArgumentError("Cartesian parent Coulomb expansion has the wrong type"))
-    backend =
-        hasproperty(parent_inputs, :parent_axis_bundle_backend) ?
-        parent_inputs.parent_axis_bundle_backend :
-        :pgdg_localized_experimental
-    function _axis_bundle(axis)
-        bundle = _mapped_ordinary_gausslet_1d_bundle(
-            axis;
-            exponents = expansion.exponents,
-            center = 0.0,
-            backend,
-        )
-        pgdg = bundle.pgdg_intermediate
-        _check_coulomb_exponents(pgdg.exponents, expansion,
-            "parent PGDG Coulomb exponent sequence mismatch"; check_count = true)
-        return bundle
-    end
-    return _CartesianNestedAxisBundles3D(
-        _axis_bundle(axes.x),
-        _axis_bundle(axes.y),
-        _axis_bundle(axes.z),
-    )
-end
-
-function _cartesian_parent_location_tuple(location)
-    length(location) == 3 || throw(
-        ArgumentError("cartesian parent center locations must be three-dimensional"),
-    )
-    return (Float64(location[1]), Float64(location[2]), Float64(location[3]))
-end
-
-function _cartesian_parent_center_table(system, standard_setup)
-    atom_symbols = system.atom_symbols
-    nuclear_charges = standard_setup.nuclear_charges
-    atom_locations = standard_setup.atom_locations
-    length(atom_symbols) == length(nuclear_charges) == length(atom_locations) || throw(
-        ArgumentError("cartesian parent requires matching atom symbols, charges, and locations"),
-    )
-    return [(
-            center_index = index,
-            center_key = Symbol(:center_, index),
-            atom_symbol = atom_symbols[index],
-            nuclear_charge = nuclear_charges[index],
-            location = _cartesian_parent_location_tuple(atom_locations[index]),
-        ) for index in eachindex(atom_symbols)]
-end
-
-function _cartesian_one_center_parent_mapping(center, standard_setup, parent_inputs)
-    rule = get(parent_inputs, :parent_mapping_rule, :identity_mapping)
-    rule === :identity_mapping && return IdentityMapping(), :IdentityMapping
-    rule === :white_lindsey_atomic_mapping || throw(
-        ArgumentError("unsupported one-center parent_mapping_rule $(repr(rule))"),
-    )
-    d = get(parent_inputs, :parent_mapping_d, nothing)
-    isnothing(d) && throw(
-        ArgumentError("white_lindsey_atomic_mapping parent mapping requires parent_mapping_d"),
-    )
-    Z = something(get(parent_inputs, :parent_mapping_Z, nothing), center.nuclear_charge)
-    tail_spacing =
-        something(get(parent_inputs, :parent_mapping_tail_spacing, nothing),
-            standard_setup.tail_spacing)
-    return white_lindsey_atomic_mapping(;
-        Z = Float64(Z),
-        d = Float64(d),
-        tail_spacing = Float64(tail_spacing),
-        s_factor = get(parent_inputs, :parent_mapping_s_factor,
-            standard_setup.s_factor),
-    ), :white_lindsey_atomic_mapping
-end
-
-function _cartesian_one_center_parent_basis_object(
-    center_table,
-    standard_setup,
-    counts,
-    parent_inputs,
-)
-    isnothing(counts) &&
-        throw(ArgumentError("one-center Cartesian parent construction requires axis counts"))
-
-    center = first(center_table)
-    origin_centered = all(abs.(center.location) .<= 1.0e-12)
-    origin_centered || throw(
-        ArgumentError("one-center Cartesian parent construction expects an origin-centered atom"),
-    )
-
-    family = get(parent_inputs, :parent_axis_family, :G10)
-    mapping, mapping_label =
-        _cartesian_one_center_parent_mapping(center, standard_setup, parent_inputs)
-    axis_cache = Dict{Int, Any}()
-    function _axis_for_count(count)
-        axis_count = Int(count)
-        get!(axis_cache, axis_count) do
-            build_basis(MappedUniformBasisSpec(
-                family;
-                count = axis_count,
-                mapping,
-                reference_spacing = standard_setup.reference_spacing,
-            ))
-        end
-    end
-
-    return CartesianParentGaussletBases.CartesianParentGaussletBasis3D(
-        (;
-            x = _axis_for_count(counts.x),
-            y = _axis_for_count(counts.y),
-            z = _axis_for_count(counts.z),
-        );
-        metadata = (
-            basis_family = :one_center_mapped_uniform_cartesian_product,
-            axis_basis_helper = :_cartesian_one_center_parent_basis_object,
-            axis_family = Symbol(family),
-            mapping = mapping_label,
-            mapping_s_factor = standard_setup.mapping_s_factor,
-            mapping_s_standard = standard_setup.mapping_s_standard,
-            mapping_s_effective = standard_setup.mapping_s_effective,
-            reference_spacing = standard_setup.reference_spacing,
-            atom_symbol = center.atom_symbol,
-            nuclear_charge = center.nuclear_charge,
-            atom_location = center.location,
-            axis_counts = counts,
-        ),
-    )
-end
-
-# The public working basis keeps the input and mapping details for an atom or a pair.
-function cartesian_parent(input, coulomb_expansion)
-    atom_symbols = Tuple(Symbol.(input.symbols))
-    nuclear_charges = Tuple(input.charges)
-    atom_locations = Tuple(input.locations)
-    spacing_inputs = (;
-        q = input.q, n_s = input.ns, reference_spacing = input.reference_spacing, tail_spacing = input.tail_spacing,
-        q_to_core_spacing_rule = input.q_rule, core_spacing = input.core_spacing,
-        s_factor = input.s_factor, angular_resolution_scale = input.angular_resolution_scale,
-        xmax_parallel = input.xmax_parallel, xmax_transverse = input.xmax_transverse, outer_by_layer = input.outer_by_layer)
-    parent_inputs = (;
-        parent_axis_bundle_backend = :pgdg_localized_experimental, parent_axis_family = input.parent_axis_family,
-        coulomb_expansion,
-        parent_mapping_tail_spacing = input.tail_spacing,
-        parent_mapping_rule = input.kind === :h ? :white_lindsey_atomic_mapping : :identity_mapping,
-        parent_mapping_Z = input.kind === :h ? only(input.charges) : nothing,
-        parent_mapping_d = input.kind === :h ? input.core_spacing : nothing,
-        parent_mapping_s_factor = input.kind === :h ? input.s_factor : nothing)
+# The lattice of one atom, or of two on the z axis. The axes x and y are alike, and for one atom all three.
+# Programs outside the library read `standard_setup`.
+function cartesian_parent(input, expansion)
+    (; ns, core_spacing, tail_spacing, s_factor, reference_spacing) = input
+    core_cube_side = isodd(ns) ? ns : ns + 1
     if input.kind === :h
-        system = (; atom_symbols, nuclear_charges, atom_locations,
-            nup = input.nup, ndn = input.ndn, bond_axis = nothing, bond_length = nothing,
-            radius = input.radius,
-            parent_axis_counts = _cartesian_base_atom_parent_axis_counts(input),
-            map_backend = :pgdg_localized_experimental)
+        mapping = white_lindsey_atomic_mapping(; Z = only(input.charges), d = core_spacing, tail_spacing, s_factor)
+        count = max(_qwrg_mapped_odd_count_for_extent(mapping, input.radius; reference_spacing), core_cube_side)
+        across = along = build_basis(MappedUniformBasisSpec(:G10; count, mapping, reference_spacing))
     else
-        z = (input.locations[1][3], input.locations[2][3])
-        system = (; atom_symbols, nuclear_charges, atom_locations,
-            nup = input.nup, ndn = input.ndn, bond_axis = :z, bond_length = abs(z[2] - z[1]),
-            radius = max(input.xmax_parallel, input.xmax_transverse),
-            parent_axis_counts = nothing, map_backend = :pgdg_localized_experimental)
+        z = [location[3] for location in input.locations]
+        middle = (z[1] + z[2]) / 2
+        settings = (; core_spacing, tail_spacing, s_factor, reference_spacing)
+        across = _axis_for_nuclei(zero(z), input.charges, -input.xmax_transverse, input.xmax_transverse; settings...)
+        along = _axis_for_nuclei(z, input.charges, middle - input.xmax_parallel, middle + input.xmax_parallel; settings...)
     end
-    standard_setup = _pqs_source_box_route_driver_standard_setup(system, spacing_inputs)
-    centers = _cartesian_parent_center_table(system, standard_setup)
-    isempty(centers) && throw(ArgumentError("cartesian parent requires at least one center"))
-    counts = isnothing(system.parent_axis_counts) ?
-        map(length, standard_setup.parent_box) : _pqs_route_driver_axis_counts(system.parent_axis_counts)
-    all(n -> n >= input.q, counts) ||
-        throw(ArgumentError("parent axis counts must be at least q on every axis"))
-
-    if input.kind === :h
-        system_classification = :one_center
-        bond_axis = nothing
-        parent_basis_object = _cartesian_one_center_parent_basis_object(
-            centers, standard_setup, counts, parent_inputs)
-    else
-        bond_axis = system.bond_length > 1e-12 ? :z : nothing
-        system_classification = isnothing(bond_axis) ? :non_axis_aligned_diatomic : :bond_aligned_diatomic
-        parent_basis_object = _cartesian_center_list_parent_basis_object(
-            centers, standard_setup, parent_inputs)
-    end
-    parent_axis_bundle_object = _cartesian_axis_bundle_from_parent_basis_object(parent_basis_object, parent_inputs)
-    axis_counts = _pqs_route_driver_axis_counts(CartesianParentGaussletBases.parent_axis_counts(parent_basis_object))
-    return (; system, spacing_inputs, parent_inputs, standard_setup,
-        atom_count = length(centers), atom_symbols, nuclear_charges, atom_locations,
-        center_table = Tuple(centers), system_classification, bond_axis, axis_counts,
-        physical_box = standard_setup.parent_box, parent_basis_object, parent_axis_bundle_object)
+    bundle_across = _parent_axis_bundle(across, expansion)
+    bundle_along = along === across ? bundle_across : _parent_axis_bundle(along, expansion)
+    return (; parent_basis_object = (; axes = (x = across, y = across, z = along)),
+        parent_axis_bundle_object = _CartesianNestedAxisBundles3D(bundle_across, bundle_across, bundle_along),
+        axis_counts = (x = length(across), y = length(across), z = length(along)),
+        standard_setup = (; n_s = ns, core_cube_side))
 end
 
-function _pqs_source_box_route_driver_source_mode_overrides(overrides, route_q)
-    q = _pqs_source_box_route_driver_positive_integer(route_q, :q)
+function _pqs_source_box_route_driver_source_mode_overrides(overrides, q)
     normalized = NamedTuple{(:role, :shell_index, :owner, :source_q),
         Tuple{Symbol,Int,Symbol,Int}}[]
     (overrides isa Tuple || overrides isa AbstractVector) ||
@@ -526,19 +166,16 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
     ns isa Integer && !(ns isa Bool) && 3 <= ns < typemax(Int) ||
         throw(ArgumentError("rectangle ns must be an integer >= 3, not Bool"))
     ns = Int(ns)
-    positive(value, name) = _pqs_source_box_route_driver_positive_float(value, name)
-    ax, by = positive(a, :a)/2, positive(b, :b)/2
-    padding = positive(padding, :padding)
+    ax, by = _cartesian_base_positive(a, "a")/2, _cartesian_base_positive(b, "b")/2
+    padding = _cartesian_base_positive(padding, "padding")
     min(ax, by) > 0 || throw(ArgumentError("rectangle half sides must be positive"))
     nuclei = [(x, y, 0.0) for x in (-ax, ax) for y in (-by, by)]
-    atoms = [(location = p, nuclear_charge = 1.0) for p in nuclei]
     axes, bundles = @timeg "rectangle parent" begin
-        parent_axes = ntuple(j -> first(_cartesian_center_list_parent_axis(atoms,
-            (core_spacing=_default_core_spacing(1.0, ns), s_factor=1.0, reference_spacing=1.0, tail_spacing=2.8,
-                radius=(ax, by, 0.0)[j]+padding), (;), j)), 3)
-        parts = map(axis -> _mapped_ordinary_gausslet_1d_bundle(axis;
-            exponents=expansion.exponents, backend=:pgdg_localized_experimental), parent_axes)
-        parent_axes, _CartesianNestedAxisBundles3D(parts...)
+        parent_axes = ntuple(3) do j
+            reach = (ax, by, 0.0)[j] + padding
+            _axis_for_nuclei(getindex.(nuclei, j), ones(4), -reach, reach; core_spacing = _default_core_spacing(1.0, ns), tail_spacing = 2.8)
+        end
+        parent_axes, _CartesianNestedAxisBundles3D(map(axis -> _parent_axis_bundle(axis, expansion), parent_axes)...)
     end
     C = CartesianFinalBasisRealization
     labels = (:x, :y, :z)
