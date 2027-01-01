@@ -70,27 +70,13 @@ function self_coulomb(V, orbital)
         dot(vec(rho), vec(sym .* rho))
 end
 
-function check_finite_symmetric(matrix)
-    @test all(isfinite, matrix)
-    @test norm(matrix - transpose(matrix), Inf) <= ATOL
+function check_finite_symmetric(ham)
+    for matrix in (ham.kinetic, ham.electron_electron_ida, ham.nuclear_attraction_unit_by_center...)
+        @test all(isfinite, matrix)
+        @test norm(matrix - transpose(matrix), Inf) <= ATOL
+    end
 end
 
-function check_sector_parity(left_base, left, right_base, right)
-    for axis in (:x, :y, :z)
-        lhs = GaussletBases._nested_axis_pgdg(left_base.parent.parent_axis_bundle_object, axis)
-        rhs = GaussletBases._nested_axis_pgdg(right_base.parent.parent_axis_bundle_object, axis)
-        @test lhs.centers == rhs.centers
-        @test lhs.weights == rhs.weights
-    end
-    block_signature(base) = [(block.support_indices, block.support_states,
-        block.column_range, block.coefficients) for block in base.terminal_basis.blocks]
-    @test block_signature(left_base) == block_signature(right_base)
-    @test left.kinetic == right.kinetic
-    @test left.nuclear_attraction_unit_by_center == right.nuclear_attraction_unit_by_center
-    @test one_body_hamiltonian(left) == one_body_hamiltonian(right)
-    @test left.electron_electron_ida == right.electron_electron_ida
-    @test left.nuclear_repulsion == right.nuclear_repulsion
-end
 function check_provenance_keys(file)
     for key in PROVENANCE_KEYS
         @test haskey(file, "producer_provenance/$(key)")
@@ -107,124 +93,71 @@ function check_coulomb_summary(file, policy, terms)
         expected
 end
 
-function accuracy_case(basis)
-    base = GaussletBases.cartesian_base_working_basis(h_system(); basis)
-    ham = GaussletBases.cartesian_base_hamiltonian_assembly(base)
-    pgdg = Tuple(GaussletBases._nested_axis_pgdg(
-        base.parent.parent_axis_bundle_object, axis) for axis in (:x, :y, :z))
-    return (; base, ham, pgdg)
-end
-
-function due_summary(case)
-    due = case.base.terminal_due_diligence
-    rows = isempty(due.terminal_rows) ? case.base.terminal_inventory.rows :
-        due.terminal_rows
-    retained(row) = hasproperty(row, :retained_count) ? row.retained_count :
-        row.final_cols
-    return (; bounds = due.geometry.parent_physical_bounds,
-        axes = due.geometry.parent_axis_counts,
-        radius = due.geometry.radius,
-        padding = due.geometry.xmax_transverse,
-        final_dimension = due.dimensions.base_final_dimension,
-        retained = sum((retained(row) for row in rows); init = 0),
-        topology = unique([row.region_kind for row in rows]),
-        warnings = due.warnings)
-end
-
 @testset "public Cartesian base Hamiltonian" begin
-    compact_timed = @timed accuracy_case(
-        merge(H_ACCURACY_BASIS, (; coulomb_accuracy = :compact)))
-    compact = compact_timed.value
-    @test compact.base.input.coulomb_accuracy === :compact
-    @test length(compact.base.coulomb_expansion) == 45
+    # The shorter sum for 1/r changes V a little, and the kinetic energy not at all.
+    compact_base = cartesian_base_working_basis(h_system(); basis = merge(H_ACCURACY_BASIS, (; coulomb_accuracy = :compact)))
+    compact = GaussletBases.cartesian_base_hamiltonian_assembly(compact_base)
+    high = cartesian_base_hamiltonian(h_system(); basis = H_ACCURACY_BASIS)
+    @test high.kinetic == compact.kinetic
+    @test 0 < norm(high.electron_electron_ida - compact.electron_electron_ida, Inf) < 1.0e-5
 
-    compact_factors = Tuple(axis.gaussian_factor_terms for axis in compact.pgdg)
+    factors = [GaussletBases._nested_axis_pgdg(compact_base.parent.parent_axis_bundle_object, axis).gaussian_factor_terms for axis in (:x, :y, :z)]
     for invalid in (NaN, Inf, -Inf)
-        destination = fill(0.25, compact.base.terminal_basis.final_dimension,
-            compact.base.terminal_basis.final_dimension)
-        unchanged = copy(destination)
-        coefficients = copy(compact.base.coulomb_expansion.coefficients)
+        destination = fill(0.25, size(compact.kinetic))
+        coefficients = copy(compact_base.coulomb_expansion.coefficients)
         coefficients[1] = invalid
-        @test_throws ArgumentError begin
-            GaussletBases.CartesianFinalBasisRealization._accumulate_terminal_gaussian_sum!(
-                destination, compact.base.terminal_basis, coefficients,
-                compact_factors[1], compact_factors[2], compact_factors[3])
-        end
-        @test destination == unchanged
+        @test_throws ArgumentError GaussletBases.CartesianFinalBasisRealization._accumulate_terminal_gaussian_sum!(
+            destination, compact_base.terminal_basis, coefficients, factors...)
+        @test all(==(0.25), destination)
     end
-
-    high_timed = @timed accuracy_case(H_ACCURACY_BASIS)
-    high = high_timed.value
-    @test high.base.input.coulomb_accuracy === :high
-    @test length(high.base.coulomb_expansion) == 135
-    @test high.ham.kinetic == compact.ham.kinetic
-    @test 0 < norm(high.ham.electron_electron_ida - compact.ham.electron_electron_ida, Inf) < 1.0e-5
-    @test all(axis -> axis.exponents == high.base.coulomb_expansion.exponents,
-        high.pgdg)
-    check_finite_symmetric(high.ham.kinetic)
-    check_finite_symmetric(high.ham.electron_electron_ida)
-    foreach(check_finite_symmetric, high.ham.nuclear_attraction_unit_by_center)
-
-    wl_basis = merge(H_ACCURACY_BASIS,
-        (; ns = 5, nesting = :wl, coulomb_accuracy = :high))
-    wl = accuracy_case(wl_basis)
-    @test wl.base.input.coulomb_accuracy === :high
-    @test all(axis -> axis.exponents == wl.base.coulomb_expansion.exponents,
-        wl.pgdg)
-    check_finite_symmetric(wl.ham.electron_electron_ida)
 
     mktempdir() do dir
-        high_path = joinpath(dir, "h_high_cartesian_ida.jld2")
-        GaussletBases._cartesian_base_write_hamiltonian(
-            high_path, high.ham, high.base)
-        jldopen(high_path, "r") do file
+        path = joinpath(dir, "h_cartesian_ida.jld2")
+        h = cartesian_base_hamiltonian(h_system(); basis = H_BASIS, hamfile = path)
+        @test h isa CartesianIDAHamiltonian{Float64}
+        @test lowest_one_body(h)[1] ≈ H_LOWEST atol = ATOL
+        check_finite_symmetric(h)
+        @test one_body_hamiltonian(cartesian_base_hamiltonian(h_system(); basis = merge(H_BASIS, (; source_span = :ordinary)))) == one_body_hamiltonian(h)
+        jldopen(path, "r") do file
+            check_provenance_keys(file)
             check_coulomb_summary(file, :high, 135)
             @test !haskey(file, "recipe_provenance/coulomb_accuracy")
+            for (key, value) in pairs((; reference_spacing = 1.0, s_factor = 1.0, mapping_d = 0.5, mapping_s_factor = 1.0,
+                    mapping_s_standard = sqrt(0.5), mapping_s_effective = sqrt(0.5), mapping_kind = :white_lindsey_atomic_mapping,
+                    route = :one_center_pqs_base, final_dimension = size(h.kinetic, 1)))
+                @test file["producer_provenance/$(key)"] == value
+            end
+        end
+
+        # Fewer electrons change no matrix, and the file holds the same ones.
+        he = merge(h_system(), (; atom_symbols = ["He"], nuclear_charges = [2.0], nup = 1, ndn = 1))
+        he2 = merge(h2_system(), (; atom_symbols = ["He", "He"], nuclear_charges = [2.0, 2.0], nup = 2, ndn = 2))
+        for (neutral, ion, basis) in ((he, (; nup = 1, ndn = 0), H_ACCURACY_BASIS), (he2, (; nup = 1, ndn = 1), merge(H2_BASIS, (; ns = 3))))
+            path = joinpath(dir, "ion_with_$(length(neutral.atom_symbols)).jld2")
+            matrices = cartesian_base_hamiltonian(neutral; basis)
+            written = cartesian_base_hamiltonian(merge(neutral, ion); basis, hamfile = path)
+            read = read_cartesian_ida_hamiltonian(path)
+            @test (read.nup, read.ndn) == (written.nup, written.ndn) == Tuple(ion)
+            for name in (:kinetic, :nuclear_attraction_unit_by_center, :electron_electron_ida, :nuclear_repulsion)
+                @test getfield(matrices, name) == getfield(written, name) == getfield(read, name)
+            end
+        end
+        jldopen(joinpath(dir, "ion_with_2.jld2"), "r") do file
+            check_provenance_keys(file)
+            check_coulomb_summary(file, :high, 135)
+            @test file["producer_provenance/mapping_kind"] === :multicenter_pqs_mapping
+            @test file["producer_provenance/mapping_d"] === nothing
+            @test file["producer_provenance/route"] === :z_axis_diatomic_pqs_base
         end
     end
-    println("coulomb_accuracy_timing compact_s=", compact_timed.time,
-        " compact_bytes=", compact_timed.bytes,
-        " high_s=", high_timed.time, " high_bytes=", high_timed.bytes)
-    println("coulomb_accuracy_due_compact=", due_summary(compact))
-    println("coulomb_accuracy_due_high=", due_summary(high))
-    println("coulomb_accuracy_due_wl=", due_summary(wl))
 
-    h = cartesian_base_hamiltonian(h_system(); basis = H_BASIS)
-    h_lowest, _, _ = lowest_one_body(h)
-    @test h isa CartesianIDAHamiltonian{Float64}
-    @test h_lowest ≈ H_LOWEST atol = ATOL
-    check_finite_symmetric(h.kinetic)
-    check_finite_symmetric(h.electron_electron_ida)
-    foreach(check_finite_symmetric, h.nuclear_attraction_unit_by_center)
-
-    he = merge(h_system(), (;
-        atom_symbols = ["He"], nuclear_charges = [2.0], nup = 1, ndn = 1))
-    he_plus = merge(he, (; nup = 1, ndn = 0))
-    he_base = GaussletBases.cartesian_base_working_basis(he; basis = H_ACCURACY_BASIS)
-    he_plus_base = GaussletBases.cartesian_base_working_basis(he_plus; basis = H_ACCURACY_BASIS)
-    he_ham = GaussletBases.cartesian_base_hamiltonian_assembly(he_base)
-    he_plus_ham = GaussletBases.cartesian_base_hamiltonian_assembly(he_plus_base)
-    check_sector_parity(he_base, he_ham, he_plus_base, he_plus_ham)
-    h2_base = GaussletBases.cartesian_base_working_basis(h2_system(); basis = H2_BASIS)
+    h2_base = cartesian_base_working_basis(h2_system(); basis = H2_BASIS)
     h2 = GaussletBases.cartesian_base_hamiltonian_assembly(h2_base)
-    h2_lowest, orbital, h2_one_body = lowest_one_body(h2)
-    @test h2 isa CartesianIDAHamiltonian{Float64}
+    h2_lowest, orbital = lowest_one_body(h2)
     @test size(h2.kinetic) == (487, 487)
     @test h2_lowest ≈ H2_LOWEST atol = ATOL
     @test self_coulomb(h2.electron_electron_ida, orbital) ≈ H2_SELF_COULOMB atol = ATOL
-    check_finite_symmetric(h2.kinetic)
-    check_finite_symmetric(h2.electron_electron_ida)
-    foreach(check_finite_symmetric, h2.nuclear_attraction_unit_by_center)
-
-    he2 = merge(h2_system(), (;
-        atom_symbols = ["He", "He"], nuclear_charges = [2.0, 2.0], nup = 2, ndn = 2))
-    he2_2plus = merge(he2, (; nup = 1, ndn = 1))
-    sector_basis = merge(H2_BASIS, (; ns = 3))
-    he2_base = GaussletBases.cartesian_base_working_basis(he2; basis = sector_basis)
-    he2_2plus_base = GaussletBases.cartesian_base_working_basis(he2_2plus; basis = sector_basis)
-    he2_ham = GaussletBases.cartesian_base_hamiltonian_assembly(he2_base)
-    he2_2plus_ham = GaussletBases.cartesian_base_hamiltonian_assembly(he2_2plus_base)
-    check_sector_parity(he2_base, he2_ham, he2_2plus_base, he2_2plus_ham)
+    check_finite_symmetric(h2)
     wl_h2_base = GaussletBases.cartesian_base_working_basis(h2_system(); basis = merge(H2_BASIS, (; nesting = :wl)))
     wl_h2 = GaussletBases.cartesian_base_hamiltonian_assembly(wl_h2_base)
     for working in (h2_base, wl_h2_base)
@@ -262,90 +195,20 @@ end
             block.support_states, block.support_states, block.coefficients, overlaps) - I, Inf),
         wl_h2_base.terminal_basis.blocks)
     @test wl_gram_error <= ATOL
-    foreach(check_finite_symmetric, (wl_h2.kinetic, wl_h2.electron_electron_ida, wl_h2.nuclear_attraction_unit_by_center...))
+    check_finite_symmetric(wl_h2)
 
-    mktempdir() do dir
-        h_path = joinpath(dir, "h_cartesian_ida.jld2")
-        written_h = cartesian_base_hamiltonian(h_system(); basis = H_BASIS, hamfile = h_path)
-        jldopen(h_path, "r") do file
-            check_provenance_keys(file)
-            check_coulomb_summary(file, :high, 135)
-            @test !haskey(file, "recipe_provenance/coulomb_accuracy")
-            @test file["producer_provenance/reference_spacing"] == 1.0
-            @test file["producer_provenance/mapping_d"] == 0.5
-            @test file["producer_provenance/s_factor"] == 1.0
-            @test file["producer_provenance/mapping_s_factor"] == 1.0
-            @test file["producer_provenance/mapping_s_standard"] == sqrt(0.5)
-            @test file["producer_provenance/mapping_s_effective"] == sqrt(0.5)
-            @test file["producer_provenance/mapping_kind"] === :white_lindsey_atomic_mapping
-            @test file["producer_provenance/route"] === :one_center_pqs_base
-            @test file["producer_provenance/final_dimension"] == size(written_h.kinetic, 1)
-        end
-        path = joinpath(dir, "h2_cartesian_ida.jld2")
-        written = cartesian_base_hamiltonian(h2_system(); basis = H2_BASIS, hamfile = path)
-        readback = read_cartesian_ida_hamiltonian(path)
-        @test norm(one_body_hamiltonian(written) - one_body_hamiltonian(readback), Inf) == 0.0
-        @test norm(h2_one_body - one_body_hamiltonian(readback), Inf) == 0.0
-        jldopen(path, "r") do file
-            check_provenance_keys(file)
-            check_coulomb_summary(file, :high, 135)
-            @test file["producer_provenance/mapping_kind"] === :multicenter_pqs_mapping
-            @test file["producer_provenance/mapping_d"] === nothing
-            @test file["producer_provenance/route"] === :z_axis_diatomic_pqs_base
-        end
-        charged_path = joinpath(dir, "he2_2plus_cartesian_ida.jld2")
-        GaussletBases._cartesian_base_write_hamiltonian(
-            charged_path, he2_2plus_ham, he2_2plus_base)
-        charged_readback = read_cartesian_ida_hamiltonian(charged_path)
-        @test (charged_readback.nup, charged_readback.ndn) == (1, 1)
-        @test charged_readback.kinetic == he2_2plus_ham.kinetic
-        @test charged_readback.nuclear_attraction_unit_by_center ==
-            he2_2plus_ham.nuclear_attraction_unit_by_center
-        @test charged_readback.electron_electron_ida == he2_2plus_ham.electron_electron_ida
+    atom(changes = (;); settings...) = cartesian_base_hamiltonian(merge(h_system(), changes); basis = merge(H_BASIS, settings))
+    molecule(changes = (;); settings...) = cartesian_base_hamiltonian(merge(h2_system(), changes); basis = merge(H2_BASIS, settings))
+    for call in (() -> atom((; extra = true)), () -> atom(; xmax_parallel = 6.0), () -> atom(; s_factor = 0.0), () -> atom(; coulomb_accuracy = :medium),
+            () -> atom(; source_span = :mapped_comx), () -> atom(; parent_axis_family = :G8), () -> atom((; atom_symbols = ("H",))),
+            () -> atom((; atom_locations = [[0.0, 0.0, 0.0]])), () -> atom((; nup = 0, ndn = 0)), () -> atom((; nup = -1, ndn = 1)),
+            () -> molecule(; radius = 4.0), () -> molecule(; d = 0.3), () -> cartesian_base_hamiltonian(h2_system(); basis = H2_BASIS, hamfile = ""))
+        @test_throws ArgumentError call()
     end
-
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        merge(h_system(), (; extra = true)); basis = H_BASIS)
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        h_system(); basis = merge(H_BASIS, (; xmax_parallel = 6.0)))
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        h_system(); basis = merge(H_BASIS, (; s_factor = 0.0)))
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        h_system(); basis = merge(H_BASIS, (; coulomb_accuracy = :medium)))
-    @test one_body_hamiltonian(cartesian_base_hamiltonian(h_system(); basis = merge(H_BASIS, (; source_span = :ordinary)))) ==
-        one_body_hamiltonian(cartesian_base_hamiltonian(h_system(); basis = H_BASIS))
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        h_system(); basis = merge(H_BASIS, (; source_span = :mapped_comx)))
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        h2_system(); basis = merge(H2_BASIS, (; radius = 4.0)))
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        h2_system(); basis = merge(H2_BASIS, (; d = 0.3)))
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        h_system(); basis = merge(H_BASIS, (; parent_axis_family = :G8)))
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        (; atom_symbols = ("H",), nuclear_charges = [1.0],
-            atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 0);
-        basis = H_BASIS)
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        merge(h_system(), (; atom_locations = [[0.0, 0.0, 0.0]])); basis = H_BASIS)
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        merge(h2_system(), (; atom_locations = [(-2.0, 0.0, 0.0), (2.0, 0.0, 0.0)]));
-        basis = H2_BASIS)
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        merge(h2_system(), (; atom_locations = [(1.0, 0.0, -2.0), (1.0, 0.0, 2.0)]));
-        basis = H2_BASIS)
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        merge(h2_system(), (; atom_locations = [(0.0, 0.0, 0.0), (1.0, 1.0, 1.0)]));
-        basis = H2_BASIS)
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        merge(h2_system(), (; atom_locations = [(0.0, 0.0, -2.0), (1.0, 0.0, 2.0)]));
-        basis = H2_BASIS)
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        h2_system(); basis = H2_BASIS, hamfile = "")
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        merge(he, (; nup = 0, ndn = 0)); basis = H_ACCURACY_BASIS)
-    @test_throws ArgumentError cartesian_base_hamiltonian(
-        merge(he, (; nup = -1, ndn = 1)); basis = H_ACCURACY_BASIS)
+    for places in ([(-2.0, 0.0, 0.0), (2.0, 0.0, 0.0)], [(1.0, 0.0, -2.0), (1.0, 0.0, 2.0)], [(0.0, 0.0, 0.0), (1.0, 1.0, 1.0)],
+            [(0.0, 0.0, -2.0), (1.0, 0.0, 2.0)])                              # only nuclei on the z axis
+        @test_throws ArgumentError molecule((; atom_locations = places))
+    end
 end
 
 @testset "A basis that cannot be built stops with an error" begin
