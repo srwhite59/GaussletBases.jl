@@ -8,10 +8,6 @@ const _CONSTRUCTION_GRID_MAXITER = 5
 _as_family(family_value::GaussletFamily) = family_value
 _as_family(family_value::Symbol) = GaussletFamily(family_value)
 
-function _identity_mapping(mapping_value::AbstractCoordinateMapping)
-    return mapping_value isa IdentityMapping
-end
-
 function _basis_grid_h(reference_spacing::Float64, grid_h_value::Union{Nothing, Real} = nothing)
     if grid_h_value === nothing
         return min(0.02, reference_spacing / 25.0)
@@ -75,7 +71,7 @@ _integrate(values::AbstractVector{<:Real}, weights::AbstractVector{<:Real}) = su
 _integrate_x(values::AbstractVector{<:Real}, x::AbstractVector{<:Real}, weights::AbstractVector{<:Real}) =
     sum(weights .* x .* values)
 
-function _seed_scalar_integrals(phi::Function, js::Vector{Int}, x::Vector{Float64}, weights::Vector{Float64})
+function _seed_scalar_integrals(phi::Function, js::AbstractVector{Int}, x::Vector{Float64}, weights::Vector{Float64})
     nseed = length(js)
     norms = zeros(Float64, nseed)
     totals = zeros(Float64, nseed)
@@ -114,11 +110,9 @@ struct _GaussletSetupSampler
 end
 
 function _gausslet_setup_sampler(family_value::GaussletFamily, spacing::Float64)
-    coefficients_full = _full_family_coefficients(family_value.positive_coefficients)
-    family_radius = length(family_value.positive_coefficients) - 1
+    family_radius = _family_radius(family_value)
     primitive_spacing = spacing / 3.0
-    scale = 1.0 / sqrt(2.0 * pi * spacing)
-    coefficients = Float64[scale * coefficient for coefficient in coefficients_full]
+    coefficients = _gausslet_coefficients(family_value, spacing)
     relative_centers = Float64[primitive_spacing * offset for offset in (-family_radius):family_radius]
     support_radius = primitive_spacing * (family_radius + 12.0)
     return _GaussletSetupSampler(spacing, primitive_spacing, support_radius, coefficients, relative_centers)
@@ -171,7 +165,7 @@ end
 
 function _sample_shifted_gausslets(
     family_value::GaussletFamily,
-    js::Vector{Int},
+    js::AbstractVector{Int},
     xgrid::Vector{Float64},
     spacing::Float64,
 )
@@ -278,7 +272,7 @@ function _assemble_halfline_seed(samples::Matrix{Float64}, x::Vector{Float64}, w
     return overlap, position
 end
 
-function _pivot_projection_transform(seed::Gausslet, js::Vector{Int}, scale::Vector{Float64}, spacing::Float64)
+function _pivot_projection_transform(seed::Gausslet, js::AbstractVector{Int}, scale::Vector{Float64}, spacing::Float64)
     nseed = length(js)
     values_at_origin = zeros(Float64, nseed)
     for index in 1:nseed
@@ -342,81 +336,52 @@ function _finalize_localized_basis(
     return final_coefficients, decomposition.values
 end
 
-function _halfline_seed_primitive_layer(js::Vector{Int}, family_value::GaussletFamily, spacing::Float64)
-    full_coefficients = _full_family_coefficients(family_value.positive_coefficients)
-    radius = length(family_value.positive_coefficients) - 1
-    primitive_indices = collect((3 * first(js) - radius):(3 * last(js) + radius))
-    matrix = zeros(Float64, length(primitive_indices), length(js))
-    scale = 1.0 / sqrt(2.0 * pi * spacing)
-    stencil_coefficients = Float64[scale * coefficient for coefficient in full_coefficients]
-
-    for column in eachindex(js)
-        j = js[column]
-        row = 1
-        for offset in primitive_indices
-            local_offset = offset - 3 * j
-            if -radius <= local_offset <= radius
-                matrix[row, column] = stencil_coefficients[local_offset + radius + 1]
-            end
-            row += 1
-        end
+# The gausslets `js` of a row in their Gaussians, which stand a third of the spacing apart: the places of the Gaussians, counted in these
+# steps, and the coefficients.
+function _row_of_gausslets(js::AbstractUnitRange, family_value::GaussletFamily, spacing::Float64)
+    coefficients = _gausslet_coefficients(family_value, spacing)
+    radius = _family_radius(family_value)
+    places = (3 * first(js) - radius):(3 * last(js) + radius)
+    matrix = zeros(Float64, length(places), length(js))
+    for (column, j) in enumerate(js)
+        matrix[3 * (j - first(js)) .+ eachindex(coefficients), column] = coefficients
     end
-
-    primitive_spacing = spacing / 3.0
-    primitive_list = AbstractPrimitiveFunction1D[
-        HalfLineGaussian(center = index * primitive_spacing, width = primitive_spacing)
-        for index in primitive_indices
-    ]
-    return matrix, primitive_list
+    return places, matrix
 end
 
-function _fullline_basis_primitive_layer(
-    center_data::Vector{Float64},
-    family_value::GaussletFamily,
-    spacing::Float64,
+function _fullline_basis_primitive_layer(center_data::Vector{Float64}, family_value::GaussletFamily, spacing::Float64)
+    places, matrix = _row_of_gausslets(0:(length(center_data) - 1), family_value, spacing)
+    width = spacing / 3.0
+    return AbstractPrimitiveFunction1D[Gaussian(center = first(center_data) + place * width, width = width) for place in places], matrix
+end
+
+# The fields of a stretched basis after its recipe, from the functions before the stretching.
+function _stretched_fields(
+    primitives_ref::Vector{AbstractPrimitiveFunction1D},
+    coefficient_matrix::Matrix{Float64},
+    reference_center_data::Vector{Float64},
+    mapping_value::AbstractCoordinateMapping,
 )
-    full_coefficients = _full_family_coefficients(family_value.positive_coefficients)
-    radius = length(family_value.positive_coefficients) - 1
-    primitive_indices = collect((-radius):(3 * (length(center_data) - 1) + radius))
-    matrix = zeros(Float64, length(primitive_indices), length(center_data))
-    scale = 1.0 / sqrt(2.0 * pi * spacing)
-    stencil_coefficients = Float64[scale * coefficient for coefficient in full_coefficients]
-
-    for column in eachindex(center_data)
-        j = column - 1
-        row = 1
-        for offset in primitive_indices
-            local_offset = offset - 3 * j
-            if -radius <= local_offset <= radius
-                matrix[row, column] = stencil_coefficients[local_offset + radius + 1]
-            end
-            row += 1
-        end
-    end
-
-    primitive_spacing = spacing / 3.0
-    first_center = first(center_data)
-    primitive_list = AbstractPrimitiveFunction1D[
-        Gaussian(center = first_center + index * primitive_spacing, width = primitive_spacing)
-        for index in primitive_indices
-    ]
-    return primitive_list, matrix
+    primitive_data = _with_mapping(primitives_ref, mapping_value)
+    center_data = Float64[xofu(mapping_value, u) for u in reference_center_data]
+    return primitive_data, coefficient_matrix, reference_center_data, center_data, _integrals_of_sums(primitive_data, coefficient_matrix)
 end
 
-function _with_mapping(primitives_ref::Vector{AbstractPrimitiveFunction1D}, mapping_value::AbstractCoordinateMapping)
-    if _identity_mapping(mapping_value)
-        return primitives_ref
-    end
-    return AbstractPrimitiveFunction1D[Distorted(primitive, mapping_value) for primitive in primitives_ref]
+# The same for functions on the half line. `coefficients` has a row for each of the gausslets `js`, and then for each x-Gaussian.
+function _halfline_fields(js::AbstractUnitRange, coefficients::Matrix{Float64}, reference_centers::Vector{Float64}, xgaussians::Vector{XGaussian}, spec)
+    places, matrix = _row_of_gausslets(js, spec.family_value, spec.reference_spacing)
+    width = spec.reference_spacing / 3.0
+    gaussians = AbstractPrimitiveFunction1D[HalfLineGaussian(center = place * width, width = width) for place in places]
+    coefficient_matrix = [matrix * coefficients[1:length(js), :]; coefficients[(length(js) + 1):end, :]]
+    return _stretched_fields([gaussians; xgaussians], coefficient_matrix, reference_centers, spec.mapping_value)
 end
 
-function _integral_weights_from_representation(
-    primitive_list::Vector{AbstractPrimitiveFunction1D},
-    coefficient_matrix::AbstractMatrix{Float64},
-)
-    primitive_weights = Float64[integral_weight(primitive) for primitive in primitive_list]
-    return vec(transpose(coefficient_matrix) * primitive_weights)
-end
+_with_mapping(primitives_ref::Vector{AbstractPrimitiveFunction1D}, mapping_value::AbstractCoordinateMapping) =
+    mapping_value isa IdentityMapping ? primitives_ref :
+    AbstractPrimitiveFunction1D[Distorted(primitive, mapping_value) for primitive in primitives_ref]
+
+_integrals_of_sums(primitive_data::Vector{AbstractPrimitiveFunction1D}, coefficient_matrix::Matrix{Float64}) =
+    vec(transpose(coefficient_matrix) * Float64[integral_weight(primitive) for primitive in primitive_data])
 
 function _build_halfline_coefficients(spec; grid_h::Float64)
     spacing = spec.reference_spacing
@@ -431,7 +396,7 @@ function _build_halfline_coefficients(spec; grid_h::Float64)
     phi = (j::Int, x::Float64) -> seed(x - j * spacing)
     grid_max = max(reference_max + _BASIS_GRID_MARGIN * spacing, (jpos_build + _BASIS_GRID_MARGIN) * spacing)
     xgrid, weights = _make_erf_grid(; h = grid_h, rmax = grid_max)
-    js = collect(-jneg:jpos_build)
+    js = -jneg:jpos_build
 
     norms, _, sampled_values = _seed_scalar_integrals(phi, js, xgrid, weights)
     scale = 1.0 ./ sqrt.(norms)
@@ -508,7 +473,7 @@ function _build_radial_coefficients(spec; grid_h::Float64)
     grid_max = max(reference_target + _BASIS_GRID_MARGIN * spacing, (lseed + _BASIS_GRID_MARGIN) * spacing)
     xgrid, weights = _make_erf_grid(; h = grid_h, rmax = grid_max)
     xweights = xgrid .* weights
-    js = collect(-lseed:lseed)
+    js = -lseed:lseed
 
     seed_sampler, sampled_seed_intervals = _sample_shifted_gausslets(spec.family_value, js, xgrid, spacing)
     overlap_seed = _interval_gram_matrix(sampled_seed_intervals, weights)
@@ -625,64 +590,17 @@ function _radial_overlap_deviation(data)
     return norm(overlap - I, Inf)
 end
 
-function _boundary_primitive_layer(
-    js::Vector{Int},
-    coefficients_seed::Matrix{Float64},
-    family_value::GaussletFamily,
-    spacing::Float64,
-    mapping_value::AbstractCoordinateMapping,
-)
-    primitive_matrix, primitive_ref = _halfline_seed_primitive_layer(js, family_value, spacing)
-    public_primitives = _with_mapping(primitive_ref, mapping_value)
-    primitive_coefficients = primitive_matrix * coefficients_seed
-    return public_primitives, primitive_coefficients
-end
-
-function _radial_primitive_layer(
-    js::Vector{Int},
-    coefficients_full::Matrix{Float64},
-    family_value::GaussletFamily,
-    spacing::Float64,
-    xgaussians::Vector{XGaussian},
-    mapping_value::AbstractCoordinateMapping,
-)
-    nseed = length(js)
-    ninj = length(xgaussians)
-    primitive_matrix, primitive_ref_halfline = _halfline_seed_primitive_layer(js, family_value, spacing)
-    seed_coefficients = coefficients_full[1:nseed, :]
-    radial_coefficients = primitive_matrix * seed_coefficients
-    primitive_ref = AbstractPrimitiveFunction1D[primitive_ref_halfline...]
-
-    if ninj > 0
-        inj_coefficients = coefficients_full[(nseed + 1):end, :]
-        radial_coefficients = vcat(radial_coefficients, inj_coefficients)
-        append!(primitive_ref, AbstractPrimitiveFunction1D[x for x in xgaussians])
-    end
-
-    public_primitives = _with_mapping(primitive_ref, mapping_value)
-    return public_primitives, radial_coefficients
-end
-
 function _gausslet_reference_support_umax(
     reference_center_data::AbstractVector{<:Real},
     family_value::GaussletFamily,
     reference_spacing::Float64,
 )
-    primitive_spacing = reference_spacing / 3.0
-    family_radius = length(family_value.positive_coefficients) - 1
-    return maximum(reference_center_data) + primitive_spacing * (family_radius + 12.0)
+    return maximum(reference_center_data) + reference_spacing / 3.0 * (_family_radius(family_value) + 12.0)
 end
 
 function _xgaussian_reference_support_umax(xgaussians::AbstractVector{XGaussian})
     isempty(xgaussians) && return -Inf
     return maximum(last(_reference_bounds(xgaussian)) for xgaussian in xgaussians)
-end
-
-function _physical_centers(reference_center_data::Vector{Float64}, mapping_value::AbstractCoordinateMapping)
-    if _identity_mapping(mapping_value)
-        return copy(reference_center_data)
-    end
-    return Float64[xofu(mapping_value, value) for value in reference_center_data]
 end
 
 """
@@ -1081,8 +999,7 @@ length(radial), centers(radial)
 function build_basis(spec::UniformBasisSpec)
     center_data = _uniform_centers(spec.xmin, spec.xmax, spec.spacing)
     primitive_data, coefficient_matrix = _fullline_basis_primitive_layer(center_data, spec.family_value, spec.spacing)
-    integral_weight_data = _integral_weights_from_representation(primitive_data, coefficient_matrix)
-    return UniformBasis(spec, primitive_data, coefficient_matrix, center_data, integral_weight_data)
+    return UniformBasis(spec, primitive_data, coefficient_matrix, center_data, _integrals_of_sums(primitive_data, coefficient_matrix))
 end
 
 """
@@ -1094,17 +1011,7 @@ function build_basis(spec::MappedUniformBasisSpec)
     reference_center_data = _mapped_uniform_reference_centers(spec.count, spec.reference_spacing)
     primitive_ref, coefficient_matrix =
         _fullline_basis_primitive_layer(reference_center_data, spec.family_value, spec.reference_spacing)
-    primitive_data = _with_mapping(primitive_ref, spec.mapping_value)
-    center_data = _physical_centers(reference_center_data, spec.mapping_value)
-    integral_weight_data = _integral_weights_from_representation(primitive_data, coefficient_matrix)
-    return MappedUniformBasis(
-        spec,
-        primitive_data,
-        coefficient_matrix,
-        reference_center_data,
-        center_data,
-        integral_weight_data,
-    )
+    return MappedUniformBasis(spec, _stretched_fields(primitive_ref, coefficient_matrix, reference_center_data, spec.mapping_value)...)
 end
 
 """
@@ -1123,23 +1030,7 @@ function build_basis(spec::HalfLineBasisSpec; grid_h = nothing, refine_grid_h::B
         start_h;
         refine_grid_h = refine_grid_h,
     )
-    primitive_data, coefficient_matrix = _boundary_primitive_layer(
-        data.js,
-        data.coefficient_seed,
-        spec.family_value,
-        spec.reference_spacing,
-        spec.mapping_value,
-    )
-    center_data = _physical_centers(data.reference_center_data, spec.mapping_value)
-    integral_weight_data = _integral_weights_from_representation(primitive_data, coefficient_matrix)
-    return HalfLineBasis(
-        spec,
-        primitive_data,
-        coefficient_matrix,
-        data.reference_center_data,
-        center_data,
-        integral_weight_data,
-    )
+    return HalfLineBasis(spec, _halfline_fields(data.js, data.coefficient_seed, data.reference_center_data, XGaussian[], spec)...)
 end
 
 """
@@ -1158,23 +1049,5 @@ function build_basis(spec::RadialBasisSpec; grid_h = nothing, refine_grid_h::Boo
         start_h;
         refine_grid_h = refine_grid_h,
     )
-    primitive_data, coefficient_matrix = _radial_primitive_layer(
-        data.js,
-        data.coefficient_full,
-        spec.family_value,
-        spec.reference_spacing,
-        spec.xgaussians,
-        spec.mapping_value,
-    )
-    center_data = _physical_centers(data.reference_center_data, spec.mapping_value)
-    integral_weight_data = _integral_weights_from_representation(primitive_data, coefficient_matrix)
-    return RadialBasis(
-        spec,
-        primitive_data,
-        coefficient_matrix,
-        data.reference_center_data,
-        center_data,
-        integral_weight_data,
-        data.grid_max,
-    )
+    return RadialBasis(spec, _halfline_fields(data.js, data.coefficient_full, data.reference_center_data, spec.xgaussians, spec)..., data.grid_max)
 end

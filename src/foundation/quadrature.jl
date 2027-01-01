@@ -128,8 +128,7 @@ function _make_physical_erf_grid(
     cutoff > 0.0 || throw(ArgumentError("quadrature cutoff must be positive"))
 
     h = reference_spacing / refine
-    reference_cutoff = _identity_mapping(mapping_value) ? cutoff : uofx(mapping_value, cutoff)
-    reference_points, reference_weights = _make_erf_grid(; h = h, rmax = reference_cutoff, sigma = sigma, s0 = s0)
+    reference_points, reference_weights = _make_erf_grid(; h = h, rmax = uofx(mapping_value, cutoff), sigma = sigma, s0 = s0)
 
     physical_points = Float64[]
     physical_weights = Float64[]

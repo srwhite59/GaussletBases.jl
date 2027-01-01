@@ -359,23 +359,16 @@ Gausslet(family::Union{GaussletFamily, Symbol}; center::Real = 0.0, spacing::Rea
 
 center(g::Gausslet) = g.center_value
 
-function _gausslet_stencil_data(g::Gausslet)
-    positive_coefficients = g.family.positive_coefficients
-    coefficients_full = _full_family_coefficients(positive_coefficients)
-    radius = length(positive_coefficients) - 1
-    primitive_spacing = g.spacing / 3.0
-    scale = 1.0 / sqrt(2.0 * pi * g.spacing)
+_family_radius(family_value::GaussletFamily) = length(family_value.positive_coefficients) - 1
 
-    coefficients_scaled = Float64[scale * coefficient for coefficient in coefficients_full]
-    primitive_list = AbstractPrimitiveFunction1D[
-        Gaussian(center = g.center_value + primitive_spacing * offset, width = primitive_spacing)
-        for offset in (-radius):radius
-    ]
-
-    return coefficients_scaled, primitive_list
+# The coefficients of the Gaussians in a gausslet, from left to right. Its Gaussians stand a third of the spacing apart and are as wide.
+function _gausslet_coefficients(family_value::GaussletFamily, spacing::Float64)
+    scale = 1.0 / sqrt(2.0 * pi * spacing)
+    return scale .* _full_family_coefficients(family_value.positive_coefficients)
 end
 
 function stencil(g::Gausslet)
-    coefficients_scaled, primitive_list = _gausslet_stencil_data(g)
-    return FunctionStencil(coefficients_scaled, primitive_list)
+    width, radius = g.spacing / 3.0, _family_radius(g.family)
+    gaussians = AbstractPrimitiveFunction1D[Gaussian(center = g.center_value + width * place, width = width) for place in -radius:radius]
+    return FunctionStencil(_gausslet_coefficients(g.family, g.spacing), gaussians)
 end
