@@ -246,9 +246,9 @@ println(size(h, 1), " functions, ",
         hartree_fock(h, V, 2, 2).energy + row.nuclear_repulsion, " Ha")
 ```
 
-This gives 1,205 functions and −2.18305 Ha. `cartesian_collinear_operators(working, z, Z; expansion)` leaves the Gaussians out. These
-are the errors of the Hartree–Fock energy in mHa, compared with large Gaussian basis sets (−2.17993 Ha for four atoms, −5.39746 Ha for
-ten):
+This gives 1,205 functions and −2.18305 Ha. `cartesian_collinear_operators(working, z, Z; expansion)` leaves the Gaussians out. The calls
+for rows print how long each step takes, and `set_timing_live!(false)` turns this off. These are the errors of the Hartree–Fock energy in
+mHa, compared with large Gaussian basis sets (−2.17993 Ha for four atoms, −5.39746 Ha for ten):
 
 | Atoms, 1.8 bohr apart | q | Functions | Error | Functions with cc-pVTZ | Error |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -271,6 +271,23 @@ println(size(H, 1), " functions")
 This gives 1,803 functions for 100 atoms. With `:periodic_template` all atoms have the functions of an atom deep inside a long chain. V
 times a vector then takes 0.05 seconds instead of a minute. H and V are not stored as full matrices. `H[i, j]`, `mul!` and
 `sliced_row!(row, V, i)` compute what is asked for, and `Matrix(H)` gives the matrix if it is small enough.
+
+## Orbitals from another basis
+
+[`transfer_orbitals`](@ref) carries orbitals from one basis to another. The two may differ in q, in the kind of shells, in the places of the
+nuclei and in the Gaussians. So a small basis can give the start for a large one, or one distance for the next. This is LiH, with `nuclei` and
+`gaussians` from the top of the page:
+
+```julia
+small = cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 3), supplement = gaussians)
+large = cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 4), supplement = gaussians)
+orbitals = eigvecs(Symmetric(one_body_hamiltonian(small.hamiltonian)))[:, 1:2]
+result = transfer_orbitals(orbitals, small, large)
+start = result.coefficients                    # the orbitals in the large basis, orthonormal
+println(result.diagnostics.kept_norm)          # how much of them the large basis holds: 1 is everything
+```
+
+This prints 0.9997. `cross_overlap(large, small)` is the matrix of the overlaps between the two bases.
 
 ## Which methods can use h and V
 

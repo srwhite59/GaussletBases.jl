@@ -169,7 +169,9 @@ function _screened_hartree_validate_reference(
     q0_atol::Real,
 )
     abs(reference.trace_loss) <= representation_atol || throw(ArgumentError(
-        "screened-Hartree reference trace loss $(reference.trace_loss) exceeds $(representation_atol)"))
+        reference.trace_loss < 0 ? "the orbitals of the reference hold $(-reference.trace_loss) electrons too many in this basis, more than $(representation_atol). Are they normalized?" :
+        "the basis misses $(reference.trace_loss) electrons of the reference density, more than $(representation_atol). Is the box large enough? " *
+        "Leave out `keep_within` or make it larger, take a larger `padding`, or add the Gaussians of the reference"))
     reference.occupied_orthogonality_error <= representation_atol ||
         throw(ArgumentError(
             "screened-Hartree represented occupied orbitals are not orthonormal; error $(reference.occupied_orthogonality_error) exceeds $(representation_atol)"))

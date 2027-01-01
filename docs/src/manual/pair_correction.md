@@ -145,6 +145,9 @@ their own and give the sum of their reference energies. For a molecule of two eq
 An electron without a partner of the other spin, such as the 2s electron of the lithium atom, gives no pair to fit. It takes the strength of another group:
 `(up = [1], down = [1], others = (up = [2], down = Int[]))`.
 
+In a triple bond the three localized orbitals can be turned together about the axis, but the lattice has x and y axes of its own. So their single pair energies can differ:
+in N₂ at q = 3, without the correction, each is between −23.9 and −25.2 mHa, depending on the angle. Their sum is the same to 0.001 mHa at every angle.
+
 Pairs of electrons in different groups, and pairs with parallel spins, are not fitted. What they still lack is one number, the same for every state that you compute
 in this basis with the same h and corrected V:
 
@@ -209,8 +212,9 @@ The strengths are 0.804 and 0.778. Without the hybrids the same call gives 0.609
 
 For a new molecule the pair energies are not known. Those of its atoms are. So each atom is computed alone in the basis of the molecule, and its strengths are fitted
 there. A gausslet then gets the average of all strengths, weighted by the electrons of the neutral atoms. [`atomic_pair_correction`](@ref) does this in one call. For
-the molecule `system` of the section on the starting state this needs two more PySCF calculations. A hydrogen atom has no pair, so its strength comes from the ion H⁻. Use many
-s functions for it, down to very small exponents, because its electrons reach far out. Lithium needs full orbitals for each spin:
+the molecule `system` of the section on the starting state this needs two more PySCF calculations. A hydrogen atom has no pair, so its strength comes from the ion H⁻. Its electrons
+reach far out. So use many s functions for it, down to very small exponents. The box of the gausslets should be large too, with `padding = 20` in `basis` when you make `system` and then `matched`.
+Here the usual box is good enough: it changes the strength of hydrogen by 0.5%. In FH at 1.5 bohr the change is 9%. Lithium needs full orbitals for each spin:
 
 ```python
 save("li_uhf", scf.UHF, atom="Li 0 0 0", spin=1)
@@ -232,6 +236,7 @@ julia> result = atomic_pair_correction(system, [li, hydride]);
 `result.correction.interaction` is the corrected V. It belongs to `matched.one_body` and `matched.constant`. There is no C here, because that needs the pair energies of the molecule. [`atomic_pair_energies`](@ref) holds the energies of all pairs of electrons in the atoms from He to Ne.
 
 From B to F the valence electrons fill a part of the 2p orbitals. The strengths then depend on their directions, and in B, C, O and F the 2p orbitals of `reference` must lie along x, y and z.
+The neutral atom is a sphere. Its 2p electrons are spread over all three 2p orbitals, so name these in one more field, `shells = [[1], 2:5]`.
 PySCF chooses other directions if it is not told. Then [`match_hartree_fock`](@ref) may not converge, or the hybrids are not those to which the pair energies belong. So give the symmetry and the electrons of each direction, spin up first, here
 for oxygen:
 

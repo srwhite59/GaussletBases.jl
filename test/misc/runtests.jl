@@ -213,11 +213,38 @@ end
     for materialize_projector in (true, false)
         @test transfer_orbitals(orbital, bases...; materialize_projector).coefficients ≈ X' * orbital atol = 1.0e-12
     end
+    # A basis that was changed by hand and contradicts itself: another sign, no number, or a list of rows that misses one.
+    changed(object; new...) = Base.typename(typeof(object)).wrapper([get(new, name, getfield(object, name)) for name in fieldnames(typeof(object))]...)
+    for (value, message) in ((-1.0, "without a change of sign"), (NaN, "without a change of sign"), (0.5, "without a change of sign"))
+        coefficient_matrix = copy(bases[1].coefficient_matrix)
+        coefficient_matrix[1, 1] = value
+        @test_throws message cross_overlap(changed(bases[1]; coefficient_matrix), gausslets)
+        @test_throws message transfer_orbitals(orbital, changed(bases[1]; coefficient_matrix), gausslets; materialize_projector = false)
+    end
+    coefficient_matrix = copy(bases[1].coefficient_matrix)
+    coefficient_matrix[1, end] = Inf
+    @test_throws "must be finite" cross_overlap(gausslets, changed(bases[1]; coefficient_matrix))
+    few = changed(gausslets; contraction_kind = :dense, coefficient_matrix = Matrix(1.0I, n, n)[:, 1:2], metadata = changed(gausslets.metadata; final_dimension = 2))
+    @test cross_overlap(few, gausslets) ≈ Matrix(1.0I, 2, n) atol = 1.0e-12
+    states = GaussletBases._cartesian_product_states((7, 7, 7))
+    @test cross_overlap(changed(few; support_indices = [1, 2], support_states = states[1:2]), gausslets) ≈ Matrix(1.0I, 2, n) atol = 1.0e-12
+    @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 3], support_states = states[[1, 3]]), gausslets)
+    @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 2], support_states = states[2:3]), gausslets)
+    @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 1, 2], support_states = states[[1, 1, 2]]), gausslets)
+    @test_throws "do not fit" cross_overlap(changed(bases[1]; coefficient_matrix = bases[1].coefficient_matrix[:, 1:(end - 1)]), gausslets)
     # Other gausslets and other Gaussians. Both bases are orthonormal, so no singular value is larger than 1. The first basis holds
     # the 1s function of STO-3G, so carrying it over gives its overlaps with the second.
     grid = build_basis(MappedUniformBasisSpec(:G10; count = 9, reference_spacing = 1.0,
         mapping = fit_asinh_mapping_for_strength(s = 0.4, npoints = 9, xmax = 6.0)))
     second = basis_representation(ordinary_cartesian_qiu_white_operators(grid, sets[2]; expansion = coulomb_gaussian_expansion(), Z = 1.0))
+    # The overlap of two products is the product of the overlaps along the axes, here sums over evenly spaced points.
+    lattices = [gausslets, GaussletBases._cartesian_direct_product_representation(grid)]
+    values = map(lattices) do lattice
+        (; primitive_set, coefficient_matrix) = lattice.axis_representations.x
+        [f(x) for x in -40:0.05:40, f in GaussletBases.primitives(primitive_set)] * coefficient_matrix
+    end
+    along = 0.05 .* transpose(values[1]) * values[2]
+    @test cross_overlap(lattices...) ≈ kron(along, along, along) atol = 1.0e-9
     Y = cross_overlap(second, bases[1])
     @test opnorm(Y) <= 1 + 1.0e-10
     @test Y * gto_overlap_matrix(bases[1], sets[1]) ≈ gto_overlap_matrix(second, sets[1]) atol = 1.0e-10

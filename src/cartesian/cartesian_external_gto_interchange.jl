@@ -368,7 +368,7 @@ function closest_external_gto_determinant(working, packet::ExternalGTOOrbitalPac
     hamiltonian.nuclear_charges == identity.nuclear_charges || _xgto_fail("nuclear charges do not match")
     size(hamiltonian.nuclear_positions) == size(identity.nuclear_positions) &&
         norm(hamiltonian.nuclear_positions - identity.nuclear_positions, Inf) <= 1.0e-10 ||
-        _xgto_fail("nuclear positions do not match")
+        _xgto_fail("nuclear positions do not match: in bohr they are $(identity.nuclear_positions) for the orbitals and $(hamiltonian.nuclear_positions) here")
     imported = import_external_gto_orbitals(working, packet)
     size(imported.alpha.imported_coefficients, 1) == size(hamiltonian.kinetic, 1) ||
         _xgto_fail("working Hamiltonian/final-basis dimensions disagree")
