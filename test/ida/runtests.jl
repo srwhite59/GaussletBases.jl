@@ -171,6 +171,21 @@ end
     end
 end
 
+# The matrix from the blocks in a file. The blocks of V are diagonal matrices between pairs of orbitals.
+function _coo_blocks_to_dense(blocks, dims)
+    ends = cumsum(dims)
+    matrix = zeros(last(ends), last(ends))
+    for n in eachindex(dims), m in eachindex(dims), (row, col, value) in zip(blocks[n][m].rows, blocks[n][m].cols, blocks[n][m].vals)
+        matrix[ends[n] - dims[n] + row, ends[m] - dims[m] + col] = value
+    end
+    return matrix
+end
+function _pairdiag_blocks_to_density_matrix(blocks, dims)
+    @test all(block.rows == block.cols for row in blocks for block in row)
+    single(block, width) = (rows = (block.rows .- 1) .÷ width .+ 1, cols = (block.cols .- 1) .% width .+ 1, vals = block.vals)
+    return _coo_blocks_to_dense([[single(blocks[n][m], dims[m]) for m in eachindex(dims)] for n in eachindex(dims)], dims)
+end
+
 @testset "Atomic sliced Hamiltonian export" begin
     _, _, _, channels, _, ida = _quick_radial_atomic_fixture()
     nchannels = length(channels)
@@ -261,10 +276,10 @@ end
             @test length(Vblocks) == radial_dim
             @test length(Vblocks[1]) == radial_dim
 
-            @test GaussletBases._coo_blocks_to_dense(H1blocks, expected_dims) ≈ expected_h1 atol = 0.0 rtol = 0.0
-            @test GaussletBases._coo_blocks_to_dense(Tblocks, expected_dims) ≈ expected_t atol = 0.0 rtol = 0.0
-            @test GaussletBases._coo_blocks_to_dense(Vnucblocks, expected_dims) ≈ expected_vnuc atol = 0.0 rtol = 0.0
-            @test GaussletBases._pairdiag_blocks_to_density_matrix(Vblocks, expected_dims) ≈ expected_vee atol = 0.0 rtol = 0.0
+            @test _coo_blocks_to_dense(H1blocks, expected_dims) ≈ expected_h1 atol = 0.0 rtol = 0.0
+            @test _coo_blocks_to_dense(Tblocks, expected_dims) ≈ expected_t atol = 0.0 rtol = 0.0
+            @test _coo_blocks_to_dense(Vnucblocks, expected_dims) ≈ expected_vnuc atol = 0.0 rtol = 0.0
+            @test _pairdiag_blocks_to_density_matrix(Vblocks, expected_dims) ≈ expected_vee atol = 0.0 rtol = 0.0
 
             @test String(file["meta/format"]) == "atomic_ida_sliced_v1"
             @test String(file["meta/consumer_shape"]) == "slicedmrgutils.HamIO"
@@ -414,10 +429,10 @@ end
             Tblocks = file["onebody/Tblocks"]
             Vnucblocks = file["onebody/Vnucblocks"]
             Vblocks = file["twobody/Vblocks"]
-            @test GaussletBases._coo_blocks_to_dense(H1blocks, expected_dims) ≈ expected_h1 atol = 0.0 rtol = 0.0
-            @test GaussletBases._coo_blocks_to_dense(Tblocks, expected_dims) ≈ expected_t atol = 0.0 rtol = 0.0
-            @test GaussletBases._coo_blocks_to_dense(Vnucblocks, expected_dims) ≈ expected_vnuc atol = 0.0 rtol = 0.0
-            @test GaussletBases._pairdiag_blocks_to_density_matrix(Vblocks, expected_dims) ≈ expected_vee atol = 0.0 rtol = 0.0
+            @test _coo_blocks_to_dense(H1blocks, expected_dims) ≈ expected_h1 atol = 0.0 rtol = 0.0
+            @test _coo_blocks_to_dense(Tblocks, expected_dims) ≈ expected_t atol = 0.0 rtol = 0.0
+            @test _coo_blocks_to_dense(Vnucblocks, expected_dims) ≈ expected_vnuc atol = 0.0 rtol = 0.0
+            @test _pairdiag_blocks_to_density_matrix(Vblocks, expected_dims) ≈ expected_vee atol = 0.0 rtol = 0.0
 
             @test String(file["meta/format"]) == "atomic_hamv6_v1"
             @test String(file["meta/consumer_shape"]) == "slicedmrgutils.HamIO/HamV6"
