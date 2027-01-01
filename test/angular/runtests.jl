@@ -801,16 +801,6 @@ end
     other = _paper_style_angular_one_body_benchmark_fixture(10; Z = 2.0, lmax = 2)
     @test ismissing(build_atomic_injected_angular_hfdmrg_payload(other;
         interaction = zeros(size(other.hamiltonian)), hf_style).interaction_lmax_plan.interaction_lmax)
-    hf_args = ntuple(i -> getfield(hf_style, i), 5)
-    for legacy in (GaussletBases.AtomicInjectedAngularHFStyleBenchmark(hf_args...), typeof(hf_style)(hf_args...))
-        @test ismissing(legacy.interaction_lmax_plan.interaction_truncated)
-        @test build_atomic_injected_angular_hfdmrg_payload(legacy).interaction_lmax_plan.interaction_lmax_mode == :unknown
-    end
-    adapter_args = ntuple(i -> getfield(payload, i), 13)
-    for legacy in (AtomicInjectedAngularHFDMRGHFAdapter(adapter_args...), typeof(payload)(adapter_args...))
-        @test ismissing(legacy.interaction_lmax_plan.interaction_lmax)
-        @test ismissing(atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(legacy).interaction_truncated)
-    end
 end
 
 @testset "Angular Ne legacy-trim interaction moment-span discriminator" begin
