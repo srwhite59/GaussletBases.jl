@@ -245,9 +245,7 @@ function _neutral_atom(packet::ExternalGTOOrbitalPacket, place, Z)
         options = R.AtomicDensityFitOptions(drop_high = 0))
     fit = R.fit_atomic_reference_potential(density)
     consistency = R._ordinary_potential_fit_consistency(packet.probes, orbitals * Diagonal(occupations) * orbitals', density, fit, (0.0, 0.0, 0.0))
-    potential = R.AtomicReferencePotentialFit(fit.coefficients, fit.exponents, fit.radial_grid, fit.radial_exact, fit.radial_fit, fit.radial_error,
-        merge(fit.row, consistency))
-    return (; spec, density_fit = density, potential_fit = potential, rhf_diagnostics = (; converged = true), orbitals, occupations,
+    return (; spec, density_fit = density, potential_fit = R._with_consistency(fit, consistency), rhf_diagnostics = (; converged = true), orbitals, occupations,
         gaussians = _moved(packet.probes, place))
 end
 

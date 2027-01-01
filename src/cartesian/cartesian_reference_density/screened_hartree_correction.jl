@@ -254,9 +254,7 @@ function _build_screened_hartree_correction(
     anchor_atol::Real = 1.0e-8,
 )
     if packet !== nothing
-        _require_atomic_reference_converged(packet, "screened-Hartree packet consumption")
-        _reject_retired_potential_moment_polish(packet,
-            "screened-Hartree packet consumption")
+        _require_usable_packet(packet, "screened-Hartree packet consumption")
         _packet_potential_fit_consistency_error(
             packet, "screened-Hartree packet consumption")
     end
@@ -525,10 +523,7 @@ function build_additive_screened_hartree_correction(
             "additive fitted-potential component diagnostics require validated packets"))
     end
     foreach(something(packets, ())) do packet
-        _require_atomic_reference_converged(packet,
-            "additive screened-Hartree packet consumption")
-        _reject_retired_potential_moment_polish(packet,
-            "additive screened-Hartree packet consumption")
+        _require_usable_packet(packet, "additive screened-Hartree packet consumption")
     end
     reference = represented_additive_reference_p0_q0(
         coefficient_blocks, occupation_blocks)
@@ -595,10 +590,7 @@ end
 function _build_validated_atomic_packet_screened_hartree_correction(
     V_IDA, J0_G, E0_G, reference_coefficients, occupations, packet;
     source::Symbol, J0_G_exact = nothing, kwargs...)
-    _require_atomic_reference_converged(
-        packet, "screened-Hartree atomic packet consumption")
-    _reject_retired_potential_moment_polish(packet,
-        "screened-Hartree atomic packet consumption")
+    _require_usable_packet(packet, "screened-Hartree atomic packet consumption")
     source in (:potential_fit, :density_fit) ||
         throw(ArgumentError("source must be :potential_fit or :density_fit"))
     expected = source == :potential_fit ?
