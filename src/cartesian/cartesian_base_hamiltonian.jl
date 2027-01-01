@@ -1539,8 +1539,8 @@ The same for nuclei on the z axis, in the basis `working` of [`cartesian_colline
 `result.hamiltonian` has the fields `one_body`, `electron_electron_ida` and `nuclear_repulsion`, as [`cartesian_collinear_operators`](@ref)
 describes them. [`position_matrices`](@ref), [`potential_matrix`](@ref) and [`centers`](@ref) take this result too.
 
-- `supplement` holds the Gaussians, each centered at one of the nuclei `z`. [`legacy_bond_aligned_heteronuclear_gaussian_supplement`](@ref)
-  makes them for two nuclei, and the section [Three and more nuclei on a line](@ref) shows how to make them for any number.
+- `supplement` holds the Gaussians, each centered at one of the nuclei `z`. [`legacy_bond_aligned_diatomic_gaussian_supplement`](@ref) makes them for two like atoms,
+  [`legacy_bond_aligned_heteronuclear_gaussian_supplement`](@ref) for two different ones, and the section [Three and more nuclei on a line](@ref) shows how to make them for any number.
 - `z` and `Z` need not be the nuclei for which the basis was made. A charge of 1e-12 removes a nucleus and keeps its Gaussians.
 - What the gausslets cannot describe of the Gaussians is added to the basis. If the square of the norm of this rest is below
   `residual_occupation_cutoff` for a combination of the Gaussians of one nucleus, the call stops and names the functions that should be

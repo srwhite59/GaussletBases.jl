@@ -92,10 +92,12 @@ These calls now warn:
 - `pair_energies` stopped at a residual of 1e-6 Ha, where it could still mix two states less than a millihartree apart and then give the energy of the higher one. It now goes on to 1e-8 Ha,
   as the fit of the strengths always did. Otherwise the numbers change by far less than `tol`, in LiH by less than 1e-9 Ha. In small models with special sites the search also missed the lowest state,
   because it treated all pairs of levels close to the energy alike.
-- `examples/pair_correction/diatomic.py` takes functions that stand closer together along the bond (`angular_resolution_scale = 1.0`) if a nucleus is heavier than beryllium. In FH at q = 3 the
-  error with the correction now runs from 3.8 to 10.2 mHa between 1.5 and 2.3 bohr, and no longer from 3.7 to 15.5 mHa. LiH and H₂ stay the same.
+- The example programs `diatomic.py` and `diatomic.jl` for the pair correction put the functions along the bond closer together (`angular_resolution_scale = 1.0`) if a nucleus is heavier than
+  beryllium. LiH and H₂ stay the same. Errors with the correction at q = 3: in FH from 3.8 to 10.2 mHa between 1.5 and 2.3 bohr, before from 3.7 to 15.5 mHa; in N₂ from 2.7 to 11.8 mHa between
+  1.9 and 2.4 bohr, before from 0.9 to 10.4 mHa. At q = 4 and the usual distances: FH 3.3 mHa, before 3.6; N₂ 0.5 mHa, before −0.6. N₂ needs 577 functions in place of 537 at q = 3 and 1,360 in place of 1,088 at q = 4.
 - `atomic_ida_two_electron_problem` stops if it needs more memory than `memory_limit_gib`, 16 GiB if you give nothing. With s, p and d functions of 23 radial functions it asked for 59 GB without a word.
-- `cartesian_residual_gto_mwg_system` for nuclei on a line and `gaussian_coulomb_pair_matrix` refused the Gaussians of `legacy_bond_aligned_diatomic_gaussian_supplement`. Now they take every named set.
+- `cartesian_residual_gto_mwg_system` for nuclei on a line and `gaussian_coulomb_pair_matrix` took the Gaussians of only some of the calls that read a named set
+  (`legacy_atomic_gaussian_supplement` and the two for molecules). Now they take those of all three.
 - `bin/pqs_paper_h2_driver.jl` with `system=:h2` stopped since version 0.3.0, because the library's cutoff for added Gaussians had changed. It now asks for the one of the paper, 1e-6.
 - `xofu` of an `AsinhMapping` returned infinity or a far too large distance some hundred bohr from the nucleus, where `sinh` is enormous.
 - `bin/export_pyscf_cartesian_gto.py` could leave one of its two files behind if it was interrupted. With the new option `--replace` it replaces the files of an earlier export, but only
@@ -103,9 +105,9 @@ These calls now warn:
 
 ### Faster
 - h and V of a molecule take about a third of the time they took. With two processor cores N₂ took 7 seconds in place of 21 at q = 3
-  (537 functions) and 23 in place of 66 at q = 4 (1,088 functions). The numbers are the same to rounding. In a dozen molecules and
+  (537 functions with `padding = 20`) and 23 in place of 66 at q = 4 (1,088 functions). The numbers are the same to rounding. In a dozen molecules and
   atoms the largest change was 4e-9 Ha in h, for an added Gaussian, and 2e-11 Ha in V.
-- `build_basis` of a `HalfLineBasisSpec` is four to eight times as fast, with the same bits.
+- `build_basis` of a `HalfLineBasisSpec` is three to seven times as fast, with the same bits.
 
 ## v0.5.0
 
