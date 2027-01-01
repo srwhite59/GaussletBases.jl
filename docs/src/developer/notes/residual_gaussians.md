@@ -57,7 +57,7 @@ already contain the combination, or the atom's own Gaussians nearly depend on ea
 other rule drops a function.
 
 If a λ fails, the call stops (`check_independence`, same file). It takes away one shell after the other, always the one without
-which the smallest λ becomes largest, until all λ pass, and names these shells for `leave_out`. Several shells often do equally well.
+which the fewest λ fail and the smallest becomes largest, until all λ pass, and names these shells for `leave_out`. Several shells often do equally well.
 Among those that reach half of the best λ it takes a single Gaussian before a contracted function, and the one that helps its own angular momentum most. For a single atom with a usual set and the usual
 spacing it is always one s function, and this happens only at large q: with s and p functions for Li with cc-pV5Z from q = 7 on, for C, N, O and Ne with cc-pV6Z and for N, O, F and Ne
 with cc-pV5Z from q = 8 on. With `lmax = 2` or more it begins one q earlier for Li and for cc-pV6Z, and also concerns B and C with cc-pV5Z at q = 8.
@@ -81,7 +81,7 @@ functions can change along a bond too. C₂ at n\_s = 7 keeps 50 functions at 2.
 In the second way px, py and pz of an atom have equal λ, and so have px and py of two atoms on the z axis. The eigenvectors of equal λ are
 any mixture, which rounding decides, and V differs for each mixture. So `separate_equal_directions!` (same file) turns them: the first function
 gets all of the Gaussian that they contain most, the second all of the one that is left, and so on. These are pz, py and px. Of equally
-large Gaussians the last one counts, so two d functions of an atom with equal λ become 2z² − x² − y² and x² − y², and x and y stay equivalent.
+large Gaussians the last one counts, which for x², y² and z² is z² in the sets of the library, so two d functions of an atom with equal λ become 2z² − x² − y² and x² − y², and x and y stay equivalent.
 Two g functions (`lmax` ≥ 4) can single out x in place of z, but they are the same each time too. The older Qiu–White code uses the same
 function. λ count as equal if they differ by less than 1e-10. This limit does not shrink with λ, because λ has the rounding errors of numbers
 near 1, whatever its own size.
