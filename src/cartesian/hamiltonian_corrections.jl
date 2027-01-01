@@ -61,11 +61,11 @@ end
 function _hc_input(name, A::AbstractMatrix{<:Real})
     size(A, 1) == size(A, 2) || throw(DimensionMismatch("$name must be a square matrix, but it is $(size(A))"))
     all(isfinite, A) || throw(ArgumentError("$name must hold finite numbers"))
-    # An empty triangle shows also beside large numbers on the diagonal. Else only a coarse difference counts, because a projection in single
-    # precision can leave some 1e-6 of the largest number. In a 2×2 matrix one such rest can be 0 and the other not.
+    # An entry that is there on one side only shows also beside large numbers on the diagonal. Else only a coarse difference counts, because a
+    # projection in single precision can leave some 1e-6 of the largest number. One such rest can be 0 and its partner not.
     largest = _hc_max_abs(A)
-    half = (istriu(A) || istril(A)) && _hc_max_abs(A - Diagonal(A)) > 1.0e-5 + 5.0e-7 * largest
-    if half || _hc_max_abs(A - transpose(A)) > 1.0e-4 * largest
+    missing = any(iszero(A[i, j]) && abs(A[j, i]) > 1.0e-5 + 5.0e-7 * largest for j in axes(A, 2), i in axes(A, 1))
+    if missing || _hc_max_abs(A - transpose(A)) > 1.0e-4 * largest
         throw(ArgumentError("$name must be symmetric. If only its upper triangle is filled, pass `Symmetric($name, :U)`, and `:L` for the lower one"))
     end
     return _hc_symmetrize(A)
@@ -366,7 +366,7 @@ function _hc_occupied_target_columns(
 )
     occupation_values = Float64[Float64(value) for value in occupations]
     occupied_indices = Int[
-        index for (index, occupation) in pairs(occupation_values) if occupation > 0.0
+        index for (index, occupation) in pairs(occupation_values) if occupation > 1.0e-8
     ]
     isempty(occupied_indices) &&
         throw(ArgumentError("at least one occupation must be positive for stationary correction"))
@@ -380,8 +380,9 @@ Changes V so that a few orbitals get their exact repulsion integrals ([`egoi_den
 orbitals stay a solution of Hartree–Fock ([`stationary_fock_one_body_correction`](@ref)). The orbitals are the columns of Q in an
 orthonormal basis, and `occupations` are their numbers of electrons, both spins together.
 
-The change of h is made for closed shells. If an occupation is not 0 or 2, the call warns: the orbitals then solve the equations with the averaged Fock
-matrix h + J − K/2 of [`density_density_restricted_fock`](@ref), but unrestricted Hartree–Fock leaves them. The change of V holds for all occupations.
+The change of h is made for closed shells. If an occupation is not 0 or 2, the call warns: the averaged Fock matrix h + J − K/2 of
+[`density_density_restricted_fock`](@ref) then no longer mixes the orbitals with the empty ones, but it can still mix orbitals with different occupations, and
+unrestricted Hartree–Fock leaves them. The change of V holds for all occupations. An occupation below 1e-8 counts as 0.
 
 V must be [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. `exact` holds the integrals of the
 orbitals themselves. The result is a [`HamiltonianCorrectionResult`](@ref).
@@ -419,7 +420,7 @@ function egoi_stationary_hamiltonian_correction(
         egoi_result === nothing ? zeros(Float64, size(interaction)) : egoi_result.interaction_delta
 
     include_stationary && any(n -> min(abs(n), abs(n - 2)) > 1.0e-8, occupations) && @warn "h is corrected for closed shells, but an occupation is not 0 or 2. " *
-        "The orbitals solve the equations with the averaged Fock matrix h + J - K/2, and unrestricted Hartree-Fock will leave them." occupations
+        "The averaged Fock matrix h + J - K/2 no longer mixes the orbitals with the empty ones, but unrestricted Hartree-Fock will leave them." occupations
     density = projected_orbital_density(Qtarget, occupations)
     fock = density_density_restricted_fock(h, corrected_v, density)
     stationary_result =

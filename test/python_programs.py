@@ -130,6 +130,14 @@ class Exporter(WithFolder):
         with mock.patch.object(sys, "argv", arguments), mock.patch.object(program, "write_manifest", side_effect=OSError("the disk is full")):
             self.assertRaises(OSError, program.main)
         self.assertEqual(self.files(), old)
+        replace = os.replace                                               # an interruption between the two files brings the old ones back
+        def interrupted(source, target):
+            if Path(target).suffix == ".toml":
+                raise KeyboardInterrupt
+            replace(source, target)
+        with mock.patch.object(sys, "argv", arguments), mock.patch.object(program.os, "replace", side_effect=interrupted):
+            self.assertRaises(KeyboardInterrupt, program.main)
+        self.assertEqual(self.files(), old)
         self.export("--replace")
         new = self.files()
         self.assertEqual(sorted(new), sorted(old))

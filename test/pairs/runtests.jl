@@ -150,6 +150,11 @@ _model_fit(args...; keep...) = Logging.with_logger(() -> fit_onsite_pair_correct
         fit = fit_onsite_pair_correction(h, V, c, c, weights; gausslets = 1:2, groups = [(up = [1], down = [1])], references = [target], start = [start])
         return exact(h, fit.correction.interaction, V, c)
     end
+    # A start whose two parts keep their ratio when the residual is divided by the gaps. The lowest state holds them in another one.
+    h1, V1, c1 = [0.0 0.0; 0.0 -0.0375], [0.03 0.01875; 0.01875 0.25125], [2.0; 1.0;;] / sqrt(5)
+    W1 = onsite_pair_correction(V1, [-0.02, -0.18625]).interaction
+    @test exact(h1, W1, V1, c1) ≈ -0.039 atol = 1.0e-12
+    @test only(pair_energies(h1, V1, c1, c1; corrected = W1).opposite) ≈ -0.039 atol = 1.0e-12
     # Equal sites and a correction of some microhartree.
     h2, V2, c2 = [0.0 -1.5e-6; -1.5e-6 0.0], [0.6000044 0.6; 0.6 0.6000044], sqrt.([0.5; 0.5;;])
     for shift in (2.6e-6, 1.8e-6)

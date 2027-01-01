@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export one attested standard-Hamiltonian PySCF HF checkpoint as XGTO v1."""
+"""Write the occupied orbitals of an all-electron Hartree-Fock checkpoint of PySCF to the two files that GaussletBases reads."""
 from __future__ import annotations
 
 import argparse
@@ -253,8 +253,18 @@ def main():
         new_payload.write_bytes(payload)
         write_manifest(new_manifest, payload_path.name, mol, cart, state_kind, total, source_kind,
                        aos, blocks, arrays, sha256(payload), sha256(args.checkpoint.read_bytes()))
-        os.replace(new_payload, payload_path)
-        os.replace(new_manifest, args.output)
+        old_payload = Path(scratch) / "old"
+        try:
+            if os.path.lexists(payload_path):
+                os.replace(payload_path, old_payload)
+            os.replace(new_payload, payload_path)
+            os.replace(new_manifest, args.output)
+        except BaseException:                                                  # also Ctrl-C: the two files belong together
+            if os.path.lexists(old_payload):
+                os.replace(old_payload, payload_path)
+            elif not new_payload.exists():
+                payload_path.unlink()
+            raise
 
 
 if __name__ == "__main__":

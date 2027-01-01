@@ -282,7 +282,7 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
         gaps = pair.levels[1] .+ pair.levels[2]' .- energy
         gaps = ifelse.(abs.(gaps) .< 0.02, 0.02, gaps)
         U, W = pair.states
-        next = _keep_parity(pair, _project(pair, U * ((U' * r * W) ./ gaps) * W'))
+        divided = U * ((U' * r * W) ./ gaps) * W'
         if length(space) == 16
             # Go on with the three lowest states, because the next ones can be close, and with the state of the step before, as the method of conjugate
             # gradients does. Without that one a loosely bound pair such as H⁻ can need many more steps.
@@ -290,12 +290,23 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
             space, images = [[sum(column .* set) for column in eachcol(kept)] for set in (space, images)]
             mix = kept' * mix
         end
-        for _ in 1:2, p in space
-            next -= dot(p, next) * p
+        # The first step also takes the residual itself. For a special start the division by the gaps can keep two parts of the start in the same ratio, and then
+        # a lower state that holds them in another one would stay hidden. Later the residual is used if its division by the gaps gives nothing new.
+        known = length(space)
+        for next in (divided, r)
+            1 < known < length(space) && break
+            size_before = norm(next)
+            for _ in 1:2                            # twice, because a small rest holds more of the rounding
+                next = _keep_parity(pair, _project(pair, next))
+                for p in space
+                    next -= dot(p, next) * p
+                end
+            end
+            norm(next) > 1.0e-10 * size_before || continue
+            next /= norm(next)
+            push!(space, next)
+            push!(images, _apply(pair, V, next))
         end
-        next /= norm(next)
-        push!(space, next)
-        push!(images, _apply(pair, V, next))
     end
     throw(ErrorException("a pair of electrons is not converged after $maxiter steps: the residual is $residual, and tol = $tol"))
 end
