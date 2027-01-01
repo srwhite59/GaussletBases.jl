@@ -73,10 +73,12 @@ function _sample_seeds(family_value::GaussletFamily, js, spacing::Float64, xgaus
     @inbounds for (column, j) in enumerate(js), i in ranges[column]
         # The Gaussians stand one width apart. Those more than 12 widths away give less than 1e-31.
         nearest = round(Int, (points[i] - j * spacing) / width) + radius + 1
+        total = 0.0
         for term in max(1, nearest - 13):min(nterms, nearest + 13)
             z = (points[i] - j * spacing - places[term]) / width
-            samples[i, column] += coefficients[term] * exp(-0.5 * z * z)
+            total += coefficients[term] * exp(-0.5 * z * z)
         end
+        samples[i, column] = total
     end
     for xgaussian in xgaussians
         range = between(_reference_bounds(xgaussian)...)

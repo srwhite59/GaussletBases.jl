@@ -209,17 +209,16 @@ function radial_ylm_fit_cartesian_gto_adapter(
     terms = _radial_ylm_real_solid_harmonic_terms(YlmChannel(fit.l, fit.m))
 
     orbitals = CartesianGaussianShellOrbitalRepresentation3D[]
-    rows = Vector{Float64}[]
+    coefficient_map = zeros(length(fit.exponents) * length(terms), size(fit.coefficients, 2))
     for (exponent_index, exponent) in pairs(fit.exponents), (term_index, term) in pairs(terms)
         x, y, z = term.powers
         prefactor = _radial_ylm_cartesian_primitive_prefactor(exponent, term.powers)
         prefactor > 0.0 || throw(ArgumentError("Cartesian primitive prefactor must be positive"))
-        push!(rows, (term.coefficient / prefactor) .* fit.coefficients[exponent_index, :])
         push!(orbitals, CartesianGaussianShellOrbitalRepresentation3D(
             "$(label_prefix)_l$(fit.l)_m$(fit.m)_e$(exponent_index)_t$(term_index)_x$(x)y$(y)z$(z)",
             term.powers, center_tuple, [exponent], [1.0], :axiswise_normalized_cartesian_gaussian))
+        coefficient_map[length(orbitals), :] = (term.coefficient / prefactor) .* fit.coefficients[exponent_index, :]
     end
-    coefficient_map = permutedims(reduce(hcat, rows; init = zeros(size(fit.coefficients, 2), 0)))
 
     counts = (; fit.l, fit.m, center = center_tuple, exponent_count = length(fit.exponents),
         fitted_orbital_count = size(fit.coefficients, 2), cartesian_orbital_count = length(orbitals))

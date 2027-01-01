@@ -60,9 +60,15 @@ end
 
 function angular_kernel(ops::AtomicIDAOperators, L::Int)
     _check_gaunt_L(ops, L, "angular_kernel")
-    harmonics = eachindex(ops.angular_sectors.m)
-    return [_angular_kernel_sector_value(ops.angular_sectors, L, alpha, beta, alphap, betap)
-        for alpha in harmonics, alphap in harmonics, beta in harmonics, betap in harmonics]
+    sectors = ops.angular_sectors
+    m, gaunt = sectors.m, sectors.gaunt[L + 1]
+    kernel = zeros(ntuple(_ -> length(m), 4))
+    # An element that is not zero is the product of a Gaunt coefficient for M and one for -M.
+    pairs_for_M = [Tuple.(findall((m .- m' .== M) .& .!iszero.(gaunt))) for M in -L:L]
+    for (of_one, of_other) in zip(pairs_for_M, reverse(pairs_for_M)), (beta, betap) in of_other, (alpha, alphap) in of_one
+        kernel[alpha, alphap, beta, betap] = _angular_kernel_sector_value(sectors, L, alpha, beta, alphap, betap)
+    end
+    return kernel
 end
 
 function gaunt_coefficient(ops::AtomicIDAOperators, L::Int, M::Int, left::YlmChannel, right::YlmChannel)
