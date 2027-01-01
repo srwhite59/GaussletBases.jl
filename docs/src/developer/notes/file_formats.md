@@ -163,8 +163,8 @@ the folder in which Julia ran.
 matter here.
 
 `write_sliced_ham_jld2` and `write_atomic_hamv6_jld2` store the same matrices in blocks. A *slice* is one radial function
-with all its channels. `layout/offs` holds the first index of each slice, `basis/l_flat` and `basis/m_flat` l and m of
-each function. Element [n][m] of `onebody/H1blocks`, `onebody/Tblocks` (with the centrifugal energy),
+with all its channels. `layout/offs` holds the first index of each slice, and at the end the number of functions plus one.
+`basis/l_flat` and `basis/m_flat` hold l and m of each function. Element [n][m] of `onebody/H1blocks`, `onebody/Tblocks` (with the centrifugal energy),
 `onebody/Vnucblocks` and `twobody/Vblocks` is the block between slices n and m, as lists `rows`, `cols`, `vals` of its
 nonzero elements. In `Vblocks`, V between function p of slice n and function q of slice m is a diagonal element of a
 matrix of pairs: row and column are both (p − 1) · dims[m] + q.
