@@ -1,11 +1,12 @@
 # Orbitals from elsewhere
 
-How to bring orbitals into a gausslet basis, from Gaussians or from another gausslet basis. The examples on this page
-continue one another.
+How to bring orbitals into a gausslet basis, from Gaussians or from another gausslet basis.
+Lengths are in bohr, energies in hartree (Ha), and Gaussian exponents in bohr⁻². The examples on this page continue one another.
 
 ## Overlaps
 
-Two bases for helium, and their overlaps with the Gaussians of a set:
+Two bases for helium, and their overlaps with the Gaussians of a set. Both bases have the same spacing at the nucleus, 0.3 bohr, so that the larger one
+holds the orbitals of the smaller one. Without `core_spacing` the library takes 0.15 bohr for q = 5.
 
 ```jldoctest orbitals
 julia> using GaussletBases, LinearAlgebra
@@ -93,14 +94,14 @@ julia> moved = transfer_orbitals(orbital, small, large);
 julia> moved.diagnostics.kept_norm ≈ 1                            # nothing is lost
 true
 
-julia> c = moved.coefficients;
+julia> c = normalize(moved.coefficients);                         # a single orbital comes back as it is projected
 
-julia> round(dot(c, one_body_hamiltonian(large.hamiltonian), c); digits = 2)               # exactly -2 Ha
--2.0
+julia> isapprox(dot(c, one_body_hamiltonian(large.hamiltonian), c), -2; atol = 1e-3)       # the exact energy is -2 Ha
+true
 
 julia> projector = basis_projector(small, large);                 # for several sets of orbitals
 
-julia> transfer_orbitals(orbital, projector).coefficients ≈ projector.matrix * orbital ≈ c
+julia> transfer_orbitals(orbital, projector).coefficients ≈ projector.matrix * orbital ≈ moved.coefficients
 true
 ```
 
@@ -130,8 +131,8 @@ julia> adapter = radial_ylm_fit_cartesian_gto_adapter(fit);
 
 julia> projected = project_radial_ylm_gto_adapter_to_cartesian(small, adapter).cartesian_coefficients;
 
-julia> round(abs(dot(orbital, projected[:, 1])); digits = 2)      # the orbital of the smaller basis
-1.0
+julia> abs(dot(orbital, normalize(projected[:, 1]))) > 0.9999     # almost the 1s orbital of the smaller basis
+true
 ```
 
 ```@docs

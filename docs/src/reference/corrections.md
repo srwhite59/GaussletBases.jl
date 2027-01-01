@@ -1,6 +1,9 @@
 # Corrections
 
-Changes of h and V that remove errors of the approximation. The examples on this page continue one another. They use a small basis for helium:
+These calls change h and V to remove errors of the approximation. h is the matrix of the kinetic energy and the attraction by the nuclei.
+V is the repulsion of the electrons with two indices, [divided by the integrals](interaction.md) of the functions. Both are in Ha.
+Lengths are in bohr, energies in hartree (Ha), and Gaussian exponents in bohr⁻². The examples on this page continue one another.
+They use a small basis for helium:
 
 ```jldoctest corrections
 julia> using GaussletBases, LinearAlgebra
@@ -38,8 +41,11 @@ Two electrons on the same gausslet cannot avoid each other within it. So the ene
 lowers `V_ii` so that a few pairs get the energy that they have in a complete basis. The manual page [The pair correction](../manual/pair_correction.md)
 shows how.
 
-First h is matched to an accurate Hartree–Fock calculation. The neutral atoms come from PySCF, or from your own orbitals in Gaussians. Here the
-"atom" has both electrons in a single Gaussian of the basis, exp(−ζr²), whose self-repulsion (ρ₀|ρ₀) = 8√(ζ/π) is known:
+A calculation has two steps. [`match_hartree_fock`](@ref) changes h to fit an accurate Hartree–Fock calculation, and then
+[`fit_onsite_pair_correction`](@ref) finds the strengths λ. The examples here only show the parts of these steps.
+
+The first part is the screening by neutral atoms. It is computed here, but h stays as it is. The atoms come from PySCF, or from your own orbitals
+in Gaussians. Here the "atom" has both electrons in a single Gaussian of the basis, exp(−ζr²), whose self-repulsion (ρ₀|ρ₀) = 8√(ζ/π) is known:
 
 ```jldoctest corrections
 julia> ζ = 0.6669;
@@ -70,7 +76,7 @@ MatchedHamiltonian
 neutral_atom_screening
 ```
 
-Then the strengths are fitted. These are the pieces of `V_ii + λ_i b_i`:
+The second part is the change `V_ii + λ_i b_i` of V. Here λ = 0.5 is only chosen, not fitted:
 
 ```jldoctest corrections
 julia> gausslets = gausslet_range(helium);
@@ -80,11 +86,8 @@ julia> sites = symmetric_sites(centers(helium); mirror = true);
 julia> all(V[i, i] ≈ V[j, j] for i in gausslets, j in gausslets if sites[i] == sites[j])
 true
 
-julia> group_fractions([2.0 0.0; 1.0 1.0; 0.0 0.0])               # the electrons of two groups on three functions
-3×2 Matrix{Float64}:
- 1.0  0.0
- 0.5  0.5
- 0.0  0.0
+julia> group_fractions([2 0; 1 1; 0 0]) == [1 0; 0.5 0.5; 0 0]    # the electrons of two groups on three functions
+true
 
 julia> b = onsite_shift(V, integral_weights(helium); gausslets);
 
@@ -121,16 +124,18 @@ For an older Qiu–White basis, `ordinary_cartesian_projected_gaussian_target` g
 
 **Look at the size of the change.** If it is large, or if large terms cancel, the result is not reliable, even when the chosen orbitals are right.
 
-`density_density_restricted_fock` gives Hartree–Fock for closed shells from any h and V:
+`density_density_restricted_fock` makes one Fock matrix for closed shells, from h, a V with two indices and a density. Hartree–Fock repeats this until
+the density no longer changes:
 
 ```jldoctest corrections
 julia> function hartree_fock(h, V)                                # two electrons
            D = zero(h)
-           for step in 1:60
-               c = eigvecs(Symmetric(density_density_restricted_fock(h, V, D)))[:, 1:1]
-               D = projected_orbital_density(c, [2.0])
+           for step in 1:100
+               F = density_density_restricted_fock(h, V, D)
+               previous, D = D, projected_orbital_density(eigvecs(Symmetric(F))[:, 1:1], [2.0])
+               norm(D - previous) < 1e-8 && return tr(D * (h + F)) / 2
            end
-           return tr(D * (h + density_density_restricted_fock(h, V, D))) / 2
+           error("not converged")
        end;
 
 julia> round(hartree_fock(h, V); digits = 3)                      # the limit is -2.862 Ha
