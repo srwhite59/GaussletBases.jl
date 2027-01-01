@@ -710,6 +710,15 @@ function atomic_injected_angular_one_body_diagnostics(
     )
 end
 
+# A result made before is used with these radial operators. Both must belong to the same atom, radial functions and grid.
+function _check_same_atom(radial_ops::RadialAtomicOperators, one_body::AtomicInjectedAngularOneBodyBenchmark)
+    mine = one_body.radial_operators
+    same(a, b) = size(a) == size(b) && isapprox(a, b; rtol = 1.0e-12)
+    same(mine.overlap, radial_ops.overlap) && same(mine.kinetic, radial_ops.kinetic) && same(mine.nuclear, radial_ops.nuclear) &&
+        same(one_body.inverse_r2, centrifugal(radial_ops, 1)) || throw(ArgumentError(
+        "the radial operators are not those of the result made before: another nucleus, other radial functions or another grid"))
+end
+
 """
     build_atomic_injected_angular_hf_style_benchmark(radial_operators; nelec = 2, shell_orders, maxiter = 50, damping = 0.25, tol = 1e-8, kwargs...)
 
@@ -722,15 +731,6 @@ The interaction `interaction` is [already divided by the integrals](@ref "Is V d
 `interaction_lmax` limits L in the repulsion, see [`atomic_interaction`](@ref). The further keywords are those of
 [`build_atomic_shell_local_angular_assembly`](@ref). It also says where the numbers of points come from if you give no `shell_orders`.
 """
-# A result made before is used with these radial operators. Both must belong to the same atom, radial functions and grid.
-function _check_same_atom(radial_ops::RadialAtomicOperators, one_body::AtomicInjectedAngularOneBodyBenchmark)
-    mine = one_body.radial_operators
-    same(a, b) = size(a) == size(b) && isapprox(a, b; rtol = 1.0e-12)
-    same(mine.overlap, radial_ops.overlap) && same(mine.kinetic, radial_ops.kinetic) && same(mine.nuclear, radial_ops.nuclear) &&
-        same(one_body.inverse_r2, centrifugal(radial_ops, 1)) || throw(ArgumentError(
-        "the radial operators are not those of the result made before: another nucleus, other radial functions or another grid"))
-end
-
 function build_atomic_injected_angular_hf_style_benchmark(
     radial_ops::RadialAtomicOperators;
     nelec::Int = 2,
