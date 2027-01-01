@@ -8,7 +8,7 @@ using GaussletBases
 
 const _PROJECT_ROOT = dirname(@__DIR__)
 const _RUN_SLOW_TESTS = get(ENV, "GAUSSLETBASES_SLOW_TESTS", "0") == "1"
-const _FIXTURE_CACHE = Dict{Symbol,Any}()
+const _FIXTURE_CACHE = Dict{Any,Any}()
 const _TEST_GROUP_ENV = strip(get(ENV, "GAUSSLETBASES_TEST_GROUPS", "all"))
 const _AVAILABLE_TEST_GROUPS = (
     :radial,
@@ -75,9 +75,8 @@ end
 
 const _HIGH_PREC_FAMILY_REFERENCE = _HighPrecFamilyReference._HIGH_PREC_POSITIVE_COEFFICIENTS
 
-_cached_fixture(key::Symbol, builder::Function) = get!(_FIXTURE_CACHE, key) do
-    builder()
-end
+# What several test sets use. It is made once for each `key`.
+_cached_fixture(make::Function, key...) = get!(make, _FIXTURE_CACHE, key)
 
 function _high_prec_gausslet_value(
     family_name::Symbol,
@@ -119,402 +118,67 @@ function _high_prec_radial_tail_bound(basis::RadialBasis)
     return max(mapped_upper, xgaussian_upper)
 end
 
-function _orthonormalize_1d(overlap::AbstractMatrix, operators::AbstractVector{<:AbstractMatrix})
-    decomposition = eigen(Symmetric(Matrix{Float64}(overlap)))
-    invhalf =
-        decomposition.vectors *
-        Diagonal(1.0 ./ sqrt.(decomposition.values)) *
-        transpose(decomposition.vectors)
-    return Tuple(invhalf * operator * invhalf for operator in operators)
-end
-
-function _cleanup_comx_transform(
-    overlap::AbstractMatrix,
-    position::AbstractMatrix,
-    sign_vector::AbstractVector,
-)
-    vectors, invhalf = GaussletBases._s_invsqrt_reduced(overlap)
-    localizer, center_values = GaussletBases._comx_reduced(vectors, invhalf, position)
-    transform = Matrix{Float64}(vectors * (invhalf * localizer))
-    ordering = sortperm(center_values)
-    transform = transform[:, ordering]
-    for column in 1:size(transform, 2)
-        sign_probe = dot(sign_vector, view(transform, :, column))
-        if abs(sign_probe) <= 1.0e-12
-            pivot = argmax(abs.(view(transform, :, column)))
-            sign_probe = transform[pivot, column]
-        end
-        if sign_probe < 0.0
-            transform[:, column] .*= -1.0
-        end
-    end
-    return transform, Float64[Float64(center_values[index]) for index in ordering]
-end
-
 const _basis_sample_matrix = GaussletBases._basis_sample_matrix
 
-function _projection_error(basis_like, target::Function; xmin = -10.0, xmax = 10.0, h = 0.05)
-    points = collect((xmin + 0.5 * h):h:(xmax - 0.5 * h))
-    weights = fill(h, length(points))
-    values = _basis_sample_matrix(basis_like, points)
-    target_values = Float64[target(point) for point in points]
-    gram = transpose(values) * (weights .* values)
-    rhs = transpose(values) * (weights .* target_values)
-    coefficients = gram \ rhs
-    residual = target_values - values * coefficients
-    residual_norm = sqrt(sum(weights .* (residual .^ 2)))
-    target_norm = sqrt(sum(weights .* (target_values .^ 2)))
-    return residual_norm / target_norm
+# A small radial basis, and helium with all harmonics up to l = 2 in it
+_quick_radial_operator_fixture() = _cached_fixture(:quick_radial_operator) do
+    rb = build_basis(RadialBasisSpec(:G10; count = 6, mapping = AsinhMapping(c = 0.15, s = 0.15), reference_spacing = 1.0, tails = 3,
+        odd_even_kmax = 2, xgaussians = [XGaussian(alpha = 0.2)]))
+    return rb, radial_quadrature(rb; accuracy = :medium, quadrature_rmax = 12.0)
 end
 
-function _subspace_overlap_metric(basis_a, basis_b; xmin = -10.0, xmax = 10.0, h = 0.05)
-    points = collect((xmin + 0.5 * h):h:(xmax - 0.5 * h))
-    weights_sqrt = sqrt.(fill(h, length(points)))
-    values_a = _basis_sample_matrix(basis_a, points) .* weights_sqrt
-    values_b = _basis_sample_matrix(basis_b, points) .* weights_sqrt
-    qa = Matrix(qr(values_a).Q[:, 1:size(values_a, 2)])
-    qb = Matrix(qr(values_b).Q[:, 1:size(values_b, 2)])
-    singular_values = svdvals(transpose(qa) * qb)
-    min_sv = minimum(singular_values)
-    return (min_sv = min_sv, max_angle = acos(clamp(min_sv, -1.0, 1.0)))
+_quick_radial_atomic_fixture() = _cached_fixture(:quick_radial_atomic) do
+    rb, grid = _quick_radial_operator_fixture()
+    radial_ops = atomic_operators(rb, grid; Z = 2.0, lmax = 2)
+    channels = ylm_channels(2)
+    return rb, grid, radial_ops, channels, atomic_one_body_operators(radial_ops, channels), atomic_ida_operators(radial_ops, channels)
 end
-
-function _projector_difference_metric(basis_a, basis_b; xmin = -10.0, xmax = 10.0, h = 0.05)
-    points = collect((xmin + 0.5 * h):h:(xmax - 0.5 * h))
-    weights_sqrt = sqrt.(fill(h, length(points)))
-    values_a = _basis_sample_matrix(basis_a, points) .* weights_sqrt
-    values_b = _basis_sample_matrix(basis_b, points) .* weights_sqrt
-    qa = Matrix(qr(values_a).Q[:, 1:size(values_a, 2)])
-    qb = Matrix(qr(values_b).Q[:, 1:size(values_b, 2)])
-    pa = qa * transpose(qa)
-    pb = qb * transpose(qb)
-    return (frob = norm(pa - pb), op = opnorm(pa - pb))
-end
-
-function _radial_operator_fixture(; accuracy = :medium, refine = nothing, quadrature_rmax = 12.0)
-    rb = build_basis(RadialBasisSpec(:G10;
-        count = 6,
-        mapping = AsinhMapping(c = 0.15, s = 0.15),
-        reference_spacing = 1.0,
-        tails = 3,
-        odd_even_kmax = 2,
-        xgaussians = [XGaussian(alpha = 0.2)],
-    ))
-    grid = radial_quadrature(
-        rb;
-        accuracy = accuracy,
-        refine = refine,
-        quadrature_rmax = quadrature_rmax,
-    )
-    return rb, grid
-end
-
-include(joinpath(@__DIR__, "support", "radial_fixtures.jl"))
 
 if _test_group_enabled(:radial)
     include(joinpath(@__DIR__, "radial", "runtests.jl"))
 end
 
-
-
-function _mapped_pgdg_1d_fixture()
-    return _cached_fixture(:mapped_pgdg_1d_fixture, () -> begin
-        mapping = fit_asinh_mapping_for_extent(npoints = 5, xmax = 6.0)
-        basis = build_basis(MappedUniformBasisSpec(:G10;
-            count = 5,
-            mapping = mapping,
-            reference_spacing = 1.0,
-        ))
-        representation = basis_representation(basis; operators = (:overlap, :kinetic))
-        prototype = GaussletBases.mapped_pgdg_prototype(basis)
-        localized = GaussletBases.mapped_pgdg_localized(prototype)
-        refined = GaussletBases.mapped_pgdg_logfit_prototype(basis)
-        refined_localized = GaussletBases.mapped_pgdg_localized(refined)
-        exponent = 0.35
-        factor_numeric = gaussian_factor_matrix(basis; exponent = exponent, center = 0.0)
-        factor_pgdg = gaussian_factor_matrix(prototype; exponent = exponent, center = 0.0)
-        factor_localized = gaussian_factor_matrix(localized; exponent = exponent, center = 0.0)
-        factor_refined = gaussian_factor_matrix(refined; exponent = exponent, center = 0.0)
-        factor_refined_localized = gaussian_factor_matrix(refined_localized; exponent = exponent, center = 0.0)
-        (
-            basis,
-            mapping,
-            representation,
-            prototype,
-            localized,
-            refined,
-            refined_localized,
-            exponent,
-            factor_numeric,
-            factor_pgdg,
-            factor_localized,
-            factor_refined,
-            factor_refined_localized,
-        )
-    end)
+# The basis, its grid, and the matrices of an atom
+function _radial_atom(Z, lmax; rmax, s, accuracy = :high, options...)
+    rb = build_basis(RadialBasisSpec(:G10; rmax, mapping = AsinhMapping(c = s / (2Z), s = s), reference_spacing = 1.0, tails = 6, odd_even_kmax = 6, options...))
+    grid = radial_quadrature(rb; accuracy)
+    return rb, grid, atomic_operators(rb, grid; Z, lmax)
 end
 
-
-function _quick_hydrogen_ylm_fixture()
-    return _cached_fixture(:quick_hydrogen_ylm_fixture, () -> begin
-        Z = 1.0
-        s = 0.2
-        lmax = 2
-        rb = build_basis(RadialBasisSpec(:G10;
-            rmax = 30.0,
-            mapping = AsinhMapping(c = s / (2Z), s = s),
-            reference_spacing = 1.0,
-            tails = 6,
-            odd_even_kmax = 6,
-            xgaussians = XGaussian[],
-        ))
-        grid = radial_quadrature(rb)
-        radial_ops = atomic_operators(rb, grid; Z = Z, lmax = lmax)
-        atom = atomic_one_body_operators(radial_ops; lmax = lmax)
-        (rb, grid, radial_ops, atom)
-    end)
+_quick_hydrogen_ylm_fixture() = _cached_fixture(:quick_hydrogen_ylm) do
+    rb, grid, radial_ops = _radial_atom(1.0, 2; rmax = 30.0, s = 0.2, xgaussian_count = 0)
+    return rb, grid, radial_ops, atomic_one_body_operators(radial_ops; lmax = 2)
 end
 
-function _shell_local_injected_angular_fixture(order::Int)
-    key = Symbol("shell_local_injected_angular_fixture_", order)
-    return _cached_fixture(key, () -> begin
-        build_shell_local_injected_angular_basis(order)
-    end)
+_shell_local_injected_angular_fixture(order) = _cached_fixture(() -> build_shell_local_injected_angular_basis(order), :shell_local_injected_angular, order)
+
+_atomic_injected_angular_one_body_benchmark_fixture() = _cached_fixture(:atomic_injected_angular_one_body_benchmark) do
+    build_atomic_injected_angular_one_body_benchmark(_quick_radial_atomic_fixture()[3])
 end
 
-function _shell_local_angular_profile_fixture(order::Int)
-    key = Symbol("shell_local_angular_profile_fixture_", order)
-    return _cached_fixture(key, () -> begin
-        shell_local_angular_profile(order)
-    end)
+_atomic_injected_angular_hf_style_benchmark_fixture() = _cached_fixture(:atomic_injected_angular_hf_style_benchmark) do
+    one_body = _atomic_injected_angular_one_body_benchmark_fixture()
+    build_atomic_injected_angular_hf_style_benchmark(one_body.radial_operators, one_body)
 end
 
-function _shell_local_angular_profile_overlap_fixture(source_order::Int, target_order::Int)
-    key = Symbol("shell_local_angular_profile_overlap_fixture_$(source_order)_$(target_order)")
-    return _cached_fixture(key, () -> begin
-        adjacent_shell_local_angular_profile_overlap(source_order, target_order)
-    end)
+# The interaction stops at L = 4, as in the separate calculation that the test compares with. With all terms up to L = 8 the
+# energy is 12.976151032, 0.29 mHa lower.
+_atomic_injected_angular_small_ed_benchmark_fixture() = _cached_fixture(:atomic_injected_angular_small_ed_benchmark) do
+    build_atomic_injected_angular_small_ed_benchmark(_quick_radial_atomic_fixture()[3]; interaction_lmax = :stored)
 end
 
-function _atomic_shell_local_angular_fixture()
-    return _cached_fixture(:atomic_shell_local_angular_fixture, () -> begin
-        shell_radii = [0.3, 0.8, 1.5, 3.5]
-        shell_orders = [15, 32, 51, 32]
-        build_atomic_shell_local_angular_assembly(shell_radii; shell_orders = shell_orders)
-    end)
+# The radial basis of the papers on angular gausslets
+_paper_style_angular_anchor_radial_fixture(; Z = 2.0, lmax = 2) = _cached_fixture(:paper_style_angular_anchor_radial, Z, lmax) do
+    _radial_atom(Z, lmax; rmax = 30.0, s = 0.2, xgaussian_count = 2, rmax_count_policy = :legacy_strict_trim)
 end
 
-function _atomic_injected_angular_one_body_benchmark_fixture()
-    return _cached_fixture(:atomic_injected_angular_one_body_benchmark_fixture, () -> begin
-        _, _, radial_ops, _, _, _ = _quick_radial_atomic_fixture()
-        build_atomic_injected_angular_one_body_benchmark(radial_ops)
-    end)
-end
-
-function _atomic_injected_angular_hf_style_benchmark_fixture()
-    return _cached_fixture(:atomic_injected_angular_hf_style_benchmark_fixture, () -> begin
-        _, _, radial_ops, _, _, _ = _quick_radial_atomic_fixture()
-        build_atomic_injected_angular_hf_style_benchmark(radial_ops)
-    end)
-end
-
-function _atomic_injected_angular_small_ed_benchmark_fixture()
-    return _cached_fixture(:atomic_injected_angular_small_ed_benchmark_fixture, () -> begin
-        _, _, radial_ops, _, _, _ = _quick_radial_atomic_fixture()
-        # The interaction stops at L = 4, as in the separate calculation that the test compares with. With all terms up to L = 8 the
-        # energy is 12.976151032, 0.29 mHa lower.
-        build_atomic_injected_angular_small_ed_benchmark(radial_ops; interaction_lmax = :stored)
-    end)
-end
-
-function _atomic_injected_angular_hfdmrg_hf_adapter_fixture()
-    return _cached_fixture(:atomic_injected_angular_hfdmrg_hf_adapter_fixture, () -> begin
-        _, _, radial_ops, _, _, _ = _quick_radial_atomic_fixture()
-        build_atomic_injected_angular_hfdmrg_hf_adapter(radial_ops)
-    end)
-end
-
-function _paper_style_angular_anchor_radial_fixture(; Z::Float64 = 2.0, lmax::Int = 2)
-    ztag = replace(string(round(Z; digits = 2)), "." => "p")
-    key = Symbol("paper_style_angular_anchor_radial_fixture_Z", ztag, "_lmax", lmax)
-    return _cached_fixture(key, () -> begin
-        s = 0.2
-        rb = build_basis(RadialBasisSpec(:G10;
-            rmax = 30.0,
-            mapping = AsinhMapping(c = s / (2Z), s = s),
-            reference_spacing = 1.0,
-            tails = 6,
-            odd_even_kmax = 6,
-            xgaussian_count = 2,
-            rmax_count_policy = :legacy_strict_trim,
-        ))
-        grid = radial_quadrature(rb)
-        radial_ops = atomic_operators(rb, grid; Z = Z, lmax = lmax)
-        (rb, grid, radial_ops)
-    end)
-end
-
-function _paper_style_angular_hfdmrg_payload_fixture(order::Int; Z::Float64 = 2.0, lmax::Int = 2)
-    ztag = replace(string(round(Z; digits = 2)), "." => "p")
-    key = Symbol("paper_style_angular_hfdmrg_payload_fixture_Z", ztag, "_order", order, "_lmax", lmax)
-    return _cached_fixture(key, () -> begin
-        _, _, radial_ops = _paper_style_angular_anchor_radial_fixture(; Z = Z, lmax = lmax)
-        build_atomic_injected_angular_hfdmrg_payload(
-            radial_ops;
-            shell_orders = fill(order, length(radial_ops.shell_centers_r)),
-            nelec = Int(round(Z)),
-        )
-    end)
-end
-
-function _paper_style_fixed_radial_angular_sequence_fixture(;
-    Z::Float64 = 2.0,
-    lmax::Int = 2,
-    N_sph_values::AbstractVector{<:Integer} = [10, 15, 32],
-)
-    ztag = replace(string(round(Z; digits = 2)), "." => "p")
-    ntag = join(Int.(N_sph_values), "_")
-    key = Symbol(
-        "paper_style_fixed_radial_angular_sequence_fixture_Z",
-        ztag,
-        "_Nsph_",
-        ntag,
-        "_lmax_",
-        lmax,
-    )
-    return _cached_fixture(key, () -> begin
-        _, _, radial_ops = _paper_style_angular_anchor_radial_fixture(; Z = Z, lmax = lmax)
-        build_atomic_fixed_radial_angular_sequence(
-            radial_ops,
-            Int[Int(value) for value in N_sph_values];
-            nelec = Int(round(Z)),
-        )
-    end)
-end
-
-function _paper_style_angular_one_body_benchmark_fixture(
-    order::Int;
-    Z::Float64 = 4.0,
-    lmax::Int = 2,
-)
-    ztag = replace(string(round(Z; digits = 2)), "." => "p")
-    key = Symbol(
-        "paper_style_angular_one_body_benchmark_fixture_Z",
-        ztag,
-        "_order",
-        order,
-        "_lmax",
-        lmax,
-    )
-    return _cached_fixture(key, () -> begin
-        _, _, radial_ops = _paper_style_angular_anchor_radial_fixture(; Z = Z, lmax = lmax)
-        build_atomic_injected_angular_one_body_benchmark(
-            radial_ops;
-            shell_orders = fill(order, length(radial_ops.shell_centers_r)),
-        )
-    end)
-end
-
-function _paper_style_angular_cartesian_moments_fixture(
-    order::Int;
-    Z::Float64 = 2.0,
-    lmax::Int = 2,
-    l_inject::Union{Int,Symbol} = :auto,
-)
-    ztag = replace(string(round(Z; digits = 2)), "." => "p")
-    ltag = l_inject isa Symbol ? String(l_inject) : string(l_inject)
-    key = Symbol(
-        "paper_style_angular_cartesian_moments_fixture_Z",
-        ztag,
-        "_order",
-        order,
-        "_lmax",
-        lmax,
-        "_linject_",
-        ltag,
-    )
-    return _cached_fixture(key, () -> begin
-        rb, grid, radial_ops = _paper_style_angular_anchor_radial_fixture(; Z = Z, lmax = lmax)
-        benchmark = build_atomic_injected_angular_one_body_benchmark(
-            radial_ops;
-            shell_orders = fill(order, length(radial_ops.shell_centers_r)),
-            l_inject = l_inject,
-        )
-        bundle_explicit = build_atomic_injected_angular_cartesian_moments(
-            benchmark;
-            radial_basis = rb,
-            radial_grid = grid,
-        )
-        bundle_reconstructed = build_atomic_injected_angular_cartesian_moments(benchmark)
-        return (rb, grid, radial_ops, benchmark, bundle_explicit, bundle_reconstructed)
-    end)
-end
-
-function _paper_style_angular_hf_style_benchmark_fixture(
-    order::Int;
-    Z::Float64 = 10.0,
-    lmax::Int = 6,
-)
-    ztag = replace(string(round(Z; digits = 2)), "." => "p")
-    key = Symbol(
-        "paper_style_angular_hf_style_benchmark_fixture_Z",
-        ztag,
-        "_order",
-        order,
-        "_lmax",
-        lmax,
-    )
-    return _cached_fixture(key, () -> begin
-        _, _, radial_ops = _paper_style_angular_anchor_radial_fixture(; Z = Z, lmax = lmax)
-        build_atomic_injected_angular_hf_style_benchmark(
-            radial_ops;
-            shell_orders = fill(order, length(radial_ops.shell_centers_r)),
-            nelec = Int(round(Z)),
-        )
-    end)
-end
-
-function _solve_hfdmrg_from_payload_direct(
-    payload::AtomicInjectedAngularHFDMRGHFAdapter,
-    hfdmrg;
-    nblockcenter::Int = 2,
-    blocksize::Int = 100,
-    maxiter::Int = 100,
-    cutoff::Real = 1.0e-8,
-    scf_cutoff::Real = 1.0e-9,
-    verbose::Bool = false,
-)
-    if payload.solver_mode == :restricted_closed_shell
-        psiup, psidn, energy = hfdmrg.solve_hfdmrg(
-            payload.hamiltonian,
-            payload.interaction,
-            payload.psiup0;
-            nblockcenter = nblockcenter,
-            blocksize = blocksize,
-            maxiter = maxiter,
-            cutoff = cutoff,
-            scf_cutoff = scf_cutoff,
-            verbose = verbose,
-        )
-    else
-        psiup, psidn, energy = hfdmrg.solve_hfdmrg(
-            payload.hamiltonian,
-            payload.interaction,
-            payload.psiup0,
-            payload.psidn0;
-            nblockcenter = nblockcenter,
-            blocksize = blocksize,
-            maxiter = maxiter,
-            cutoff = cutoff,
-            scf_cutoff = scf_cutoff,
-            verbose = verbose,
-        )
-    end
-    return (psiup = psiup, psidn = psidn, energy = energy)
+_paper_style_angular_one_body_benchmark_fixture(order; Z, lmax = 2) = _cached_fixture(:paper_style_angular_one_body_benchmark, order, Z, lmax) do
+    radial_ops = _paper_style_angular_anchor_radial_fixture(; Z, lmax)[3]
+    build_atomic_injected_angular_one_body_benchmark(radial_ops; shell_orders = fill(order, length(radial_ops.shell_centers_r)))
 end
 
 function _local_hfdmrg_module()
-    return _cached_fixture(:local_hfdmrg_module, () -> begin
+    return _cached_fixture(:local_hfdmrg_module) do
         path = strip(get(ENV, "GAUSSLETBASES_HFDMRG_SRC", ""))
         isempty(path) && return nothing
         isdir(path) || throw(ArgumentError(
@@ -522,57 +186,20 @@ function _local_hfdmrg_module()
         path in LOAD_PATH || push!(LOAD_PATH, path)
         @eval Main using HFDMRG
         return Base.invokelatest(getfield, Main, :HFDMRG)
-    end)
+    end
 end
 
-function _tiny_atomic_ida_two_electron_fixture()
-    return _cached_fixture(:tiny_atomic_ida_two_electron_fixture, () -> begin
-        Z = 2.0
-        s = 2.0
-        lmax = 1
-        rb = build_basis(RadialBasisSpec(:G10;
-            rmax = 5.0,
-            mapping = AsinhMapping(c = s / (2Z), s = s),
-            reference_spacing = 1.0,
-            tails = 6,
-            odd_even_kmax = 6,
-            xgaussians = XGaussian[],
-        ))
-        grid = radial_quadrature(rb; accuracy = :medium)
-        radial_ops = atomic_operators(rb, grid; Z = Z, lmax = lmax)
-        ida = atomic_ida_operators(radial_ops; lmax = lmax)
-        problem = atomic_ida_two_electron_problem(ida)
-        (rb, grid, radial_ops, ida, problem)
-    end)
+# Helium with two electrons: in s and p functions of a coarse basis, and in the s functions of a finer one
+_tiny_atomic_ida_two_electron_fixture() = _cached_fixture(:tiny_atomic_ida_two_electron) do
+    rb, grid, radial_ops = _radial_atom(2.0, 1; rmax = 5.0, s = 2.0, accuracy = :medium, xgaussian_count = 0)
+    ida = atomic_ida_operators(radial_ops; lmax = 1)
+    return rb, grid, radial_ops, ida, atomic_ida_two_electron_problem(ida)
 end
 
-function _tiny_atomic_ida_lanczos_fixture()
-    return _cached_fixture(:tiny_atomic_ida_lanczos_fixture, () -> begin
-        Z = 2.0
-        s = 0.5
-        lmax = 0
-        rb = build_basis(RadialBasisSpec(:G10;
-            rmax = 8.0,
-            mapping = AsinhMapping(c = s / (2Z), s = s),
-            reference_spacing = 1.0,
-            tails = 6,
-            odd_even_kmax = 6,
-            xgaussians = XGaussian[],
-        ))
-        grid = radial_quadrature(rb; accuracy = :high)
-        radial_ops = atomic_operators(rb, grid; Z = Z, lmax = lmax)
-        ida = atomic_ida_operators(radial_ops; lmax = lmax)
-        problem = atomic_ida_two_electron_problem(ida)
-        (rb, grid, radial_ops, ida, problem)
-    end)
-end
-
-function _tiny_atomic_ida_uhf_fixture()
-    return _cached_fixture(:tiny_atomic_ida_uhf_fixture, () -> begin
-        rb, grid, radial_ops, ida, problem = _tiny_atomic_ida_lanczos_fixture()
-        scf = uhf_scf(ida; nalpha = 1, nbeta = 1, maxiter = 80, damping = 0.25, tol = 1.0e-10)
-        (rb, grid, radial_ops, ida, problem, scf)
-    end)
+_tiny_atomic_ida_lanczos_fixture() = _cached_fixture(:tiny_atomic_ida_lanczos) do
+    rb, grid, radial_ops = _radial_atom(2.0, 0; rmax = 8.0, s = 0.5, xgaussian_count = 0)
+    ida = atomic_ida_operators(radial_ops; lmax = 0)
+    return rb, grid, radial_ops, ida, atomic_ida_two_electron_problem(ida)
 end
 
 function _direct_dense_angular_kernel(table, channels, L)
@@ -658,96 +285,12 @@ function _dense_exchange_reference(ops::AtomicIDAOperators, density::AbstractMat
     return 0.5 .* (reference .+ transpose(reference))
 end
 
-function _quick_display_fixture()
-    return _cached_fixture(:quick_display_fixture, () -> begin
-        family = GaussletFamily(:G10)
-        map = AsinhMapping(c = 0.15, s = 0.15)
-        ub_spec = UniformBasisSpec(:G10; xmin = -1.0, xmax = 1.0, spacing = 1.0)
-        rb_spec = RadialBasisSpec(:G10;
-            count = 4,
-            mapping = map,
-            reference_spacing = 1.0,
-            tails = 2,
-            odd_even_kmax = 1,
-            xgaussians = XGaussian[],
-        )
-        ub = build_basis(ub_spec)
-        rb, grid, ops, channels, atom, ida = _quick_radial_atomic_fixture()
-        tiny_rb, tiny_grid, tiny_radial_ops, tiny_ida, tiny_problem = _tiny_atomic_ida_two_electron_fixture()
-        rep = basis_representation(ub)
-        (
-            family,
-            map,
-            ub_spec,
-            rb_spec,
-            ub,
-            rb,
-            grid,
-            ops,
-            rep,
-            channels,
-            atom,
-            ida,
-            tiny_rb,
-            tiny_grid,
-            tiny_radial_ops,
-            tiny_ida,
-            tiny_problem,
-        )
-    end)
-end
-
-function _slow_display_fixture()
-    return _cached_fixture(:slow_display_fixture, () -> begin
-        family = GaussletFamily(:G10)
-        map = AsinhMapping(c = 0.15, s = 0.15)
-        ub_spec = UniformBasisSpec(:G10; xmin = -1.0, xmax = 1.0, spacing = 1.0)
-        hb_spec = HalfLineBasisSpec(:G10;
-            xmax = 2.0,
-            reference_spacing = 1.0,
-            tails = 2,
-            mapping = map,
-        )
-        rb_spec = RadialBasisSpec(:G10;
-            count = 4,
-            mapping = map,
-            reference_spacing = 1.0,
-            tails = 2,
-            odd_even_kmax = 1,
-            xgaussians = XGaussian[],
-        )
-        ub = build_basis(ub_spec)
-        hb = build_basis(hb_spec)
-        rb = build_basis(rb_spec)
-        grid = radial_quadrature(rb; accuracy = :medium, quadrature_rmax = 6.0)
-        ops = atomic_operators(rb, grid; Z = 2.0, lmax = 1)
-        rep = basis_representation(ub)
-        channels = ylm_channels(1)
-        atom = atomic_one_body_operators(ops; lmax = 1)
-        ida = atomic_ida_operators(ops; lmax = 1)
-        (
-            family,
-            map,
-            ub_spec,
-            hb_spec,
-            rb_spec,
-            ub,
-            hb,
-            rb,
-            grid,
-            ops,
-            rep,
-            channels,
-            atom,
-            ida,
-        )
-    end)
-end
-
+# Each program runs in a module of its own, as if it were started alone.
 function _run_example_script(name::AbstractString)
-    example_path = joinpath(_PROJECT_ROOT, "examples", name)
-    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(_PROJECT_ROOT) $example_path`
-    return success(cmd)
+    redirect_stdout(devnull) do
+        Base.include(Module(:Example), joinpath(_PROJECT_ROOT, "examples", name))
+    end
+    return true
 end
 
 if _test_group_enabled(:pqs_release)
@@ -793,76 +336,6 @@ function _midpoint_reference_gaussian_factor_matrix(
     return transpose(values) * ((weights .* factor) .* values)
 end
 
-function _ne_repo_v6z_sp_basis_text()
-    return "#BASIS SET: Ne repo-v6z-sp\n" *
-           "Ne    S\n" *
-           "      9.024000e+05           5.510000e-06\n" *
-           "      1.351000e+05           4.282000e-05\n" *
-           "      3.075000e+04           2.251400e-04\n" *
-           "      8.710000e+03           9.501600e-04\n" *
-           "      2.842000e+03           3.447190e-03\n" *
-           "      1.026000e+03           1.112545e-02\n" *
-           "      4.001000e+02           3.220568e-02\n" *
-           "      1.659000e+02           8.259891e-02\n" *
-           "      7.221000e+01           1.799056e-01\n" *
-           "      3.266000e+01           3.060521e-01\n" *
-           "      1.522000e+01           3.401256e-01\n" *
-           "      7.149000e+00           1.761682e-01\n" *
-           "      2.957000e+00           2.101527e-02\n" *
-           "      1.335000e+00          -5.074500e-04\n" *
-           "      5.816000e-01           1.057850e-03\n" *
-           "      2.463000e-01          -5.988000e-05\n" *
-           "Ne    S\n" *
-           "      7.149000e+00           1.000000e+00\n" *
-           "Ne    S\n" *
-           "      2.957000e+00           1.000000e+00\n" *
-           "Ne    S\n" *
-           "      1.335000e+00           1.000000e+00\n" *
-           "Ne    S\n" *
-           "      9.024000e+05          -1.290000e-06\n" *
-           "      1.351000e+05          -1.005000e-05\n" *
-           "      3.075000e+04          -5.293000e-05\n" *
-           "      8.710000e+03          -2.231200e-04\n" *
-           "      2.842000e+03          -8.133800e-04\n" *
-           "      1.026000e+03          -2.632300e-03\n" *
-           "      4.001000e+02          -7.759100e-03\n" *
-           "      1.659000e+02          -2.045277e-02\n" *
-           "      7.221000e+01          -4.797505e-02\n" *
-           "      3.266000e+01          -9.340086e-02\n" *
-           "      1.522000e+01          -1.427721e-01\n" *
-           "      7.149000e+00          -1.022908e-01\n" *
-           "      2.957000e+00           1.587858e-01\n" *
-           "      1.335000e+00           4.494079e-01\n" *
-           "      5.816000e-01           4.334854e-01\n" *
-           "      2.463000e-01           1.215757e-01\n" *
-           "Ne    S\n" *
-           "      5.816000e-01           1.000000e+00\n" *
-           "Ne    S\n" *
-           "      2.463000e-01           1.000000e+00\n" *
-           "Ne    P\n" *
-           "      4.281000e+00           1.000000e+00\n" *
-           "Ne    P\n" *
-           "      1.915000e+00           1.000000e+00\n" *
-           "Ne    P\n" *
-           "      8.156000e+02           1.837600e-04\n" *
-           "      1.933000e+02           1.585090e-03\n" *
-           "      6.260000e+01           8.414640e-03\n" *
-           "      2.361000e+01           3.220033e-02\n" *
-           "      9.762000e+00           9.396390e-02\n" *
-           "      4.281000e+00           2.004808e-01\n" *
-           "      1.915000e+00           3.031137e-01\n" *
-           "      8.476000e-01           3.297578e-01\n" *
-           "      3.660000e-01           2.366743e-01\n" *
-           "      1.510000e-01           6.911689e-02\n" *
-           "Ne    P\n" *
-           "      8.476000e-01           1.000000e+00\n" *
-           "Ne    P\n" *
-           "      3.660000e-01           1.000000e+00\n" *
-           "Ne    P\n" *
-           "      1.510000e-01           1.000000e+00\n" *
-           "END\n"
-end
-
 if _test_group_enabled(:core)
     include(joinpath(@__DIR__, "core", "runtests.jl"))
 end
@@ -883,13 +356,13 @@ if _test_group_enabled(:cartesian)
     include(joinpath(@__DIR__, "driver_public", "cartesian_base_hamiltonian_runtests.jl"))
     include(joinpath(@__DIR__, "driver_public", "cartesian_residual_gto_mwg_system_runtests.jl"))
     include(joinpath(@__DIR__, "driver_public", "cartesian_functions_runtests.jl"))
+    include(joinpath(@__DIR__, "nested", "protected_hamiltonian_file_runtests.jl"))
 end
 
 # Each of these longer files has names of its own, so each gets a module of its own.
 if _test_group_enabled(:cartesian) && _RUN_SLOW_TESTS
     for file in (
         "cartesian_atomic_hf_reference_packet",
-        "cartesian_external_gto_import",
         "cartesian_reference_packet_overlap",
         "cartesian_r3a_h2_augmented_one_body",
         "cartesian_represented_molecular_hartree",
@@ -924,39 +397,20 @@ if _test_group_enabled(:docs)
 end
 
 if _test_group_enabled(:examples)
-@testset "Example scripts (quick smoke subset)" begin
-    @test _run_example_script("01_first_gausslet.jl")
-    @test _run_example_script("02_radial_basis.jl")
-    @test _run_example_script("03_radial_operators.jl")
-    @test _run_example_script("04_hydrogen_ground_state.jl")
-    @test _run_example_script("15_atomic_hydrogen_ylm.jl")
-    @test _run_example_script("39_pqs_h2plus.jl")
-    @test _run_example_script("40_screened_hartree_fixed_density.jl")
-    @test _run_example_script("42_your_own_potential.jl")
+# Example 40 runs in the group screening_release.
+@testset "The program $name" for name in ("01_first_gausslet", "02_radial_basis", "03_radial_operators", "04_hydrogen_ground_state",
+        "15_atomic_hydrogen_ylm", "39_pqs_h2plus", "42_your_own_potential")
+    @test _run_example_script(name * ".jl")
 end
 include(joinpath(@__DIR__, "lithium_hydride_mp2_runtests.jl"))
 
 if _RUN_SLOW_TESTS
-    @testset "Example scripts" begin
-        @test _run_example_script("01_first_gausslet.jl")
-        @test _run_example_script("23_cartesian_hydrogen_coulomb_expansion.jl")
-        @test _run_example_script("24_mapped_cartesian_hydrogen.jl")
-        @test _run_example_script("25_mapped_cartesian_hydrogen_backends.jl")
-        @test _run_example_script("05_primitive_sets.jl")
-        @test _run_example_script("06_basis_contraction.jl")
-        @test _run_example_script("07_position_contraction.jl")
-        @test _run_example_script("08_basis_representation.jl")
-        @test _run_example_script("14_radial_primitive_operators.jl")
-        @test _run_example_script("16_atomic_ida_ingredients.jl")
-        @test _run_example_script("19_atomic_ida_direct.jl")
-        @test _run_example_script("20_atomic_ida_exchange.jl")
-        @test _run_example_script("21_atomic_ida_fock.jl")
-        @test _run_example_script("22_atomic_ida_uhf.jl")
-        @test _run_example_script("17_atomic_ida_two_electron.jl")
-        @test _run_example_script("18_atomic_ida_two_electron_lanczos.jl")
-        @test _run_example_script("31_atomic_fullida_dense_export.jl")
-        @test _run_example_script("32_atomic_sliced_export.jl")
-        @test _run_example_script("38_qiu_white_reference_vee.jl")
+    @testset "The program $name" for name in ("05_primitive_sets", "06_basis_contraction", "07_position_contraction", "08_basis_representation",
+            "14_radial_primitive_operators", "16_atomic_ida_ingredients", "17_atomic_ida_two_electron", "18_atomic_ida_two_electron_lanczos",
+            "19_atomic_ida_direct", "20_atomic_ida_exchange", "21_atomic_ida_fock", "22_atomic_ida_uhf", "23_cartesian_hydrogen_coulomb_expansion",
+            "24_mapped_cartesian_hydrogen", "25_mapped_cartesian_hydrogen_backends", "31_atomic_fullida_dense_export", "32_atomic_sliced_export",
+            "38_qiu_white_reference_vee")
+        @test _run_example_script(name * ".jl")
     end
 end
 

@@ -28,36 +28,16 @@
     )
 end
 
-@testset "Radial rmax count policy can imitate legacy strict trim" begin
-    cases = (
-        (2.0, 10.0, 31, 30),
-        (10.0, 30.0, 47, 46),
-    )
-    for (Z, rmax, nceil, nlegacy) in cases
-        mapping = AsinhMapping(c = 0.2 / (2Z), s = 0.2)
-        spec_current = RadialBasisSpec(
-            :G10;
-            rmax = rmax,
-            mapping = mapping,
-            tails = 6,
-            odd_even_kmax = 6,
-            xgaussian_count = 2,
-        )
-        spec_legacy = RadialBasisSpec(
-            :G10;
-            rmax = rmax,
-            mapping = mapping,
-            tails = 6,
-            odd_even_kmax = 6,
-            xgaussian_count = 2,
-            rmax_count_policy = :legacy_strict_trim,
-        )
-        basis_current = build_basis(spec_current)
-        basis_legacy = build_basis(spec_legacy)
-        @test length(basis_current) == nceil
-        @test length(basis_legacy) == nlegacy
-        @test maximum(reference_centers(basis_current)) ≈ maximum(reference_centers(basis_legacy)) + 1.0 atol = 1.0e-10 rtol = 1.0e-10
-    end
+@testset "The last radial function at rmax: beyond it, or as in the paper before it" begin
+    settings = (; rmax = 10.0, mapping = AsinhMapping(c = 0.05, s = 0.2), tails = 6, odd_even_kmax = 6, xgaussian_count = 2)
+    beyond = build_basis(RadialBasisSpec(:G10; settings...))
+    before = build_basis(RadialBasisSpec(:G10; settings..., rmax_count_policy = :legacy_strict_trim))
+    @test (length(beyond), length(before)) == (31, 30)
+    @test maximum(centers(before)) < 10 < maximum(centers(beyond))
+    @test maximum(reference_centers(beyond)) ≈ maximum(reference_centers(before)) + 1.0 atol = 1.0e-10 rtol = 1.0e-10
+    # The paper's count also leaves out a function that lies exactly at rmax.
+    at_rmax(rmax_count_policy) = build_basis(RadialBasisSpec(:G10; rmax = 6.0, mapping = IdentityMapping(), odd_even_kmax = 0, xgaussian_count = 0, rmax_count_policy))
+    @test length.(at_rmax.((:ceil_reference, :legacy_strict_trim))) == (6, 5)
 end
 
 @testset "Named paper-parity radial prototype" begin
@@ -67,6 +47,9 @@ end
 
     prototype = radial_boundary_prototype()
     @test prototype.name == :paper_parity_g10_k6_x2
+    # A change in the arrays of a basis must not reach the stored functions.
+    @test !Base.mightalias(stencil_matrix(build_basis(prototype)), prototype.runtime_coefficients)
+    @test !Base.mightalias(reference_centers(build_basis(prototype)), prototype.reference_centers)
     @test prototype.family_value.name == :G10
     @test prototype.reference_spacing == 1.0
     @test prototype.odd_seed_half_width == 24
@@ -106,14 +89,16 @@ end
           "d5394fabb5f9376897175b806a1262e2cb7a536d"
 
     analytic_basis = build_basis(prototype)
-    diag_grid = GaussletBases._paper_parity_prototype_grid(IdentityMapping())
-    analytic_diag = basis_diagnostics(analytic_basis, diag_grid)
+    even_grid = RadialQuadratureGrid(GaussletBases._make_erf_grid(; h = 0.001, rmax = 80.0)...)
+    analytic_diag = basis_diagnostics(analytic_basis, even_grid)
     @test reference_centers(analytic_basis) ≈ prototype.reference_centers atol = 1.0e-12 rtol = 1.0e-12
     @test analytic_diag.overlap_error ≈
           prototype.diagnostics.evaluation_overlap_identity_error atol = 1.0e-12 rtol = 1.0e-8
     @test analytic_diag.D ≈ prototype.diagnostics.D atol = 1.0e-12 rtol = 1.0e-8
 
-    numerical_basis = GaussletBases._paper_parity_numerical_reference_basis()
+    # The same functions from the usual construction in Float64, with the same grid in u.
+    usual(mapping) = build_basis(basis_spec(build_basis(prototype; mapping)); grid_h = 0.001, refine_grid_h = false)
+    numerical_basis = usual(IdentityMapping())
     @test maximum(abs.(reference_centers(analytic_basis) .- reference_centers(numerical_basis))) <
           5.0e-10
     points = Float64[0.01 * i for i in 0:1000]
@@ -124,7 +109,7 @@ end
 
     paper_map = AsinhMapping(c = 0.2 / (2 * 10.0), s = 0.2)
     analytic_mapped = build_basis(prototype; mapping = paper_map)
-    numerical_mapped = GaussletBases._paper_parity_numerical_reference_basis(mapping = paper_map)
+    numerical_mapped = usual(paper_map)
     # Steps of 0.001 bohr miss the narrower of the two Gaussians at this nucleus, which is 0.0002 bohr wide.
     coarse = RadialQuadratureGrid(GaussletBases._make_erf_grid(; h = 0.001, rmax = 80.0, sigma = 3.0, s0 = 6.5)...; mapping = paper_map)
     @test_throws "overlaps of the inner radial functions are wrong" atomic_operators(analytic_mapped, coarse; Z = 10.0, lmax = 2)
@@ -186,6 +171,24 @@ end
             rmax_count_policy = :legacy_strict_trim,
         ),
     )
+    # Stored functions whose Gaussians the row cannot continue.
+    for primitive in (HalfLineGaussian(center = 0.51, width = 1 / 3), Gaussian(center = 0.0, width = 1 / 3))
+        broken = deepcopy(prototype)
+        broken.runtime_primitives[findfirst(f -> center(f) >= 0.0, broken.runtime_primitives)] = primitive
+        @test_throws ArgumentError build_basis(broken; rmax = 28.0)
+    end
+    mktempdir() do directory
+        path = joinpath(directory, "stored.jld2")
+        for (field, wrong) in ("mode_drop_count" => 1, "retained_dimension" => 33)
+            cp(joinpath(_PROJECT_ROOT, "data", "radial", "paper_parity_g10_k6_x2.jld2"), path; force = true)
+            jldopen(path, "r+") do file
+                delete!(file, "diagnostics/$field")
+                file["diagnostics/$field"] = wrong
+            end
+            @test_throws ArgumentError GaussletBases._load_radial_boundary_prototype(path)
+        end
+    end
+
     @test length(he_extended) == 30
     @test length(he_extended) < length(build_basis(prototype; mapping = he_map))
     @test maximum(abs.(reference_centers(he_extended) .- reference_centers(he_reference))) < 5.0e-8
@@ -280,7 +283,7 @@ end
 
     @test GaussletBases._radial_quadrature_umax(basis_tails4) ≈ expected_quadrature_umax atol = 1.0e-12 rtol = 1.0e-12
     @test GaussletBases._radial_quadrature_umax(basis_tails6) ≈ expected_quadrature_umax atol = 1.0e-12 rtol = 1.0e-12
-    @test GaussletBases._radial_build_umax(basis_tails6) > GaussletBases._radial_build_umax(basis_tails4)
+    @test basis_tails6.build_umax > basis_tails4.build_umax
     @test abs(GaussletBases._radial_quadrature_umax(basis_tails6) - GaussletBases._radial_quadrature_umax(basis_tails4)) < 1.0e-9
     @test abs(GaussletBases._radial_quadrature_tail_bound(basis_tails6) - GaussletBases._radial_quadrature_tail_bound(basis_tails4)) < 1.0e-7
 end
@@ -288,39 +291,24 @@ end
 @testset "Interval-sampled radial setup layer" begin
     family = GaussletFamily(:G10)
     spacing = 1.0
-    seed = Gausslet(family; center = 0.0, spacing = spacing)
-    js = collect(-2:2)
-    xgrid, weights = GaussletBases._make_erf_grid(; h = 0.05, rmax = 6.0)
-    phi = (j::Int, x::Float64) -> seed(x - j * spacing)
-
-    _, _, sampled_dense = GaussletBases._seed_scalar_integrals(phi, js, xgrid, weights)
-    overlap_dense = sampled_dense' * (weights .* sampled_dense)
-    position_dense = sampled_dense' * ((xgrid .* weights) .* sampled_dense)
-
-    _, sampled_intervals = GaussletBases._sample_shifted_gausslets(family, js, xgrid, spacing)
-    sampled_interval = GaussletBases._interval_sample_matrix(sampled_intervals, length(xgrid))
-    overlap_interval = GaussletBases._interval_gram_matrix(sampled_intervals, weights)
-    position_interval = GaussletBases._interval_gram_matrix(sampled_intervals, xgrid .* weights)
-
-    @test sampled_interval ≈ sampled_dense atol = 1.0e-12 rtol = 1.0e-12
-    @test overlap_interval ≈ overlap_dense atol = 1.0e-12 rtol = 1.0e-12
-    @test position_interval ≈ position_dense atol = 1.0e-12 rtol = 1.0e-12
-
+    js = -2:2
     xgaussians = recommended_xgaussians(2)
-    sampled_x_dense = GaussletBases._xgaussian_sample_matrix(xgaussians, xgrid)
-    sampled_x_interval = GaussletBases._interval_sample_matrix(
-        GaussletBases._sample_xgaussian_intervals(xgaussians, xgrid),
-        length(xgrid),
-    )
+    xgrid, weights = GaussletBases._make_erf_grid(; h = 0.05, rmax = 6.0)
+    functions = [[Gausslet(family; center = j * spacing, spacing) for j in js]; xgaussians]
+    dense = [f(x) for x in xgrid, f in functions]
 
-    @test sampled_x_interval ≈ sampled_x_dense atol = 1.0e-12 rtol = 1.0e-12
+    samples, ranges = GaussletBases._sample_seeds(family, js, spacing, xgaussians, xgrid)
+    @test samples ≈ dense atol = 1.0e-12 rtol = 1.0e-12
+    for w in (weights, xgrid .* weights)
+        @test GaussletBases._gram_matrix(samples, ranges, w) ≈ dense' * (w .* dense) atol = 1.0e-12 rtol = 1.0e-12
+    end
 end
 
 @testset "Quadrature notification" begin
     spec = RadialBasisSpec(:G10;count=9,mapping=AsinhMapping(c=.15,s=.15))
     basis = @test_logs min_level=Logging.Warn build_basis(spec)
     @test stencil_matrix(basis) == stencil_matrix(build_basis(spec;grid_h=.00125,refine_grid_h=false))
-    @test GaussletBases._radial_overlap_deviation(GaussletBases._build_radial_coefficients(spec;grid_h=.00125)) <= 1e-6
+    @test GaussletBases._overlap_deviation(GaussletBases._build_radial_coefficients(spec;grid_h=.00125)) <= 1e-6
     for options in ((;), (;refine=1), (;quadrature_rmax=1.), (;accuracy=:medium), (;accuracy=:veryhigh))
         logger = Test.TestLogger(min_level=Logging.Warn)
         grid = with_logger(logger) do; radial_quadrature(basis;options...); end
@@ -387,22 +375,19 @@ end
 
     points = quadrature_points(grid)
     weights = quadrature_weights(grid)
-    diag_rb = basis_diagnostics(rb, grid)
-    mc = moment_center(rb[2], grid)
-
     @test length(points) == length(weights)
-    @test length(points) > length(rb)
-    @test all(weight -> weight > 0.0, weights)
+    @test all(>(0.0), weights)
     @test issorted(points)
     @test uofx(mapping(rb), points[end]) >= maximum(reference_centers(rb))
-    @test isfinite(mc)
-    @test mc >= 0.0
-    @test :overlap_error in propertynames(diag_rb)
-    @test :moment_centers in propertynames(diag_rb)
-    @test :center_mismatches in propertynames(diag_rb)
-    @test :D in propertynames(diag_rb)
-    @test isfinite(diag_rb.overlap_error)
-    @test isfinite(diag_rb.D)
+    # The numbers of the diagnostics, from sums over the grid
+    diagnostics = basis_diagnostics(rb, grid)
+    chi = evaluate_basis(rb, points)
+    overlap = chi' * (weights .* chi)
+    @test diagnostics.overlap_error ≈ norm(overlap - I, Inf) rtol = 1.0e-6
+    means = vec(sum(weights .* points .* chi; dims = 1) ./ sum(weights .* chi; dims = 1))
+    @test diagnostics.moment_centers ≈ means rtol = 1.0e-10
+    @test moment_center(rb[2], grid) ≈ means[2] rtol = 1.0e-10
+    @test diagnostics.center_mismatches ≈ centers(rb) - means atol = 1.0e-10
 end
 
 if _RUN_SLOW_TESTS
@@ -491,27 +476,12 @@ end
     multipole1_explicit =
         Diagonal(1.0 ./ wchi) * transpose(values) * kernel1 * values * Diagonal(1.0 ./ wchi)
 
-    @test all(isfinite, overlap)
-    @test overlap ≈ transpose(overlap) atol = 1.0e-12 rtol = 1.0e-12
+    for matrix in (overlap, kinetic, nuclear, centr2, multipole0, multipole1)
+        @test matrix ≈ matrix' atol = 1.0e-12 rtol = 1.0e-12
+    end
     @test norm(overlap - I, Inf) ≤ 2.0e-3
-
-    @test all(isfinite, kinetic)
-    @test kinetic ≈ transpose(kinetic) atol = 1.0e-12 rtol = 1.0e-12
-
-    @test all(isfinite, nuclear)
-    @test nuclear ≈ transpose(nuclear) atol = 1.0e-12 rtol = 1.0e-12
-
-    @test all(isfinite, centr0)
-    @test centr0 ≈ zeros(Float64, length(rb), length(rb)) atol = 1.0e-12 rtol = 1.0e-12
-    @test all(isfinite, centr2)
-    @test centr2 ≈ transpose(centr2) atol = 1.0e-12 rtol = 1.0e-12
-    @test norm(centr2, Inf) > 1.0e-8
-
-    @test multipole0 isa Matrix{Float64}
-    @test all(isfinite, multipole0)
-    @test multipole0 ≈ transpose(multipole0) atol = 1.0e-12 rtol = 1.0e-12
-    @test all(isfinite, multipole1)
-    @test multipole1 ≈ transpose(multipole1) atol = 1.0e-12 rtol = 1.0e-12
+    @test centr0 ≈ zeros(length(rb), length(rb)) atol = 1.0e-12
+    @test centrifugal_matrix(rb, RadialQuadratureGrid([0.5], [Inf]); l = 0) == zeros(length(rb), length(rb))
     # The node-pair oracle defines the untagged discrete rule, not panel integration.
     discrete_grid = RadialQuadratureGrid(points, weights; mapping = mapping(rb))
     @test multipole_matrix(rb, discrete_grid; L = 1) ≈ multipole1_explicit atol = 1.0e-10 rtol = 1.0e-10
@@ -540,15 +510,6 @@ function _bigfloat_integral_diagonal_reference(values, points, weights, L::Int; 
 end
 
 @testset "Stabilized radial multipole builder" begin
-    rb, grid = _quick_radial_operator_fixture()
-    points = quadrature_points(grid)
-    weights = quadrature_weights(grid)
-    values = GaussletBases._basis_values_matrix(rb, points)
-
-    raw_benign = GaussletBases._integral_diagonal_kernel_matrix_raw(values, points, weights, 3)
-    stable_benign = GaussletBases._integral_diagonal_kernel_matrix(values, points, weights, 3)
-    @test opnorm(stable_benign - raw_benign, Inf) / opnorm(raw_benign, Inf) < 1.0e-12
-
     risky_points = exp.(range(log(1.0e-6), log(1.0e6), length = 401))
     risky_weights = fill((risky_points[end] - risky_points[1]) / (length(risky_points) - 1), length(risky_points))
     risky_values = hcat(
@@ -556,12 +517,9 @@ end
         sqrt.(risky_points) .* exp.(-risky_points ./ 20.0),
     )
 
-    raw_risky =
-        GaussletBases._integral_diagonal_kernel_matrix_raw(risky_values, risky_points, risky_weights, 120)
     stable_risky =
         GaussletBases._integral_diagonal_kernel_matrix(risky_values, risky_points, risky_weights, 120)
 
-    @test !all(isfinite, raw_risky)
     @test all(isfinite, stable_risky)
     @test stable_risky ≈ transpose(stable_risky) atol = 1.0e-12 rtol = 1.0e-12
     # Finite is not enough: the previous global-shift kernel returned exact zeros here.
@@ -716,93 +674,53 @@ end
     finite_grid = RadialQuadratureGrid(h .* ((1:512) .- 0.5),fill(h,512);mapping=mapping(rb))
     centr2_mu = centrifugal_matrix(P, finite_grid; l = 2)
 
-    overlap_b = contract_primitive_matrix(rb, overlap_mu)
-    kinetic_b = contract_primitive_matrix(rb, kinetic_mu)
-    nuclear_b = contract_primitive_matrix(rb, nuclear_mu)
-    centr2_b = contract_primitive_matrix(rb, centr2_mu)
-
-    @test all(isfinite, overlap_mu)
-    @test all(isfinite, kinetic_mu)
-    @test all(isfinite, nuclear_mu)
-    @test all(isfinite, centr2_mu)
-
-    @test overlap_mu ≈ transpose(overlap_mu) atol = 1.0e-12 rtol = 1.0e-12
-    @test kinetic_mu ≈ transpose(kinetic_mu) atol = 1.0e-12 rtol = 1.0e-12
-    @test nuclear_mu ≈ transpose(nuclear_mu) atol = 1.0e-12 rtol = 1.0e-12
-    @test centr2_mu ≈ transpose(centr2_mu) atol = 1.0e-12 rtol = 1.0e-12
-
-    @test norm(overlap_b - overlap_matrix(rb, grid), Inf) ≤ 1.0e-10
-    @test norm(kinetic_b - kinetic_matrix(rb, grid), Inf) ≤ 1.0e-10
-    @test norm(nuclear_b - nuclear_matrix(rb, grid; Z = 2.0), Inf) ≤ 1.0e-10
-    @test norm(centr2_b - centrifugal_matrix(rb, finite_grid; l = 2), Inf) /
-          norm(centrifugal_matrix(rb, finite_grid; l = 2), Inf) ≤ 1.0e-9
+    for (of_gaussians, of_basis) in ((overlap_mu, overlap_matrix(rb, grid)), (kinetic_mu, kinetic_matrix(rb, grid)), (nuclear_mu, nuclear_matrix(rb, grid; Z = 2.0)))
+        @test of_gaussians ≈ of_gaussians' atol = 1.0e-12 rtol = 1.0e-12
+        @test norm(contract_primitive_matrix(rb, of_gaussians) - of_basis, Inf) ≤ 1.0e-10
+    end
+    centr2 = centrifugal_matrix(rb, finite_grid; l = 2)
+    @test norm(contract_primitive_matrix(rb, centr2_mu) - centr2, Inf) ≤ 1.0e-9 * norm(centr2, Inf)
 end
 
-@testset "Radial Ylm solid-harmonic GTO bridge" begin
+@testset "A radial function as a sum of Gaussians" begin
     rb, grid = _quick_radial_operator_fixture()
-    points = quadrature_points(grid)
-
+    r = quadrature_points(grid)
     exponents = [0.08, 0.25, 0.9, 2.5]
-    l0_design = GaussletBases._radial_ylm_solid_harmonic_gto_design_matrix(points, 0, exponents)
-    l0_target = l0_design * [1.2, -0.35, 0.08, 0.015]
-    l0_fit = fit_radial_ylm_to_solid_harmonic_gto(grid, l0_target, exponents; l = 0, m = 0)
-    l0_reconstructed = GaussletBases._radial_ylm_solid_harmonic_gto_design_matrix(points, l0_fit.l, l0_fit.exponents) * coefficients(l0_fit)
-
-    @test l0_fit isa GaussletBases.RadialYlmSolidHarmonicGTOFit
-    @test l0_fit.radial_convention == :reduced_u_over_r
-    @test l0_fit.diagnostics.cartesian_conversion_status == :deferred_solid_harmonic_to_cartesian
-    @test l0_fit.diagnostics.radial_grid_size == length(points)
-    @test l0_fit.diagnostics.exponent_count == length(exponents)
-    @test l0_fit.diagnostics.effective_rank == length(exponents)
-    @test l0_fit.diagnostics.relative_residual_norms[1] < 1.0e-10
-    @test norm(l0_reconstructed[:, 1] - l0_target) / norm(l0_target) < 1.0e-10
-
-    l1_design = GaussletBases._radial_ylm_solid_harmonic_gto_design_matrix(points, 1, exponents)
-    l1_target = l1_design * [0.4, 0.3, -0.1, 0.02]
-    l1_fit_mneg = fit_radial_ylm_to_solid_harmonic_gto(grid, l1_target, exponents; l = 1, m = -1)
-    l1_fit_mpos = fit_radial_ylm_to_solid_harmonic_gto(grid, l1_target, exponents; l = 1, m = 1)
-    @test l1_fit_mneg.diagnostics.l == 1
-    @test l1_fit_mneg.diagnostics.m == -1
-    @test l1_fit_mpos.diagnostics.m == 1
-    @test l1_fit_mneg.coefficients ≈ l1_fit_mpos.coefficients atol = 1.0e-12 rtol = 1.0e-12
-    @test l1_fit_mneg.diagnostics.relative_residual_norms ≈
-          l1_fit_mpos.diagnostics.relative_residual_norms atol = 1.0e-12 rtol = 1.0e-12
-
-    l2_design = GaussletBases._radial_ylm_solid_harmonic_gto_design_matrix(points, 2, exponents)
-    l2_targets = hcat(
-        l2_design * [0.2, -0.05, 0.03, 0.01],
-        l2_design * [-0.1, 0.2, 0.04, -0.02],
-    )
-    l2_fit_m0 = fit_radial_ylm_to_solid_harmonic_gto(grid, l2_targets, exponents; l = 2, m = 0)
-    l2_fit_m2 = fit_radial_ylm_to_solid_harmonic_gto(grid, l2_targets, exponents; l = 2, m = 2)
-    @test l2_fit_m0.diagnostics.orbital_count == 2
-    @test l2_fit_m0.coefficients ≈ l2_fit_m2.coefficients atol = 1.0e-12 rtol = 1.0e-12
-    @test l2_fit_m0.diagnostics.metric_singular_values ≈
-          l2_fit_m2.diagnostics.metric_singular_values atol = 1.0e-12 rtol = 1.0e-12
-
-    poor_exponents = [8.0, 24.0]
-    poor_fit = fit_radial_ylm_to_solid_harmonic_gto(grid, l0_target, poor_exponents; l = 0, m = 0)
-    @test poor_fit.diagnostics.relative_residual_norms[1] > 1.0e-3
-    @test poor_fit.diagnostics.relative_residual_norms[1] >
-          l0_fit.diagnostics.relative_residual_norms[1] + 1.0e-3
-
-    radial_coefficients = zeros(Float64, length(rb), 2)
-    radial_coefficients[1, 1] = 1.0
-    radial_coefficients[min(2, length(rb)), 2] = 1.0
-    basis_fit = fit_radial_ylm_to_solid_harmonic_gto(
-        rb,
-        radial_coefficients,
-        exponents;
-        l = 0,
-        m = 0,
-        radial_grid = grid,
-    )
-    @test basis_fit.diagnostics.radial_basis_size == length(rb)
-    @test basis_fit.diagnostics.orbital_count == 2
-    @test all(isfinite, basis_fit.diagnostics.residual_norms)
-
-    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, l0_target, exponents; l = 1, m = 2)
-    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, l0_target, [-1.0]; l = 0, m = 0)
+    gaussians(l, exponents = exponents) = [x^(l + 1) * exp(-a * x^2) for x in r, a in exponents]
+    # u(r) = sum_k c_k r^(l+1) exp(-a_k r^2). One or two functions, and the same result for every m.
+    for (l, orders, c) in ((0, (0,), [1.2, -0.35, 0.08, 0.015]), (1, (-1, 1), [0.4, 0.3, -0.1, 0.02]), (2, (0, 2), [0.2 -0.1; -0.05 0.2; 0.03 0.04; 0.01 -0.02]))
+        u = gaussians(l) * c
+        fits = [fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l, m) for m in orders]
+        overlaps = [(2sqrt(a * b) / (a + b))^(l + 3 / 2) for a in exponents, b in exponents]        # of normalized Gaussians up to r = Inf
+        for (fit, m) in zip(fits, orders)
+            @test norm(gaussians(l) * coefficients(fit) - u) < 1.0e-10 * norm(u)
+            @test all(<(1.0e-10), fit.diagnostics.relative_residual_norms)
+            @test coefficients(fit) ≈ coefficients(fits[1]) atol = 1.0e-12 rtol = 1.0e-12
+            @test fit.diagnostics.metric_singular_values ≈ svdvals(overlaps) atol = 1.0e-7
+            for name in (:metric_singular_values, :relative_residual_norms)
+                @test getproperty(fit.diagnostics, name) ≈ getproperty(fits[1].diagnostics, name) atol = 1.0e-12 rtol = 1.0e-12
+            end
+            @test (fit.diagnostics.l, fit.diagnostics.m, fit.diagnostics.effective_rank) == (l, m, 4)
+        end
+    end
+    # Two Gaussians that are too narrow do not fit, and the result says how badly.
+    u = gaussians(0) * [1.2, -0.35, 0.08, 0.015]
+    poor = fit_radial_ylm_to_solid_harmonic_gto(grid, u, [8.0, 24.0]; l = 0)
+    left_over = sqrt.(quadrature_weights(grid)) .* (u - gaussians(0, [8.0, 24.0]) * poor.coefficients)
+    @test only(poor.diagnostics.residual_norms) ≈ norm(left_over) rtol = 1.0e-8
+    @test only(poor.diagnostics.relative_residual_norms) ≈ norm(left_over) / norm(sqrt.(quadrature_weights(grid)) .* u) rtol = 1.0e-8
+    @test only(poor.diagnostics.relative_residual_norms) > 1.0e-3
+    # The same from the coefficients in a radial basis
+    chosen = Matrix(1.0I, length(rb), 2)
+    from_basis = fit_radial_ylm_to_solid_harmonic_gto(rb, chosen, exponents; l = 0, m = 0, radial_grid = grid)
+    @test from_basis.coefficients ≈ fit_radial_ylm_to_solid_harmonic_gto(grid, evaluate_basis(rb, r)[:, 1:2], exponents; l = 0).coefficients rtol = 1.0e-8
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l = 1, m = 2)
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u, [-1.0]; l = 0, m = 0)
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l = 1, m = typemin(Int8))
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u, [big"1e400"]; l = 0)
+    # Values for another grid, and coefficients for another number of radial functions.
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u[1:end-1], exponents; l = 0)
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(rb, chosen[1:end-1, :], exponents; l = 0, radial_grid = grid)
 end
 
 @testset "A fit with very narrow Gaussians is the best one" begin
@@ -821,272 +739,61 @@ end
     @test best < 1.0e-3 && only(fit.diagnostics.relative_residual_norms) < 1.01 * best
 end
 
-@testset "Radial Ylm Cartesian GTO adapter" begin
-    function synthetic_fit(l, m, exponents, coefficient_columns)
-        coefficients_matrix =
-            coefficient_columns isa AbstractVector ?
-            reshape(Float64.(coefficient_columns), :, 1) :
-            Matrix{Float64}(coefficient_columns)
-        return GaussletBases.RadialYlmSolidHarmonicGTOFit(
-            :reduced_u_over_r,
-            l,
-            m,
-            Float64.(exponents),
-            coefficients_matrix,
-            (; radial_convention = :reduced_u_over_r, l, m),
-        )
-    end
+# sum_k c_k r^l exp(-a_k r^2) Y_lm, one function for each column of c
+_gaussians_times_harmonic(l, m, exponents, c; diagnostics...) =
+    GaussletBases.RadialYlmSolidHarmonicGTOFit(:reduced_u_over_r, l, m, exponents, reshape(c, length(exponents), :), (; diagnostics...))
 
-    function normalized_direction(direction)
-        values = Float64.(collect(direction))
-        values ./= norm(values)
-        return values
-    end
-
-    function unnormalized_r2_supplement(beta)
-        orbitals = CartesianGaussianShellOrbitalRepresentation3D[
-            CartesianGaussianShellOrbitalRepresentation3D(
-                "r2_x2",
-                (2, 0, 0),
-                (0.0, 0.0, 0.0),
-                [beta],
-                [1.0],
-                :axiswise_normalized_cartesian_gaussian,
-            ),
-            CartesianGaussianShellOrbitalRepresentation3D(
-                "r2_y2",
-                (0, 2, 0),
-                (0.0, 0.0, 0.0),
-                [beta],
-                [1.0],
-                :axiswise_normalized_cartesian_gaussian,
-            ),
-            CartesianGaussianShellOrbitalRepresentation3D(
-                "r2_z2",
-                (0, 0, 2),
-                (0.0, 0.0, 0.0),
-                [beta],
-                [1.0],
-                :axiswise_normalized_cartesian_gaussian,
-            ),
-        ]
-        supplement = CartesianGaussianShellSupplementRepresentation3D(
-            :test_r2_probe,
-            orbitals,
-            (; source = :radial_adapter_test),
-        )
-        coefficients = [
-            inv(GaussletBases._radial_ylm_cartesian_primitive_prefactor(beta, orbital.angular_powers))
-            for orbital in orbitals
-        ]
-        return supplement, coefficients
-    end
-
-    beta = 0.7
-    s_adapter = radial_ylm_fit_cartesian_gto_adapter(synthetic_fit(0, 0, [beta], [1.0]))
-    @test s_adapter isa GaussletBases.RadialYlmCartesianGTOAdapter
-    @test s_adapter.diagnostics.gto_overlap_matrix_compatible
-    @test s_adapter.diagnostics.real_ylm_normalization == :included_in_cartesian_coefficient_map
-    @test s_adapter.diagnostics.cartesian_primitive_normalization == :axiswise_normalized_cartesian_gaussian
-    @test s_adapter.supplement isa CartesianGaussianShellSupplementRepresentation3D
-    @test [orbital.angular_powers for orbital in s_adapter.supplement.orbitals] == [(0, 0, 0)]
-    @test size(s_adapter.coefficient_map) == (1, 1)
-
-    p_expectations = Dict(
-        -1 => ((0, 1, 0), -1.0),
-        0 => ((0, 0, 1), 1.0),
-        1 => ((1, 0, 0), -1.0),
-    )
-    for m in -1:1
-        adapter = radial_ylm_fit_cartesian_gto_adapter(synthetic_fit(1, m, [beta], [1.0]))
-        expected_powers, expected_sign = p_expectations[m]
-        @test [orbital.angular_powers for orbital in adapter.supplement.orbitals] == [expected_powers]
-        @test sign(adapter.coefficient_map[1, 1]) == expected_sign
-    end
-
-    d_expected_powers = Dict(
-        -2 => [(1, 1, 0)],
-        -1 => [(0, 1, 1)],
-        0 => [(2, 0, 0), (0, 2, 0), (0, 0, 2)],
-        1 => [(1, 0, 1)],
-        2 => [(2, 0, 0), (0, 2, 0)],
-    )
-    r2_supplement, r2_coefficients = unnormalized_r2_supplement(beta)
-    for m in -2:2
-        adapter = radial_ylm_fit_cartesian_gto_adapter(synthetic_fit(2, m, [beta], [1.0]))
-        @test [orbital.angular_powers for orbital in adapter.supplement.orbitals] == d_expected_powers[m]
-        overlap = GaussletBases._cartesian_supplement_cross_overlap(
-            adapter.supplement,
-            r2_supplement,
-        )
-        r2_projection = dot(adapter.coefficient_map[:, 1], overlap * r2_coefficients)
-        @test abs(r2_projection) < 1.0e-12
-    end
-
-    directions = (
-        normalized_direction((1.0, 2.0, 3.0)),
-        normalized_direction((-2.0, 0.5, 1.5)),
-        normalized_direction((0.25, -1.0, 0.75)),
-    )
-    radii = (0.6, 1.4)
+@testset "Gaussians times harmonics as Cartesian Gaussians" begin
+    # Their values at some points. Each Cartesian Gaussian x^i y^j z^k exp(-a r^2) is normalized.
+    norm_1d(a, k) = (2a / pi)^(1 / 4) * (4a)^(k / 2) / sqrt(prod(1:2:2k-1))
+    value_at(f, x) = prod(f.coefficients[1] * norm_1d(only(f.exponents), k) * t^k * exp(-only(f.exponents) * t^2) for (t, k) in zip(x, f.angular_powers))
+    exponents, c = [0.25, 1.1], [0.8, -0.2]
     for l in 0:2, m in -l:l
-        channel = YlmChannel(l, m)
-        terms = GaussletBases._radial_ylm_real_solid_harmonic_terms(channel)
-        for direction in directions, radius in radii
-            point_vector = radius .* direction
-            point = (point_vector[1], point_vector[2], point_vector[3])
-            polynomial_value = GaussletBases._radial_ylm_polynomial_value(terms, point)
-            expected_value =
-                radius^l * GaussletBases._real_spherical_harmonic(channel, direction)
-            @test polynomial_value ≈ expected_value atol = 1.0e-12 rtol = 1.0e-12
+        adapter = radial_ylm_fit_cartesian_gto_adapter(_gaussians_times_harmonic(l, m, exponents, c))
+        for x in ((0.2, 0.4, 0.5), (-1.1, 0.3, 0.8), (0.3, -1.2, 0.7))
+            r = norm(x)
+            value = sum(value_at(f, x) * only(w) for (f, w) in zip(adapter.supplement.orbitals, eachrow(adapter.coefficient_map)))
+            @test value ≈ r^l * real_spherical_harmonic(l, m, x) * sum(c .* exp.(-exponents .* r^2)) atol = 1.0e-12 rtol = 1.0e-12
         end
     end
-
-    exponents = [0.25, 1.1]
-    fit = synthetic_fit(1, 0, exponents, [0.8, -0.2])
-    adapter = radial_ylm_fit_cartesian_gto_adapter(fit)
-    basis = build_basis(MappedUniformBasisSpec(:G10;
-        count = 5,
-        mapping = fit_asinh_mapping_for_strength(s = 0.5, npoints = 5, xmax = 4.0),
-        reference_spacing = 1.0,
-    ))
-    overlap = gto_overlap_matrix(basis, adapter.supplement)
-    projected_overlap = overlap * adapter.coefficient_map
-    @test size(overlap) == (length(basis)^3, length(adapter.supplement.orbitals))
-    @test size(projected_overlap) == (length(basis)^3, 1)
-    @test all(isfinite, projected_overlap)
-
-    @test_throws ArgumentError radial_ylm_fit_cartesian_gto_adapter(synthetic_fit(3, 0, [beta], [1.0]))
+    @test_throws ArgumentError radial_ylm_fit_cartesian_gto_adapter(_gaussians_times_harmonic(3, 0, [0.7], [1.0]))
 end
 
-@testset "Radial Ylm Cartesian projection diagnostics" begin
-    function projection_synthetic_fit(l, m, exponents, coefficient_columns)
-        coefficients_matrix =
-            coefficient_columns isa AbstractVector ?
-            reshape(Float64.(coefficient_columns), :, 1) :
-            Matrix{Float64}(coefficient_columns)
-        column_count = size(coefficients_matrix, 2)
-        return GaussletBases.RadialYlmSolidHarmonicGTOFit(
-            :reduced_u_over_r,
-            l,
-            m,
-            Float64.(exponents),
-            coefficients_matrix,
-            (
-                radial_convention = :reduced_u_over_r,
-                l = l,
-                m = m,
-                residual_norms = fill(1.0e-5, column_count),
-                relative_residual_norms = fill(2.0e-5, column_count),
-            ),
-        )
+@testset "Gaussians times harmonics in a Cartesian basis" begin
+    basis = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = fit_asinh_mapping_for_strength(s = 0.5, npoints = 5, xmax = 4.0), reference_spacing = 1.0))
+    errors = (; residual_norms = [1.0e-5], relative_residual_norms = [2.0e-5])
+    s, p, larger, two = radial_ylm_fit_cartesian_gto_adapter.((_gaussians_times_harmonic(0, 0, [0.4], [0.75]), _gaussians_times_harmonic(1, 0, [0.25, 1.1], [0.8, -0.2]; errors...),
+        _gaussians_times_harmonic(1, 0, [0.25, 1.1], [8.0, -2.0]), _gaussians_times_harmonic(1, 0, [0.25, 1.1], [0.8 0.1; -0.2 0.3])))
+    project(adapter; options...) = project_radial_ylm_gto_adapter_to_cartesian(basis, adapter; options...)
+    result = project(p)
+    @test result.cartesian_coefficients == result.projected_overlap == gto_overlap_matrix(basis, p.supplement) * p.coefficient_map
+    @test (result.diagnostics.fit_residual_norms, result.diagnostics.fit_relative_residual_norms) == Tuple(errors)
+    @test project([s, p]).cartesian_coefficients ≈ [project(s).cartesian_coefficients result.cartesian_coefficients] atol = 1.0e-14
+    # How much of the functions the basis holds does not depend on their size or on the mixture of several. The other norms do.
+    exact_norm = sqrt(3 / 8 * sqrt(pi) * sum(a * b / (x + y)^2.5 for (a, x) in ((0.8, 0.25), (-0.2, 1.1)), (b, y) in ((0.8, 0.25), (-0.2, 1.1))))
+    for (factor, d) in ((1, result.diagnostics), (10, project(larger).diagnostics))
+        whole, kept = factor * exact_norm, factor * norm(result.cartesian_coefficients)
+        for (found, expected) in ((d.source_norms, whole), (d.projected_norms, kept), (d.raw_projected_overlap_singular_values, kept),
+                (d.norm_losses, whole - kept), (d.relative_norm_losses, 1 - kept / whole), (d.projected_subspace_singular_values, kept / whole),
+                (d.source_orthonormal_projected_singular_values, kept / whole))
+            @test only(found) ≈ expected rtol = 1.0e-12
+        end
     end
-
-    basis = build_basis(MappedUniformBasisSpec(:G10;
-        count = 5,
-        mapping = fit_asinh_mapping_for_strength(s = 0.5, npoints = 5, xmax = 4.0),
-        reference_spacing = 1.0,
-    ))
-
-    s_adapter = radial_ylm_fit_cartesian_gto_adapter(
-        projection_synthetic_fit(0, 0, [0.4], [0.75]),
-    )
-    p_adapter = radial_ylm_fit_cartesian_gto_adapter(
-        projection_synthetic_fit(1, 0, [0.25, 1.1], [0.8, -0.2]),
-    )
-
-    result = project_radial_ylm_gto_adapter_to_cartesian(basis, p_adapter)
-    direct = gto_overlap_matrix(basis, p_adapter.supplement) * p_adapter.coefficient_map
-    @test result isa GaussletBases.RadialYlmCartesianProjectionResult
-    @test result.projected_overlap == result.cartesian_coefficients
-    @test result.projected_overlap ≈ direct atol = 0.0 rtol = 0.0
-    @test size(result.gto_overlap) == (length(basis)^3, length(p_adapter.supplement.orbitals))
-    @test size(result.cartesian_coefficients) == (length(basis)^3, 1)
-    @test all(isfinite, result.cartesian_coefficients)
-    @test all(isfinite, result.diagnostics.source_norms)
-    @test all(isfinite, result.diagnostics.projected_norms)
-    @test all(isfinite, result.diagnostics.norm_losses)
-    @test all(isfinite, result.diagnostics.relative_norm_losses)
-    @test result.diagnostics.final_basis_policy == :assume_orthonormal_final_basis
-    @test result.diagnostics.final_overlap_source == :not_available_assumed_identity
-    @test result.diagnostics.self_overlap_use == :not_used
-    @test result.diagnostics.projection_formula == :S_FG_times_coefficient_map
-    @test result.diagnostics.fit_relative_residual_norms == [2.0e-5]
-    @test result.diagnostics.projected_subspace_singular_values ==
-          result.diagnostics.source_orthonormal_projected_singular_values
-    @test length(result.diagnostics.raw_projected_overlap_singular_values) == 1
-    @test length(result.diagnostics.source_orthonormal_projected_singular_values) == 1
-
-    scaled_p_adapter = radial_ylm_fit_cartesian_gto_adapter(
-        projection_synthetic_fit(1, 0, [0.25, 1.1], [8.0, -2.0]),
-    )
-    scaled_result = project_radial_ylm_gto_adapter_to_cartesian(basis, scaled_p_adapter)
-    @test only(scaled_result.diagnostics.raw_projected_overlap_singular_values) ≈
-          10.0 * only(result.diagnostics.raw_projected_overlap_singular_values) rtol = 1.0e-12
-    @test only(scaled_result.diagnostics.source_orthonormal_projected_singular_values) ≈
-          only(result.diagnostics.source_orthonormal_projected_singular_values) rtol = 1.0e-12
-    @test only(scaled_result.diagnostics.projected_subspace_singular_values) ≈
-          only(result.diagnostics.projected_subspace_singular_values) rtol = 1.0e-12
-
-    multi_column_adapter = radial_ylm_fit_cartesian_gto_adapter(
-        projection_synthetic_fit(
-            1,
-            0,
-            [0.25, 1.1],
-            [0.8 0.1; -0.2 0.3],
-        ),
-    )
-    multi_result = project_radial_ylm_gto_adapter_to_cartesian(basis, multi_column_adapter)
-    @test size(multi_result.cartesian_coefficients) == (length(basis)^3, 2)
-    @test length(multi_result.diagnostics.source_norms) == 2
-    @test length(multi_result.diagnostics.projected_norms) == 2
-    @test length(multi_result.diagnostics.projected_subspace_singular_values) == 2
-    @test length(multi_result.diagnostics.raw_projected_overlap_singular_values) == 2
-    @test multi_result.diagnostics.source_gram_effective_rank == 2
-    @test multi_result.diagnostics.fit_relative_residual_norms == [2.0e-5, 2.0e-5]
-
-    combined_result = project_radial_ylm_gto_adapter_to_cartesian(
-        basis,
-        [s_adapter, p_adapter],
-    )
-    @test combined_result.diagnostics.adapter_count == 2
-    @test size(combined_result.cartesian_coefficients) == (length(basis)^3, 2)
-    @test length(combined_result.diagnostics.source_norms) == 2
-    @test all(isfinite, combined_result.diagnostics.projected_subspace_singular_values)
-    @test all(isfinite, combined_result.diagnostics.source_gram_singular_values)
-
-    final_dimension = length(basis)^3
-    overlap_3d_diagnostics = GaussletBases._radial_ylm_final_overlap_diagnostics(
-        (overlap_3d = Matrix{Float64}(I, final_dimension, final_dimension),),
-        final_dimension;
-        diagnostic_final_overlap = nothing,
-        final_overlap_tol = 1.0e-10,
-        fail_on_bad_final_overlap = true,
-    )
-    @test overlap_3d_diagnostics.final_overlap_source == :working_overlap_3d_field
-    @test overlap_3d_diagnostics.self_overlap_use ==
-          :diagnostic_only_not_used_for_projection
-
-    bad_overlap = Matrix{Float64}(I, final_dimension, final_dimension)
-    bad_overlap[1, 1] = 1.25
-    @test_throws ArgumentError project_radial_ylm_gto_adapter_to_cartesian(
-        basis,
-        p_adapter;
-        diagnostic_final_overlap = bad_overlap,
-        final_overlap_tol = 1.0e-10,
-    )
-    bad_diagnostic_result = project_radial_ylm_gto_adapter_to_cartesian(
-        basis,
-        p_adapter;
-        diagnostic_final_overlap = bad_overlap,
-        final_overlap_tol = 1.0e-10,
-        fail_on_bad_final_overlap = false,
-    )
-    @test bad_diagnostic_result.diagnostics.final_overlap_source ==
-          :explicit_diagnostic_final_overlap
-    @test !bad_diagnostic_result.diagnostics.final_overlap_trustworthy
-    @test bad_diagnostic_result.diagnostics.self_overlap_use ==
-          :diagnostic_only_not_used_for_projection
+    both = project(two)
+    mixed = both.diagnostics
+    @test mixed.raw_projected_overlap_singular_values ≈ svdvals(both.cartesian_coefficients) rtol = 1.0e-12
+    between = [3 / 8 * sqrt(pi) / (x + y)^2.5 for x in (0.25, 1.1), y in (0.25, 1.1)]
+    @test mixed.source_gram_singular_values ≈ reverse(svdvals([0.8 -0.2; 0.1 0.3] * between * [0.8 0.1; -0.2 0.3])) rtol = 1.0e-12
+    @test length(mixed.projected_subspace_singular_values) == mixed.source_gram_effective_rank == 2
+    @test all(0 .< mixed.projected_subspace_singular_values .<= 1 + 1.0e-8)
+    # A basis that is not orthonormal is refused, unless the caller only wants to hear of it.
+    bad = Matrix(1.0I, length(basis)^3, length(basis)^3)
+    bad[1, 1] = 1.25
+    @test_throws ArgumentError project(p; diagnostic_final_overlap = bad)
+    @test_throws ArgumentError project(p; diagnostic_final_overlap = bad, final_overlap_tol = 0.2)
+    @test project(p; diagnostic_final_overlap = bad, final_overlap_tol = 0.3).diagnostics.final_overlap_trustworthy
+    @test !project(p; diagnostic_final_overlap = bad, fail_on_bad_final_overlap = false).diagnostics.final_overlap_trustworthy
+    @test_throws DimensionMismatch project(p; diagnostic_final_overlap = bad[1:end-1, 1:end-1])
 end
 
 @testset "Radial atomic operators" begin

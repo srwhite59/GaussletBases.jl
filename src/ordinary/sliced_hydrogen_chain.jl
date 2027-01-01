@@ -29,7 +29,6 @@ end
 struct _SlicedCoulomb
     expansion::CoulombGaussianExpansion
     longitudinal_terms::Matrix{Float64}
-    transverse_terms::Array{Float64,3}
     periodic_blocks::Array{Float64,3}
     h1_band::Int
     h1_offband_bound::Float64
@@ -84,6 +83,8 @@ struct _SlicedVeeView <: AbstractMatrix{Float64}
     chain::SlicedHydrogenChain
 end
 
+const _SlicedView = Union{_SlicedH1View,_SlicedVeeView}
+
 @inline function _sliced_even_moment(x::Float64, variance::Float64, order::Int)
     order == 0 && return 1.0
     order == 2 && return x^2 + variance
@@ -120,16 +121,7 @@ function _sliced_longitudinal(spacing::Float64, centers::Vector{Float64},
     @inbounds for a in 1:ncoeff, b in 1:ncoeff
         correlation[a - b + ncoeff] += coefficients_local[a] * coefficients_local[b]
     end
-    pair_value(delta, kinetic) = begin
-        value_out = 0.0
-        @inbounds for k in eachindex(correlation)
-            distance = delta + (k - ncoeff) * primitive_width
-            overlap = sqrt(pi) * primitive_width * exp(-distance^2 / (4primitive_width^2))
-            factor = kinetic ? (1 - distance^2 / (2primitive_width^2)) / (4primitive_width^2) : 1.0
-            value_out += correlation[k] * overlap * factor
-        end
-        value_out
-    end
+    pair_value(delta, kinetic) = _sliced_longitudinal_pair(correlation, spacing, delta, kinetic)
     donor_overlap = representation.basis_matrices.overlap
     donor_kinetic = representation.basis_matrices.kinetic
     overlap_error = maximum(abs(pair_value((a - b) * spacing, false) - donor_overlap[a, b])
@@ -165,19 +157,21 @@ function _sliced_longitudinal(spacing::Float64, centers::Vector{Float64},
         (overlap_error, kinetic_error, weight_error))
 end
 
-@inline function _sliced_longitudinal_pair(longitudinal::_SlicedLongitudinal,
-    delta::Float64, kinetic::Bool)
-    width = longitudinal.spacing / 3
-    midpoint = (length(longitudinal.correlation) + 1) ÷ 2
+# The overlap, or the kinetic energy, of two functions along the chain with the distance `delta`.
+@inline function _sliced_longitudinal_pair(correlation::Vector{Float64}, spacing::Float64, delta::Float64, kinetic::Bool)
+    width = spacing / 3
+    midpoint = (length(correlation) + 1) ÷ 2
     value_out = 0.0
-    @inbounds for k in eachindex(longitudinal.correlation)
+    @inbounds for k in eachindex(correlation)
         distance = delta + (k - midpoint) * width
         overlap = sqrt(pi) * width * exp(-distance^2 / (4width^2))
         factor = kinetic ? (1 - distance^2 / (2width^2)) / (4width^2) : 1.0
-        value_out += longitudinal.correlation[k] * overlap * factor
+        value_out += correlation[k] * overlap * factor
     end
     return value_out
 end
+@inline _sliced_longitudinal_pair(longitudinal::_SlicedLongitudinal, delta::Float64, kinetic::Bool) =
+    _sliced_longitudinal_pair(longitudinal.correlation, longitudinal.spacing, delta, kinetic)
 
 function _sliced_longitudinal_pair_factor(longitudinal::_SlicedLongitudinal,
     delta::Float64, exponent::Float64)
@@ -331,8 +325,8 @@ function _sliced_transverse(nuclei, site_positions, mode::Symbol, sites_per_atom
     return transverse, max_norm_error, omitted_max, periodic_error, source_norm_error, fingerprint
 end
 
-@inline function _sliced_transverse_bilinear(transverse::_SlicedTransverse,
-    matrix::Matrix{Float64}, a::Int, b::Int)
+# The matrix element between planes a and b of an operator across the chain, from its matrix between the Gaussians.
+@inline function _sliced_transverse_bilinear(transverse::_SlicedTransverse, matrix::AbstractMatrix{Float64}, a::Int, b::Int)
     value_out = 0.0
     @inbounds for p in axes(matrix, 1), q in axes(matrix, 2)
         value_out += transverse.coefficients[p, a] * transverse.coefficients[q, b] * matrix[p, q]
@@ -340,26 +334,11 @@ end
     return value_out
 end
 
-@inline function _sliced_transverse_moment(transverse::_SlicedTransverse,
-    order::Int, a::Int, b::Int)
-    value_out = 0.0
-    moment_index = order ÷ 2
-    @inbounds for p in axes(transverse.coefficients, 1), q in axes(transverse.coefficients, 1)
-        value_out += transverse.coefficients[p, a] * transverse.coefficients[q, b] *
-            transverse.radial_moments[moment_index, p, q]
-    end
-    return value_out
-end
-
-@inline function _sliced_transverse_factor(transverse::_SlicedTransverse,
-    k::Int, a::Int, b::Int)
-    value_out = 0.0
-    @inbounds for p in axes(transverse.coefficients, 1), q in axes(transverse.coefficients, 1)
-        value_out += transverse.coefficients[p, a] * transverse.coefficients[q, b] *
-            transverse.factor_terms[k, p, q]
-    end
-    return value_out
-end
+# The matrix element of r^order, and of the k-th Gaussian of the Coulomb expansion.
+@inline _sliced_transverse_moment(transverse::_SlicedTransverse, order::Int, a::Int, b::Int) =
+    _sliced_transverse_bilinear(transverse, view(transverse.radial_moments, order ÷ 2, :, :), a, b)
+@inline _sliced_transverse_factor(transverse::_SlicedTransverse, k::Int, a::Int, b::Int) =
+    _sliced_transverse_bilinear(transverse, view(transverse.factor_terms, k, :, :), a, b)
 
 function _sliced_vee_transverse(transverse::_SlicedTransverse,
     exponent::Float64, a::Int, b::Int)
@@ -374,23 +353,16 @@ function _sliced_vee_transverse(transverse::_SlicedTransverse,
     return value_out
 end
 
+# The coefficients of 1/d, 1/d³, 1/d⁵ and 1/d⁷ in the attraction of two functions to a nucleus at the distance d.
 function _sliced_h1_multipoles(longitudinal::_SlicedLongitudinal,
     transverse::_SlicedTransverse, distance::Int, a::Int, b::Int)
-    z0 = _sliced_longitudinal_product_moment(longitudinal, distance, 0)
-    z2 = _sliced_longitudinal_product_moment(longitudinal, distance, 2)
-    z4 = _sliced_longitudinal_product_moment(longitudinal, distance, 4)
-    z6 = _sliced_longitudinal_product_moment(longitudinal, distance, 6)
-    z8 = _sliced_longitudinal_product_moment(longitudinal, distance, 8)
+    z0, z2, z4, z6 = ntuple(i -> _sliced_longitudinal_product_moment(longitudinal, distance, 2i - 2), 4)
     r0 = _sliced_transverse_bilinear(transverse, transverse.overlap, a, b)
-    r2 = _sliced_transverse_moment(transverse, 2, a, b)
-    r4 = _sliced_transverse_moment(transverse, 4, a, b)
-    r6 = _sliced_transverse_moment(transverse, 6, a, b)
-    r8 = _sliced_transverse_moment(transverse, 8, a, b)
+    r2, r4, r6 = ntuple(i -> _sliced_transverse_moment(transverse, 2i, a, b), 3)
     return (z0 * r0,
         (2z2 * r0 - z0 * r2) / 2,
         z4 * r0 - 3z2 * r2 + 3z0 * r4 / 8,
-        z6 * r0 - 15z4 * r2 / 2 + 45z2 * r4 / 8 - 5z0 * r6 / 16,
-        z8 * r0 - 14z6 * r2 + 105z4 * r4 / 4 - 35z2 * r6 / 4 + 35z0 * r8 / 128)
+        z6 * r0 - 15z4 * r2 / 2 + 45z2 * r4 / 8 - 5z0 * r6 / 16)
 end
 
 @inline function _sliced_tail_value(multipoles, distance::Float64)
@@ -399,25 +371,29 @@ end
         inverse2 * (multipoles[3] + inverse2 * multipoles[4])))
 end
 
-function _sliced_vee_multipoles(longitudinal::_SlicedLongitudinal,
-    transverse::_SlicedTransverse, a::Int, b::Int)
-    z2, z4, z6 = longitudinal.ida_moments[1:3]
+# V between planes a and b at a large distance: 1/d + q2/d³ + q4/d⁵.
+function _sliced_vee_tail(longitudinal::_SlicedLongitudinal, transverse::_SlicedTransverse, a::Int, b::Int, distance::Float64)
+    z2, z4 = longitudinal.ida_moments[1], longitudinal.ida_moments[2]
     b2 = _sliced_transverse_moment(transverse, 2, a, a)
     c2 = _sliced_transverse_moment(transverse, 2, b, b)
     b4 = _sliced_transverse_moment(transverse, 4, a, a)
     c4 = _sliced_transverse_moment(transverse, 4, b, b)
-    b6 = _sliced_transverse_moment(transverse, 6, a, a)
-    c6 = _sliced_transverse_moment(transverse, 6, b, b)
     axial2 = 2z2
     radial2 = b2 + c2
     axial4 = 2z4 + 6z2^2
     radial4 = b4 + c4 + 4b2 * c2
-    axial6 = 2z6 + 30z4 * z2
-    radial6 = b6 + c6 + 9(b4 * c2 + b2 * c4)
     q2 = (2axial2 - radial2) / 2
     q4 = axial4 - 3axial2 * radial2 + 3radial4 / 8
-    q6 = axial6 - 15axial4 * radial2 / 2 + 45axial2 * radial4 / 8 - 5radial6 / 16
-    return q2, q4, q6
+    return inv(distance) + q2 / distance^3 + q4 / distance^5
+end
+
+# V between two planes near each other. `across(k)` and `along(k)` are the factors of the k-th Gaussian of the Coulomb expansion.
+@inline function _sliced_vee_near(across, along, expansion::CoulombGaussianExpansion, weight::Float64)
+    value_out = 0.0
+    @inbounds for k in eachindex(expansion.coefficients)
+        value_out += expansion.coefficients[k] * across(k) * along(k)
+    end
+    return value_out / weight^2
 end
 
 function _sliced_longitudinal_nuclear(longitudinal::_SlicedLongitudinal,
@@ -465,7 +441,7 @@ function _sliced_build_coulomb(longitudinal, transverse, expansion, mode, sites_
         natoms, one_body_tolerance / 4)
     nclass = size(transverse.coefficients, 2)
     radial_bounds = ntuple(order_index -> maximum(abs(_sliced_transverse_moment(
-        transverse, 2order_index, a, a)) for a in 1:nclass), 3)
+        transverse, 2order_index, a, a)) for a in 1:nclass), 4)
     z2, z4, z6 = abs.(longitudinal.ida_moments[1:3])
     axial2 = 2z2
     axial4 = 2z4 + 6z2^2
@@ -480,15 +456,13 @@ function _sliced_build_coulomb(longitudinal, transverse, expansion, mode, sites_
         vee_tail_distance += longitudinal.spacing
     end
     h1_q8_bound = 0.0
-    transverse_bounds = ntuple(order_index -> maximum(abs(_sliced_transverse_moment(
-        transverse, 2order_index, a, a)) for a in 1:nclass), 4)
     for distance in 0:h1_band
         z = ntuple(order_index -> abs(_sliced_longitudinal_product_moment(
             longitudinal, distance, 2order_index)), 4)
         z0 = abs(_sliced_longitudinal_product_moment(longitudinal, distance, 0))
-        h1_q8_bound = max(h1_q8_bound, z[4] + 14z[3] * transverse_bounds[1] +
-            105z[2] * transverse_bounds[2] / 4 + 35z[1] * transverse_bounds[3] / 4 +
-            35z0 * transverse_bounds[4] / 128)
+        h1_q8_bound = max(h1_q8_bound, z[4] + 14z[3] * radial_bounds[1] +
+            105z[2] * radial_bounds[2] / 4 + 35z[1] * radial_bounds[3] / 4 +
+            35z0 * radial_bounds[4] / 128)
     end
     h1_tail_distance = 20.0
     cumulative_bound(distance) = 4h1_q8_bound *
@@ -505,60 +479,36 @@ function _sliced_build_coulomb(longitudinal, transverse, expansion, mode, sites_
         longitudinal_terms[k, distance + 1] = _sliced_longitudinal_pair_factor(
             longitudinal, distance * longitudinal.spacing, expansion.exponents[k])
     end
-    transverse_terms = mode == :periodic_template ?
-        zeros(Float64, length(expansion), nclass, nclass) : zeros(Float64, 0, 0, 0)
-    if mode == :periodic_template
-        for k in eachindex(expansion.exponents), a in 1:nclass, b in 1:nclass
-            transverse_terms[k, a, b] = _sliced_vee_transverse(
-                transverse, expansion.exponents[k], a, b)
-        end
-    end
-    dmax = cld(last(longitudinal.lattice_indices) - first(longitudinal.lattice_indices),
-        sites_per_atom) + 1
-    blocks = mode == :periodic_template ?
-        zeros(Float64, sites_per_atom, sites_per_atom, dmax + 1) : zeros(Float64, 0, 0, 0)
+    weight = longitudinal.integral_weight
     vee_transition_error = 0.0
     if mode == :periodic_template
-        weight2 = longitudinal.integral_weight^2
+        transverse_terms = [_sliced_vee_transverse(transverse, exponent, a, b)
+            for exponent in expansion.exponents, a in 1:nclass, b in 1:nclass]
+        dmax = cld(last(longitudinal.lattice_indices) - first(longitudinal.lattice_indices), sites_per_atom) + 1
+        blocks = zeros(Float64, sites_per_atom, sites_per_atom, dmax + 1)
         for cell_distance in 0:dmax, a in 1:sites_per_atom, b in 1:sites_per_atom
             site_distance = abs(cell_distance * sites_per_atom + b - a)
             physical_distance = site_distance * longitudinal.spacing
-            if site_distance <= near_count
-                value_out = 0.0
-                @inbounds for k in eachindex(expansion.coefficients)
-                    value_out += expansion.coefficients[k] * transverse_terms[k, a, b] *
-                        longitudinal_terms[k, site_distance + 1]
-                end
-                blocks[a, b, cell_distance + 1] = value_out / weight2
-                if physical_distance >= vee_tail_distance - longitudinal.spacing && physical_distance > 0
-                    q2, q4, _ = _sliced_vee_multipoles(longitudinal, transverse, a, b)
-                    tail = inv(physical_distance) + q2 / physical_distance^3 + q4 / physical_distance^5
-                    vee_transition_error = max(vee_transition_error, abs(value_out / weight2 - tail))
-                end
-            else
-                q2, q4, _ = _sliced_vee_multipoles(longitudinal, transverse, a, b)
-                blocks[a, b, cell_distance + 1] = inv(physical_distance) +
-                    q2 / physical_distance^3 + q4 / physical_distance^5
+            tail() = _sliced_vee_tail(longitudinal, transverse, a, b, physical_distance)
+            if site_distance > near_count
+                blocks[a, b, cell_distance + 1] = tail()
+                continue
+            end
+            value_out = _sliced_vee_near(k -> transverse_terms[k, a, b], k -> longitudinal_terms[k, site_distance + 1], expansion, weight)
+            blocks[a, b, cell_distance + 1] = value_out
+            if physical_distance >= vee_tail_distance - longitudinal.spacing && physical_distance > 0
+                vee_transition_error = max(vee_transition_error, abs(value_out - tail()))
             end
         end
     else
-        transition_site_distance = ceil(Int, vee_tail_distance / longitudinal.spacing)
-        transition_distance = transition_site_distance * longitudinal.spacing
+        blocks = zeros(Float64, 0, 0, 0)
+        transition_distance = ceil(Int, vee_tail_distance / longitudinal.spacing) * longitudinal.spacing
         classes = unique((1, cld(nclass, 2), nclass))
-        weight2 = longitudinal.integral_weight^2
         for a in classes, b in classes
-            exact_value = 0.0
-            @inbounds for k in eachindex(expansion.coefficients)
-                exact_value += expansion.coefficients[k] *
-                    _sliced_vee_transverse(transverse, expansion.exponents[k], a, b) *
-                    _sliced_longitudinal_pair_factor(longitudinal, transition_distance,
-                        expansion.exponents[k])
-            end
-            q2, q4, _ = _sliced_vee_multipoles(longitudinal, transverse, a, b)
-            tail_value = inv(transition_distance) + q2 / transition_distance^3 +
-                q4 / transition_distance^5
+            exact_value = _sliced_vee_near(k -> _sliced_vee_transverse(transverse, expansion.exponents[k], a, b),
+                k -> _sliced_longitudinal_pair_factor(longitudinal, transition_distance, expansion.exponents[k]), expansion, weight)
             vee_transition_error = max(vee_transition_error,
-                abs(exact_value / weight2 - tail_value))
+                abs(exact_value - _sliced_vee_tail(longitudinal, transverse, a, b, transition_distance)))
         end
     end
     h1_transition_error = 0.0
@@ -584,7 +534,7 @@ function _sliced_build_coulomb(longitudinal, transverse, expansion, mode, sites_
         throw(ArgumentError("sliced Vee transition exceeds requested tolerance"))
     h1_offband + h1_tail_bound + h1_transition_error <= one_body_tolerance ||
         throw(ArgumentError("sliced H1 transition exceeds requested tolerance"))
-    return _SlicedCoulomb(expansion, longitudinal_terms, transverse_terms, blocks,
+    return _SlicedCoulomb(expansion, longitudinal_terms, blocks,
         h1_band, h1_offband, vee_tail_distance, vee_tail_bound, vee_transition_error,
         h1_tail_distance, h1_tail_bound, h1_transition_error)
 end
@@ -822,9 +772,7 @@ The largest distance |i − j| at which `sliced_h1(chain)[i, j]` is not zero.
 @inline sliced_h1_bandwidth(chain::SlicedHydrogenChain)::Int =
     min(chain.coulomb.h1_band, length(chain) - 1)
 
-Base.size(view::Union{_SlicedH1View,_SlicedVeeView}) = (length(view.chain), length(view.chain))
-Base.eltype(::Type{<:_SlicedH1View}) = Float64
-Base.eltype(::Type{<:_SlicedVeeView}) = Float64
+Base.size(view::_SlicedView) = (length(view.chain), length(view.chain))
 
 function Base.getindex(view::_SlicedH1View, i::Int, j::Int)
     checkbounds(view, i, j)
@@ -848,17 +796,17 @@ function Base.getindex(view::_SlicedVeeView, i::Int, j::Int)
     end
     site_distance = abs(longitudinal.lattice_indices[i] - longitudinal.lattice_indices[j])
     physical_distance = site_distance * longitudinal.spacing
-    if physical_distance > coulomb.vee_tail_distance
-        q2, q4, _ = _sliced_vee_multipoles(longitudinal, chain.transverse, ai, aj)
-        return inv(physical_distance) + q2 / physical_distance^3 + q4 / physical_distance^5
-    end
-    value_out = 0.0
-    @inbounds for k in eachindex(coulomb.expansion.coefficients)
-        value_out += coulomb.expansion.coefficients[k] *
-            _sliced_vee_transverse(chain.transverse, coulomb.expansion.exponents[k], ai, aj) *
-            coulomb.longitudinal_terms[k, site_distance + 1]
-    end
-    return value_out / longitudinal.integral_weight^2
+    physical_distance > coulomb.vee_tail_distance &&
+        return _sliced_vee_tail(longitudinal, chain.transverse, ai, aj, physical_distance)
+    return _sliced_vee_near(k -> _sliced_vee_transverse(chain.transverse, coulomb.expansion.exponents[k], ai, aj),
+        k -> coulomb.longitudinal_terms[k, site_distance + 1], coulomb.expansion, longitudinal.integral_weight)
+end
+
+# The columns that row i can have numbers in.
+_sliced_columns(view::_SlicedVeeView, i::Int) = 1:size(view, 2)
+function _sliced_columns(view::_SlicedH1View, i::Int)
+    band = view.chain.coulomb.h1_band
+    return max(1, i - band):min(size(view, 2), i + band)
 end
 
 """
@@ -867,52 +815,26 @@ end
 Writes row i of `sliced_h1(chain)` or `sliced_vee(chain)` into the vector `destination` and returns it. The call takes no memory. V is
 [already divided by the integrals](@ref "Is V divided by the integrals?") along the chain, see [`sliced_vee`](@ref).
 """
-function sliced_row!(destination::AbstractVector, view::_SlicedH1View, row::Integer)
+function sliced_row!(destination::AbstractVector, view::_SlicedView, row::Integer)
+    Base.require_one_based_indexing(destination)
     length(destination) == size(view, 2) ||
         throw(DimensionMismatch("sliced row destination has wrong length"))
     row_index = Int(row)
     checkbounds(view, row_index, 1)
-    fill!(destination, zero(eltype(destination)))
-    band = view.chain.coulomb.h1_band
-    @inbounds for column in max(1, row_index - band):min(length(destination), row_index + band)
+    view isa _SlicedH1View && fill!(destination, zero(eltype(destination)))
+    @inbounds for column in _sliced_columns(view, row_index)
         destination[column] = view[row_index, column]
     end
     return destination
 end
 
-function sliced_row!(destination::AbstractVector, view::_SlicedVeeView, row::Integer)
-    length(destination) == size(view, 2) ||
-        throw(DimensionMismatch("sliced row destination has wrong length"))
-    row_index = Int(row)
-    checkbounds(view, row_index, 1)
-    @inbounds for column in eachindex(destination)
-        destination[column] = view[row_index, column]
-    end
-    return destination
-end
-
-function LinearAlgebra.mul!(destination::AbstractVector, view::_SlicedH1View,
-    source::AbstractVector)
+function LinearAlgebra.mul!(destination::AbstractVector, view::_SlicedView, source::AbstractVector)
+    Base.require_one_based_indexing(destination, source)
     length(source) == size(view, 2) && length(destination) == size(view, 1) ||
-        throw(DimensionMismatch("sliced H1 action dimensions do not match"))
-    band = view.chain.coulomb.h1_band
+        throw(DimensionMismatch("the vectors do not fit the matrix of the sliced chain"))
     @inbounds for row in eachindex(destination)
         value_out = zero(eltype(destination))
-        for column in max(1, row - band):min(length(source), row + band)
-            value_out += view[row, column] * source[column]
-        end
-        destination[row] = value_out
-    end
-    return destination
-end
-
-function LinearAlgebra.mul!(destination::AbstractVector, view::_SlicedVeeView,
-    source::AbstractVector)
-    length(source) == size(view, 2) && length(destination) == size(view, 1) ||
-        throw(DimensionMismatch("sliced Vee action dimensions do not match"))
-    @inbounds for row in eachindex(destination)
-        value_out = zero(eltype(destination))
-        for column in eachindex(source)
+        for column in _sliced_columns(view, row)
             value_out += view[row, column] * source[column]
         end
         destination[row] = value_out

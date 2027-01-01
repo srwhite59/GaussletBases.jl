@@ -26,18 +26,6 @@ function _gaussian_derivative(center_value::Float64, width::Float64, x::Real, or
     return ((-1.0 / width)^order) * _probabilists_hermite(order, z) * exp(-0.5 * z * z)
 end
 
-function _simpson_integral(f::Function, a::Float64, b::Float64; intervals::Int = 800)
-    a == b && return 0.0
-    n = iseven(intervals) ? intervals : intervals + 1
-    h = (b - a) / n
-    total = f(a) + f(b)
-    for i in 1:(n - 1)
-        x = a + i * h
-        total += (isodd(i) ? 4.0 : 2.0) * f(x)
-    end
-    return total * h / 3.0
-end
-
 """
     Gaussian(; center=0.0, width)
 
@@ -56,9 +44,7 @@ end
 
 value(g::Gaussian, x::Real) = exp(-0.5 * ((Float64(x) - g.center_value) / g.width)^2)
 center(g::Gaussian) = g.center_value
-reference_center(g::Gaussian) = g.center_value
 integral_weight(g::Gaussian) = g.width * _SQRT_TWO_PI
-stencil(g::Gaussian) = FunctionStencil([1.0], AbstractPrimitiveFunction1D[g])
 
 function derivative(g::Gaussian, x::Real; order::Int = 1)
     derivative_order = _check_nonnegative_order(order)
@@ -88,8 +74,6 @@ function value(g::HalfLineGaussian, x::Real)
 end
 
 center(g::HalfLineGaussian) = g.center_value
-reference_center(g::HalfLineGaussian) = g.center_value
-stencil(g::HalfLineGaussian) = FunctionStencil([1.0], AbstractPrimitiveFunction1D[g])
 
 function integral_weight(g::HalfLineGaussian)
     scale = (0.0 - g.center_value) / (sqrt(2.0) * g.width)
@@ -141,9 +125,7 @@ function value(g::XGaussian, x::Real)
 end
 
 center(g::XGaussian) = g.alpha
-reference_center(g::XGaussian) = g.alpha
 integral_weight(g::XGaussian) = g.alpha^2
-stencil(g::XGaussian) = FunctionStencil([1.0], AbstractPrimitiveFunction1D[g])
 
 function derivative(g::XGaussian, x::Real; order::Int = 1)
     derivative_order = _check_nonnegative_order(order)
@@ -170,7 +152,9 @@ end
 
 center(f::Distorted) = xofu(f.mapping, center(f.primitive))
 reference_center(f::Distorted) = reference_center(f.primitive)
-stencil(f::Distorted) = FunctionStencil([1.0], AbstractPrimitiveFunction1D[f])
+
+# Not for every primitive: a function of a user without `derivative` would call itself without end.
+stencil(f::Union{Gaussian,HalfLineGaussian,XGaussian,Distorted}) = FunctionStencil([1.0], AbstractPrimitiveFunction1D[f])
 
 function derivative(f::Distorted, x::Real; order::Int = 1)
     derivative_order = _check_nonnegative_order(order)
@@ -186,24 +170,22 @@ function derivative(f::Distorted, x::Real; order::Int = 1)
            0.5 * value(f.primitive, uval) * du2 / sqrt(du)
 end
 
-function _reference_bounds(f::Gaussian)
-    span = 12.0 * f.width
-    return f.center_value - span, f.center_value + span
-end
-
-function _reference_bounds(f::HalfLineGaussian)
-    span = 12.0 * f.width
-    return max(0.0, f.center_value - span), f.center_value + span
-end
-
-function _reference_bounds(f::XGaussian)
-    span = 12.0 * f.alpha
-    return 0.0, span
-end
-
+# Where a function differs from zero, before it is stretched.
+_reference_bounds(f::Gaussian) = f.center_value - 12.0 * f.width, f.center_value + 12.0 * f.width
+_reference_bounds(f::HalfLineGaussian) = max(0.0, f.center_value - 12.0 * f.width), max(0.0, f.center_value + 12.0 * f.width)
+_reference_bounds(f::XGaussian) = 0.0, 12.0 * f.alpha
 _reference_bounds(f::Distorted) = _reference_bounds(f.primitive)
 
 function integral_weight(f::Distorted)
-    # ∫ f(u(x)) √u′ dx = ∫ f(u) / √u′ du. Even steps in u follow the function also where the map stretches much.
-    return _simpson_integral(u -> value(f.primitive, u) / sqrt(dudx(f.mapping, xofu(f.mapping, u))), _reference_bounds(f.primitive)...)
+    # ∫ f(u(x)) √u′ dx = ∫ f(u) / √u′ du. Even steps in u follow the function also where the map stretches much. Simpson's rule.
+    map, (first_u, last_u) = f.mapping, _reference_bounds(f.primitive)
+    step = (last_u - first_u) / 800
+    x = before = xofu(map, first_u)
+    total = 0.0
+    for i in 0:800
+        u = i == 800 ? last_u : first_u + i * step
+        x, before = _xofu_near(map, u, 2x - before), x
+        total += (i in (0, 800) ? 1 : isodd(i) ? 4 : 2) * value(f.primitive, u) / sqrt(dudx(map, x))
+    end
+    return total * step / 3
 end

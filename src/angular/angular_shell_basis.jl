@@ -105,100 +105,25 @@ function evaluate_angular_basis(shell::ShellLocalInjectedAngularBasis, direction
 end
 evaluate_angular_basis(profile::ShellLocalAngularProfile, directions::AbstractMatrix{<:Real}) =
     evaluate_angular_basis(profile.basis, directions)
+
 const _SHELL_LOCAL_ANGULAR_CACHE_LOCK = ReentrantLock()
-const _SHELL_LOCAL_ANGULAR_PROFILE_CACHE =
-    Ref{Union{Nothing,Dict{ShellLocalAngularProfileKey,ShellLocalAngularProfile}}}(nothing)
-const _SHELL_LOCAL_ANGULAR_PROFILE_OVERLAP_CACHE =
-    Ref{Union{Nothing,Dict{Tuple{String,String},ShellLocalAngularProfileOverlap}}}(nothing)
+const _SHELL_LOCAL_ANGULAR_PROFILE_CACHE = Dict{ShellLocalAngularProfileKey,ShellLocalAngularProfile}()
+const _SHELL_LOCAL_ANGULAR_PROFILE_OVERLAP_CACHE = Dict{Tuple{String,String},ShellLocalAngularProfileOverlap}()
 
-function Base.show(io::IO, shell::ShellLocalInjectedAngularBasis)
-    print(
-        io,
-        "ShellLocalInjectedAngularBasis(order=",
-        shell.point_set.order,
-        ", l_inject=",
-        shell.l_inject,
-        ", injected_count=",
-        shell.injected_count,
-        ", whitened_complement_count=",
-        shell.whitened_complement_count,
-        ", final_count=",
-        shell.final_count,
-        ")",
-    )
-end
+# The entry of a table, calculated with `build` at the first call. An aligned basis asks for the usual one while it holds the lock.
+_cached_shell_local_angular!(build, cache, key) = lock(() -> get!(build, cache, key), _SHELL_LOCAL_ANGULAR_CACHE_LOCK)
 
-function Base.show(io::IO, profile::ShellLocalAngularProfile)
-    print(
-        io,
-        "ShellLocalAngularProfile(order=",
-        profile.key.order,
-        ", l_inject=",
-        profile.key.l_inject,
-        ", dim=",
-        profile.basis.final_count,
-        ", profile_id=",
-        repr(profile.profile_id),
-        ")",
-    )
-end
+Base.show(io::IO, shell::ShellLocalInjectedAngularBasis) = print(io, "ShellLocalInjectedAngularBasis(order=", shell.point_set.order, ", l_inject=",
+    shell.l_inject, ", injected_count=", shell.injected_count, ", whitened_complement_count=", shell.whitened_complement_count,
+    ", final_count=", shell.final_count, ")")
+Base.show(io::IO, profile::ShellLocalAngularProfile) = print(io, "ShellLocalAngularProfile(order=", profile.key.order, ", l_inject=",
+    profile.key.l_inject, ", dim=", profile.basis.final_count, ", profile_id=", repr(profile.profile_id), ")")
+Base.show(io::IO, overlap::ShellLocalAngularProfileOverlap) = print(io, "ShellLocalAngularProfileOverlap(source=", repr(overlap.source_profile_id),
+    ", target=", repr(overlap.target_profile_id), ", size=", size(overlap.overlap), ", shell_independent=", overlap.shell_independent, ")")
 
-function Base.show(io::IO, overlap::ShellLocalAngularProfileOverlap)
-    print(
-        io,
-        "ShellLocalAngularProfileOverlap(source=",
-        repr(overlap.source_profile_id),
-        ", target=",
-        repr(overlap.target_profile_id),
-        ", size=",
-        size(overlap.overlap),
-        ", shell_independent=",
-        overlap.shell_independent,
-        ")",
-    )
-end
-
-function _angular_digest_float_vector(values::AbstractVector{<:Real})
-    text = join((bitstring(Float64(value)) for value in values), "\n")
-    return bytes2hex(SHA.sha1(text))
-end
-
-function _angular_digest_float_matrix(values::AbstractMatrix{<:Real})
-    text =
-        join((bitstring(Float64(value)) for value in vec(Matrix{Float64}(values))), "\n")
-    return bytes2hex(SHA.sha1(text))
-end
-
-function _angular_digest_strings(values::AbstractVector{<:AbstractString})
-    return bytes2hex(SHA.sha1(join(values, "\n")))
-end
-
-function _shell_local_angular_profile_cache()
-    cache = _SHELL_LOCAL_ANGULAR_PROFILE_CACHE[]
-    if cache === nothing
-        cache = Dict{ShellLocalAngularProfileKey,ShellLocalAngularProfile}()
-        _SHELL_LOCAL_ANGULAR_PROFILE_CACHE[] = cache
-    end
-    return cache
-end
-
-function _shell_local_angular_profile_overlap_cache()
-    cache = _SHELL_LOCAL_ANGULAR_PROFILE_OVERLAP_CACHE[]
-    if cache === nothing
-        cache = Dict{Tuple{String,String},ShellLocalAngularProfileOverlap}()
-        _SHELL_LOCAL_ANGULAR_PROFILE_OVERLAP_CACHE[] = cache
-    end
-    return cache
-end
-
-function _cached_shell_local_angular!(build, cache, key)
-    # A coiflet cache miss can build its ordinary parent under the same lock.
-    return lock(_SHELL_LOCAL_ANGULAR_CACHE_LOCK) do
-        get!(build, cache(), key)
-    end
-end
-
-_angular_small_argument_cutoff() = 1.0e-8
+_angular_digest_strings(values) = bytes2hex(SHA.sha1(join(values, "\n")))
+_angular_digest_floats(values::AbstractArray{<:Real}) = _angular_digest_strings(bitstring(Float64(value)) for value in values)
+const _angular_digest_float_matrix = _angular_digest_floats      # a program uses this older name
 
 # Normalize during recurrence; separate factorials and raw polynomials lose range at high m.
 # The normalized function at x = cos θ. Near the z axis x is 1 up to rounding and says little about θ. So the caller gives sin θ too, and for
@@ -272,14 +197,12 @@ function _scaled_spherical_besseli(l::Int, k::Float64)
     return sqrt(pi / (2 * k)) * SpecialFunctions.besselix(l + 0.5, k)
 end
 
-function _prototype_overlap(coordinates::AbstractMatrix{<:Real}, kappa::AbstractVector{<:Real}, i::Int, j::Int)
-    ki = Float64(kappa[i])
-    kj = Float64(kappa[j])
-    c = clamp(dot(view(coordinates, i, :), view(coordinates, j, :)), -1.0, 1.0)
+function _prototype_overlap(direction_i, ki::Float64, direction_j, kj::Float64)
+    c = clamp(dot(direction_i, direction_j), -1.0, 1.0)
     radius_squared = (ki - kj)^2 + 2.0 * ki * kj * (1.0 + c)
     radius = sqrt(max(radius_squared, 0.0))
 
-    if radius < _angular_small_argument_cutoff()
+    if radius < 1.0e-8
         sinhc_series = 1.0 + radius_squared / 6.0 + (radius_squared^2) / 120.0
         return 4 * pi * exp(-(ki + kj)) * sinhc_series
     end
@@ -333,26 +256,13 @@ function _kappa_from_nearest_neighbor(coordinates::AbstractMatrix{<:Real}; beta:
     return kappa, theta_nn
 end
 
-function _prototype_overlap_matrix(coordinates::AbstractMatrix{<:Real}, kappa::AbstractVector{<:Real})
-    npoints = length(kappa)
-    overlap = Matrix{Float64}(undef, npoints, npoints)
-    for j in 1:npoints, i in 1:j
-        value = _prototype_overlap(coordinates, kappa, i, j)
-        overlap[i, j] = value
-        overlap[j, i] = value
+# A symmetric matrix from its elements (i, j) with i ≤ j
+function _symmetric_from_elements(element, n::Int)
+    matrix = Matrix{Float64}(undef, n, n)
+    for j in 1:n, i in 1:j
+        matrix[i, j] = matrix[j, i] = element(i, j)
     end
-    return overlap
-end
-
-function _prototype_kinetic_matrix(coordinates::AbstractMatrix{<:Real}, kappa::AbstractVector{<:Real})
-    npoints = length(kappa)
-    kinetic = Matrix{Float64}(undef, npoints, npoints)
-    for j in 1:npoints, i in 1:j
-        value = _prototype_kinetic(coordinates, kappa, i, j)
-        kinetic[i, j] = value
-        kinetic[j, i] = value
-    end
-    return kinetic
+    return matrix
 end
 
 function _symmetric_inverse_square_root(overlap::AbstractMatrix{<:Real}; tau::Real = 1.0e-12)
@@ -363,303 +273,134 @@ function _symmetric_inverse_square_root(overlap::AbstractMatrix{<:Real}; tau::Re
     return vectors * Diagonal(1.0 ./ sqrt.(values)) * transpose(vectors)
 end
 
-function _choose_l_inject(npoints::Int)
-    ny = 0
-    l_keep = 0
-    for l in 0:200
-        ny_new = ny + (2 * l + 1)
-        if 2 * ny_new <= npoints
-            ny = ny_new
-            l_keep = l
-        else
-            break
-        end
-    end
-    return l_keep
+# The largest l for which all harmonics up to l are at most half as many as the points
+_choose_l_inject(npoints::Int) = max(0, isqrt(npoints ÷ 2) - 1)
+
+# Overlaps of the harmonics with the functions exp(κ_j (cos θ_j − 1)) around the points
+function _ylm_prototype_overlap(coordinates::AbstractMatrix{<:Real}, kappa::AbstractVector{<:Real}, channels::YlmChannelSet)
+    overlap = [4 * pi * _scaled_spherical_besseli(channel.l, Float64(kappa[j])) * _real_spherical_harmonic(channel, view(coordinates, j, :))
+        for channel in channels.channel_data, j in eachindex(kappa)]
+    all(isfinite, overlap) || throw(ArgumentError("nonfinite spherical-harmonic prototype coupling"))
+    return overlap
 end
 
-function _ylm_prototype_coupling(
-    coordinates::AbstractMatrix{<:Real},
-    kappa::AbstractVector{<:Real},
-    orthonormalizer::AbstractMatrix{<:Real},
-    channels::YlmChannelSet,
-)
-    npoints = length(kappa)
-    nchannels = length(channels)
-    ylm_to_prototype = zeros(Float64, nchannels, npoints)
-
-    for row in eachindex(channels.channel_data), j in 1:npoints
-        channel = channels[row]
-        ylm_to_prototype[row, j] =
-            4 * pi * _scaled_spherical_besseli(channel.l, Float64(kappa[j])) *
-            _real_spherical_harmonic(channel, view(coordinates, j, :))
-    end
-
-    all(isfinite, ylm_to_prototype) ||
-        throw(ArgumentError("nonfinite spherical-harmonic prototype coupling"))
-    return ylm_to_prototype, ylm_to_prototype * orthonormalizer
-end
-
+# A transformation from the harmonics and the orthonormal functions around the points to an orthonormal set that begins with the harmonics, and
+# its second part, the combinations of the functions around the points. `coupling` has the overlaps of the two kinds.
 function _grand_from_injected_coupling(coupling::AbstractMatrix{<:Real}; tau::Real = 1.0e-12, whiten::Symbol = :svd)
     nchannels, npoints = size(coupling)
-
     if whiten == :chol
-        complement_overlap = Symmetric(Matrix(I, npoints, npoints) .- transpose(coupling) * coupling)
-        eigen_data = eigen(complement_overlap)
-        cutoff = Float64(tau) * max(1.0, maximum(eigen_data.values))
-        keep = findall(i -> eigen_data.values[i] > cutoff, eachindex(eigen_data.values))
-        complement_transform = eigen_data.vectors[:, keep] * Diagonal(1.0 ./ sqrt.(eigen_data.values[keep]))
+        values, vectors = eigen(Symmetric(Matrix(I, npoints, npoints) .- transpose(coupling) * coupling))
     elseif whiten == :svd
         factor = svd(coupling; full = true)
-        delta = ones(Float64, npoints)
-        for i in eachindex(factor.S)
-            delta[i] = max(1 - factor.S[i]^2, 0.0)
-        end
-        cutoff = Float64(tau) * max(1.0, maximum(delta))
-        keep = findall(i -> delta[i] > cutoff, 1:npoints)
-        complement_transform = factor.V[:, keep] * Diagonal(1.0 ./ sqrt.(delta[keep]))
+        values, vectors = ones(npoints), factor.V
+        values[eachindex(factor.S)] = max.(1 .- factor.S .^ 2, 0.0)
     else
         throw(ArgumentError("unsupported whitening mode $(repr(whiten)); expected :svd or :chol"))
     end
-
-    complement_count = size(complement_transform, 2)
+    keep = findall(>(Float64(tau) * max(1.0, maximum(values))), values)
+    complement_transform = vectors[:, keep] * Diagonal(1.0 ./ sqrt.(values[keep]))
     grand_transform = [
         Matrix(I, nchannels, nchannels)   -coupling * complement_transform;
         zeros(Float64, npoints, nchannels) complement_transform;
     ]
-    return grand_transform, complement_transform, complement_count
+    return grand_transform, complement_transform
 end
 
-function _orthogonal_complement(keep::AbstractMatrix{<:Real}, ambient::AbstractMatrix{<:Real})
-    size(keep, 1) == size(ambient, 1) ||
-        throw(ArgumentError("orthogonal complement requires matching row counts"))
-
-    nrows = size(ambient, 1)
-    nkeep = size(keep, 2)
-    if nkeep == 0
-        factor = qr(Matrix{Float64}(ambient))
-        return Matrix(factor.Q)[:, 1:size(ambient, 2)]
-    end
-
-    keep_augmented = Matrix(I, nrows, nrows)
-    keep_augmented[:, 1:nkeep] = keep
-    keep_span = Matrix(qr(keep_augmented).Q)[:, 1:nkeep]
-    ambient_residual = ambient - keep_span * (transpose(keep_span) * ambient)
-    nret = size(ambient, 2) - nkeep
-    factor = svd(ambient_residual)
-    return factor.U[:, 1:nret]
-end
-
-function _put_in_orbitals(seed::AbstractMatrix{<:Real}, exact_orbitals::AbstractMatrix{<:Real})
-    other_orbitals = _orthogonal_complement(exact_orbitals, seed)
-    scaffold = hcat(exact_orbitals, other_orbitals)
+# Orthonormal functions as close as possible to those of `seed`, in a space whose first `nexact` directions are the harmonics and belong to it
+function _put_in_harmonics(seed::Matrix{Float64}, nexact::Int)
+    rest = copy(seed)
+    rest[1:nexact, :] .= 0.0
+    others = svd(rest).U[:, 1:size(seed, 2)-nexact]
+    scaffold = hcat(Matrix{Float64}(I, size(seed, 1), nexact), others)
     projected = scaffold * (transpose(scaffold) * seed)
-    norm_square = Symmetric(transpose(projected) * projected)
-    return projected * inv(sqrt(norm_square))
+    return projected * inv(sqrt(Symmetric(transpose(projected) * projected)))
 end
 
+# The place of the largest element, the first one if several agree to rounding
 function _dominant_column_index(values::AbstractVector{<:Real})
-    best_index = 1
-    best_value = abs(Float64(values[1]))
+    best = 1
     for i in 2:length(values)
-        trial = abs(Float64(values[i]))
-        if trial > best_value + 1.0e-15
-            best_index = i
-            best_value = trial
-        elseif abs(trial - best_value) <= 1.0e-15 && i < best_index
-            best_index = i
-        end
+        abs(values[i]) > abs(values[best]) + 1.0e-15 && (best = i)
     end
-    return best_index
+    return best
 end
 
-function _canonicalize_grand_orbitals(
-    grand_coefficients::AbstractMatrix{<:Real},
-    injected_count::Int,
-)
+# Fixes the sign of each function: element (i, i) is positive for the first `injected_count`, and the largest element for the others.
+function _canonicalize_grand_orbitals(grand_coefficients::AbstractMatrix{<:Real}, injected_count::Int)
     grand = Matrix{Float64}(grand_coefficients)
-    nambient, norbitals = size(grand)
-    injected_count <= norbitals ||
-        throw(ArgumentError("canonical grand orbital split requires injected_count <= norbitals"))
-
-    exact = copy(grand[:, 1:injected_count])
-    exact_signs = ones(Float64, injected_count)
-    for i in 1:injected_count
-        exact[i, i] < 0.0 && (exact[:, i] .*= -1.0; exact_signs[i] = -1.0)
-    end
-
-    mixed_count = norbitals - injected_count
-    mixed = zeros(Float64, nambient, mixed_count)
-    dominant_indices = Int[]
-    dominant_values = Float64[]
-    mixed_signs = Float64[]
-
-    if mixed_count > 0
-        # Preserve the seed-order mixed complement produced by `_put_in_orbitals`
-        # so downstream density-density benchmarks keep the historical working
-        # basis. The explicit gauge layer here only fixes per-vector signs.
-        mixed .= grand[:, injected_count+1:end]
-        dominant_indices = Vector{Int}(undef, mixed_count)
-        dominant_values = Vector{Float64}(undef, mixed_count)
-        mixed_signs = ones(Float64, mixed_count)
-        for j in 1:mixed_count
-            dominant_index = _dominant_column_index(view(mixed, :, j))
-            dominant_value = mixed[dominant_index, j]
-            if dominant_value < 0.0
-                mixed[:, j] .*= -1.0
-                dominant_value = -dominant_value
-                mixed_signs[j] = -1.0
-            end
-            dominant_indices[j] = dominant_index
-            dominant_values[j] = dominant_value
-        end
-    end
-
-    canonical = hcat(exact, mixed)
-    metadata = (
+    pivots = [i <= injected_count ? i : _dominant_column_index(view(grand, :, i)) for i in axes(grand, 2)]
+    signs = [grand[pivot, i] < 0.0 ? -1.0 : 1.0 for (i, pivot) in enumerate(pivots)]
+    grand .*= transpose(signs)
+    mixed = injected_count+1:size(grand, 2)
+    return grand, (
         gauge_version = _SHELL_LOCAL_ANGULAR_PROFILE_GAUGE_VERSION,
         mixed_orientation_strategy = :seed_order,
-        exact_signs = exact_signs,
-        mixed_dominant_grand_indices = dominant_indices,
-        mixed_dominant_grand_values = dominant_values,
-        mixed_signs = mixed_signs,
+        exact_signs = signs[1:injected_count],
+        mixed_dominant_grand_indices = pivots[mixed],
+        mixed_dominant_grand_values = [grand[pivots[i], i] for i in mixed],
+        mixed_signs = signs[mixed],
     )
-    return canonical, metadata
 end
 
-function _kinetic_eigenvalue(channel::YlmChannel)
-    return 0.5 * channel.l * (channel.l + 1)
+_kinetic_eigenvalue(channel::YlmChannel) = 0.5 * channel.l * (channel.l + 1)
+
+# The matrices of 1 and of L²/2 between the harmonics and the functions around the points
+_shell_local_raw_overlap(ylm_to_prototype::AbstractMatrix{<:Real}, prototype_overlap::AbstractMatrix{<:Real}) =
+    [Matrix(I, size(ylm_to_prototype, 1), size(ylm_to_prototype, 1)) ylm_to_prototype; transpose(ylm_to_prototype) prototype_overlap]
+
+function _shell_local_raw_kinetic(channels::YlmChannelSet, ylm_to_prototype::AbstractMatrix{<:Real}, prototype_kinetic::AbstractMatrix{<:Real})
+    eigenvalues = Diagonal(_kinetic_eigenvalue.(channels.channel_data))
+    mixed = eigenvalues * ylm_to_prototype
+    return [Matrix(eigenvalues) mixed; transpose(mixed) prototype_kinetic]
 end
 
-function _shell_local_raw_overlap(
-    ylm_to_prototype::AbstractMatrix{<:Real},
-    prototype_overlap::AbstractMatrix{<:Real},
-)
-    ny = size(ylm_to_prototype, 1)
-    npoints = size(prototype_overlap, 1)
-    overlap = zeros(Float64, ny + npoints, ny + npoints)
-    overlap[1:ny, 1:ny] .= Matrix(I, ny, ny)
-    overlap[1:ny, ny+1:end] .= ylm_to_prototype
-    overlap[ny+1:end, 1:ny] .= transpose(ylm_to_prototype)
-    overlap[ny+1:end, ny+1:end] .= prototype_overlap
-    return overlap
-end
+_shell_local_point_set_checksum(point_set::SpherePointSet) = _angular_digest_floats(point_set.coordinates)
 
-function _shell_local_raw_kinetic(
-    channels::YlmChannelSet,
-    ylm_to_prototype::AbstractMatrix{<:Real},
-    prototype_kinetic::AbstractMatrix{<:Real},
-)
-    ny = length(channels)
-    npoints = size(prototype_kinetic, 1)
-    kinetic = zeros(Float64, ny + npoints, ny + npoints)
-    for i in 1:ny
-        eigenvalue = _kinetic_eigenvalue(channels[i])
-        kinetic[i, i] = eigenvalue
-        kinetic[i, ny+1:end] .= eigenvalue .* view(ylm_to_prototype, i, :)
-    end
-    kinetic[ny+1:end, 1:ny] .= transpose(kinetic[1:ny, ny+1:end])
-    kinetic[ny+1:end, ny+1:end] .= prototype_kinetic
-    return kinetic
-end
-
-function _shell_local_point_set_checksum(point_set::SpherePointSet)
-    return _angular_digest_float_matrix(point_set.coordinates)
-end
-
+# `gauge_version` says how the functions are turned among themselves. It is no keyword, so that the calls that pass their keywords on do not take it.
 function _shell_local_profile_key(
-    point_set::SpherePointSet;
-    beta::Real,
-    l_inject::Union{Int,Symbol},
-    tau::Real,
-    whiten::Symbol,
-)
-    resolved_l_inject =
-        l_inject === :auto ? _choose_l_inject(point_set.cardinality) : Int(l_inject)
-    resolved_l_inject >= 0 || throw(ArgumentError("l_inject must be >= 0"))
-    return ShellLocalAngularProfileKey(
-        point_set.provenance.source_tag,
-        _shell_local_point_set_checksum(point_set),
-        point_set.order,
-        Float64(beta),
-        resolved_l_inject,
-        Float64(tau),
-        whiten,
-        _SHELL_LOCAL_ANGULAR_PROFILE_GAUGE_VERSION,
-    )
-end
-
-function _exact_profile_labels(channels::YlmChannelSet)
-    return ["exact_l$(channel.l)_m$(channel.m)" for channel in channels.channel_data]
-end
-
-function _mixed_profile_labels(mixed_count::Int)
-    return ["mixed_$(i)" for i in 1:mixed_count]
-end
-
-function _build_shell_local_angular_profile_uncached(
-    point_set::SpherePointSet;
+    point_set::SpherePointSet,
+    gauge_version::Symbol = _SHELL_LOCAL_ANGULAR_PROFILE_GAUGE_VERSION;
     beta::Real = 2.0,
     l_inject::Union{Int,Symbol} = :auto,
     tau::Real = 1.0e-12,
     whiten::Symbol = :svd,
 )
-    key = _shell_local_profile_key(
-        point_set;
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    )
+    lmax = l_inject === :auto ? _choose_l_inject(point_set.cardinality) : Int(l_inject)
+    lmax >= 0 || throw(ArgumentError("l_inject must be >= 0"))
+    return ShellLocalAngularProfileKey(point_set.provenance.source_tag, _shell_local_point_set_checksum(point_set), point_set.order,
+        Float64(beta), lmax, Float64(tau), whiten, gauge_version)
+end
+
+_exact_profile_labels(channels::YlmChannelSet) = ["exact_l$(channel.l)_m$(channel.m)" for channel in channels.channel_data]
+_mixed_profile_labels(mixed_count::Int) = ["mixed_$i" for i in 1:mixed_count]
+
+function _build_shell_local_angular_profile(point_set::SpherePointSet, key::ShellLocalAngularProfileKey)
     prototype_count = point_set.cardinality
     shell_weights = fill(4 * pi / prototype_count, prototype_count)
     coordinates = point_set.coordinates
     kappa, theta_nn = _kappa_from_nearest_neighbor(coordinates; beta = key.beta)
-    prototype_overlap = _prototype_overlap_matrix(coordinates, kappa)
-    prototype_kinetic = _prototype_kinetic_matrix(coordinates, kappa)
+    prototype_overlap = _symmetric_from_elements(prototype_count) do i, j
+        _prototype_overlap(view(coordinates, i, :), kappa[i], view(coordinates, j, :), kappa[j])
+    end
+    prototype_kinetic = _symmetric_from_elements((i, j) -> _prototype_kinetic(coordinates, kappa, i, j), prototype_count)
     prototype_orthonormalizer =
         _symmetric_inverse_square_root(prototype_overlap; tau = key.tau)
 
     injected_channels = ylm_channels(key.l_inject)
     injected_count = length(injected_channels)
-    injected_count < prototype_count ||
-        throw(
-            ArgumentError(
-                "shell-local injection requires injected_count < prototype_count; got $(injected_count) and $(prototype_count)",
-            ),
-        )
+    injected_count < prototype_count || throw(ArgumentError(
+        "shell-local injection requires injected_count < prototype_count; got $(injected_count) and $(prototype_count)"))
 
-    ylm_to_prototype, ylm_to_orthogonalized =
-        _ylm_prototype_coupling(
-            coordinates,
-            kappa,
-            prototype_orthonormalizer,
-            injected_channels,
-        )
+    ylm_to_prototype = _ylm_prototype_overlap(coordinates, kappa, injected_channels)
+    ylm_to_orthogonalized = ylm_to_prototype * prototype_orthonormalizer
     # If a combination of the harmonics vanishes at all points, the functions below would not be orthonormal.
     minimum(svdvals(ylm_to_orthogonalized)) > 1.0e-3 || throw(ArgumentError(
         "these $prototype_count points cannot tell the harmonics up to l = $(key.l_inject) apart. Take a smaller `l_inject` or other points"))
-    raw_to_grand, complement_transform, complement_count =
-        _grand_from_injected_coupling(ylm_to_orthogonalized; tau = key.tau, whiten = key.whiten)
-
-    exact_orbitals =
-        vcat(
-            Matrix(I, injected_count, injected_count),
-            zeros(Float64, complement_count, injected_count),
-        )
-    seed_complement =
-        Symmetric(
-            Matrix(I, prototype_count, prototype_count) .-
-            transpose(ylm_to_orthogonalized) * ylm_to_orthogonalized,
-        )
-    seed =
-        vcat(
-            ylm_to_orthogonalized,
-            transpose(complement_transform) * seed_complement,
-        )
-    grand_coefficients_raw = _put_in_orbitals(seed, exact_orbitals)
-    grand_coefficients, gauge_metadata =
-        _canonicalize_grand_orbitals(grand_coefficients_raw, injected_count)
+    raw_to_grand, complement_transform = _grand_from_injected_coupling(ylm_to_orthogonalized; tau = key.tau, whiten = key.whiten)
+    # The functions around the points in the orthonormal set
+    seed = [ylm_to_orthogonalized; transpose(complement_transform) *
+        Symmetric(Matrix(I, prototype_count, prototype_count) .- transpose(ylm_to_orthogonalized) * ylm_to_orthogonalized)]
+    grand_coefficients, gauge_metadata = _canonicalize_grand_orbitals(_put_in_harmonics(seed, injected_count), injected_count)
 
     raw_coefficients_ylm_phi = raw_to_grand * grand_coefficients
     ylm_coefficients = raw_coefficients_ylm_phi[1:injected_count, :]
@@ -667,12 +408,7 @@ function _build_shell_local_angular_profile_uncached(
     prototype_coefficients = prototype_orthonormalizer * phi_coefficients
 
     raw_overlap = _shell_local_raw_overlap(ylm_to_prototype, prototype_overlap)
-    raw_kinetic =
-        _shell_local_raw_kinetic(
-            injected_channels,
-            ylm_to_prototype,
-            prototype_kinetic,
-        )
+    raw_kinetic = _shell_local_raw_kinetic(injected_channels, ylm_to_prototype, prototype_kinetic)
     raw_coefficients = vcat(ylm_coefficients, prototype_coefficients)
 
     final_overlap = transpose(raw_coefficients) * raw_overlap * raw_coefficients
@@ -693,7 +429,7 @@ function _build_shell_local_angular_profile_uncached(
         injected_channels,
         prototype_count,
         injected_count,
-        complement_count,
+        size(complement_transform, 2),
         prototype_count,
         prototype_overlap,
         prototype_kinetic,
@@ -721,51 +457,20 @@ function _wrap_shell_local_angular_profile(
     mixed_count = basis.final_count - basis.injected_count
     mixed_labels = _mixed_profile_labels(mixed_count)
     labels = vcat(exact_labels, mixed_labels)
-    block_kinds = vcat(
-        fill(:exact, basis.injected_count),
-        fill(:mixed, mixed_count),
-    )
-
+    block_kinds = vcat(fill(:exact, basis.injected_count), fill(:mixed, mixed_count))
     diagnostics = (
         shell = shell_local_injected_angular_diagnostics(basis),
-        final_overlap_checksum = _angular_digest_float_matrix(basis.final_overlap),
-        final_kinetic_checksum = _angular_digest_float_matrix(basis.final_kinetic),
-        grand_coefficients_checksum = _angular_digest_float_matrix(basis.grand_coefficients),
+        final_overlap_checksum = _angular_digest_floats(basis.final_overlap),
+        final_kinetic_checksum = _angular_digest_floats(basis.final_kinetic),
+        grand_coefficients_checksum = _angular_digest_floats(basis.grand_coefficients),
         label_checksum = _angular_digest_strings(labels),
         exact_count = basis.injected_count,
         mixed_count = mixed_count,
     )
-    profile_id = bytes2hex(
-        SHA.sha1(
-            join(
-                (
-                    key.point_set_source_tag,
-                    key.point_set_checksum,
-                    string(key.order),
-                    bitstring(key.beta),
-                    string(key.l_inject),
-                    bitstring(key.tau),
-                    string(key.whiten),
-                    string(key.gauge_version),
-                    diagnostics.final_overlap_checksum,
-                    diagnostics.grand_coefficients_checksum,
-                ),
-                "\n",
-            ),
-        ),
-    )
-
-    return ShellLocalAngularProfile(
-        key,
-        basis,
-        labels,
-        block_kinds,
-        exact_labels,
-        mixed_labels,
-        gauge_metadata,
-        diagnostics,
-        profile_id,
-    )
+    profile_id = _angular_digest_strings((key.point_set_source_tag, key.point_set_checksum, string(key.order), bitstring(key.beta),
+        string(key.l_inject), bitstring(key.tau), string(key.whiten), string(key.gauge_version), diagnostics.final_overlap_checksum,
+        diagnostics.grand_coefficients_checksum))
+    return ShellLocalAngularProfile(key, basis, labels, block_kinds, exact_labels, mixed_labels, gauge_metadata, diagnostics, profile_id)
 end
 
 """
@@ -785,45 +490,11 @@ exactly, and the functions are made orthonormal while they change as little as p
 
 For the most accurate interaction take [`coiflet_angular_profile`](@ref).
 """
-function shell_local_angular_profile(
-    order::Int;
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-)
-    return shell_local_angular_profile(
-        sphere_point_set(order);
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    )
-end
+shell_local_angular_profile(order::Int; kwargs...) = shell_local_angular_profile(sphere_point_set(order); kwargs...)
 
-function shell_local_angular_profile(
-    point_set::SpherePointSet;
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-)
-    key = _shell_local_profile_key(
-        point_set;
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    )
-    return _cached_shell_local_angular!(_shell_local_angular_profile_cache, key) do
-        _build_shell_local_angular_profile_uncached(
-            point_set;
-            beta = beta,
-            l_inject = key.l_inject,
-            tau = tau,
-            whiten = whiten,
-        )
-    end
+function shell_local_angular_profile(point_set::SpherePointSet; kwargs...)
+    key = _shell_local_profile_key(point_set; kwargs...)
+    return _cached_shell_local_angular!(() -> _build_shell_local_angular_profile(point_set, key), _SHELL_LOCAL_ANGULAR_PROFILE_CACHE, key)
 end
 
 """
@@ -839,11 +510,11 @@ function adjacent_shell_local_angular_profile_overlap(
     target::ShellLocalAngularProfile,
 )
     cache_key = (source.profile_id, target.profile_id)
-    return _cached_shell_local_angular!(_shell_local_angular_profile_overlap_cache, cache_key) do
+    return _cached_shell_local_angular!(_SHELL_LOCAL_ANGULAR_PROFILE_OVERLAP_CACHE, cache_key) do
         overlap = _shell_local_overlap(source.basis, target.basis)
         singular_values = svdvals(overlap)
         diagnostics = (
-            overlap_checksum = _angular_digest_float_matrix(overlap),
+            overlap_checksum = _angular_digest_floats(overlap),
             inf_norm = opnorm(overlap, Inf),
             frobenius_norm = norm(overlap),
             min_singular_value = minimum(singular_values),
@@ -867,30 +538,8 @@ function adjacent_shell_local_angular_profile_overlap(
     end
 end
 
-function adjacent_shell_local_angular_profile_overlap(
-    source_order::Int,
-    target_order::Int;
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-)
-    source = shell_local_angular_profile(
-        source_order;
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    )
-    target = shell_local_angular_profile(
-        target_order;
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    )
-    return adjacent_shell_local_angular_profile_overlap(source, target)
-end
+adjacent_shell_local_angular_profile_overlap(source_order::Int, target_order::Int; kwargs...) = adjacent_shell_local_angular_profile_overlap(
+    shell_local_angular_profile(source_order; kwargs...), shell_local_angular_profile(target_order; kwargs...))
 
 """
     build_shell_local_injected_angular_basis(n; kwargs...)
@@ -898,37 +547,7 @@ end
 
 `shell_local_angular_profile(…).basis`. Use [`shell_local_angular_profile`](@ref): all calls take its result.
 """
-function build_shell_local_injected_angular_basis(
-    order::Int;
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-)
-    return build_shell_local_injected_angular_basis(
-        sphere_point_set(order);
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    )
-end
-
-function build_shell_local_injected_angular_basis(
-    point_set::SpherePointSet;
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-)
-    return shell_local_angular_profile(
-        point_set;
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    ).basis
-end
+build_shell_local_injected_angular_basis(points::Union{Int,SpherePointSet}; kwargs...) = shell_local_angular_profile(points; kwargs...).basis
 
 """
     shell_local_injected_angular_diagnostics(profile.basis)

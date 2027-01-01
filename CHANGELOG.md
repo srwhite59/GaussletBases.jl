@@ -26,6 +26,12 @@
 - The value `residual_keep_policy = :legacy_profile` of `ordinary_cartesian_qiu_white_operators` is gone. It did the same as
   `:near_null_only`, the default.
 - The field `transfer_path` in the diagnostics of `basis_projector` and `transfer_orbitals` is gone, because there is only one way to do it now.
+- Some records in results that describe how a calculation ran are gone, because nothing read them: `exact_channel_ranges` of atoms in angular gausslets,
+  `coulomb.transverse_terms` of the hydrogen chains, and 16 entries of `diagnostics` from `screened_hartree_correction`, such as `q0_min`.
+  The result of `ordinary_cartesian_qiu_white_operators` no longer has `nuclear_charges`, `residual_nucleus_indices`, `kinetic_one_body`, `nuclear_one_body_by_center`
+  and `nuclear_term_storage`, and its `orbitals` no longer have `owner_nucleus_index`. They were for two atoms.
+- A file format for imported orbitals in a basis with protected Gaussians is gone. It was never public, and we found no program that uses it.
+- `profile_id` and `level_id` in files of angular gausslets are other ids than in 0.5.0 for the same functions. Do not compare them between versions.
 - Example 29 is gone, and with it the row that has Gaussians on each axis (`GaussletBases.hybrid_mapped_ordinary_basis`, which was not public).
 
 ### Added
@@ -48,8 +54,13 @@ These calls now stop:
 - `fock_matrix`, `fock_matrix_alpha`, `fock_matrix_beta`, `uhf_energy`, `uhf_step` and `uhf_scf` for a density with 1.01 or more electrons of one spin in an
   orbital, such as that of both spins of a closed shell, or one that is not symmetric;
 - `atomic_operators` for a grid on which the overlaps of the inner radial functions are wrong by 0.05 or more;
+- `nuclear_matrix` and `centrifugal_matrix` for a grid with points that are not numbers, and `direct_matrix` and `exchange_matrix` for an atom put together by hand from parts with different numbers of orbitals;
 - `atomic_contact_integrals` for weights on the sphere that do not add up to 4π, and all calls that take radial functions and an angular assembly made for other radii;
-- `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two;
+- `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two, and with a Hartree–Fock result made for another nucleus, other radial functions or another grid. It gave the energy of that result, without a word;
+- `ordinary_cartesian_qiu_white_operators` without the nuclear charge `Z`. It took 2, also with the Gaussians of another atom;
+- `egoi_density_density_correction` and `egoi_stationary_hamiltonian_correction` for orbitals that are not normalized, such as columns of `gto_overlap_matrix`. V became too large, and the reported error was nearly zero;
+- `build_atomic_injected_angular_hfdmrg_hf_adapter` for an `interaction` that is not symmetric to 1e-4 of its largest element;
+- `fullida_dense_payload` and `write_fullida_dense_jld2` for a second interaction `Vps` that is not symmetric in the same sense or has the wrong size;
 - `fit_asinh_mapping_for_strength` if the functions reach `xmax` only with a useless spacing at the nucleus. It gave a box of another size;
 - `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave coordinates that are infinite or no numbers;
 - `shell_local_angular_profile`, and all that builds on it, for points at which a combination of the harmonics vanishes, as for two or three rings of points. The functions were then
@@ -58,6 +69,7 @@ These calls now stop:
 - `mapped_cartesian_hydrogen_energy(operators, expansion)` if `expansion` is not the sum for 1/r that the operators were made with.
 
 These calls now warn:
+- `cartesian_collinear_working_basis` if the outermost nuclei are too far apart for the sum for 1/r: with its 45 terms from about 140 bohr on;
 - `pair_energies` and `fit_onsite_pair_correction` if the orbitals miss a solution of restricted or unrestricted Hartree–Fock for h and V by 0.01 Ha or more, as when one of them has another order;
 - `atomic_pair_correction` if a reference is the pair energy of another atom in the table, as when those of Li and H⁻ are exchanged;
 - `atomic_pair_correction` if the correction is so strong that `V_ii` became zero where the atoms have 0.02 electrons or more, as for LiH at 4.5 bohr with q = 3;
@@ -76,10 +88,25 @@ These calls now warn:
   A small residual still does not prove that the state is the lowest one. The help says how to check it.
 - `build_atomic_injected_angular_hfdmrg_payload` and `build_atomic_injected_angular_hfdmrg_hf_adapter` gave five electrons for `nelec = 4, nup = 3`.
   The other spin now gets the rest, and numbers that do not fit each other stop the call.
+- `fullida_dense_payload` and `write_fullida_dense_jld2` stored the second interaction `Vps` in the order of the functions in memory, but h and V in that of the file.
+  Now all three have the order of the file. Give `Vps` in the order of `atomic_ida_density_interaction_matrix(ops)`.
 - `ordinary_cartesian_qiu_white_operators` with p or d Gaussians mixed px, py and pz as rounding chose, and V depends on the mixture. So two machines, or
   the two values of `gausslet_backend`, gave energies that differed by up to 0.02 mHa for Ne on a good lattice, and by some mHa on a coarse one. For an atom at the center of
-  its lattice the functions now stay px, py and pz, and elsewhere the mixture is always the same. This moves the energy of Ne by up to 0.04 mHa on a good lattice
-  (a spacing of 0.22 bohr at the nucleus) and by 25 mHa on a coarse one (0.63 bohr). Nothing changes for s functions alone.
+  its lattice the functions now stay px, py and pz, and two d functions with equal eigenvalues become 2z² - x² - y² and x² - y².
+  Elsewhere the mixture is always the same. This moves the energy of Ne by up to 0.04 mHa on a good lattice
+  (a spacing of 0.22 bohr at the nucleus), by 25 mHa on a coarse one (0.63 bohr), and by more in a box too small for the atom. Nothing changes for s functions alone.
+- `ordinary_cartesian_qiu_white_operators` with `interaction_treatment = :ggt_nearest` takes V from the nearest gausslet. If several are equally near, as for an atom at the center of a
+  lattice with an even number of functions along each axis, rounding chose one. Now it is always the first. In a test with Ne on such a lattice the repulsion
+  of two electrons was 3.64 or 3.67 Ha, as rounding chose, and is 3.81 Ha now. The default, `:mwg`, does not change.
+- `cartesian_residual_gto_mwg_system` with `below_cutoff = :drop` mixed px, py and pz of an atom, and px and py of atoms on the z axis, in the same way where it left out a
+  combination of the Gaussians. Another processor, or another last digit of a spacing, then gave another energy. The functions now stay px, py and pz.
+  With the usual cutoff and cc-pV5Z or cc-pV6Z up to f functions something is left out only from q = 7 on, and for Li with d functions from q = 6 on, with
+  White–Lindsey shells up to two steps earlier. There the Hartree–Fock energy moved by at most 0.003 mHa in our tests, but empty levels can move by some mHa.
+  With a higher cutoff the energy moves more: by 0.007 mHa for C₂ at n_s = 5 with 1e-6, by 1 to 2 mHa for N₂ at q = 4 with 1e-5 and up to 27 mHa at q = 3 in a small box, where leaving functions out already costs 0.3 Ha, and by 5 to 7 mHa for neon at q = 4
+  with 1e-4, where the three 2p levels also differed by up to 0.7 mHa. Where nothing is left out, all numbers stay the same bit for bit.
+- If a call stops because the gausslets already describe a combination of the added Gaussians, its advice for `leave_out` depended on rounding when several functions do
+  equally well. For Li with cc-pV5Z it could name `s3`, `s4` or the contracted 2s function `s5`. Now a single Gaussian that does about as well goes first, and the advice is
+  the same each time.
 - `UniformBasisSpec` left out the last function for some lengths of the row, as from -24 to 24 in steps of 0.1.
 - `integral_weight` of a stretched function was wrong where the map stretches much, and by at most 4e-5 in the
   finished radial functions. No energy uses these numbers of the radial functions.
@@ -99,7 +126,7 @@ These calls now warn:
 - The example programs `diatomic.py` and `diatomic.jl` for the pair correction put the functions along the bond closer together (`angular_resolution_scale = 1.0`) if a nucleus is heavier than
   beryllium. LiH and H₂ stay the same. Errors with the correction at q = 3: in FH from 3.8 to 10.2 mHa between 1.5 and 2.3 bohr, before from 3.7 to 15.5 mHa; in N₂ from 2.7 to 11.8 mHa between
   1.9 and 2.4 bohr, before from 0.9 to 10.4 mHa. At q = 4 and the usual distances: FH 3.3 mHa, before 3.6; N₂ 0.5 mHa, before −0.6. N₂ needs 577 functions in place of 537 at q = 3 and 1,360 in place of 1,088 at q = 4.
-- `atomic_ida_two_electron_problem` estimates the memory that it needs and stops if that is more than `memory_limit_gib`, 16 GiB if you give nothing. With s, p and d functions of 23 radial functions it asked for 59 GB without a word.
+- `atomic_ida_two_electron_problem`, and `build_atomic_injected_angular_small_ed_benchmark` with it, estimates the memory that it needs and stops if that is more than `memory_limit_gib`, 16 GiB if you give nothing. With s, p and d functions of 23 radial functions it asked for 59 GB without a word.
 - `cartesian_residual_gto_mwg_system` for nuclei on a line and `gaussian_coulomb_pair_matrix` took the Gaussians of only some of the calls that read a named set
   (`legacy_atomic_gaussian_supplement` and the two for molecules). Now they take the results of all three as they are.
 - `bin/pqs_paper_h2_driver.jl` with `system=:h2` stopped since version 0.3.0, because the library's cutoff for added Gaussians had changed. It now asks for the one of the paper, 1e-6.
@@ -112,8 +139,9 @@ These calls now warn:
   when the new ones are complete. An interruption between the two brings the old files back. The example programs use this option. Before, they deleted the old files first.
 
 ### Faster
-- h and V of a molecule take about a third of the time they took. With two processor cores N₂ took 7 seconds in place of 21 at q = 3
-  (537 functions with `padding = 20` and `angular_resolution_scale = 1.4`) and 23 in place of 66 at q = 4 (1,088 functions). The numbers are the same to rounding. In a dozen molecules and
+- h and V of a molecule take down to a third of the time they took. With two processor cores N₂ took 7 seconds in place of 21 at q = 3
+  (537 functions with `padding = 20` and `angular_resolution_scale = 1.4`) and 23 in place of 66 at q = 4 (1,088 functions). Lighter molecules gain less: LiH at q = 3 took 1.4 in place of 2.7,
+  H₂ at q = 5 2.1 in place of 4.8, and H₂ at q = 3 0.7 in place of 1.0. The numbers are the same to rounding. In a dozen molecules and
   atoms the largest change was 4e-9 Ha in h, for an added Gaussian, and 2e-11 Ha in V.
 - `build_basis` of a `HalfLineBasisSpec` is three to seven times as fast, with the same bits.
 - For a molecule with added Gaussians `potential_matrix` takes a third to a half of the time it took. With two processor cores a

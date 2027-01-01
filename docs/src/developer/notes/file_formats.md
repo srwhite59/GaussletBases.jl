@@ -26,7 +26,6 @@ in the group `bridge`. A star (*) marks a function that is not exported: call it
 | Cartesian Hamiltonian | `artifact_kind = :cartesian_ida_hamiltonian` | `write_cartesian_ida_hamiltonian` | `read_cartesian_ida_hamiltonian` |
 | Hamiltonian with protected Gaussians | `:protected_localized_inherited_site_ida_hamiltonian` | `write_protected_localized_ida_hamiltonian`* | `read_protected_localized_ida_hamiltonian`* |
 | Series of such Hamiltonians | `:protected_localized_ladder_bundle` | `build_protected_localized_ladder_bundle`* | `read_protected_localized_ladder_bundle`* |
-| Imported orbitals for that basis | `:protected_localized_external_gto_representation` | `write_protected_localized_external_gto_representation`* | `read_protected_localized_external_gto_representation`* |
 | Reference density of an atom | `:atomic_hf_reference_density_fit` | `CartesianReferenceDensity.write_atomic_hf_reference_packet`* | `CartesianReferenceDensity.read_atomic_hf_reference_packet`* |
 | Orbitals from PySCF | `gaussletbases.external_cartesian_gto` | `bin/export_pyscf_cartesian_gto.py` | `read_external_cartesian_gto_packet` |
 | Atom, full matrices | `bridge/format = "fullida_dense_v1"` | `write_fullida_dense_jld2` | other programs |
@@ -91,16 +90,13 @@ the basis is rotated, so that each function again sits where one function of the
 - `sector_counts/base` and `sector_counts/compact_R`: gausslets and residual Gaussians of the previous basis. Their sum
   is n, and the functions keep that order. `row_locality/` holds the mean position of each function and its rank in z.
 - `sector_ranges/`: the parts of the basis before the last rotation. There the protected Gaussians come first.
-- `basis_controls/`, `geometry_inputs/`: the input. `diagnostics/`: the reader needs 18 fixed names, the writer none.
+- `basis_controls/`, `geometry_inputs/`: the input. `diagnostics/`: 18 numbers with fixed names, which
+  the writer and the reader both need.
 
 The series is a folder with one such Hamiltonian for each side count `ns` (`members/ns<N>/`), the overlaps of
 neighbors (`transfers/S_ns<target>_ns<source>.jld2`, where the rows of `S_BA` are the target basis), orbitals carried
 over with them (`restarts/`: `psiup`, `psidn`), tables (`summaries/`), and `manifest.jld2`. The manifest holds the paths
 as given to the call, so a folder that was moved cannot be loaded with its members.
-
-Orbitals that were imported into such a basis have their own file. It holds the overlap `cross_overlap/S_LG` (rows are
-the final basis, columns the outside Gaussians), the coefficients `imported/alpha/coefficients`, the occupations, and
-SHA-256 sums of the matrices they belong to.
 
 ## Files with orbitals from PySCF
 
@@ -153,10 +149,11 @@ the folder in which Julia ran.
 - `H1`: kinetic, centrifugal and nuclear energy together. `Vee`: V, divided by the integrals of the radial functions.
 - `dims_per_shell`: the number of channels for each radial function. `bridge/order/shell_centers_r`: their radii.
 - `orders`: just 1, 2, 3, … It is not the number of points on the sphere. `basis_centers`: all zero.
-- `Vps`: a second interaction, only if the caller gives one. `bridge/nelec` is 0 if the caller gives no number.
+- `Vps`: a second interaction in the order of `Vee`, only if the caller gives one. `bridge/nelec` is 0 if the caller gives no number.
 - `meta/`: Z, the version of the library, and the radial basis with its map.
 
-*Order.* Radial function by radial function, from the nucleus outward. Within each, l rises, and m runs from −l to l.
+*Order.* Radial function by radial function, from the nucleus outward. Within each, l rises, and m runs from −l to l, unless you gave the channels in
+another order. `meta/manifest/source/channel_l` and `…/channel_m` list them, and `…/channel_convention` is then `ylm_channels_as_listed`.
 
 *Harmonics.* V belongs to complex harmonics Y\_lm, and keeps only the terms diagonal in the channels.
 `meta/manifest/interaction/harmonics` and `…/complete` say so. Files of version 0.2.1 and before lack these two entries.
@@ -202,9 +199,9 @@ that belong to one spherical harmonic. The file has neither a name nor a version
 - `data/radial/paper_parity_g10_k6_x2.jld2`, read by `radial_boundary_prototype`: the 32 innermost radial functions of
   the paper, in the coordinate before the map, each with a positive integral. `runtime/final_coefficients_f64` holds
   their coefficients over half-line Gaussians (centers and one width are given), then over two functions x exp(−x²/2α²).
-  The loader does not check the checksums, and it takes the two α from the source, not from the file. The program that
-  made the file with 256-bit numbers is in `src/radial/radial_boundary_prototypes.jl` of release 0.4.0 and before. The test
-  group `radial` makes the functions again by a numerical construction and compares.
+  The loader does not check the checksums. The program that made the file with 256-bit numbers is in
+  `src/radial/radial_boundary_prototypes.jl` of release 0.4.0 and before. The test group `radial` makes the functions again
+  with the usual construction and compares.
 - `data/legacy/BasisSets`, read by `legacy_atomic_gaussian_supplement` and the two calls for diatomics: 59 Gaussian basis
   sets as text. A set starts with `#BASIS SET: <Element> <name>`, a shell with a line like `C    S`, and each primitive
   is a line `exponent coefficient`. The coefficients multiply normalized primitives and need no common scale. The Basis

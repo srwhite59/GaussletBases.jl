@@ -1437,6 +1437,7 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
         Int.((core_side, angular_reference_count, outer_face_count))
     padding_parallel, padding_transverse, tail_spacing, angular_resolution_scale =
         Float64.((padding_parallel, padding_transverse, tail_spacing, angular_resolution_scale))
+    _warn_beyond_range(expansion, last(z) - first(z))
     across = _axis_for_nuclei(zero(z), Z, -padding_transverse, padding_transverse; core_spacing = transverse_spacing, tail_spacing)
     along = _axis_for_nuclei(z, Z, first(z) - padding_parallel, last(z) + padding_parallel; core_spacing, tail_spacing)
     bx, bz = _parent_axis_bundle(across, expansion), _parent_axis_bundle(along, expansion)

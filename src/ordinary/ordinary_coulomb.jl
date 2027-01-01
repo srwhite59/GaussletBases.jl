@@ -76,6 +76,13 @@ function (expansion::CoulombGaussianExpansion)(r::Real)
     return sum(expansion.coefficients .* exp.(-expansion.exponents .* (rval^2)))
 end
 
+# Nuclei and electrons farther apart than the sum for 1/r reaches would lack part of their attraction and repulsion.
+function _warn_beyond_range(expansion::CoulombGaussianExpansion, distance)
+    missing_part = distance > 0 ? 1 - distance * expansion(distance) : 0.0
+    missing_part > 1.0e-3 && @warn "The sum of Gaussians for 1/r is too small at the distance of the outermost nuclei. Repulsion and attraction are missing there. " *
+        "The sum with 135 terms, `coulomb_gaussian_expansion()`, reaches 500 bohr." distance missing_part
+end
+
 """
     _short_gaucoulomb_coefficients(doacc=true; del=nothing, s=nothing, c=nothing, maxu=nothing)
 
@@ -159,6 +166,10 @@ to the nucleus is too weak, by this much for each unit of charge:
 | 4,000 | 3e-9 Ha | 0.003 Ha |
 | 100,000 | 3.5e-7 Ha | 0.41 Ha |
 | 1,000,000 | 1.1e-5 Ha | |
+
+Far away the sum falls below 1/r, because it ends with a widest Gaussian. With 135 terms it is good to 2e-8 up to 500 bohr and 0.4% too small at 800.
+With 45 terms it is good to 2e-5 up to 100 bohr and 9% too small at 200. [`cartesian_collinear_working_basis`](@ref) warns if the nuclei are
+too far apart for the sum.
 
 `del`, `s`, `c` and `maxu` change the construction: the exponents are (c sinh(s u))² for u = del/2, 3 del/2, … up to `maxu`.
 """
@@ -248,58 +259,14 @@ function _parent_gaussian_direct_value(resource::_ParentGaussianDirectResource, 
         resource.centers[q], resource.gaussian_exponents[q])
 end
 
-function _gaussian_factor(a::Gaussian, b::Gaussian, exponent::Float64, center_value::Float64)
-    exponent >= 0.0 || throw(ArgumentError("gaussian_factor_matrix requires exponent >= 0"))
-    return GaussianAnalyticIntegrals.gaussian_factor(a, b, exponent, center_value)
-end
-
-function _primitive_gaussian_factor_matrix(
-    set::PrimitiveSet1D,
-    ::_AnalyticPrimitiveMatrixBackend;
-    exponent::Float64,
-    center::Float64,
-)
-    matrix = zeros(Float64, length(set), length(set))
-    for a in 1:length(set)
-        pa = primitives(set)[a]
-        for b in a:length(set)
-            pb = primitives(set)[b]
-            value_ab = _gaussian_factor(pa, pb, exponent, center)
-            matrix[a, b] = value_ab
-            matrix[b, a] = value_ab
-        end
-    end
-    return matrix
-end
-
-function _primitive_gaussian_factor_matrix(
-    set::PrimitiveSet1D,
-    backend::_NumericalPrimitiveMatrixBackend;
-    exponent::Float64,
-    center::Float64,
-)
-    return only(_primitive_gaussian_factor_matrices(set, backend; exponents = [exponent], center))
-end
-
 function _primitive_gaussian_factor_matrices(
     set::PrimitiveSet1D,
     ::_AnalyticPrimitiveMatrixBackend;
     exponents::AbstractVector{<:Real},
     center::Float64,
 )
-    matrices = Matrix{Float64}[]
-    for exponent in exponents
-        push!(
-            matrices,
-            _primitive_gaussian_factor_matrix(
-                set,
-                _AnalyticPrimitiveMatrixBackend();
-                exponent = Float64(exponent),
-                center = center,
-            ),
-        )
-    end
-    return matrices
+    all(exponent -> exponent >= 0.0, exponents) || throw(ArgumentError("gaussian factor exponents must be nonnegative"))
+    return [_symmetric_integrals((a, b) -> GaussianAnalyticIntegrals.gaussian_factor(a, b, Float64(exponent), center), set) for exponent in exponents]
 end
 
 function _primitive_gaussian_factor_matrices(
@@ -312,7 +279,8 @@ function _primitive_gaussian_factor_matrices(
         throw(ArgumentError("gaussian factor exponents must be nonnegative"))
     extents = _primitive_extents(set)
     lower, upper = minimum(first, extents), maximum(extent -> extent[2], extents)
-    return map(exponents) do exponent
+    return map(exponents) do given
+        exponent = first(promote(given, 0.0)) + 0.0 # a number that is larger than any Float64 stays as it is, and -0.0 becomes 0.0
         factor = _gaussian_extent(exponent, center)
         bounds = (max(lower, factor[1]), min(upper, factor[2]))
         bounds[1] < bounds[2] || return zeros(length(set), length(set))
@@ -323,59 +291,17 @@ function _primitive_gaussian_factor_matrices(
     end
 end
 
-function _gaussian_factor_matrices(
-    set::PrimitiveSet1D;
-    exponents::AbstractVector{<:Real},
-    center::Real = 0.0,
-)
-    return _primitive_gaussian_factor_matrices(
-        set,
-        _select_primitive_matrix_backend(set);
-        exponents = exponents,
-        center = Float64(center),
-    )
-end
-
-function _gaussian_factor_matrices(
-    basis;
-    exponents::AbstractVector{<:Real},
-    center::Real = 0.0,
-)
-    primitive_matrices = _gaussian_factor_matrices(
-        primitive_set(basis);
-        exponents = exponents,
-        center = center,
-    )
-    return [contract_primitive_matrix(basis, matrix) for matrix in primitive_matrices]
-end
-
 """
     gaussian_factor_matrices(basis; exponents, center = 0.0)
 
 For each exponent ζ the matrix `∫ φ_i exp(−ζ (x − center)²) φ_j dx`. `basis` is a one-dimensional basis or a list of simple functions.
 """
-function gaussian_factor_matrices(
-    set::PrimitiveSet1D;
-    exponents::AbstractVector{<:Real},
-    center::Real = 0.0,
-)
-    return _gaussian_factor_matrices(
-        set;
-        exponents = exponents,
-        center = center,
-    )
+function gaussian_factor_matrices(set::PrimitiveSet1D; exponents::AbstractVector{<:Real}, center::Real = 0.0)
+    return _primitive_gaussian_factor_matrices(set, _select_primitive_matrix_backend(set); exponents = collect(exponents), center = Float64(center))
 end
 
-function gaussian_factor_matrices(
-    basis;
-    exponents::AbstractVector{<:Real},
-    center::Real = 0.0,
-)
-    return _gaussian_factor_matrices(
-        basis;
-        exponents = exponents,
-        center = center,
-    )
+function gaussian_factor_matrices(basis; exponents::AbstractVector{<:Real}, center::Real = 0.0)
+    return [contract_primitive_matrix(basis, matrix) for matrix in gaussian_factor_matrices(primitive_set(basis); exponents, center)]
 end
 
 """
@@ -389,14 +315,7 @@ function gaussian_factor_matrix(
     exponent::Real,
     center::Real = 0.0,
 )
-    exponent_value = Float64(exponent)
-    center_value = Float64(center)
-    return _primitive_gaussian_factor_matrix(
-        set,
-        _select_primitive_matrix_backend(set);
-        exponent = exponent_value,
-        center = center_value,
-    )
+    return only(gaussian_factor_matrices(set; exponents = [Float64(exponent)], center))
 end
 
 function gaussian_factor_matrix(
