@@ -20,7 +20,8 @@ G are the gausslets, already orthonormal, and A the Gaussians to be added. S is 
    M = \langle A | A\rangle - X^T X = U \lambda U^T .
    ```
 
-4. **Leave out combinations with λ below 1e-8.** The gausslets contain them already, or the Gaussians depend on each other.
+4. **Every λ must be above 1e-8.** Below it, the gausslets contain the combination already, or the Gaussians depend on each other. The call then stops
+   and names a Gaussian to leave out. With `below_cutoff = :drop` it leaves out only the combination.
 5. **Make the rest orthonormal:** ``R = A_\perp M^{-1/2}``. If a combination was left out, the library takes ``R = A_\perp U \lambda^{-1/2}`` with the
    others.
 
@@ -28,7 +29,7 @@ Steps 3 to 5 are done for the Gaussians of each atom separately. Then the functi
 can depend a little on the others.
 
 The two forms in step 5 describe the same space, but the functions differ, and so does their V. An energy can therefore jump by a small amount when
-one λ passes the threshold, for example along a bond. For LiH at q = 3 the jump is about 2 mHa, at q = 5 it is 0.02 mHa.
+one λ passes the threshold, for example along a bond with `below_cutoff = :drop`. For LiH at q = 3 the jump is about 2 mHa, at q = 5 it is 0.02 mHa.
 
 ## Two lessons about the threshold
 

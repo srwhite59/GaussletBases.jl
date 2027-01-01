@@ -85,7 +85,8 @@ With the coefficients C of an orbital in these Gaussians, S C is its projection 
 `working` can be the result of `cartesian_base_working_basis`, `cartesian_collinear_working_basis`,
 `cartesian_residual_gto_mwg_system` or `ordinary_cartesian_qiu_white_operators`. A mapped one-dimensional basis
 stands for the product of three copies. `gaussians` is a set such as
-[`legacy_atomic_gaussian_supplement`](@ref) returns, or a [`CartesianGaussianShellSupplementRepresentation3D`](@ref).
+[`legacy_atomic_gaussian_supplement`](@ref) returns, or a [`CartesianGaussianShellSupplementRepresentation3D`](@ref). The contracted functions of
+a named set are not normalized.
 """
 function gto_overlap_matrix(working, probes; block_indices = nothing)
     working_representation = _gto_working_representation(working)
@@ -185,13 +186,14 @@ function _cartesian_supplement_metadata(::Nothing)
 end
 
 function _cartesian_supplement_metadata(data::LegacyAtomicGaussianSupplement)
+    center = isempty(data.primitive_gaussians) ? 0.0 : Float64(data.primitive_gaussians[1].center_value)
     return (
         source_kind = :legacy_atomic_gaussian_supplement,
         atom = String(data.atom),
         basis_name = String(data.basis_name),
         basisfile = String(data.basisfile),
         lmax = data.lmax,
-        nuclei = NTuple{3,Float64}[(0.0, 0.0, 0.0)],
+        nuclei = NTuple{3,Float64}[(center, center, center)],
         uncontracted = data.uncontracted,
         max_width = data.max_width,
     )

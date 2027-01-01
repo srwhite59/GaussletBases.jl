@@ -25,7 +25,7 @@ Errors that were found later are on the page [Corrections to published papers](@
 | Radial gausslets | the bases, and the Hartree–Fock energies of all atoms from He to Ne | |
 | Angular gausslets | the bases and Hamiltonians, and the energy of Ne | the atoms with open shells need HFDMRG.jl |
 | Projected q-Shells | the bases, the energies of H₂⁺ ([`pqs_h2plus_comparison`](@ref)) and H₂ | C₂, because the choice of the residual Gaussians has changed since |
-| Hartree screening | the Hamiltonians without the correction | the fitted densities of the atoms are not public |
+| Hartree screening | the Hamiltonians, and the energies of He and Ne without and with the correction ([`neutral_atom_screening`](@ref)) | |
 | Very long chains | the Hamiltonians | the energies need HFDMRG.jl |
 | Angular Gausslets Revisited | 14 of the 16 point sets, and Ne | |
 | Beyond CCSD(T) | the bases, with and without the added radial functions, and the Hartree–Fock matching | the correlated energies, which need programs of their own |

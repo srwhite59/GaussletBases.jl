@@ -119,6 +119,7 @@ function _qwrg_residual_space(
     )
     residual_overlap = Matrix{Float64}(transpose(seed_projector) * raw_overlap * seed_projector)
     residual_decomposition = eigen(Symmetric(residual_overlap))
+    _qwrg_separate_equal_directions!(residual_decomposition.vectors, residual_decomposition.values)
     keep = findall(>(Float64(keep_abs_tol)), residual_decomposition.values)
     isempty(keep) && throw(
         ArgumentError("Qiu-White residual-Gaussian construction produced no nontrivial 3D residual directions"),
@@ -137,6 +138,25 @@ function _qwrg_residual_space(
     final_overlap = Matrix{Float64}(transpose(raw_to_final) * raw_overlap * raw_to_final)
     final_overlap = Matrix{Float64}(0.5 .* (final_overlap .+ transpose(final_overlap)))
     return (; raw_overlap, raw_to_final, final_overlap)
+end
+
+# p functions along x, y and z have equal eigenvalues, and so have some d functions. Their eigenvectors are any mixture of them, which rounding decides,
+# and V is different for each mixture. So for equal eigenvalues the first function gets all of the largest Gaussian, the second all of the largest
+# that is left, and so on. For p functions these are px, py and pz.
+function _qwrg_separate_equal_directions!(vectors, values)
+    tolerance = 1.0e-10 * maximum(abs, values)
+    first_one = 1
+    for k in eachindex(values)
+        k < length(values) && values[k + 1] - values[k] <= tolerance && continue
+        for j in first_one:(k - 1)
+            rest = view(vectors, :, j:k)
+            sizes = vec(sum(abs2, rest; dims = 2))
+            row = findfirst(>=((1 - 1.0e-6) * maximum(sizes)), sizes)
+            rest .= rest * qr(reshape(rest[row, :], :, 1)).Q
+        end
+        first_one = k + 1
+    end
+    return vectors
 end
 
 function _qwrg_residual_center_data(

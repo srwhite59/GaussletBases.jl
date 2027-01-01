@@ -259,7 +259,8 @@ end
     assign_atomic_angular_shell_orders(radii; ord_min, ord_max, r_lo = 0.15, r_hi = 7.0, w_lo = 0.2, w_hi = 0.7)
 
 A number of points on the sphere for each radius: up to `ord_max` between `r_lo` and `r_hi` (in bohr), and down to `ord_min` closer to the
-nucleus and further out. `w_lo` and `w_hi` are the widths of the two transitions. The result is meant for the keyword `shell_orders`.
+nucleus and further out. `w_lo` and `w_hi` are the widths of the two transitions. Each number is the next larger one of which the library has a set,
+so 105 gives 110. The result is meant for the keyword `shell_orders`.
 """
 function assign_atomic_angular_shell_orders(
     shell_radii::AbstractVector{<:Real};

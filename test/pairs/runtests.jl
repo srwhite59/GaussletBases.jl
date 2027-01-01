@@ -318,7 +318,8 @@ end
     expansion = coulomb_gaussian_expansion(doacc = false)
     working = cartesian_collinear_working_basis(places, nuclear_charges; q = 3, expansion)
     bare = cartesian_residual_gto_mwg_system(working, places, nuclear_charges; supplement = lih.probes, expansion)
-    for (basis, packet) in ((bare, lih), (system, rebuilt(lih; provenance = "LiH")), (system, rebuilt(lih; provenance = nothing)))
+    lying = (; external_cartesian_gto = (; nuclear_charges, nuclear_positions = Matrix(nuclear_positions'), energy))
+    for (basis, packet) in ((bare, lih), (system, rebuilt(lih; provenance = "LiH")), (system, rebuilt(lih; provenance = nothing)), (system, rebuilt(lih; provenance = lying)))
         imported = @test_logs import_external_gto_orbitals(basis, packet)
         @test norm(imported.alpha.imported_coefficients)^2 ≈ 2 atol = 1.0e-3
     end
@@ -481,6 +482,9 @@ end
     @test size(matched.down, 2) == 0 && C' * C ≈ I && norm(fock * C - C * (C' * fock * C)) < 1.0e-8
     @test eigvals(Symmetric(C' * fock * C)) ≈ eigvals(Symmetric(fock))[1:3] atol = 1.0e-9
 
+    # He⁻ is not bound in Hartree–Fock: its energy is above that of He, and depends on where the basis ends.
+    unbound = @test_logs (:warn, r"does not bind") atomic_hartree_fock(2; nup = 2, ndn = 1)
+    @test unbound.energy > -2.861679995612 + 0.005
     @test_throws "only the shells 1s, 2s and 2p" atomic_hartree_fock(11; nup = 6, ndn = 5)
     @test_throws "not more down" atomic_hartree_fock(4; nup = 1, ndn = 3)
     @test_throws "for one spin only" atomic_hartree_fock(6; nup = 3, ndn = 3)

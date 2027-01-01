@@ -380,6 +380,9 @@ Changes V so that a few orbitals get their exact repulsion integrals ([`egoi_den
 orbitals stay a solution of Hartree–Fock ([`stationary_fock_one_body_correction`](@ref)). The orbitals are the columns of Q in an
 orthonormal basis, and `occupations` are their numbers of electrons, both spins together.
 
+The change of h is made for closed shells. If an occupation is not 0 or 2, the call warns: the orbitals then solve the equations with the averaged Fock
+matrix h + J − K/2 of [`density_density_restricted_fock`](@ref), but unrestricted Hartree–Fock leaves them. The change of V holds for all occupations.
+
 V must be [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. `exact` holds the integrals of the
 orbitals themselves. The result is a [`HamiltonianCorrectionResult`](@ref).
 """
@@ -415,6 +418,8 @@ function egoi_stationary_hamiltonian_correction(
     interaction_delta =
         egoi_result === nothing ? zeros(Float64, size(interaction)) : egoi_result.interaction_delta
 
+    include_stationary && any(n -> min(abs(n), abs(n - 2)) > 1.0e-8, occupations) && @warn "h is corrected for closed shells, but an occupation is not 0 or 2. " *
+        "The orbitals solve the equations with the averaged Fock matrix h + J - K/2, and unrestricted Hartree-Fock will leave them." occupations
     density = projected_orbital_density(Qtarget, occupations)
     fock = density_density_restricted_fock(h, corrected_v, density)
     stationary_result =

@@ -592,8 +592,8 @@ function _mapped_cartesian_hydrogen_energy(
     expansion::CoulombGaussianExpansion;
     Z::Real = 1.0,
 )
-    length(operators.gaussian_factors) == length(expansion) ||
-        throw(ArgumentError("mapped_cartesian_hydrogen_energy requires one Gaussian factor matrix per Coulomb-expansion term"))
+    _check_coulomb_exponents(operators.exponents, expansion,
+        "expansion is not the sum for 1/r that the operators were made with. Use the same one in both calls"; check_count = true)
 
     transformed = _orthonormalize_cartesian_1d(
         operators.overlap,

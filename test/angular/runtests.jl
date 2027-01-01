@@ -102,9 +102,10 @@ end
 @testset "Normalized high-L real harmonics and shell moments" begin
     # Independent raw polynomial recurrence and exact factorials, not the normalized kernel.
     function reference_harmonic(l, m, direction)
-        z = clamp(BigFloat(direction[3]), -1, 1)
-        phi, mm = atan(BigFloat(direction[2]), BigFloat(direction[1])), abs(m)
-        p0 = (-1)^mm * prod((BigFloat(2k - 1) for k in 1:mm); init = BigFloat(1)) * sqrt(1 - z^2)^mm
+        # sin θ from x and y, because 1 - z² has lost its digits near the z axis.
+        x, y, z = BigFloat.(direction) ./ norm(BigFloat.(direction))
+        phi, mm = atan(y, x), abs(m)
+        p0 = (-1)^mm * prod((BigFloat(2k - 1) for k in 1:mm); init = BigFloat(1)) * hypot(x, y)^mm
         p = p0
         if l > mm
             p1 = z * (2mm + 1) * p0
@@ -160,6 +161,35 @@ end
         end
         @test_throws ArgumentError GaussletBases._ylm_prototype_coupling([0.0 0.0 NaN],
             [1.0], ones(1, 1), ylm_channels(1))
+    end
+end
+
+@testset "Points that cannot carry the harmonics, or are given roughly" begin
+    # Rings at the zeros of a polynomial in z: that harmonic vanishes at all points, and the functions would not be orthonormal.
+    ring(z, n) = reduce(vcat, [[sqrt(1 - z^2) * cospi(2k / n) sqrt(1 - z^2) * sinpi(2k / n) z] for k in 1:n])
+    @test_throws "cannot tell the harmonics up to l = 2 apart" shell_local_angular_profile(SpherePointSet([ring(-1 / sqrt(3), 9); ring(1 / sqrt(3), 9)]))
+    @test_throws "cannot tell the harmonics up to l = 6 apart" shell_local_angular_profile(sphere_point_set(50); l_inject = 6)
+    @test shell_local_angular_profile(sphere_point_set(50)).basis.final_overlap ≈ I atol = 1.0e-10
+    rough = SpherePointSet(Float32.(sphere_point_set(50).coordinates))
+    @test all(row -> abs(norm(row) - 1) < 1.0e-15, eachrow(rough.coordinates))
+
+    # Next to the z axis Y_11 is −√(3/4π) x.
+    for x in (1.0e-3, 1.0e-6, 1.0e-9)
+        @test real_spherical_harmonic(1, 1, (x, 0.0, 1.0)) ≈ -sqrt(3 / 4pi) * x / hypot(x, 1) rtol = 1.0e-12
+        @test real_spherical_harmonic(1, 1, (x, 0.0, -1.0)) ≈ -sqrt(3 / 4pi) * x / hypot(x, 1) rtol = 1.0e-12
+    end
+
+    # The kinetic energy between two functions at almost opposite points, against higher precision.
+    function kinetic(k, c)
+        k, c = big(k), big(c)
+        r = sqrt(2k^2 * (1 + c))
+        z0, z1 = sinh(r) / r, (cosh(r) - sinh(r) / r) / r^2
+        return 2pi * exp(-2k) * k^2 * (c * (z0 - z1) - (k + k * c)^2 * (z0 - 3z1) / r^2)
+    end
+    for angle in (1.0e-6, 1.0e-4, 1.0e-2, 0.03, 0.1)
+        points = [0.0 0.0 1.0; sin(angle) 0.0 -cos(angle)]
+        c = setprecision(() -> -cos(big(angle)), 256)
+        @test GaussletBases._prototype_kinetic(points, [2.5, 2.5], 1, 2) ≈ Float64(setprecision(() -> kinetic(2.5, c), 256)) rtol = 1.0e-10
     end
 end
 

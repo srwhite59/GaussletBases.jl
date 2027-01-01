@@ -48,7 +48,7 @@ A single atom sits at (0, 0, 0). These are the settings of the gausslets. All le
 
 | Setting | Meaning | If not given | Advice |
 | :--- | :--- | :--- | :--- |
-| `q` | functions along each edge of a shell, and across the cube at a nucleus (one more for even q) | | 5 to start with. 3 is enough only up to beryllium, see [Atoms with p electrons](@ref). Then compare with q + 1. |
+| `q` | functions along each edge of a shell, and across the cube at a nucleus (one more for even q) | | 5 to start with, then compare with q + 1. Smaller q is for hydrogen, or for use with [a matched Hartree–Fock state](pair_correction.md): at q = 3 and 4 the Hartree–Fock error is already 3 to 4 mHa in He and 13 to 15 mHa in Be, see [Atoms with p electrons](@ref). |
 | `core_spacing` | distance between neighbors at a nucleus: a number, or a list with one for each nucleus | 1.2/(Z(q − 1)) for odd q, 1.2/(Zq) for even q | leave it. White–Lindsey shells take `ns` in place of q |
 | `padding` | how far the lattice reaches beyond the nuclei | 10 | 6 is enough for small atoms. Take more for negative ions and excited states. |
 | `keep_within` | gausslets farther than this from all nuclei are left out | all are kept | only to save functions in a large box |
@@ -74,6 +74,11 @@ describe a combination of the Gaussians. Then the call stops and says what to wr
 | B, F | cc-pVDZ, cc-pV5Z |
 | C, N, O, Ne | cc-pVDZ, cc-pV5Z, cc-pV6Z |
 | Cr | cc-pV5Z |
+
+Of some sets there are two versions. Here cc-pVDZ for Li is the older one, cc-pVTZ and cc-pV5Z for Li are those of today's
+[Basis Set Exchange](https://www.basissetexchange.org). PySCF has the older ones of all three, and its sets for Be differ slightly too. The difference lies mostly
+in the d and higher functions and the contraction, for cc-pV5Z of Li also in the p functions. It matters only if you compare total energies in the same set, or bring orbitals in from another program: cc-pVTZ orbitals of LiH
+then lose 2e-6 of an electron.
 
 **White–Lindsey shells** are the older kind ([paper](https://doi.org/10.1063/5.0180092)). There each face, edge and corner of a shell is
 contracted by itself. For the same number of functions take q smaller by 2, or name the size `ns` for both: `ns = 5` is q = 5 for
@@ -165,7 +170,7 @@ For LiH at q = 3 it is 0.0148 of four electrons. These are errors of the Hartree
 | System | q = 3 | q = 4 | q = 5 |
 | :--- | :--- | :--- | :--- |
 | Be | 14.5 (0.007) | −12.8 (0.011) | 0.4 (0.0001) |
-| FH, 1.733 bohr | −402 (0.194) | −171 (0.050) | −11.0 (0.006) |
+| FH, 1.733 bohr | −402 (0.194) | −150 (0.048) | −11.0 (0.006) |
 | C₂, 2.348 bohr | −88 (0.081) | −94 (0.046) | −3.4 (0.004) |
 | N₂, 2.074 bohr | −773 (0.433) | −225 (0.075) | −4.7 (0.006) |
 | CO, 2.132 bohr | −485 (0.280) | −172 (0.061) | −9.8 (0.008) |
@@ -177,6 +182,9 @@ q = 5 comes from the long shells around both atoms, where the functions stand to
 `angular_resolution_scale = 1.0`, in place of 1.4, puts them closer. The error is then −1.4 mHa for N₂, with 2,223 functions instead of
 1,853, and −3.1 mHa for CO, with 2,221 instead of 1,869. C₂ gains nothing. q = 6 costs more and does less for N₂: −5.9 mHa with 3,604
 functions.
+
+For two unlike atoms the outermost layers of functions, 12 bohr from the bond in LiH, are not the same along x and along y. So two π levels that must be equal
+can differ a little: the lowest pair of one electron in LiH by 0.04 mHa at q = 3, and by less than 0.002 mHa at q = 5.
 
 ## Energies at several distances
 
