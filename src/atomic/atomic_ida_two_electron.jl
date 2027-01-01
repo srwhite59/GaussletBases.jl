@@ -120,7 +120,7 @@ hold more memory in all than `memory_limit_gib`, as estimated from the size of t
 """
 function atomic_ida_two_electron_problem(ops::AtomicIDAOperators; orbital_indices = nothing, memory_limit_gib::Real = 16.0)
     all_orbitals = orbitals(ops)
-    selected = orbital_indices === nothing ? collect(eachindex(all_orbitals)) : collect(Int, orbital_indices)
+    selected = orbital_indices === nothing ? collect(eachindex(all_orbitals)) : Int[Int(index) for index in orbital_indices]
     isempty(selected) && throw(ArgumentError("atomic_ida_two_electron_problem requires at least one selected orbital"))
     allunique(selected) || throw(ArgumentError("atomic_ida_two_electron_problem requires selected orbital indices to be unique"))
     orbital_data = all_orbitals[selected]

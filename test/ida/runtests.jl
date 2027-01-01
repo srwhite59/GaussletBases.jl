@@ -528,6 +528,8 @@ end
 
     @test size(direct) == (norbitals, norbitals)
     @test direct ≈ reference atol = 1.0e-12 rtol = 1.0e-12
+    exact = BigFloat.(density) ./ 55
+    @test direct_matrix(ida, exact) == direct_matrix(ida, Float64.(exact))
     @test direct ≈ transpose(direct) atol = 1.0e-12 rtol = 1.0e-12
 
     radial_projected_density = copy(density)
@@ -793,6 +795,8 @@ end
     @test maximum(diff(result.energies)) < 5e-9
 end
 
+@enum ChosenOrbital first_orbital=1 third_orbital=3
+
 @testset "Atomic IDA two-electron problem" begin
     rb, grid, radial_ops, ida, problem = _tiny_atomic_ida_two_electron_fixture()
     norbitals = length(orbitals(problem))
@@ -825,6 +829,7 @@ end
     # only through terms in which both electrons change their harmonics. Without these terms it stays at the value of the s functions.
     @test E0 ≈ -2.899144627012 atol = 1.0e-10
     s_functions = findall(orbital -> orbital.channel.l == 0, orbitals(ida))
+    @test orbitals(atomic_ida_two_electron_problem(ida; orbital_indices = [first_orbital, third_orbital])) == orbitals(ida)[[1, 3]]
     @test ground_state_energy(atomic_ida_two_electron_problem(ida; orbital_indices = s_functions)) > E0 + 0.02
     # With d functions, in the smallest radial basis of the tests. The value is from a separate program as well.
     @test ground_state_energy(atomic_ida_two_electron_problem(_quick_radial_atomic_fixture()[6])) ≈ 12.977607554469 atol = 1.0e-9

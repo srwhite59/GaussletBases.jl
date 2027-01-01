@@ -3,7 +3,7 @@ function _density_by_harmonics(ops::AtomicIDAOperators, density::AbstractMatrix{
     norbitals, nchannels, nradial = length(ops.orbital_data), length(ops.one_body.channels), size(radial_multipole(ops, 0), 1)
     size(density) == (norbitals, norbitals) ||
         throw(DimensionMismatch("density matrix must have size ($(norbitals), $(norbitals))"))
-    return reshape(density, nradial, nchannels, nradial, nchannels)
+    return reshape(convert(Matrix{Float64}, density), nradial, nchannels, nradial, nchannels)
 end
 
 """
