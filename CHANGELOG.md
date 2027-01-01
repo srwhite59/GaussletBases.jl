@@ -89,7 +89,7 @@ These calls now warn:
   the two values of `gausslet_backend`, gave energies that differed by up to 0.02 mHa for Ne on a good lattice, and by some mHa on a coarse one. For an atom at the center of
   its lattice the functions now stay px, py and pz, and two d functions with equal eigenvalues become 2z² - x² - y² and x² - y².
   Elsewhere the mixture is always the same. This moves the energy of Ne by up to 0.04 mHa on a good lattice
-  (a spacing of 0.22 bohr at the nucleus) and by 25 mHa on a coarse one (0.63 bohr). Nothing changes for s functions alone.
+  (a spacing of 0.22 bohr at the nucleus) by 25 mHa on a coarse one (0.63 bohr), and by more in a box too small for the atom. Nothing changes for s functions alone.
 - `ordinary_cartesian_qiu_white_operators` with `interaction_treatment = :ggt_nearest` takes V from the nearest gausslet. If several are equally near, as for an atom at the center of a
   lattice with an even number of functions along each axis, rounding chose one. Now it is always the first. In a test with Ne on such a lattice the repulsion
   of two electrons was 3.64 or 3.67 Ha, as rounding chose, and is 3.81 Ha now. The default, `:mwg`, does not change.
@@ -97,7 +97,7 @@ These calls now warn:
   combination of the Gaussians. Another processor, or another last digit of a spacing, then gave another energy. The functions now stay px, py and pz.
   With the usual cutoff and cc-pV5Z or cc-pV6Z up to f functions something is left out only from q = 7 on, and for Li with d functions from q = 6 on, with
   White–Lindsey shells up to two steps earlier. There the Hartree–Fock energy moved by at most 0.003 mHa in our tests, but empty levels can move by some mHa.
-  With a higher cutoff the energy moves more: by 0.007 mHa for C₂ at n_s = 5 with 1e-6, by 1 to 2 mHa for N₂ at q = 4 with 1e-5, and by 5 to 7 mHa for neon at q = 4
+  With a higher cutoff the energy moves more: by 0.007 mHa for C₂ at n_s = 5 with 1e-6, by 1 to 2 mHa for N₂ at q = 4 with 1e-5 and up to 27 mHa at q = 3 in a small box, where leaving functions out already costs 0.3 Ha, and by 5 to 7 mHa for neon at q = 4
   with 1e-4, where the three 2p levels also differed by up to 0.7 mHa. Where nothing is left out, all numbers stay the same bit for bit.
 - If a call stops because the gausslets already describe a combination of the added Gaussians, its advice for `leave_out` depended on rounding when several functions do
   equally well. For Li with cc-pV5Z it could name `s3`, `s4` or the contracted 2s function `s5`. Now a single Gaussian that does about as well goes first, and the advice is
