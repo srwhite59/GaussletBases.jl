@@ -69,7 +69,7 @@ end
     end
     # Without `ordering` all radial functions with the first harmonic come first, as in h. The files hold the same numbers, not only close ones.
     h, interaction = ida.one_body.hamiltonian, atomic_ida_density_interaction_matrix(ida)
-    @test h ≈ T + attraction atol = 1.0e-12
+    @test h ≈ T + attraction rtol = 1.0e-14                 # it has elements of 1000 hartree, rounded in another order
     @test interaction ≈ V atol = 1.0e-12
     for (ordering, places) in ((:channel_major, 1:n), (:shell_major, place(by_l)), (:sliced_native, place(highest_l_first)), (:hamv6, place(by_m)), (place(by_m), place(by_m)))
         @test atomic_ida_density_interaction_matrix(ida; ordering) == interaction[places, places]
