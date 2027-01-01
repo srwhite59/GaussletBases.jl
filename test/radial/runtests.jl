@@ -106,14 +106,16 @@ end
           "d5394fabb5f9376897175b806a1262e2cb7a536d"
 
     analytic_basis = build_basis(prototype)
-    diag_grid = GaussletBases._paper_parity_prototype_grid(IdentityMapping())
-    analytic_diag = basis_diagnostics(analytic_basis, diag_grid)
+    even_grid = RadialQuadratureGrid(GaussletBases._make_erf_grid(; h = 0.001, rmax = 80.0)...)
+    analytic_diag = basis_diagnostics(analytic_basis, even_grid)
     @test reference_centers(analytic_basis) ≈ prototype.reference_centers atol = 1.0e-12 rtol = 1.0e-12
     @test analytic_diag.overlap_error ≈
           prototype.diagnostics.evaluation_overlap_identity_error atol = 1.0e-12 rtol = 1.0e-8
     @test analytic_diag.D ≈ prototype.diagnostics.D atol = 1.0e-12 rtol = 1.0e-8
 
-    numerical_basis = GaussletBases._paper_parity_numerical_reference_basis()
+    # The same functions from the usual construction in Float64, with the same grid in u.
+    usual(mapping) = build_basis(GaussletBases._paper_parity_runtime_spec(mapping); grid_h = 0.001, refine_grid_h = false)
+    numerical_basis = usual(IdentityMapping())
     @test maximum(abs.(reference_centers(analytic_basis) .- reference_centers(numerical_basis))) <
           5.0e-10
     points = Float64[0.01 * i for i in 0:1000]
@@ -124,7 +126,7 @@ end
 
     paper_map = AsinhMapping(c = 0.2 / (2 * 10.0), s = 0.2)
     analytic_mapped = build_basis(prototype; mapping = paper_map)
-    numerical_mapped = GaussletBases._paper_parity_numerical_reference_basis(mapping = paper_map)
+    numerical_mapped = usual(paper_map)
     # Steps of 0.001 bohr miss the narrower of the two Gaussians at this nucleus, which is 0.0002 bohr wide.
     coarse = RadialQuadratureGrid(GaussletBases._make_erf_grid(; h = 0.001, rmax = 80.0, sigma = 3.0, s0 = 6.5)...; mapping = paper_map)
     @test_throws "overlaps of the inner radial functions are wrong" atomic_operators(analytic_mapped, coarse; Z = 10.0, lmax = 2)

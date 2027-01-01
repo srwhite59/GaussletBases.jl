@@ -1,10 +1,6 @@
 const _RADIAL_BOUNDARY_PROTOTYPE_NAME = :paper_parity_g10_k6_x2
-const _RADIAL_BOUNDARY_PROTOTYPE_H = 1.0e-3
-const _RADIAL_BOUNDARY_PROTOTYPE_SIGMA = 3.0
-const _RADIAL_BOUNDARY_PROTOTYPE_S0 = 6.5
 const _RADIAL_BOUNDARY_PROTOTYPE_RMAX_INT = 80.0
 const _RADIAL_BOUNDARY_PROTOTYPE_REFERENCE_SPACING = 1.0
-const _RADIAL_BOUNDARY_PROTOTYPE_ODD_HALF_WIDTH = 24
 const _RADIAL_BOUNDARY_PROTOTYPE_EVEN_K = 6
 const _RADIAL_BOUNDARY_PROTOTYPE_EXPECTED_DIM = 32
 const _RADIAL_BOUNDARY_PROTOTYPE_CACHE =
@@ -273,17 +269,6 @@ function _paper_parity_tail_extended_runtime_basis(
     )
 end
 
-function _paper_parity_prototype_grid(mapping_value::AbstractCoordinateMapping)
-    points, weights = _make_erf_grid(
-        ;
-        h = _RADIAL_BOUNDARY_PROTOTYPE_H,
-        rmax = _RADIAL_BOUNDARY_PROTOTYPE_RMAX_INT,
-        sigma = _RADIAL_BOUNDARY_PROTOTYPE_SIGMA,
-        s0 = _RADIAL_BOUNDARY_PROTOTYPE_S0,
-    )
-    return RadialQuadratureGrid(points, weights; mapping = mapping_value)
-end
-
 function _load_paper_parity_radial_prototype(path::AbstractString)
     return jldopen(path, "r") do file
         name = Symbol(String(file["meta/name"]))
@@ -469,118 +454,5 @@ function build_basis(
         prototype.runtime_coefficients,
         prototype.reference_centers;
         mapping_value = mapping,
-    )
-end
-
-function _paper_parity_numerical_reference_basis(
-    ;
-    mapping::AbstractCoordinateMapping = IdentityMapping(),
-)
-    spacing = _RADIAL_BOUNDARY_PROTOTYPE_REFERENCE_SPACING
-    xgaussians = _paper_parity_xgaussians()
-    lseed = _RADIAL_BOUNDARY_PROTOTYPE_ODD_HALF_WIDTH
-    js = collect(-lseed:lseed)
-
-    xgrid, weights = _make_erf_grid(
-        ;
-        h = _RADIAL_BOUNDARY_PROTOTYPE_H,
-        rmax = _RADIAL_BOUNDARY_PROTOTYPE_RMAX_INT,
-        sigma = _RADIAL_BOUNDARY_PROTOTYPE_SIGMA,
-        s0 = _RADIAL_BOUNDARY_PROTOTYPE_S0,
-    )
-    xweights = xgrid .* weights
-    seed_sampler, sampled_seed_intervals =
-        _sample_shifted_gausslets(GaussletFamily(:G10), js, xgrid, spacing)
-    overlap_seed = _interval_gram_matrix(sampled_seed_intervals, weights)
-    position_seed = _interval_gram_matrix(sampled_seed_intervals, xweights)
-
-    nseed = length(js)
-    odd_block = zeros(Float64, nseed, lseed)
-    for k in 1:lseed
-        ip = (lseed + 1) + k
-        im = (lseed + 1) - k
-        odd_block[ip, k] = 1.0
-        odd_block[im, k] = -1.0
-    end
-
-    even_block = zeros(Float64, nseed, _RADIAL_BOUNDARY_PROTOTYPE_EVEN_K + 1)
-    even_block[lseed + 1, 1] = 1.0
-    for k in 1:_RADIAL_BOUNDARY_PROTOTYPE_EVEN_K
-        ip = (lseed + 1) + k
-        im = (lseed + 1) - k
-        even_block[ip, k + 1] = 1.0
-        even_block[im, k + 1] = 1.0
-    end
-
-    function normalize_block(block::Matrix{Float64})
-        overlap = overlap_seed * block
-        norms = vec(sum(block .* overlap; dims = 1))
-        return block * Diagonal(1.0 ./ sqrt.(norms))
-    end
-
-    odd_normalized = normalize_block(odd_block)
-    odd_overlap = Matrix(Symmetric(transpose(odd_normalized) * overlap_seed * odd_normalized))
-    odd_position = Matrix(Symmetric(transpose(odd_normalized) * position_seed * odd_normalized))
-    odd_vectors, odd_invhalf = _s_invsqrt_reduced(odd_overlap)
-    odd_localizer, _ = _comx_reduced(odd_vectors, odd_invhalf, odd_position)
-    odd_coefficients = odd_normalized * (odd_vectors * (odd_invhalf * odd_localizer))
-
-    even_normalized = normalize_block(even_block)
-    even_projection = transpose(odd_coefficients) * overlap_seed * even_normalized
-    even_clean = even_normalized .- (odd_coefficients * even_projection)
-    delta_values = [_shifted_gausslet_value(seed_sampler, j, 0.0) for j in js]
-    delta_direction = vec(delta_values' * even_clean)
-    unit = delta_direction ./ sqrt(dot(delta_direction, delta_direction))
-    sign_value = unit[1] >= 0.0 ? 1.0 : -1.0
-    reflector = copy(unit)
-    reflector[1] += sign_value
-    beta = dot(reflector, reflector)
-    householder =
-        Matrix{Float64}(I, length(unit), length(unit)) .-
-        (2.0 / beta) .* (reflector * transpose(reflector))
-    even_clean = even_clean * householder[:, 2:end]
-
-    combined_base = hcat(odd_coefficients, even_clean)
-    sampled_combined = _interval_sample_matrix(sampled_seed_intervals, length(xgrid))
-    position_combined = position_seed
-
-    sampled_x_intervals = _sample_xgaussian_intervals(xgaussians, xgrid)
-    sampled_x = _interval_sample_matrix(sampled_x_intervals, length(xgrid))
-    position_sx =
-        _interval_cross_gram_matrix(sampled_seed_intervals, sampled_x_intervals, xweights)
-    position_xx = _interval_gram_matrix(sampled_x_intervals, xweights)
-    position_combined = [position_seed position_sx; position_sx' position_xx]
-    sampled_combined = hcat(sampled_combined, sampled_x)
-    combined_base = hcat(
-        vcat(combined_base, zeros(Float64, length(xgaussians), size(combined_base, 2))),
-        vcat(zeros(Float64, nseed, length(xgaussians)), Matrix{Float64}(I, length(xgaussians), length(xgaussians))),
-    )
-
-    final_coefficients, reference_centers = _finalize_localized_basis(
-        combined_base,
-        sampled_combined,
-        position_combined,
-        weights,
-    )
-    primitive_data, coefficient_matrix = _radial_primitive_layer(
-        js,
-        final_coefficients,
-        GaussletFamily(:G10),
-        spacing,
-        xgaussians,
-        mapping,
-    )
-    center_data = _physical_centers(reference_centers, mapping)
-    integral_weight_data =
-        _integral_weights_from_representation(primitive_data, coefficient_matrix)
-    spec = _paper_parity_runtime_spec(mapping)
-    return RadialBasis(
-        spec,
-        primitive_data,
-        coefficient_matrix,
-        reference_centers,
-        center_data,
-        integral_weight_data,
-        _RADIAL_BOUNDARY_PROTOTYPE_RMAX_INT,
     )
 end
