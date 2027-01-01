@@ -38,36 +38,41 @@ function _write_prefixed_values!(file, prefix::AbstractString, values::AbstractD
     return nothing
 end
 
-function _atomic_mapping_manifest(mapping_value::IdentityMapping)
-    return Dict{String,Any}(
-        "manifest/source/mapping/type" => "IdentityMapping",
-        "manifest/source/mapping/is_identity" => true,
-        "manifest/source/mapping/a" => NaN,
-        "manifest/source/mapping/c" => NaN,
-        "manifest/source/mapping/s" => NaN,
-        "manifest/source/mapping/tail_spacing" => NaN,
-    )
+# A file with the matrices of `data.payload` and the notes in the groups "bridge" and "meta"
+function _write_dense_payload(path::AbstractString, data)
+    jldopen(path, "w") do file
+        for (key, value) in data.payload
+            file[key] = value
+        end
+        _write_prefixed_values!(file, "bridge", data.bridge_meta)
+        _write_prefixed_values!(file, "meta", data.meta_values)
+    end
+    return path
 end
 
-function _atomic_mapping_manifest(mapping_value::AsinhMapping)
+# How the radial basis was made
+function _radial_basis_manifest(spec::RadialBasisSpec)
+    mapping = spec.mapping_value
+    a, c, s, tail_spacing = mapping isa AsinhMapping ? (mapping.a, mapping.a * mapping.s, mapping.s, mapping.tail_spacing) : (NaN, NaN, NaN, NaN)
     return Dict{String,Any}(
-        "manifest/source/mapping/type" => "AsinhMapping",
-        "manifest/source/mapping/is_identity" => false,
-        "manifest/source/mapping/a" => mapping_value.a,
-        "manifest/source/mapping/c" => mapping_value.a * mapping_value.s,
-        "manifest/source/mapping/s" => mapping_value.s,
-        "manifest/source/mapping/tail_spacing" => mapping_value.tail_spacing,
-    )
-end
-
-function _atomic_mapping_manifest(mapping_value::AbstractCoordinateMapping)
-    return Dict{String,Any}(
-        "manifest/source/mapping/type" => string(nameof(typeof(mapping_value))),
-        "manifest/source/mapping/is_identity" => false,
-        "manifest/source/mapping/a" => NaN,
-        "manifest/source/mapping/c" => NaN,
-        "manifest/source/mapping/s" => NaN,
-        "manifest/source/mapping/tail_spacing" => NaN,
+        "manifest/source/basis_spec_type" => "RadialBasisSpec",
+        "manifest/source/basis_family" => string(spec.family_value.name),
+        "manifest/source/public_extent_kind" => spec.rmax === nothing ? "count" : "rmax",
+        "manifest/source/public_rmax" => something(spec.rmax, NaN),
+        "manifest/source/public_count" => something(spec.count, 0),
+        "manifest/source/has_public_rmax" => spec.rmax !== nothing,
+        "manifest/source/has_public_count" => spec.count !== nothing,
+        "manifest/source/reference_spacing" => spec.reference_spacing,
+        "manifest/source/tails" => spec.tails,
+        "manifest/source/odd_even_kmax" => spec.odd_even_kmax,
+        "manifest/source/supplement_kind" => "xgaussian",
+        "manifest/source/supplement_count" => length(spec.xgaussians),
+        "manifest/source/supplement/xgaussian_alphas" => Float64[xgaussian.alpha for xgaussian in spec.xgaussians],
+        "manifest/source/mapping/type" => string(nameof(typeof(mapping))),
+        "manifest/source/mapping/a" => a,
+        "manifest/source/mapping/c" => c,
+        "manifest/source/mapping/s" => s,
+        "manifest/source/mapping/tail_spacing" => tail_spacing,
     )
 end
 
@@ -85,34 +90,20 @@ function _atomic_source_manifest(ops::AtomicIDAOperators)
         "none" :
         "XGaussian(alpha=$(join(string.(xgaussian_alphas), ",")))"
 
-    values = Dict{String,Any}(
+    return merge!(_radial_basis_manifest(spec), Dict{String,Any}(
         "manifest/source/branch" => "atomic_ida",
         "manifest/source/model" => "radial_atomic_ida",
         "manifest/source/atomic_charge" => source.nuclear_charge,
-        "manifest/source/basis_spec_type" => "RadialBasisSpec",
-        "manifest/source/basis_family" => string(spec.family_value.name),
         "manifest/source/basis_description" => basis_description,
-        "manifest/source/public_extent_kind" => spec.rmax === nothing ? "count" : "rmax",
-        "manifest/source/public_rmax" => spec.rmax === nothing ? NaN : spec.rmax,
-        "manifest/source/public_count" => spec.count === nothing ? 0 : spec.count,
-        "manifest/source/has_public_rmax" => spec.rmax !== nothing,
-        "manifest/source/has_public_count" => spec.count !== nothing,
-        "manifest/source/reference_spacing" => spec.reference_spacing,
-        "manifest/source/tails" => spec.tails,
-        "manifest/source/odd_even_kmax" => spec.odd_even_kmax,
-        "manifest/source/supplement_kind" => "xgaussian",
-        "manifest/source/supplement_count" => length(spec.xgaussians),
-        "manifest/source/supplement/xgaussian_alphas" => xgaussian_alphas,
         "manifest/source/supplement_description" => supplement_description,
+        "manifest/source/mapping/is_identity" => spec.mapping_value isa IdentityMapping,
         "manifest/source/radial_dimension" => size(ops.radial_operators.overlap, 1),
         "manifest/source/channel_count" => length(channels),
         "manifest/source/channel_lmax" => channels.lmax,
         "manifest/source/channel_l" => Int[channel.l for channel in channels],
         "manifest/source/channel_m" => Int[channel.m for channel in channels],
         "manifest/source/channel_convention" => "ylm_channels_increasing_l_then_m",
-    )
-    merge!(values, _atomic_mapping_manifest(spec.mapping_value))
-    return values
+    ))
 end
 
 function _atomic_export_meta_values(
@@ -266,13 +257,5 @@ function write_fullida_dense_jld2(
     nelec::Union{Nothing,Int} = nothing,
     meta = nothing,
 )
-    data = fullida_dense_payload(ops; Vps = Vps, nelec = nelec, meta = meta)
-    jldopen(path, "w") do file
-        for (key, value) in data.payload
-            file[key] = value
-        end
-        _write_prefixed_values!(file, "bridge", data.bridge_meta)
-        _write_prefixed_values!(file, "meta", data.meta_values)
-    end
-    return path
+    return _write_dense_payload(path, fullida_dense_payload(ops; Vps, nelec, meta))
 end
