@@ -500,14 +500,9 @@ function _collinear_terminal_basis(axes, bundles, z, core_side, nref, outer_coun
         push!(blocks, C.CartesianTerminalBasisBlock(Symbol(kind, "_", length(blocks) + 1),
             indices, states, coefficients, start:start+n-1))
     end
-    function support(box, excluded)
-        states = [(x, y, zz) for x in box[1] for y in box[2] for zz in box[3]
-            if !any(all((x, y, zz)[a] in b[a] for a in 1:3) for b in excluded)]
-        return [_cartesian_flat_index(s..., dims) for s in states], states
-    end
-    direct!(box, excluded) = append_block!(:direct, support(box, excluded)..., nothing)
+    direct!(box, excluded) = append_block!(:direct, C._box_sites(box, dims, excluded)..., nothing)
     function shell!(outer, inner)
-        indices, states = support(outer, [inner])
+        indices, states = C._box_sites(outer, dims, (inner,))
         shape = _shell_source_dimensions((; nuclei), bundles, outer, inner, nref, scale)
         if !isnothing(q)
             shape = (q, q, shape[3])
@@ -518,13 +513,9 @@ function _collinear_terminal_basis(axes, bundles, z, core_side, nref, outer_coun
         append_block!(:shell, indices, states, coefficients)
     end
     function slab!(piece)
-        result = C._terminal_compact_thin_slab_block(
-            piece.box, piece.axis, piece.side, outer_count, bundles)
-        _, states, coefficients = result
-        C._matrix_identity_error(coefficients' *
-            C._support_action(states, states, coefficients, overlaps)) <= 1e-10 ||
-            throw(ArgumentError("collinear outer slab overlap is not identity"))
-        append_block!(:outer, result...)
+        indices, states, coefficients = C._terminal_compact_thin_slab_block(piece.box, piece.axis, outer_count, bundles)
+        C._check_orthonormal(states, coefficients, overlaps, 1e-10, piece.role)
+        append_block!(:outer, indices, states, coefficients)
     end
     CartesianShellification._collinear_terminal_geometry(
         direct!, shell!, slab!, axes, z, core_side, outer_count)
@@ -556,13 +547,8 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
     pqs, wl = C.CartesianTerminalBasisBlock[], C.CartesianTerminalBasisBlock[]
     dims = length.(axes)
     nextcol(blocks) = isempty(blocks) ? 1 : last(last(blocks).column_range) + 1
-    function support(box, excluded=())
-        states = [(x, y, z) for x in box[1] for y in box[2] for z in box[3]
-            if !any(b -> all((x, y, z)[j] in b[j] for j in 1:3), excluded)]
-        return [_cartesian_flat_index(s..., dims) for s in states], states
-    end
     function direct!(kind, box, excluded)
-        indices, states = support(box, excluded)
+        indices, states = C._box_sites(box, dims, excluded)
         isempty(indices) && return
         key = Symbol(kind, "_", length(pqs)+1)
         C._append_direct!(pqs, key, indices, states, bundles, overlaps, nextcol(pqs), 1e-10)
@@ -581,7 +567,7 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
             end
         end
         all(shape .<= length.(outer)) || throw(ArgumentError("rectangle shell counts exceed source"))
-        indices, states = support(outer, (inner,))
+        indices, states = C._box_sites(outer, dims, (inner,))
         key = Symbol("shell_", length(pqs)+1)
         n = prod(shape) - prod(shape .- 2)
         @timeg "rectangle PQS realization" begin
@@ -592,13 +578,13 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
             coefficients = zeros(length(indices), n)
             col = 0
             for piece in C._wl_shell_boxes(outer, inner)
-                rows, _, c = C._wl_boundary_stratum_block(piece, outer, shape, bundles)
+                rows, _, c = C._wl_piece(piece, shape, bundles)
                 coefficients[searchsortedfirst.(Ref(indices), rows), col .+ Base.axes(c, 2)] .= c
                 col += size(c, 2)
             end
             col == n || throw(ArgumentError("rectangle WL shell rank mismatch"))
             C._canonicalize!(coefficients, states, bundles, 1e-14)
-            C._wl_validate_coefficients(states, coefficients, overlaps, 1e-10)
+            C._check_orthonormal(states, coefficients, overlaps, 1e-10, "a White–Lindsey shell")
             C._push_block!(wl, key, indices, states, coefficients, nextcol(wl))
         end
         @debug "Rectangle shell" outer shape n
@@ -607,11 +593,11 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
         @timeg "rectangle exterior realization" begin
             all(!middle[j] || length(box[j]) >= ns for j in 1:3) ||
                 throw(ArgumentError("rectangle exterior counts exceed source"))
-            factors = ntuple(j -> middle[j] ? _nested_doside_1d(pgdg[j], box[j], ns).local_coefficients :
+            factors = ntuple(j -> middle[j] ? C._axis_functions(bundles, j, box[j], ns) :
                 Matrix{Float64}(I, length(box[j]), length(box[j])), 3)
-            indices, states = support(box)
+            indices, states = C._box_sites(box, dims)
             c = C._canonicalize!(kron(factors...), states, bundles, 1e-14)
-            C._wl_validate_coefficients(states, c, overlaps, 1e-10)
+            C._check_orthonormal(states, c, overlaps, 1e-10, "the outer part of a rectangle")
             C._push_block!(pqs, Symbol("outer_", length(pqs)+1), indices, states, c, nextcol(pqs))
             push!(wl, last(pqs))
         end

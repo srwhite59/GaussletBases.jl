@@ -8,8 +8,8 @@ follows the code for one atom, two atoms and a row of atoms. For the method, rea
 [The shells](../../algorithms/pqs_shell_construction.md) and
 [Molecules and chains](../../manual/molecules.md).
 
-`terminal_geometry.jl` is in `src/cartesian/cartesian_shellification/`. The files `pqs_terminal_*.jl`,
-`terminal_face_product_blocks.jl` and `white_lindsey_terminal_basis_realization.jl` are in
+`terminal_geometry.jl` is in `src/cartesian/cartesian_shellification/`. The files `pqs_terminal_*.jl` and
+`white_lindsey_terminal_basis_realization.jl` are in
 `src/cartesian/cartesian_final_basis_realization/`. Other paths start at `src/cartesian/` unless they begin with `src/`.
 
 ## Words
@@ -113,7 +113,7 @@ the bond axis. The rule leaves the layers that later shells need, and it works o
 ## 6. Slabs
 
 Each layer gets n\_s × n\_s functions: products of two contractions in its plane. Nothing is contracted across the layers.
-PQS and White–Lindsey bases use the same slabs (`_terminal_compact_thin_slab_block`, `terminal_face_product_blocks.jl`).
+PQS and White–Lindsey bases use the same slabs (`_terminal_compact_thin_slab_block`, `pqs_terminal_basis_realization.jl`).
 
 ## 7. A PQS shell
 
@@ -148,7 +148,7 @@ White and Lindsey cut the same shell into 6 faces, 12 edges and 8 corners that s
 The code lists them in this order (`_wl_shell_boxes`). A face gets (n\_s − 2)² products of two contractions, an edge
 n\_s − 2 functions, and a corner one. Along the bond of a shared shell, L − 2 replaces n\_s − 2. The pieces are
 orthonormal from the start. The regions, L and the numbers of
-functions are the same as for PQS (`_wl_boundary_stratum_block`, `white_lindsey_terminal_basis_realization.jl`).
+functions are the same as for PQS (`_wl_piece`, `white_lindsey_terminal_basis_realization.jl`).
 
 ## 9. The counts
 

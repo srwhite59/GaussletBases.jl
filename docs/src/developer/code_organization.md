@@ -64,7 +64,6 @@ afterwards, `screened_hartree_correction`.
 
 **Shared functions.** Both PQS and White–Lindsey use `cartesian_nested_diatomic.jl` to choose the number of functions
 along a bond. In `cartesian_nested_faces.jl` they number the lattice points and contract intervals on each axis.
-White–Lindsey also uses the products on faces and edges.
 
 Example 38 builds an atom on a full lattice with residual Gaussians. The code in `ordinary/ordinary_qw_*.jl` also supplies
 integrals to the nested bases. The calculation of V looks up `_qwrg_split_block_matrices` by name. Reference densities

@@ -570,8 +570,7 @@ end
     shell(outer, inner) = mark(outer,[inner])
     function slab(piece)
         exterior[] += mark(piece.box, [])
-        indices, states, coefficients = C._terminal_compact_thin_slab_block(
-            piece.box, piece.axis, piece.side, 3, bundles)
+        indices, states, coefficients = C._terminal_compact_thin_slab_block(piece.box, piece.axis, 3, bundles)
         S = ntuple(a -> GB._nested_axis_pgdg(bundles,(:x,:y,:z)[a]).overlap,3)
         @test size(coefficients) == (49,9)
         @test maximum(abs, coefficients'*C._support_action(states,states,coefficients,S)-I) <= 1e-10

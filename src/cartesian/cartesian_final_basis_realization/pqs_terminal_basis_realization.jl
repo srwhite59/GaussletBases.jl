@@ -54,6 +54,11 @@ function _matrix_identity_error(matrix)
     end
     return error
 end
+function _check_orthonormal(states, coefficients, overlaps, atol, name)
+    error = _matrix_identity_error(transpose(coefficients) * _support_action(states, states, coefficients, overlaps))
+    error <= atol || throw(ArgumentError("the functions of $name are not orthonormal: their overlaps are off by $error"))
+    return nothing
+end
 function _buffer_view!(buffer, nrow, ncol)
     matrix = buffer[]
     if size(matrix, 1) < nrow || size(matrix, 2) < ncol
@@ -638,23 +643,31 @@ function _append_direct!(blocks, key, indices, states, bundles, overlaps, nextco
         nothing, nextcol)
 end
 
+# The sites of a box that lie in none of the boxes `excluded`, z running fastest: their numbers in the lattice, and their x, y and z.
+function _box_sites(box, dims, excluded = ())
+    states = [(x, y, z) for x in box[1] for y in box[2] for z in box[3]
+        if !any(other -> x in other[1] && y in other[2] && z in other[3], excluded)]
+    return [_cartesian_flat_index(state..., dims) for state in states], states
+end
+
+# The coefficients of n localized functions made from the gausslets of `interval` on axis 1, 2 or 3.
+_axis_functions(bundles, axis, interval, n) =
+    _nested_doside_1d(_nested_axis_pgdg(bundles, (:x, :y, :z)[axis]), interval, n).local_coefficients
+
+# A slab at a side of the box. Each layer of sites has ns² products of functions along the two axes in the layer.
+function _terminal_compact_thin_slab_block(box, normal::Symbol, ns, bundles)
+    indices, states = _box_sites(box, _nested_axis_lengths(bundles))
+    k = findfirst(==(normal), (:x, :y, :z))
+    layers = Matrix{Float64}(I, length(box[k]), length(box[k]))
+    factors = ntuple(a -> a == k ? layers : _axis_functions(bundles, a, box[a], ns), 3)
+    return indices, states, reduce(hcat, [kron(Base.setindex(factors, layers[:, j:j], k)...) for j in axes(layers, 2)])
+end
+
 # Y = Q C P. Form the boundary products only on sites owned by this shell.
 function _shell_seed(states, box, shape, bundles)
-    modes = _nested_projected_q_shell_boundary_comx_product_modes(shape)
-    sides = _nested_projected_q_shell_full_sides(bundles, box, shape)
-    matrices::NTuple{3,Matrix{Float64}} = ntuple(axis -> sides[axis].local_coefficients, 3)
-    coefficients = zeros(Float64, length(states), length(modes))
-    for (column, mode) in pairs(modes), (row, state) in pairs(states)
-        lx = state[1] - first(box[1]) + 1
-        ly = state[2] - first(box[2]) + 1
-        lz = state[3] - first(box[3]) + 1
-        vx = Float64(matrices[1][lx, mode[1]])
-        vy = Float64(matrices[2][ly, mode[2]])
-        vz = Float64(matrices[3][lz, mode[3]])
-        (iszero(vx) || iszero(vy) || iszero(vz)) && continue
-        coefficients[row, column] = vx * vy * vz
-    end
-    return coefficients
+    sides::NTuple{3,Matrix{Float64}} = ntuple(a -> _axis_functions(bundles, a, box[a], shape[a]), 3)
+    return [prod(a -> sides[a][state[a] - first(box[a]) + 1, mode[a]], 1:3)
+        for state in states, mode in _nested_projected_q_shell_boundary_comx_product_modes(shape)]
 end
 
 function _canonicalize!(coefficients, states, bundles, weight_atol)
@@ -671,10 +684,7 @@ function _realize_shell(states, box, shape, bundles, overlaps, identity_atol, we
     gram = transpose(seed) * _support_action(states, states, seed, overlaps)
     overlap = Symmetric((gram + transpose(gram)) ./ 2)
     coefficients = _canonicalize!(seed * inv(sqrt(overlap)), states, bundles, weight_atol)
-    error = _matrix_identity_error(transpose(coefficients) *
-        _support_action(states, states, coefficients, overlaps))
-    error <= identity_atol ||
-        throw(ArgumentError("terminal PQS realized shell overlap is not identity"))
+    _check_orthonormal(states, coefficients, overlaps, identity_atol, "a projected q-shell")
     return coefficients
 end
 
@@ -695,23 +705,13 @@ function _terminal_basis(regions, shapes, ns, is_wl, bundles)
         elseif region.slab_thickness > 0
             label = is_wl ? Symbol(key, "_compact_thin_slab_product_retained_unit") :
                 Symbol(key, "_", region.role)
-            indices, states, coefficients = _terminal_compact_thin_slab_block(
-                box, region.slab_normal_axis, region.slab_side, ns, bundles)
-            if is_wl
-                _wl_validate_coefficients(states, coefficients, overlaps, 1e-8)
-            else
-                error = _matrix_identity_error(transpose(coefficients) *
-                    _support_action(states, states, coefficients, overlaps))
-                error <= 1e-8 ||
-                    throw(ArgumentError("terminal compact thin slab overlap is not identity"))
-            end
+            indices, states, coefficients = _terminal_compact_thin_slab_block(box, region.slab_normal_axis, ns, bundles)
+            _check_orthonormal(states, coefficients, overlaps, 1e-8, label)
             nextcol = _push_block!(blocks, label, indices, states, coefficients, nextcol)
         else
             label = is_wl ? Symbol(key, "_direct_core_identity_cpb_retained_unit") :
                 Symbol(key, "_", region.role)
-            states = [(x, y, z) for x in box[1] for y in box[2] for z in box[3]
-                if isnothing(inner) || !(x in inner[1] && y in inner[2] && z in inner[3])]
-            indices = [_cartesian_flat_index(s..., dims) for s in states]
+            indices, states = _box_sites(box, dims, isnothing(inner) ? () : (inner,))
             if isnothing(inner)
                 nextcol = _append_direct!(blocks, label, indices, states, bundles, overlaps, nextcol, 1e-8)
             else
