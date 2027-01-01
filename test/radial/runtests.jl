@@ -812,8 +812,8 @@ end
     r, w = quadrature_points(grid), quadrature_weights(grid)
     u = r .^ 3 .* exp.(-Z .* r ./ 3)
     u ./= sqrt(sum(w .* u .^ 2))
-    set = legacy_atomic_gaussian_supplement("Cr", "cc-pV5Z"; lmax = l, uncontracted = true)
-    exponents = [only(shell.exponents) for shell in set.shells if shell.l == l]
+    set = legacy_atomic_gaussian_supplement("Cr", "cc-pV5Z"; lmax = l)
+    exponents = unique(reduce(vcat, [shell.exponents for shell in set.shells if shell.l == l]))
     fit = fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l)
     columns = sqrt.(w) .* [x^(l + 1) * exp(-a * x^2) for x in r, a in exponents]
     norms = norm.(eachcol(columns))

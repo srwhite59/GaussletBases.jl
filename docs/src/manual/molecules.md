@@ -183,6 +183,9 @@ q = 5 comes from the long shells around both atoms, where the functions stand to
 1,853, and −3.1 mHa for CO, with 2,221 instead of 1,869. C₂ gains nothing. q = 6 costs more and does less for N₂: −5.9 mHa with 3,604
 functions.
 
+For two unlike atoms the outermost layers of functions, 12 bohr from the bond in LiH, are not the same along x and along y. So two π levels that must be equal
+can differ a little: the lowest pair of one electron in LiH by 0.04 mHa at q = 3, and by less than 0.001 mHa at q = 5.
+
 ## Energies at several distances
 
 When the distance of two atoms changes, so does the arrangement of the gausslets, and often their number, and with them the error that V makes. So a Hartree–Fock energy from h and V alone can jump
