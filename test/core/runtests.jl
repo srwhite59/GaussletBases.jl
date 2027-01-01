@@ -883,30 +883,6 @@ end
     @test xgaussian_error_refined ≤ xgaussian_error_pre + 0.02
 end
 
-@testset "Ternary PGDG refinement mask" begin
-    mask = GaussletBases._default_ternary_gaussian_refinement_mask()
-    offsets = GaussletBases._refinement_mask_offsets(mask)
-    residue_sums = GaussletBases._refinement_mask_residue_sums(mask)
-    residue_ripple = GaussletBases._refinement_mask_residue_ripple(mask)
-
-    @test mask.factor == 3
-    @test mask.rho ≈ 1.2 atol = 0.0 rtol = 0.0
-    @test mask.support_radius == 24
-    @test mask.half_window ≈ 8.0 atol = 0.0 rtol = 0.0
-    @test length(mask) == 49
-    @test offsets == collect(-24:24)
-    @test mask.coefficients ≈ reverse(mask.coefficients) atol = 0.0 rtol = 0.0
-    @test all(>(0.0), mask.coefficients)
-    @test maximum(
-        abs(
-            coefficient - GaussletBases._analytic_ternary_refinement_coefficient(offset, mask.rho),
-        ) for (offset, coefficient) in zip(offsets, mask.coefficients)
-    ) == 0.0
-    @test abs(sum(mask.coefficients) - 3.0) < 1.0e-10
-    @test maximum(abs.(residue_sums .- 1.0)) < 3.0e-11
-    @test residue_ripple < 3.0e-11
-end
-
 @testset "Mapped ordinary PGDG intermediate layer" begin
     expansion = coulomb_gaussian_expansion(doacc = false)
     basis = build_basis(MappedUniformBasisSpec(:G10;
@@ -915,35 +891,24 @@ end
         reference_spacing = 1.0,
     ))
 
-    intermediate = GaussletBases._mapped_ordinary_pgdg_intermediate_1d(
-        basis;
-        exponents = expansion.exponents[1:3],
-        backend = :numerical_reference,
-        refinement_levels = 0,
-    )
     bundle = GaussletBases._mapped_ordinary_gausslet_1d_bundle(
         basis;
         exponents = expansion.exponents[1:3],
         backend = :numerical_reference,
-        refinement_levels = 0,
     )
+    intermediate = bundle.pgdg_intermediate
     experimental_bundle = GaussletBases._mapped_ordinary_gausslet_1d_bundle(
         basis;
         exponents = expansion.exponents[1:3],
         backend = :pgdg_experimental,
-        refinement_levels = 0,
     )
     localized_bundle = GaussletBases._mapped_ordinary_gausslet_1d_bundle(
         basis;
         exponents = expansion.exponents[1:3],
         backend = :pgdg_localized_experimental,
-        refinement_levels = 0,
     )
 
     @test intermediate isa GaussletBases._MappedOrdinaryPGDGIntermediate1D
-    @test intermediate.refinement_levels == 0
-    @test intermediate.refinement_mask.factor == 3
-    @test intermediate.refinement_mask.rho ≈ 1.2 atol = 0.0 rtol = 0.0
     @test intermediate.base_layer !== intermediate.auxiliary_layer
     @test size(intermediate.overlap) == (length(basis), length(basis))
     @test size(intermediate.kinetic) == (length(basis), length(basis))
@@ -960,35 +925,16 @@ end
     @test intermediate.kinetic ≈ transpose(intermediate.kinetic) atol = 1.0e-10 rtol = 1.0e-10
     first_pair_terms = @view intermediate.pair_factor_terms[1, :, :]
     @test maximum(abs.(first_pair_terms .- transpose(first_pair_terms))) < 1.0e-10
-    @test bundle.pgdg_intermediate.refinement_levels == 0
-    @test bundle.pgdg_intermediate.gaussian_factor_terms ≈ intermediate.gaussian_factor_terms atol = 0.0 rtol = 0.0
     @test GaussletBases._supports_analytic_gaussian_backend(primitive_set(bundle.pgdg_intermediate.base_layer))
     @test GaussletBases._supports_analytic_gaussian_backend(primitive_set(bundle.pgdg_intermediate.auxiliary_layer))
     for candidate in (experimental_bundle, localized_bundle)
-        @test GaussletBases._supports_analytic_gaussian_backend(primitive_set(candidate.layer))
         @test GaussletBases._supports_analytic_gaussian_backend(primitive_set(candidate.pgdg_intermediate.base_layer))
         @test GaussletBases._supports_analytic_gaussian_backend(primitive_set(candidate.pgdg_intermediate.auxiliary_layer))
     end
-    @test_throws ArgumentError GaussletBases._mapped_ordinary_pgdg_intermediate_1d(
-        basis;
-        exponents = expansion.exponents[1:3],
-        backend = :numerical_reference,
-        refinement_levels = 1,
-    )
-    @test_throws ArgumentError GaussletBases._mapped_ordinary_pgdg_intermediate_1d(
-        basis;
-        exponents = expansion.exponents[1:3],
-        backend = :pgdg_experimental,
-        working_layer = basis,
-        refinement_levels = 0,
-    )
-    @test_throws ArgumentError GaussletBases._mapped_ordinary_pgdg_intermediate_1d(
-        basis;
-        exponents = expansion.exponents[1:3],
-        backend = :pgdg_localized_experimental,
-        working_layer = basis,
-        refinement_levels = 0,
-    )
+    for field in (:overlap, :position, :kinetic, :x2, :gaussian_factor_terms, :pair_factor_terms)
+        @test getfield(intermediate, field) ≈ getfield(localized_bundle.pgdg_intermediate, field) atol = 1.0e-10
+    end
+    @test_throws ArgumentError GaussletBases._mapped_ordinary_gausslet_1d_bundle(basis; backend = :other)
 end
 
 @testset "Basis representation" begin

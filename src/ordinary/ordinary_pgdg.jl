@@ -126,11 +126,8 @@ mapping(prototype::MappedPGDGLogFitPrototype1D) = mapping(prototype.source_basis
 centers(prototype::MappedPGDGLogFitPrototype1D) = centers(prototype.source_basis)
 reference_centers(prototype::MappedPGDGLogFitPrototype1D) = reference_centers(prototype.source_basis)
 
-function integral_weights(prototype::MappedPGDGPrototype1D)
-    primitive_weights = Float64[integral_weight(primitive) for primitive in primitives(prototype)]
-    return vec(transpose(stencil_matrix(prototype)) * primitive_weights)
-end
-
+_pgdg_integral_weights(primitives, coefficient_matrix) = vec(transpose(coefficient_matrix) * Float64[integral_weight(primitive) for primitive in primitives])
+integral_weights(prototype::MappedPGDGPrototype1D) = _pgdg_integral_weights(primitives(prototype), stencil_matrix(prototype))
 integral_weights(localized::MappedPGDGLocalized1D) = localized.integral_weight_data
 
 function integral_weights(prototype::MappedPGDGLogFitPrototype1D)
@@ -314,6 +311,9 @@ function _cleanup_comx_transform(
     return transform, centers_ordered
 end
 
+# The combinations of the functions that are orthonormal and have definite places, and these places.
+_pgdg_localizing_transform(prototype) = _cleanup_comx_transform(overlap_matrix(prototype), position_matrix(prototype), integral_weights(prototype))
+
 """
     mapped_pgdg_localized(basis::MappedUniformBasis)
     mapped_pgdg_localized(prototype::MappedPGDGPrototype1D)
@@ -326,18 +326,9 @@ the analytic primitive proxy, while still stopping well short of the larger
 historical PGDG driver logic.
 """
 function mapped_pgdg_localized(prototype::MappedPGDGPrototype1D)
-    overlap = overlap_matrix(prototype)
-    position = position_matrix(prototype)
-    transform, center_values = _cleanup_comx_transform(overlap, position, integral_weights(prototype))
+    transform, center_values = _pgdg_localizing_transform(prototype)
     coefficient_matrix = stencil_matrix(prototype) * transform
-    primitive_weights = Float64[integral_weight(primitive) for primitive in primitives(prototype)]
-    integral_weight_data = vec(transpose(coefficient_matrix) * primitive_weights)
-    return MappedPGDGLocalized1D(
-        prototype,
-        coefficient_matrix,
-        center_values,
-        integral_weight_data,
-    )
+    return MappedPGDGLocalized1D(prototype, coefficient_matrix, center_values, _pgdg_integral_weights(primitives(prototype), coefficient_matrix))
 end
 
 mapped_pgdg_localized(basis::MappedUniformBasis) = mapped_pgdg_localized(mapped_pgdg_prototype(basis))
