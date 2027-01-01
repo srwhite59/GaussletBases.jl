@@ -536,7 +536,7 @@ returns U in hartree at a point in bohr. The functions stand in the same order a
 
 The integrals are done numerically in boxes. A box is halved until the estimated error of the whole matrix (the root of the sum
 of its squares) is below `tolerance`, or below 1e-11 of what the boxes give, added without their signs, if that is more. So U can be singular at a point, like −1/r at
-a nucleus. If U changes too fast, the call stops and says where. The estimate is not a bound. In tests with point charges the true error was up to three times `tolerance`.
+a nucleus. If U changes too fast, the call stops and says where. The estimate is not a bound. For a weak point charge the true error came out five times as large as `tolerance`.
 
 Two things can go wrong without a message. Where U jumps, the error can be ten times `tolerance` or more, so make the jump smooth.
 And a feature that is ten times narrower than the distance between the lattice functions around it can be missed.
