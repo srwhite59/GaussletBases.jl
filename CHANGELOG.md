@@ -62,7 +62,7 @@ These calls now warn:
 - `cartesian_residual_gto_mwg_system` if a nucleus loses all its added Gaussians through `below_cutoff = :drop`;
 - `egoi_stationary_hamiltonian_correction` for occupations other than 0 and 2, because its condition holds for closed shells only. An occupation below 1e-8 now counts as 0;
 - `atomic_hartree_fock` if an occupied orbital lies above 0, as in He⁻ and Be⁻. That electron is not bound, and the energy depends on `rmax`;
-- `import_external_gto_orbitals` if the other program had a nucleus where the basis has none of this charge, as when its lengths were in Å;
+- `import_external_gto_orbitals` if the other program had a nucleus where the basis has none of this charge, as when its lengths were in Å, and both know their nuclei;
 - `build_atomic_shell_local_angular_assembly` if harmonics up to l = 256 do not describe the angular functions, as for points crowded at the poles. The energies may then be inaccurate.
 
 ### Corrected
@@ -87,10 +87,10 @@ These calls now warn:
   height 1. `basis_metadata` of a set that stands at another `center` gave its nucleus as (0, 0, 0). The library uses none of these for an energy.
 - For the results of `match_hartree_fock` and `atomic_gausslet_system` and for nuclei on a line, `one_body_hamiltonian`, `integral_weights` or `centers` gave the stored matrix itself, so a change of it
   also changed the result. They now give a copy, as for molecules.
-- A loosely bound pair, such as H⁻ in `atomic_pair_correction`, could need more than 100 steps, and then the call stopped. It now needs fewer, for H⁻ beside Li
-  with `padding = 20` 38 instead of 72, and up to 200 are allowed. If a pair still does not converge, the message names the atom. The strengths stay the same.
+- A loosely bound pair, such as H⁻ in `atomic_pair_correction`, could need more than 100 steps, and then the call stopped. It now needs fewer, for one H⁻ beside Li
+  (q = 3, `padding = 20`) 38 instead of 72, and up to 200 are allowed. If a pair still does not converge, the message names the atom. The strengths stay the same.
 - `pair_energies` stopped at a residual of 1e-6 Ha, where it could still mix two states less than a millihartree apart and then give the energy of the higher one. It now goes on to 1e-8 Ha,
-  as the fit of the strengths always did. Other pair energies change by less than 1e-9 Ha. In a small model with two special sites the search also missed the lowest state because its first
+  as the fit of the strengths always did. Otherwise the numbers change by far less than `tol`, in LiH by less than 1e-9 Ha. In a small model with two special sites the search also missed the lowest state because its first
   step kept the ratio of two parts of the start. It now takes one more direction in the first step.
 - `bin/pqs_paper_h2_driver.jl` with `system=:h2` stopped since version 0.3.0, because the library's cutoff for added Gaussians had changed. It now asks for the one of the paper, 1e-6.
 - `xofu` of an `AsinhMapping` returned infinity or a far too large distance some hundred bohr from the nucleus, where `sinh` is enormous.

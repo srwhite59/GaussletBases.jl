@@ -516,7 +516,7 @@ And a feature that is ten times narrower than the distance between the lattice f
 The functions reach beyond the box in which their centers lie. So U must have a value there too, up to 16 lattice steps beyond
 the last centers, which can be 150 bohr or more from the nuclei.
 
-With 1,500 functions the call takes half a minute to a minute. U is evaluated at tens of millions of points. So write it as a function that uses
+With 1,500 functions the call takes ten seconds to half a minute, depending on U. U is evaluated at tens of millions of points. So write it as a function that uses
 only its arguments and constants. With global variables that can change it takes many times longer. Each point where U is singular needs boxes of its own. For many point charges make
 one matrix for every ten or twenty of them, and add these matrices.
 
