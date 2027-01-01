@@ -90,16 +90,13 @@ the basis is rotated, so that each function again sits where one function of the
 - `sector_counts/base` and `sector_counts/compact_R`: gausslets and residual Gaussians of the previous basis. Their sum
   is n, and the functions keep that order. `row_locality/` holds the mean position of each function and its rank in z.
 - `sector_ranges/`: the parts of the basis before the last rotation. There the protected Gaussians come first.
-- `basis_controls/`, `geometry_inputs/`: the input. `diagnostics/`: the reader needs 18 fixed names, the writer none.
+- `basis_controls/`, `geometry_inputs/`: the input. `diagnostics/`: 18 numbers with fixed names, which
+  the writer and the reader both need.
 
 The series is a folder with one such Hamiltonian for each side count `ns` (`members/ns<N>/`), the overlaps of
 neighbors (`transfers/S_ns<target>_ns<source>.jld2`, where the rows of `S_BA` are the target basis), orbitals carried
 over with them (`restarts/`: `psiup`, `psidn`), tables (`summaries/`), and `manifest.jld2`. The manifest holds the paths
 as given to the call, so a folder that was moved cannot be loaded with its members.
-
-Orbitals that were imported into such a basis have their own file. It holds the overlap `cross_overlap/S_LG` (rows are
-the final basis, columns the outside Gaussians), the coefficients `imported/alpha/coefficients`, the occupations, and
-SHA-256 sums of the matrices they belong to.
 
 ## Files with orbitals from PySCF
 

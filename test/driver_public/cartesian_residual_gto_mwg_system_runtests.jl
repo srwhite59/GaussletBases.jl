@@ -598,6 +598,12 @@ end
     fixture_expected = fixture_overlap * fixture_packet.alpha.coefficients
     fixture_import = import_external_gto_orbitals(result, fixture_packet)
     @test fixture_import.alpha.imported_coefficients == fixture_expected
+    # Two electrons in one orbital. What the basis does not hold of it is lost.
+    kept = sum(abs2, fixture_expected)
+    @test fixture_import.alpha.density_trace_source == 2.0
+    @test fixture_import.alpha.density_trace_capture ≈ 2kept rtol = 1.0e-14
+    @test fixture_import.alpha.density_trace_loss ≈ 2 * (1 - kept) atol = 1.0e-14
+    @test 0 < fixture_import.alpha.density_trace_loss < 1.0e-6
     @test fixture_import.ordering_fingerprint_valid
     @test fixture_import.S_GG_fingerprint_valid
     closest = closest_external_gto_determinant(

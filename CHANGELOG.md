@@ -27,7 +27,7 @@
   `:near_null_only`, the default.
 - Some records in results that describe how a calculation ran are gone, because nothing read them: `exact_channel_ranges` of atoms in angular gausslets,
   `coulomb.transverse_terms` of the hydrogen chains, and 16 entries of `diagnostics` from `screened_hartree_correction`, such as `q0_min`.
-- A file format for imported orbitals in a basis with protected Gaussians is gone. It was never public, and no program used it.
+- A file format for imported orbitals in a basis with protected Gaussians is gone. It was never public, and we found no program that uses it.
 - Example 29 is gone, and with it the row that has Gaussians on each axis (`GaussletBases.hybrid_mapped_ordinary_basis`, which was not public).
 
 ### Added
