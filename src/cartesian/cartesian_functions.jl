@@ -49,8 +49,31 @@ end
 _cartesian_functions(::CartesianIDAHamiltonian) = throw(ArgumentError("a Hamiltonian does not know its functions. Pass the " *
     "basis, the result of cartesian_base_working_basis, cartesian_residual_gto_mwg_system or cartesian_collinear_working_basis"))
 
+# A representation that was put together or changed by hand can contradict itself. Each part is used once, so the rest would be ignored in silence.
+function _check_representation(representation)
+    lattice, (; orbitals), map_all = _cartesian_raw_components(representation)
+    (; coefficient_matrix, support_indices, support_states, metadata) = lattice
+    n, rows = metadata.final_dimension, prod(metadata.parent_axis_counts)
+    fits = if lattice.contraction_kind == :identity
+        n == rows && (isnothing(coefficient_matrix) || size(coefficient_matrix) == (n, n) && isdiag(coefficient_matrix) && all(isone, diag(coefficient_matrix)))
+    else
+        size(coefficient_matrix) == (rows, n) && (isnothing(support_indices) || isnothing(support_states) || allunique(support_indices) &&
+            support_states == _cartesian_product_states(metadata.parent_axis_counts)[support_indices] && iszero(coefficient_matrix[setdiff(1:rows, support_indices), :]))
+    end
+    fits && (map_all === LinearAlgebra.I || size(map_all) == (n + length(orbitals), representation.metadata.final_dimension)) || throw(ArgumentError("the coefficients of this basis do not fit its lattice, its number of functions, or the list of rows that are not zero"))
+    map_all === LinearAlgebra.I || size(map_all, 2) >= n && view(map_all, :, 1:n) == view(1.0LinearAlgebra.I(size(map_all, 1)), :, 1:n) || throw(ArgumentError(
+        "the first $n functions of this basis must be those of its lattice, without a change of sign"))
+    numbers = Any[axis.coefficient_matrix for axis in values(lattice.axis_representations)]
+    isnothing(coefficient_matrix) || push!(numbers, coefficient_matrix)
+    map_all === LinearAlgebra.I || push!(numbers, map_all)
+    all(values -> all(isfinite, values), numbers) && all(g -> all(isfinite, g.coefficients) && all(isfinite, g.exponents) && all(isfinite, g.center), orbitals) ||
+        throw(ArgumentError("the coefficients of this basis and its Gaussians must be finite numbers"))
+end
+
 function _cartesian_functions(basis)
-    raw = _cartesian_raw_components(_gto_working_representation(basis))
+    representation = _gto_working_representation(basis)
+    _check_representation(representation)
+    raw = _cartesian_raw_components(representation)
     axes = map([:x, :y, :z]) do axis
         lattice = raw.gausslets.axis_representations[axis]
         (; mapping_value, center_data) = lattice.metadata
@@ -58,9 +81,12 @@ function _cartesian_functions(basis)
             mapping = mapping_value, centers = center_data, step = _lattice_step(mapping_value, center_data))
     end
     parent = _cartesian_parent_state_basis(raw.gausslets)
-    n = raw.gausslets.metadata.final_dimension
-    residual = raw.raw_to_final === LinearAlgebra.I ? zeros(n, 0) : raw.raw_to_final[:, (n + 1):end]
-    return _CartesianFunctions(axes, [_function_block(parent.states, parent.coefficients)], raw.gaussians.orbitals, residual, 1:n)
+    # A full lattice in small blocks, one for each row along z, because each block gets a full table of its products.
+    blocks = isnothing(parent.coefficients) ? [_function_block(row, nothing) for row in Iterators.partition(parent.states, length(axes[3].centers))] :
+        [_function_block(parent.states, parent.coefficients)]
+    n, map_all = raw.gausslets.metadata.final_dimension, raw.raw_to_final
+    map_all === LinearAlgebra.I && return _CartesianFunctions(axes, blocks, raw.gaussians.orbitals, zeros(n, 0), 1:n)
+    return _CartesianFunctions(axes, blocks, raw.gaussians.orbitals, map_all[:, (n + 1):end], 1:n)
 end
 
 # The factors of all functions along axis a at some points: of the lattice functions, and of the primitives of each Gaussian.
@@ -193,32 +219,54 @@ function _on_grid(set, factors, gaussians)
     return values
 end
 
-# The matrix between all final functions. For each set, `integrals` gives the integrals of its functions with all products, at
-# [k, j, i, function], and with all Gaussians, at [Gaussian, function]. The latter count only for the residual Gaussians.
-function _matrix_from_integrals(sets, integrals)
+# Where the functions of each set stand in the basis.
+function _set_ranges(sets)
     stops = cumsum(size(set.products, 4) for set in sets)
-    columns = [(stop - size(set.products, 4) + 1):stop for (set, stop) in zip(sets, stops)]
-    matrix = zeros(last(stops), last(stops))
-    for (s, sums) in enumerate(integrals), l in 1:s
-        part = transpose(reshape(sets[l].products, :, length(columns[l]))) *
-            reshape(sums.products[sets[l].ranges..., :], :, length(columns[s]))
-        l == s && mul!(part, transpose(sets[l].gaussians), sums.gaussians, 1.0, 1.0)
-        matrix[columns[l], columns[s]] = part
-    end
-    return Matrix(Symmetric(matrix))
+    return [(stop - size(set.products, 4) + 1):stop for (set, stop) in zip(sets, stops)]
 end
 
-# Integrals over one axis of all factors with 1, and of all their products with 1 and with x. The lattice functions come first,
-# then the primitives of all Gaussians.
+# The matrix between two bases, or between all functions of one if both are the same object. For each set on the right, `integrals`
+# gives the integrals of its functions with all products of the left basis, at [k, j, i, function], and with its Gaussians, at
+# [Gaussian, function]. The latter count only for the residual Gaussians.
+function _matrix_from_integrals(left, right, integrals)
+    rows, columns = _set_ranges(left), _set_ranges(right)
+    matrix = zeros(last(last(rows)), last(last(columns)))
+    for (s, sums) in enumerate(integrals), (l, set) in enumerate(left)
+        left === right && l > s && continue
+        part = transpose(reshape(set.products, :, length(rows[l]))) *
+            reshape(sums.products[set.ranges..., :], :, length(columns[s]))
+        iszero(set.gaussians) || mul!(part, transpose(set.gaussians), sums.gaussians, 1.0, 1.0)
+        matrix[rows[l], columns[s]] = part
+    end
+    return left === right ? Matrix(Symmetric(matrix)) : matrix
+end
+
+function _axis_extents(functions, a)
+    gaussians = [_gaussian_extent(exponent, g.center[a]) for g in functions.orbitals for exponent in g.exponents]
+    return [_primitive_extents(functions.axes[a].primitives); gaussians]
+end
+
+# All factors along axis a at some points. The lattice functions come first, then the primitives of all Gaussians.
+function _all_factors(functions, a, points)
+    factors = _factors(functions, a, points)
+    return reduce(hcat, [[factors.lattice]; factors.gaussians])
+end
+
+# Integrals over one axis of all factors with 1, and of all their products with 1 and with x.
 function _axis_integrals(functions, a)
-    extents = _primitive_extents(functions.axes[a].primitives)
-    append!(extents, [_gaussian_extent(exponent, g.center[a]) for g in functions.orbitals for exponent in g.exponents])
-    integrals, overlap, position = _converged_integrals(extents, "integral along one axis") do points, weights
-        factors = _factors(functions, a, points)
-        values = reduce(hcat, [[factors.lattice]; factors.gaussians])
+    integrals, overlap, position = _converged_integrals(_axis_extents(functions, a), "integral along one axis") do points, weights
+        values = _all_factors(functions, a, points)
         (transpose(values) * weights, transpose(values) * (weights .* values), transpose(values) * (weights .* points .* values))
     end
     return (; integrals, overlap, position)
+end
+
+# The overlaps along one axis between the factors of two bases.
+function _axis_overlap(left, right, a)
+    extents = [_axis_extents(left, a); _axis_extents(right, a)]
+    return only(_converged_integrals(extents, "overlap along one axis") do points, weights
+        (transpose(_all_factors(left, a, points)) * (weights .* _all_factors(right, a, points)),)
+    end)
 end
 
 # The columns of such a table in the form that `_factors` gives, and where the primitives of each Gaussian stand in it.
@@ -229,21 +277,23 @@ end
 _table_factors(functions, a, table) = (; lattice = table[:, 1:size(functions.axes[a].coefficients, 2)],
     gaussians = [table[:, columns] for columns in _primitive_columns(functions, a)])
 
-# The matrix of a product of three operators, one for each axis, from their tables.
-function _product_matrix(functions, sets, tables)
-    counts = [size(axis.coefficients, 2) for axis in functions.axes]
-    factors = [_table_factors(functions, a, tables[a][1:counts[a], :]) for a in 1:3]
-    mixed = _gaussians_on_grid(functions, factors)
-    columns = [_primitive_columns(functions, a) for a in 1:3]
-    between = [dot(g.coefficients, .*([tables[a][columns[a][m], columns[a][n]] for a in 1:3]...), h.coefficients)
-        for (m, g) in enumerate(functions.orbitals), (n, h) in enumerate(functions.orbitals)]
+# The matrix of a product of three operators, one for each axis, from their tables: between the sets of two bases, or of one.
+function _product_matrix(left, left_sets, right, right_sets, tables)
+    left_counts, right_counts = [[size(axis.coefficients, 2) for axis in functions.axes] for functions in (left, right)]
+    factors = [_table_factors(right, a, tables[a][1:left_counts[a], :]) for a in 1:3]
+    right_gaussians = _gaussians_on_grid(right, factors)
+    left_gaussians = left === right ? right_gaussians :
+        _gaussians_on_grid(left, [_table_factors(left, a, transpose(tables[a][:, 1:right_counts[a]])) for a in 1:3])
+    rows, columns = [[_primitive_columns(functions, a) for a in 1:3] for functions in (left, right)]
+    between = Float64[dot(g.coefficients, .*([tables[a][rows[a][m], columns[a][n]] for a in 1:3]...), h.coefficients)
+        for (m, g) in enumerate(left.orbitals), (n, h) in enumerate(right.orbitals)]
     integrals = (begin
-        near = reshape(mixed, reverse(counts)..., :)[set.ranges..., :]
+        near = reshape(left_gaussians, reverse(right_counts)..., :)[set.ranges..., :]
         products = reshape(set.products, :, size(set.products, 4))
         gaussians = transpose(reshape(near, size(products, 1), :)) * products + between * set.gaussians
-        (; products = _on_grid(set, factors, mixed), gaussians)
-    end for set in sets)
-    return _matrix_from_integrals(sets, integrals)
+        (; products = _on_grid(set, factors, right_gaussians), gaussians)
+    end for set in right_sets)
+    return _matrix_from_integrals(left_sets, right_sets, integrals)
 end
 
 """
@@ -255,7 +305,34 @@ function position_matrices(basis)
     functions = _cartesian_functions(basis)
     sets, axes = _final_sets(functions), [_axis_integrals(functions, a) for a in 1:3]
     return map((; x = 1, y = 2, z = 3)) do direction
-        _product_matrix(functions, sets, [a == direction ? axes[a].position : axes[a].overlap for a in 1:3])
+        _product_matrix(functions, sets, functions, sets, [a == direction ? axes[a].position : axes[a].overlap for a in 1:3])
+    end
+end
+
+"""
+    cross_overlap(left, right)
+
+The overlaps `<left|right>` between the functions of two Cartesian bases, with a row for each function of `left` and a column for each of `right`.
+The two may differ in everything: the lattice, the shells, the places of the nuclei and the added Gaussians. [`evaluate_basis`](@ref) says what a
+basis is here, but a one-dimensional one is not taken. [`transfer_orbitals`](@ref) uses these overlaps to carry orbitals from one basis to the other.
+"""
+function cross_overlap(left::_CartesianBasis, right::_CartesianBasis)
+    a, b = _cartesian_functions(left), _cartesian_functions(right)
+    return _product_matrix(a, _final_sets(a), b, _final_sets(b), [_axis_overlap(a, b, axis) for axis in 1:3])
+end
+
+# A function that takes orbitals from the basis `right` to `left`, without the matrix between the two bases.
+function _orbital_transfer(left, right)
+    a, b = _cartesian_functions(left), _cartesian_functions(right)
+    sets, tables = _final_sets(a), [_axis_overlap(a, b, axis) for axis in 1:3]
+    gausslets = length(b.kept)
+    return function (orbitals)
+        size(orbitals, 1) == gausslets + size(b.residual, 2) || throw(DimensionMismatch(
+            "the orbitals have $(size(orbitals, 1)) coefficients, the basis has $(gausslets + size(b.residual, 2)) functions"))
+        isempty(orbitals) && return zeros(sum(size(set.products, 4) for set in sets), 0)
+        raw = b.residual * orbitals[(gausslets + 1):end, :]
+        raw[b.kept, :] += orbitals[1:gausslets, :]
+        return _product_matrix(a, sets, b, [_combined_set(b, raw)], tables)
     end
 end
 
@@ -509,9 +586,9 @@ _pair_products(factor, pairs) = reduce(hcat, [factor[:, i] .* factor[:, j] for (
 # x, and those with i = i2 by half.
 function _matrix_on_grids(functions, grid, boxes)
     sets = _final_sets(functions)
-    stops = cumsum(size(set.products, 4) for set in sets)
-    columns = [(stop - size(set.products, 4) + 1):stop for (set, stop) in zip(sets, stops)]
-    matrix = zeros(last(stops), last(stops))
+    columns = _set_ranges(sets)
+    n = last(last(columns))
+    matrix = zeros(n, n)
     nz, ny, nx = [size(axis.coefficients, 2) for axis in reverse(functions.axes)]
     z_pairs, y_pairs = [[(i, j) for j in 1:n for i in 1:j] for n in (nz, ny)]
     plane = LinearIndices((nz, ny))
@@ -526,10 +603,10 @@ function _matrix_on_grids(functions, grid, boxes)
             mul!(reshape(table, length(z_pairs), :), transpose(_pair_products(z.lattice, z_pairs)), reshape(sums, size(sums, 1), :), 1.0, 1.0)
         end
         for i in unique(first.(some))
-            sums = zeros(nz * ny, last(stops))
-            for (n, (_, i2)) in enumerate(some)
-                some[n][1] == i || continue
-                slice = view(table, :, :, n)
+            sums = zeros(nz * ny, n)
+            for (p, (_, i2)) in enumerate(some)
+                some[p][1] == i || continue
+                slice = view(table, :, :, p)
                 between .= (i == i2 ? 0.5 : 1.0) .* getindex.(Ref(slice), places)
                 for (set, column) in zip(sets, columns)
                     i2 in set.ranges[3] || continue

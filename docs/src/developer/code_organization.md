@@ -73,8 +73,10 @@ use `_cartesian_supplement_cross_overlap` from `cartesian_cross_overlap.jl` in t
 Such a lookup is written `getfield(parent, :name)`. Before you rename or remove a function there, search for `:name` too. A
 missing name shows up only in a calculation that needs it.
 
-**Other files.** The files with `representation` or `cross_overlap` in their names describe a Cartesian product basis
-with or without added Gaussians and carry orbitals between two such bases (`transfer_orbitals`).
+**Other files.** `cartesian_functions.jl` gives every Cartesian basis the same form. From it come the values and positions of the
+functions, the matrix of any potential and the overlaps between two bases (`cross_overlap`), which carry orbitals from one to the other
+(`cartesian_representation_transfer.jl`). `cartesian_basis_representation.jl` describes a full lattice with or without added Gaussians.
+`cartesian_cross_overlap.jl` holds the overlaps with Gaussians and between them.
 `cartesian_gto_probes.jl` and `cartesian_external_gto_*.jl` compute overlaps with Gaussians and import orbitals from PySCF.
 `gaussian_coulomb_reference.jl` and `hamiltonian_corrections.jl` hold exact Coulomb integrals of Gaussians and corrections
 made from them. `cartesian_protected_ladder_bundle.jl` makes series of bases that contain chosen Gaussians exactly, and
