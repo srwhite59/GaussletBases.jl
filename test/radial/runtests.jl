@@ -659,16 +659,21 @@ end
     # u(r) = sum_k c_k r^(l+1) exp(-a_k r^2). One or two functions, and the same result for every m.
     for (l, orders, c) in ((0, (0,), [1.2, -0.35, 0.08, 0.015]), (1, (-1, 1), [0.4, 0.3, -0.1, 0.02]), (2, (0, 2), [0.2 -0.1; -0.05 0.2; 0.03 0.04; 0.01 -0.02]))
         u = gaussians(l) * c
-        for m in orders
-            fit = fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l, m)
+        fits = [fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l, m) for m in orders]
+        overlaps = [(2sqrt(a * b) / (a + b))^(l + 3 / 2) for a in exponents, b in exponents]        # of normalized Gaussians up to r = Inf
+        for (fit, m) in zip(fits, orders)
             @test norm(gaussians(l) * coefficients(fit) - u) < 1.0e-10 * norm(u)
             @test all(<(1.0e-10), fit.diagnostics.relative_residual_norms)
+            @test coefficients(fit) ≈ coefficients(fits[1]) atol = 1.0e-12 rtol = 1.0e-12
+            @test fit.diagnostics.metric_singular_values ≈ svdvals(overlaps) atol = 1.0e-7
+            @test (fit.diagnostics.l, fit.diagnostics.m, fit.diagnostics.effective_rank) == (l, m, 4)
         end
     end
     # Two Gaussians that are too narrow do not fit, and the result says how badly.
     u = gaussians(0) * [1.2, -0.35, 0.08, 0.015]
     poor = fit_radial_ylm_to_solid_harmonic_gto(grid, u, [8.0, 24.0]; l = 0)
     left_over = sqrt.(quadrature_weights(grid)) .* (u - gaussians(0, [8.0, 24.0]) * poor.coefficients)
+    @test only(poor.diagnostics.residual_norms) ≈ norm(left_over) rtol = 1.0e-8
     @test only(poor.diagnostics.relative_residual_norms) ≈ norm(left_over) / norm(sqrt.(quadrature_weights(grid)) .* u) rtol = 1.0e-8
     @test only(poor.diagnostics.relative_residual_norms) > 1.0e-3
     # The same from the coefficients in a radial basis
@@ -677,6 +682,9 @@ end
     @test from_basis.coefficients ≈ fit_radial_ylm_to_solid_harmonic_gto(grid, evaluate_basis(rb, r)[:, 1:2], exponents; l = 0).coefficients rtol = 1.0e-8
     @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l = 1, m = 2)
     @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u, [-1.0]; l = 0, m = 0)
+    # Values for another grid, and coefficients for another number of radial functions.
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u[1:end-1], exponents; l = 0)
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(rb, chosen[1:end-1, :], exponents; l = 0, radial_grid = grid)
 end
 
 @testset "A fit with very narrow Gaussians is the best one" begin
@@ -696,8 +704,8 @@ end
 end
 
 # sum_k c_k r^l exp(-a_k r^2) Y_lm, one function for each column of c
-_gaussians_times_harmonic(l, m, exponents, c) =
-    GaussletBases.RadialYlmSolidHarmonicGTOFit(:reduced_u_over_r, l, m, exponents, reshape(c, length(exponents), :), (;))
+_gaussians_times_harmonic(l, m, exponents, c; diagnostics...) =
+    GaussletBases.RadialYlmSolidHarmonicGTOFit(:reduced_u_over_r, l, m, exponents, reshape(c, length(exponents), :), (; diagnostics...))
 
 @testset "Gaussians times harmonics as Cartesian Gaussians" begin
     # Their values at some points. Each Cartesian Gaussian x^i y^j z^k exp(-a r^2) is normalized.
@@ -717,23 +725,34 @@ end
 
 @testset "Gaussians times harmonics in a Cartesian basis" begin
     basis = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = fit_asinh_mapping_for_strength(s = 0.5, npoints = 5, xmax = 4.0), reference_spacing = 1.0))
-    s, p, larger, two = radial_ylm_fit_cartesian_gto_adapter.((_gaussians_times_harmonic(0, 0, [0.4], [0.75]), _gaussians_times_harmonic(1, 0, [0.25, 1.1], [0.8, -0.2]),
+    errors = (; residual_norms = [1.0e-5], relative_residual_norms = [2.0e-5])
+    s, p, larger, two = radial_ylm_fit_cartesian_gto_adapter.((_gaussians_times_harmonic(0, 0, [0.4], [0.75]), _gaussians_times_harmonic(1, 0, [0.25, 1.1], [0.8, -0.2]; errors...),
         _gaussians_times_harmonic(1, 0, [0.25, 1.1], [8.0, -2.0]), _gaussians_times_harmonic(1, 0, [0.25, 1.1], [0.8 0.1; -0.2 0.3])))
     project(adapter; options...) = project_radial_ylm_gto_adapter_to_cartesian(basis, adapter; options...)
     result = project(p)
-    @test result.cartesian_coefficients == gto_overlap_matrix(basis, p.supplement) * p.coefficient_map
+    @test result.cartesian_coefficients == result.projected_overlap == gto_overlap_matrix(basis, p.supplement) * p.coefficient_map
+    @test (result.diagnostics.fit_residual_norms, result.diagnostics.fit_relative_residual_norms) == Tuple(errors)
     @test project([s, p]).cartesian_coefficients ≈ [project(s).cartesian_coefficients result.cartesian_coefficients] atol = 1.0e-14
-    # How much of the functions the basis holds does not depend on their size or on the mixture of several.
-    held(result) = result.diagnostics.projected_subspace_singular_values
+    # How much of the functions the basis holds does not depend on their size or on the mixture of several. The other norms do.
     exact_norm = sqrt(3 / 8 * sqrt(pi) * sum(a * b / (x + y)^2.5 for (a, x) in ((0.8, 0.25), (-0.2, 1.1)), (b, y) in ((0.8, 0.25), (-0.2, 1.1))))
-    @test only(held(result)) ≈ norm(result.cartesian_coefficients) / exact_norm rtol = 1.0e-10
-    @test held(project(larger)) ≈ held(result) rtol = 1.0e-12
-    @test length(held(project(two))) == 2 && all(0 .< held(project(two)) .<= 1 + 1.0e-8)
+    for (factor, d) in ((1, result.diagnostics), (10, project(larger).diagnostics))
+        whole, kept = factor * exact_norm, factor * norm(result.cartesian_coefficients)
+        for (found, expected) in ((d.source_norms, whole), (d.projected_norms, kept), (d.raw_projected_overlap_singular_values, kept),
+                (d.norm_losses, whole - kept), (d.relative_norm_losses, 1 - kept / whole), (d.projected_subspace_singular_values, kept / whole))
+            @test only(found) ≈ expected rtol = 1.0e-12
+        end
+    end
+    mixed = project(two).diagnostics
+    @test length(mixed.projected_subspace_singular_values) == mixed.source_gram_effective_rank == 2
+    @test all(0 .< mixed.projected_subspace_singular_values .<= 1 + 1.0e-8)
     # A basis that is not orthonormal is refused, unless the caller only wants to hear of it.
     bad = Matrix(1.0I, length(basis)^3, length(basis)^3)
     bad[1, 1] = 1.25
     @test_throws ArgumentError project(p; diagnostic_final_overlap = bad)
+    @test_throws ArgumentError project(p; diagnostic_final_overlap = bad, final_overlap_tol = 0.2)
+    @test project(p; diagnostic_final_overlap = bad, final_overlap_tol = 0.3).diagnostics.final_overlap_trustworthy
     @test !project(p; diagnostic_final_overlap = bad, fail_on_bad_final_overlap = false).diagnostics.final_overlap_trustworthy
+    @test_throws DimensionMismatch project(p; diagnostic_final_overlap = bad[1:end-1, 1:end-1])
 end
 
 @testset "Radial atomic operators" begin
