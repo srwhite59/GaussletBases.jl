@@ -145,6 +145,9 @@ their own and give the sum of their reference energies. For a molecule of two eq
 An electron without a partner of the other spin, such as the 2s electron of the lithium atom, gives no pair to fit. It takes the strength of another group:
 `(up = [1], down = [1], others = (up = [2], down = Int[]))`.
 
+In a triple bond the three localized orbitals can be turned together about the axis, but the lattice has x and y axes of its own. So their single pair energies can differ:
+in N₂ at q = 3, without the correction, each is between −23.9 and −25.2 mHa, depending on the angle. Their sum is the same to 0.001 mHa at every angle.
+
 Pairs of electrons in different groups, and pairs with parallel spins, are not fitted. What they still lack is one number, the same for every state that you compute
 in this basis with the same h and corrected V:
 
