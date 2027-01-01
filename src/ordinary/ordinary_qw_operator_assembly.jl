@@ -632,6 +632,7 @@ The Hamiltonian of one atom at the origin, by [the method of Qiu and White](../a
 The full lattice is large: with 15 functions along each axis it has 3,375. [`cartesian_residual_gto_mwg_system`](@ref) needs far fewer and also takes molecules.
 
 - `interaction_treatment`: how V treats an added function. `:mwg` takes a Gaussian with the same center and with its own width along each of x, y and z.
+  The functions that come from p shells stay px, py and pz.
   `:ggt_nearest` takes the V of the nearest gausslet.
 - `gausslet_backend`: `:auto`, or `:numerical_reference`, which does two steps in another order and gives the same matrices to rounding. Both take a plain Gaussian for each
   stretched one of the gausslets.

@@ -37,6 +37,23 @@ end
           ub[3](x) atol = 1.0e-12 rtol = 1.0e-12
 end
 
+@testset "A long row reaches its end" begin
+    for (xmin, xmax, spacing, count) in ((-24, 24, 0.1, 481), (0, 30, 0.1, 301), (-12, 12, 0.05, 481), (-50, 50, 0.2, 501), (-10, 10, 0.1, 201), (0, 1, 0.3, 4))
+        places = GaussletBases._uniform_centers(Float64(xmin), Float64(xmax), spacing)
+        @test length(places) == count
+        @test places ≈ xmin .+ spacing .* (0:(count - 1)) atol = 1.0e-12
+    end
+end
+
+@testset "Integrals of stretched functions" begin
+    for s in (0.2, 1.0), primitive in (Gaussian(width = 1.0), XGaussian(alpha = 1.0))
+        map = AsinhMapping(c = 0.1, s = s)
+        u = (primitive isa Gaussian ? -12.0 : 0.0):0.002:12.0
+        f = [value(primitive, v) / sqrt(dudx(map, xofu(map, v))) for v in u]
+        @test integral_weight(GaussletBases.Distorted(primitive, map)) ≈ 0.002 * (sum(f) - (f[1] + f[end]) / 2) rtol = 1.0e-5
+    end
+end
+
 @testset "Gausslet construction and evaluation" begin
     g = Gausslet(:G10; center = 0.0, spacing = 1.0)
     x = 0.2
@@ -250,6 +267,14 @@ if _RUN_SLOW_TESTS
         @test issorted(reference_centers(hb))
         @test issorted(centers(hb))
     end
+end
+
+@testset "Functions on the half line start at 0" begin
+    basis = build_basis(HalfLineBasisSpec(:G10; xmax = 6.0))
+    @test maximum(abs, evaluate_basis(basis, [0.0])) < 1.0e-10
+    moved = fit_combined_invsqrt_mapping(centers = [0.0, 2.0], core_ranges = [0.5, 0.5], target_spacings = [0.3, 0.3])
+    @test_throws "moves this point to u = -2.7" HalfLineBasisSpec(:G10; xmax = 8.0, mapping = moved)
+    @test_throws "moves this point to u = -2.7" RadialBasisSpec(:G10; rmax = 8.0, mapping = moved)
 end
 
 @testset "Radial basis with count" begin
@@ -775,6 +800,8 @@ end
     expansion = coulomb_gaussian_expansion()
     row = mapped_ordinary_one_body_operators(mapped; exponents = expansion.exponents)
     @test -0.5 < mapped_cartesian_hydrogen_energy(mapped) == mapped_cartesian_hydrogen_energy(row, expansion) < 0.0
+    # Another sum for 1/r with the same number of terms.
+    @test_throws "not the sum for 1/r" mapped_cartesian_hydrogen_energy(row, coulomb_gaussian_expansion(c = 0.02))
     @test length(primitives(mapped)) == size(stencil_matrix(mapped), 1)
     @test reference_centers(mapped) == [-2.0, -1.0, 0.0, 1.0, 2.0]
     @test first(centers(mapped)) ≈ -6.0 atol = 1.0e-10 rtol = 0.0

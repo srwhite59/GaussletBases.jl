@@ -771,12 +771,21 @@ MappedUniformBasisSpec(
     reference_spacing::Real = 1.0,
 ) = MappedUniformBasisSpec(_as_family(family_value), count, mapping, reference_spacing)
 
+# The functions are made for u ≥ 0 and carried over with x(u). If u(0) is not 0, they start at another point.
+function _check_map_keeps_zero(mapping, spacing)
+    u = uofx(mapping, 0.0)
+    abs(u) <= 1.0e-8 * spacing || throw(ArgumentError("the functions must start at 0, but the mapping moves this point to u = $u. " *
+        "A map for a half line needs u(0) = 0, as `AsinhMapping` has it"))
+    return nothing
+end
+
 """
     HalfLineBasisSpec(family; xmax, reference_spacing=1.0, tails=6,
                       mapping=IdentityMapping())
 
-The recipe for gausslets on the half line from 0 to `xmax`. They describe smooth functions up to the boundary at 0. For that, `tails`
-gausslets from the other side of 0 are used too. The radial functions of an atom need [`RadialBasisSpec`](@ref) instead.
+The recipe for gausslets on the half line from 0 to `xmax`. All of them are zero at 0. They describe smooth functions that vanish there, up to
+the boundary. For that, `tails` gausslets from the other side of 0 are used too. A `mapping` must leave the point 0 where it is. The radial
+functions of an atom need [`RadialBasisSpec`](@ref) instead.
 """
 struct HalfLineBasisSpec{M <: AbstractCoordinateMapping} <: AbstractBasisSpec
     family_value::GaussletFamily
@@ -797,6 +806,7 @@ struct HalfLineBasisSpec{M <: AbstractCoordinateMapping} <: AbstractBasisSpec
         xmax_value > 0.0 || throw(ArgumentError("HalfLineBasisSpec requires xmax > 0"))
         spacing_value > 0.0 || throw(ArgumentError("HalfLineBasisSpec requires reference_spacing > 0"))
         tails >= 0 || throw(ArgumentError("HalfLineBasisSpec requires tails >= 0"))
+        _check_map_keeps_zero(mapping_value, spacing_value)
         new{M}(family_value, xmax_value, spacing_value, tails, mapping_value)
     end
 end
@@ -820,7 +830,7 @@ them.
 - `family` is the kind of gausslet, usually `:G10`.
 - `rmax` is the center of the last function in bohr. It lies there, or up to one spacing beyond. The number of functions, `count`, can take
   its place.
-- `mapping` says how close together the functions are, for example `AsinhMapping(c = 0.1, s = 0.2)`.
+- `mapping` says how close together the functions are, for example `AsinhMapping(c = 0.1, s = 0.2)`. It must leave the point 0 where it is.
 - `xgaussian_count` narrow functions are added at the nucleus: 0, 1 or 2. `xgaussians` takes a list of your own.
 - `odd_even_kmax` and `tails` say how many even combinations, and how many functions beyond the last one, take part in the construction.
 - `reference_spacing` is the distance of the gausslets before they are stretched.
@@ -856,6 +866,7 @@ struct RadialBasisSpec{M <: AbstractCoordinateMapping} <: AbstractBasisSpec
         spacing_value > 0.0 || throw(ArgumentError("RadialBasisSpec requires reference_spacing > 0"))
         tails >= 0 || throw(ArgumentError("RadialBasisSpec requires tails >= 0"))
         odd_even_kmax >= 0 || throw(ArgumentError("RadialBasisSpec requires odd_even_kmax >= 0"))
+        _check_map_keeps_zero(mapping_value, spacing_value)
         rmax_count_policy in (:ceil_reference, :legacy_strict_trim) ||
             throw(ArgumentError("RadialBasisSpec requires rmax_count_policy to be :ceil_reference or :legacy_strict_trim"))
         rmax_value = rmax === nothing ? nothing : Float64(rmax)
@@ -1221,13 +1232,8 @@ function contract_primitive_matrix(basis, Amunu::AbstractMatrix)
 end
 
 function _uniform_centers(xmin::Float64, xmax::Float64, spacing::Float64)
-    centers_out = Float64[]
-    x = xmin
-    while x <= xmax + 1.0e-12 * spacing
-        push!(centers_out, x)
-        x += spacing
-    end
-    return centers_out
+    count = floor(Int, (xmax - xmin) / spacing + 1.0e-9) + 1
+    return Float64[xmin + (index - 1) * spacing for index in 1:count]
 end
 
 function _mapped_uniform_reference_centers(count::Int, reference_spacing::Float64)

@@ -1652,6 +1652,9 @@ end
 The exact ground state of two electrons in an atom, in radial functions times angular gausslets. V is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. The keywords are those of
 [`build_atomic_injected_angular_hf_style_benchmark`](@ref). The energy is in `lanczos_result.value`.
+
+Only a coarse radial basis converges in the 500 steps that it takes, such as one with `c = 0.3, s = 1.0` for He. Otherwise the call warns, and the energy
+can be 3 mHa too high. The short iteration on the page [First steps](@ref) converges in about 15 steps.
 """
 function build_atomic_injected_angular_small_ed_benchmark(
     radial_ops::RadialAtomicOperators;

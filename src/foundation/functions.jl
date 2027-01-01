@@ -204,8 +204,6 @@ end
 _reference_bounds(f::Distorted) = _reference_bounds(f.primitive)
 
 function integral_weight(f::Distorted)
-    ulo, uhi = _reference_bounds(f.primitive)
-    xlo = xofu(f.mapping, ulo)
-    xhi = xofu(f.mapping, uhi)
-    return _simpson_integral(x -> value(f, x), xlo, xhi)
+    # ∫ f(u(x)) √u′ dx = ∫ f(u) / √u′ du. Even steps in u follow the function also where the map stretches much.
+    return _simpson_integral(u -> value(f.primitive, u) / sqrt(dudx(f.mapping, xofu(f.mapping, u))), _reference_bounds(f.primitive)...)
 end

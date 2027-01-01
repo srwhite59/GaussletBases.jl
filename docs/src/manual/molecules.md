@@ -75,6 +75,11 @@ describe a combination of the Gaussians. Then the call stops and says what to wr
 | C, N, O, Ne | cc-pVDZ, cc-pV5Z, cc-pV6Z |
 | Cr | cc-pV5Z |
 
+Of some sets there are two versions. Here cc-pVDZ for Li is the older one, cc-pVTZ and cc-pV5Z for Li are those of today's
+[Basis Set Exchange](https://www.basissetexchange.org). PySCF has the older ones of all three, and for Be a slightly different cc-pVDZ. The difference lies
+in the d functions and the contraction. It matters only if you compare total energies in the same set, or bring orbitals in from another program: cc-pVTZ orbitals of LiH
+then lose 2e-6 of an electron.
+
 **White–Lindsey shells** are the older kind ([paper](https://doi.org/10.1063/5.0180092)). There each face, edge and corner of a shell is
 contracted by itself. For the same number of functions take q smaller by 2, or name the size `ns` for both: `ns = 5` is q = 5 for
 projected q-shells and q = 3 for White–Lindsey shells. For H₂ with 927 functions the Hartree–Fock error is 1.4 mHa with projected

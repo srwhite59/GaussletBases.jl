@@ -40,7 +40,11 @@ These calls now stop:
 - `atomic_contact_integrals` for weights on the sphere that do not add up to 4π, and all calls that take radial functions and an angular assembly made for other radii;
 - `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two;
 - `fit_asinh_mapping_for_strength` if the functions reach `xmax` only with a useless spacing at the nucleus. It gave a box of another size;
-- `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave coordinates that are infinite or no numbers.
+- `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave coordinates that are infinite or no numbers;
+- `shell_local_angular_profile`, and all that builds on it, for points at which a combination of the harmonics vanishes, as for two or three rings of points. The functions were then
+  not orthonormal, and the energies wrong. The sets of the library are not affected unless you choose a larger `l_inject`;
+- `HalfLineBasisSpec` and `RadialBasisSpec` for a map that moves the point 0. All functions then began at another point;
+- `mapped_cartesian_hydrogen_energy(operators, expansion)` if `expansion` is not the sum for 1/r that the operators were made with.
 
 These calls now warn:
 - `pair_energies` and `fit_onsite_pair_correction` if the orbitals miss a solution of restricted or unrestricted Hartree–Fock for h and V by 0.01 Ha or more, as when one of them has another order;
@@ -57,6 +61,18 @@ These calls now warn:
   energy stays the same to about `tol`, but the method now needs more steps, and `krylovdim` and `maxiter` are 400 without a value of yours, not 200.
 - `build_atomic_injected_angular_hfdmrg_payload` and `build_atomic_injected_angular_hfdmrg_hf_adapter` gave five electrons for `nelec = 4, nup = 3`.
   The other spin now gets the rest, and numbers that do not fit each other stop the call.
+- `ordinary_cartesian_qiu_white_operators` with p or d Gaussians mixed px, py and pz as rounding chose, and V depends on the mixture. So two machines, or
+  the two values of `gausslet_backend`, gave energies that differed by up to 0.02 mHa for Ne on a good lattice, and much more on a coarse one. The functions
+  now stay px, py and pz. Nothing changes for s functions alone.
+- `UniformBasisSpec` left out the last function for some lengths of the row, as from -24 to 24 in steps of 0.1.
+- `integral_weight` of a stretched function was inexact where the map stretches much: by 4% for the strongest map that was tried, by at most 4e-5 in the
+  finished radial functions. No energy uses these numbers of the radial functions.
+- `fit_radial_ylm_to_solid_harmonic_gto` left out the narrowest Gaussians for heavy atoms, so the fit was not the best one. The energy of a 3d orbital of
+  chromium or krypton came out 5 to 12 mHa too high. For atoms up to neon with the usual sets nothing changes. `fit.diagnostics` always gave the true error.
+- `SpherePointSet` for points in single precision (`Float32`), `real_spherical_harmonic` within 1e-6 of the z axis, and the field `final_kinetic` for two points
+  that are almost opposite had errors of 1e-8 to 1e-4.
+- `widths`, `gaussians` and `contraction_matrix` of `legacy_atomic_gaussian_supplement` did not belong to the contracted functions, because they took the
+  coefficients for Gaussians of height 1. No energy uses them.
 - `xofu` of an `AsinhMapping` returned infinity or a far too large distance some hundred bohr from the nucleus, where `sinh` is enormous.
 - `bin/export_pyscf_cartesian_gto.py` could leave one of its two files behind if it was interrupted. With the new option `--replace` it replaces the files of an earlier export, but only
   when the new ones are complete. The example programs do so too. Before, they deleted the old files first.

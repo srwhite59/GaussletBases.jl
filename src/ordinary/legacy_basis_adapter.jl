@@ -17,8 +17,9 @@ end
 The Gaussians of a named set for one atom, from [`legacy_atomic_gaussian_supplement`](@ref). `shells` holds them all, as
 `LegacyAtomicGaussianShell`. `basis_representation(set).orbitals` gives them as functions in space.
 
-The other fields describe the s functions along one axis: `primitive_exponents`, `primitive_widths` and `primitive_gaussians` for the single
-Gaussians, `contraction_matrix`, and in `widths` and `gaussians` one Gaussian for each contracted function, with the same mean square width.
+The other fields describe the s functions: `primitive_exponents`, `primitive_widths` and `primitive_gaussians` (along one axis, with height 1) for
+the single Gaussians, in the columns of `contraction_matrix` what each function in space holds of them, and in `widths` and `gaussians` one Gaussian
+for each function, with the same mean square width along an axis.
 """
 struct LegacyAtomicGaussianSupplement
     atom::String
@@ -500,9 +501,11 @@ function _legacy_contracted_gaussian_representatives(
         AbstractPrimitiveFunction1D[gaussian for gaussian in primitive_gaussians];
         name = :legacy_supplement_primitives,
     )
-    overlap = Matrix{Float64}(overlap_matrix(primitive_set_1d))
-    position = Matrix{Float64}(position_matrix(primitive_set_1d))
-    x2 = Matrix{Float64}(_x2_matrix(primitive_set_1d))
+    # The integrals in space: along x the integral with 1, x or x², along y and z the overlaps.
+    along_axis = Matrix{Float64}(overlap_matrix(primitive_set_1d))
+    overlap = along_axis .^ 3
+    position = Matrix{Float64}(position_matrix(primitive_set_1d)) .* along_axis .^ 2
+    x2 = Matrix{Float64}(_x2_matrix(primitive_set_1d)) .* along_axis .^ 2
     coefficients = Matrix{Float64}(contraction_matrix)
 
     widths = Float64[]
@@ -595,34 +598,12 @@ function _legacy_atomic_shell_data(
         ArgumentError("current atomic legacy supplement needs at least one centered s shell in \"$basis_name\" for atom \"$atom\""),
     )
 
-    s_shells = filter(shell -> shell.l == 0, filtered_shells)
-    contraction_columns = Vector{Vector{Float64}}()
-    for shell in s_shells
-        if uncontracted
-            for index in eachindex(shell.exponents)
-                column = zeros(Float64, length(shell.exponents))
-                column[index] = 1.0
-                push!(contraction_columns, column)
-            end
-        else
-            push!(contraction_columns, normalize(shell.coefficients))
-        end
+    # The coefficients of a set belong to Gaussians that are normalized in space.
+    columns = map(filter(shell -> shell.l == 0, filtered_shells)) do shell
+        heights = (2 .* shell.exponents ./ pi) .^ (3 / 4)
+        uncontracted ? Matrix(Diagonal(heights)) : reshape(heights .* normalize(shell.coefficients), :, 1)
     end
-
-    contraction_matrix = zeros(Float64, length(primitive_exponents), length(contraction_columns))
-    primitive_offset = 0
-    column_offset = 0
-    for shell in s_shells
-        nshell = length(shell.exponents)
-        if uncontracted
-            contraction_matrix[(primitive_offset + 1):(primitive_offset + nshell), (column_offset + 1):(column_offset + nshell)] .= Matrix{Float64}(I, nshell, nshell)
-            column_offset += nshell
-        else
-            contraction_matrix[(primitive_offset + 1):(primitive_offset + nshell), column_offset + 1] .= normalize(shell.coefficients)
-            column_offset += 1
-        end
-        primitive_offset += nshell
-    end
+    contraction_matrix = cat(columns...; dims = (1, 2))
 
     primitive_gaussians = Gaussian[Gaussian(center = center, width = width) for width in primitive_widths]
     widths, gaussians = _legacy_contracted_gaussian_representatives(
