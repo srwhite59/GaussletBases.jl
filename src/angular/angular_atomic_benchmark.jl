@@ -1651,7 +1651,7 @@ end
 
 The exact ground state of two electrons in an atom, in radial functions times angular gausslets. V is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. The keywords are those of
-[`build_atomic_injected_angular_hf_style_benchmark`](@ref). The energy is in `lanczos_result.value`.
+[`build_atomic_injected_angular_hf_style_benchmark`](@ref), and `memory_limit_gib` as in [`atomic_ida_two_electron_problem`](@ref). The energy is in `lanczos_result.value`.
 
 For usual radial bases it does not converge in the 500 steps that it takes, and the call warns. The energy of He is then 0.01 mHa too high for a coarse radial basis
 (`c = 0.3, s = 1.0`) and some mHa for finer ones. The short iteration on the page [First steps](@ref) converges in about 15 steps.
@@ -1674,6 +1674,7 @@ function build_atomic_injected_angular_small_ed_benchmark(
     w_lo::Real = 0.2,
     w_hi::Real = 0.7,
     interaction_lmax::Union{Symbol,Integer} = :auto,
+    memory_limit_gib::Real = 16.0,
 )
     nelec == 2 || throw(ArgumentError("this calculation is for two electrons, but nelec = $nelec"))
     hf_style = build_atomic_injected_angular_hf_style_benchmark(
@@ -1695,12 +1696,13 @@ function build_atomic_injected_angular_small_ed_benchmark(
         w_hi = w_hi,
         interaction_lmax,
     )
-    return build_atomic_injected_angular_small_ed_benchmark(radial_ops, hf_style)
+    return build_atomic_injected_angular_small_ed_benchmark(radial_ops, hf_style; memory_limit_gib)
 end
 
 function build_atomic_injected_angular_small_ed_benchmark(
     radial_ops::RadialAtomicOperators,
-    hf_style::AtomicInjectedAngularHFStyleBenchmark,
+    hf_style::AtomicInjectedAngularHFStyleBenchmark;
+    memory_limit_gib::Real = 16.0,
 )
     size(hf_style.scf_result.occupied_coefficients, 2) == 1 ||
         throw(ArgumentError("this calculation is for two electrons, but the Hartree-Fock result has $(2 * size(hf_style.scf_result.occupied_coefficients, 2))"))
@@ -1712,6 +1714,7 @@ function build_atomic_injected_angular_small_ed_benchmark(
     exact_reference_problem = atomic_ida_two_electron_problem(
         hf_style.exact_ida_reference;
         orbital_indices = exact_perm,
+        memory_limit_gib,
     )
     initial_orbital = hf_style.scf_result.occupied_coefficients[:, 1]
     initial_product = vec(initial_orbital * transpose(initial_orbital))

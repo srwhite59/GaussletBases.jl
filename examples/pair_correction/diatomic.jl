@@ -28,7 +28,8 @@ electrons = sum(charges)
 iseven(electrons) || error("the molecule must be a closed shell")
 nuclei = (; atom_symbols = symbols, nuclear_charges = Float64.(charges), atom_locations = [(0.0, 0.0, -distance / 2), (0.0, 0.0, distance / 2)],
     nup = electrons ÷ 2, ndn = electrons ÷ 2)
-basis = (; q, core_spacing = 1.2 ./ (charges .* (q - 1)), padding = 20.0, keep_within = 20.0)
+basis = (; q, core_spacing = 1.2 ./ (charges .* (q - 1)), padding = 20.0, keep_within = 20.0,
+    angular_resolution_scale = any(>(4), charges) ? 1.0 : 1.4)           # with p electrons the functions along the bond must be closer together
 system = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = (; basis_by_center = [sets[symbol] for symbol in symbols], lmax = 1, below_cutoff = :drop))
 molecule = match_hartree_fock(system, packet("molecule"); atoms = [atom.neutral for atom in atoms])
 corrected = atomic_pair_correction(system, atoms)
@@ -42,7 +43,8 @@ zero = corrected.correction.set_to_zero
 if with_pairs                                                       # each pair of electrons by itself, with the others at rest
     cores = count(>(2), charges)
     positions = position_matrices(system)
-    orbitals = hcat(localize_orbitals(positions, up[:, 1:cores]), localize_orbitals(positions, up[:, cores+1:end]))
+    # With a smaller tol two atoms that hardly touch, such as Ne₂, take very long, because the orbitals of a full shell turn at almost no cost.
+    orbitals = hcat(localize_orbitals(positions, up[:, 1:cores]; tol = 1e-8), localize_orbitals(positions, up[:, cores+1:end]; tol = 1e-8))
     for (name, interaction) in (("without the correction", V), ("with the correction", W))
         energies = pair_energies(h, V, orbitals, orbitals; corrected = interaction)
         @printf("sum of the pair energies %-22s  opposite spins %10.3f mHa   parallel spins %10.3f mHa\n", name, 1000 * sum(energies.opposite),

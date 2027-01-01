@@ -146,7 +146,7 @@ An electron without a partner of the other spin, such as the 2s electron of the 
 `(up = [1], down = [1], others = (up = [2], down = Int[]))`.
 
 In a triple bond the three localized orbitals can be turned together about the axis, but the lattice has x and y axes of its own. So their single pair energies can differ:
-in N₂ at q = 3, without the correction, each is between −23.9 and −25.2 mHa, depending on the angle. Their sum is the same to 0.001 mHa at every angle.
+in N₂ at q = 3, without the correction, each is between −24.0 and −25.4 mHa, depending on the angle. Their sum is the same to 0.001 mHa at every angle.
 
 Pairs of electrons in different groups, and pairs with parallel spins, are not fitted. What they still lack is one number, the same for every state that you compute
 in this basis with the same h and corrected V:
@@ -214,7 +214,7 @@ For a new molecule the pair energies are not known. Those of its atoms are. So e
 there. A gausslet then gets the average of all strengths, weighted by the electrons of the neutral atoms. [`atomic_pair_correction`](@ref) does this in one call. For
 the molecule `system` of the section on the starting state this needs two more PySCF calculations. A hydrogen atom has no pair, so its strength comes from the ion H⁻. Its electrons
 reach far out. So use many s functions for it, down to very small exponents. The box of the gausslets should be large too, with `padding = 20` in `basis` when you make `system` and then `matched`.
-Here the usual box is good enough, because it changes the strength of hydrogen by less than 1%. In FH at 1.5 bohr the change is 9%. Lithium needs full orbitals for each spin:
+Here the usual box is good enough, because it changes the strength of hydrogen by less than 1%. In FH at 1.5 bohr (q = 3) the strength would be 9% too large, and 31% with `angular_resolution_scale = 1.0`. Lithium needs full orbitals for each spin:
 
 ```python
 save("li_uhf", scf.UHF, atom="Li 0 0 0", spin=1)
@@ -290,7 +290,7 @@ M. Pavanello and L. Adamowicz, J. Chem. Phys. 134, 064117 (2011)). Compare only 
 11.8 mHa lower, because the correction also acts between two electrons that stay in their Hartree–Fock orbitals.
 
 The program accepts every closed-shell molecule of two atoms from H to Ne. H₂, LiH, N₂ and FH have been compared with accurate energies, see below. With `--only-pairs` it stops before
-coupled cluster. For N₂ at 2.0743 bohr and q = 3, in 537 functions, the pairs with opposite spins have −380.3 mHa in all without the correction and −497.4 mHa with it.
+coupled cluster. For N₂ at 2.074 bohr and q = 3, in 577 functions, the pairs with opposite spins have −381.2 mHa in all without the correction and −495.0 mHa with it.
 
 The interaction in gausslets is a matrix, `V_ik` for (ij|kl) with i = j and k = l. `diatomic.py` shows how to give it to a program that wants all four indices: first find
 the most important orbitals, then transform V to them. CCSD(T) sees 160 orbitals (`--orbitals`), and MP2 supplies the small rest.
@@ -322,33 +322,50 @@ computed separately, each in its own gausslets with the same settings, from unre
 
 | | q | functions | without | with |
 | :--- | :--- | :--- | :--- | :--- |
-| N₂ | 3 | 537 | 117.3 | 0.9 |
-| | 4 | 1,088 | 34.4 | −0.6 |
+| N₂ | 3 | 577 | 115.9 | 2.7 |
+| | 4 | 1,360 | 27.0 | 0.5 |
 | N | 3 | 236 | 44.6 | 10.6 |
 | | 4 | 618 | 12.2 | 2.8 |
-| FH | 3 | 684 | 49.7 | 7.1 |
-| | 4 | 1,263 | 27.4 | 3.6 |
+| FH | 3 | 804 | 37.6 | 6.4 |
+| | 4 | 1,468 | 20.6 | 3.3 |
 | F | 3 | 248 | 90.1 | 15.6 |
 | | 4 | 618 | 25.9 | 3.8 |
 
 The reference is again the Hartree–Fock energy of the program plus the CCSD(T) correlation energy of all electrons, now with cc-pCVQZ and cc-pCV5Z on N and F and cc-pVQZ and cc-pV5Z on H, extrapolated as
 `(125 E_5Z − 64 E_QZ) / 61`. With the sets one size smaller it would be 0.8 to 1.5 mHa lower. So do not read anything into differences below 1 or 2 mHa.
 
-The energy of N₂ at q = 3 is right within 1 mHa, but that of the atom is not. So the binding energy is wrong. This reference gives 363.7 mHa for N₂ and, with the exact −0.5 Ha of the H atom, 227.7 mHa for FH. These are the errors
+The energy of N₂ at q = 3 is right within 3 mHa, but that of the atom is not. So the binding energy is wrong. This reference gives 363.7 mHa for N₂ and, with the exact −0.5 Ha of the H atom, 227.7 mHa for FH. These are the errors
 (a positive one means too much binding):
 
 | | q | without | with |
 | :--- | :--- | :--- | :--- |
-| N₂ | 3 | −28.0 | 20.3 |
-| | 4 | −10.0 | 6.1 |
-| FH | 3 | 40.4 | 8.5 |
-| | 4 | −1.5 | 0.2 |
+| N₂ | 3 | −26.6 | 18.5 |
+| | 4 | −2.6 | 5.0 |
+| FH | 3 | 52.4 | 9.2 |
+| | 4 | 5.3 | 0.6 |
 
-Accurate values from other work are about 364 mHa for N₂ and 226 mHa for FH. Against these, FH at q = 4 has too much binding by 2 mHa with the correction.
+Accurate values from other work are about 364 mHa for N₂ and 226 mHa for FH. The 227.7 mHa above are 1.6 mHa too large, because the Gaussians for the energy of the F atom end at d functions.
+So with the correction FH at q = 4 has too much binding by about 2 mHa.
 
 The correction changes nothing between electrons with parallel spins, and their pairs recover too little energy in a small basis: the sum for the N atom is −33.8 mHa at q = 3 and should be −45.2 mHa. In
-N₂ the corrected sum for opposite spins is 9.5 mHa lower at q = 3 than at q = 4. This suggests that two errors cancel in the total energy of N₂, but the pairs alone cannot prove it. For binding energies
+N₂ the corrected sum for opposite spins is 9.0 mHa lower at q = 3 than at q = 4. This suggests that two errors cancel in the total energy of N₂, but the pairs alone cannot prove it. For binding energies
 of such molecules start with q = 4, and compare with q = 5.
+
+Along the bond the error at q = 3 changes by several mHa, also with the correction. These are errors of the CCSD(T) energy in mHa:
+
+| | bohr | without | with |
+| :--- | :--- | :--- | :--- |
+| N₂ | 1.9 | 75.7 | 5.4 |
+| | 2.074 | 115.9 | 2.7 |
+| | 2.4 | 110.2 | 11.8 |
+| FH | 1.5 | 31.2 | 3.8 |
+| | 1.733 | 37.6 | 6.4 |
+| | 1.9 | 38.6 | 5.5 |
+| | 2.3 | 58.6 | 10.2 |
+
+For a nucleus beyond beryllium the program takes `angular_resolution_scale = 1.0`, as [the table of settings](molecules.md) says. With the usual 1.4 it would need 7 to 20% fewer functions here. In FH the
+error with the correction would then grow to 13.1 mHa at 1.9 bohr and 15.5 mHa at 2.3 bohr. In N₂ it would be 1.4 to 3.2 mHa smaller, although the
+error without the correction would be 1.4 to 9 mHa larger.
 
 ## What to know before you use it
 
@@ -361,7 +378,7 @@ of such molecules start with q = 4, and compare with q = 5.
 - **It does not repair Hartree–Fock.** The error of h and V in the Hartree–Fock energy stays. In H₂ at q = 3 it happens to cancel the error of the pair, so the
   total energy is better without the correction.
 - **Two electrons must not stick together.** If the correction `λ_i b_i`, which is negative, is larger in size than `V_ii`, the repulsion would become an attraction. The library sets `V_ii` to zero there, and
-  `set_to_zero` lists these gausslets. For LiH near its usual distance they lie far from the nuclei, where there are almost no electrons. In N₂ at q = 3 they are 122 of 537 functions, but
+  `set_to_zero` lists these gausslets. For LiH near its usual distance they lie far from the nuclei, where there are almost no electrons. In N₂ at q = 3 they are 110 of 577 functions, but
   hold only 0.00005 of the 14 electrons. In Be₂ at q = 3 they hold 0.5 of the 8 electrons, so q = 3 is too small there. `diatomic.py` prints both numbers, and
   [`atomic_pair_correction`](@ref) warns if the neutral atoms have 0.02 electrons or more on these functions. No warning does not mean that the energy is right.
 - **A right energy is not enough.** `kept` is the squared overlap of the uncorrected and the corrected pair, for the worst of the fitted pairs. A value close to 1 means that the
