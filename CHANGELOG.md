@@ -53,6 +53,8 @@ These calls now warn:
 - `match_hartree_fock` if the reference does not say for which nuclei it was made;
 - `screened_hartree_correction` if a fitted field gives the reference density a self-repulsion more than 10% from its own;
 - `cartesian_residual_gto_mwg_system` if a nucleus loses all its added Gaussians through `below_cutoff = :drop`;
+- `egoi_stationary_hamiltonian_correction` for occupations other than 0 and 2, because its condition holds for closed shells only;
+- `atomic_hartree_fock` if an occupied orbital lies above 0, as in He⁻ and Be⁻. That electron is not bound, and the energy depends on `rmax`;
 - `build_atomic_shell_local_angular_assembly` if harmonics up to l = 256 do not describe the angular functions, as for points crowded at the poles. The energies may then be inaccurate.
 
 ### Corrected
@@ -73,6 +75,8 @@ These calls now warn:
   that are almost opposite had errors of 1e-8 to 1e-4.
 - `widths`, `gaussians` and `contraction_matrix` of `legacy_atomic_gaussian_supplement` did not belong to the contracted functions, because they took the
   coefficients for Gaussians of height 1. No energy uses them.
+- For the results of `match_hartree_fock` and `atomic_gausslet_system`, `one_body_hamiltonian`, `integral_weights` and `centers` gave the stored matrix itself, so a change of it
+  also changed the result. They now give a copy, as for molecules.
 - `xofu` of an `AsinhMapping` returned infinity or a far too large distance some hundred bohr from the nucleus, where `sinh` is enormous.
 - `bin/export_pyscf_cartesian_gto.py` could leave one of its two files behind if it was interrupted. With the new option `--replace` it replaces the files of an earlier export, but only
   when the new ones are complete. The example programs do so too. Before, they deleted the old files first.
