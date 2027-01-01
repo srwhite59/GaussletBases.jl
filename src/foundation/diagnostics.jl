@@ -1,29 +1,3 @@
-function _basis_diagnostics_from_points_weights(
-    basis,
-    points::AbstractVector{Float64},
-    weights::AbstractVector{Float64},
-)
-    values = _basis_values_matrix(basis, points)
-    overlap = transpose(values) * (weights .* values)
-    overlap_error = norm(overlap - I, Inf)
-
-    denominators = vec(transpose(values) * weights)
-    numerators = vec(transpose(values) * (points .* weights))
-    moment_centers = similar(numerators)
-    for i in eachindex(moment_centers)
-        moment_centers[i] = denominators[i] == 0.0 ? NaN : numerators[i] / denominators[i]
-    end
-
-    center_mismatches = centers(basis) .- moment_centers
-    D = sum(abs2, center_mismatches)
-    return (
-        overlap_error = overlap_error,
-        moment_centers = moment_centers,
-        center_mismatches = center_mismatches,
-        D = D,
-    )
-end
-
 """
     basis_diagnostics(basis)
     basis_diagnostics(basis, grid)
@@ -38,29 +12,27 @@ whole axis (`MappedUniformBasis`), which needs one. The result has the fields
 - `D`: the sum of the squares of these differences. A gausslet acts like a point if its two centers agree, so `D` should be small.
 """
 function basis_diagnostics(basis, grid)
-    return _basis_diagnostics_from_points_weights(basis, quadrature_points(grid), quadrature_weights(grid))
+    points, weights = quadrature_points(grid), quadrature_weights(grid)
+    overlap_error, _, moment_centers = _overlap_and_moment_centers(_basis_values_matrix(basis, points), points, weights)
+    center_mismatches = centers(basis) .- moment_centers
+    return (; overlap_error, moment_centers, center_mismatches, D = sum(abs2, center_mismatches))
 end
 
 function basis_diagnostics(basis::UniformBasis)
-    xlo, xhi = _basis_support_bounds(basis)
-    points, weights = _make_midpoint_grid(xlo, xhi, basis.spec.spacing / 8.0)
-    return _basis_diagnostics_from_points_weights(basis, points, weights)
-end
-
-function _halfline_diagnostics_grid(basis::HalfLineBasis; refine::Int = 16)
-    _, cutoff = _basis_support_bounds(basis)
-    points, weights = _make_physical_erf_grid(mapping(basis), basis.spec.reference_spacing, cutoff; refine = refine)
-    return RadialQuadratureGrid(points, weights; mapping = mapping(basis))
-end
-
-function _radial_diagnostics_grid(basis::RadialBasis; accuracy = :high, refine = nothing)
-    return radial_quadrature(basis; accuracy = accuracy, refine = refine)
+    lower, upper = _basis_support_bounds(basis)
+    step = basis.spec.spacing / 8.0
+    edges = [lower]
+    while last(edges) + step < upper
+        push!(edges, last(edges) + step)
+    end
+    push!(edges, upper)
+    return basis_diagnostics(basis, RadialQuadratureGrid(0.5 .* (edges[1:(end - 1)] .+ edges[2:end]), diff(edges)))
 end
 
 function basis_diagnostics(basis::HalfLineBasis)
-    return basis_diagnostics(basis, _halfline_diagnostics_grid(basis))
+    _, cutoff = _basis_support_bounds(basis)
+    return basis_diagnostics(basis,
+        RadialQuadratureGrid(_make_physical_erf_grid(mapping(basis), basis.spec.reference_spacing, cutoff; refine = 16)...))
 end
 
-function basis_diagnostics(basis::RadialBasis; accuracy = :high)
-    return basis_diagnostics(basis, _radial_diagnostics_grid(basis; accuracy = accuracy))
-end
+basis_diagnostics(basis::RadialBasis; accuracy = :high) = basis_diagnostics(basis, radial_quadrature(basis; accuracy))
