@@ -35,9 +35,17 @@ include(joinpath(@__DIR__, "cartesian_ida_hamiltonian_runtests.jl"))
 end
 
 # Every entry of `file` named in `expected` has its value. NaN counts as equal to NaN.
-function _same_entries(file, expected)
+function _same_entries(file, expected, group = "")
     for (key, value) in expected
-        @test isequal(key => file[key], key => value)
+        @test isequal(key => file[group * key], key => value)
+    end
+end
+
+# The file holds exactly what the payload has: each part such as `layout_values` in a group `layout`, and the matrices of `payload` at the top.
+function _same_as_payload(file, payload)
+    for (part, values) in pairs(payload)
+        group = part == :payload ? "" : first(split(string(part), '_')) * "/"
+        @test [key for (key, value) in values if !isequal(file[group * key], value)] == []
     end
 end
 
@@ -59,29 +67,40 @@ end
         end
         V[rows, columns] = sum(angular_kernel(ida, L)[i, i, j, j] .* radial_multipole(ida, L) for L in 0:4)
     end
+    # Without `ordering` all radial functions with the first harmonic come first, as in h. The files hold the same numbers, not only close ones.
+    h, interaction = ida.one_body.hamiltonian, atomic_ida_density_interaction_matrix(ida)
+    @test h ≈ T + attraction atol = 1.0e-12
+    @test interaction ≈ V atol = 1.0e-12
     for (ordering, places) in ((:channel_major, 1:n), (:shell_major, place(by_l)), (:sliced_native, place(highest_l_first)), (:hamv6, place(by_m)), (place(by_m), place(by_m)))
-        @test atomic_ida_density_interaction_matrix(ida; ordering) ≈ V[places, places] atol = 1.0e-12
+        @test atomic_ida_density_interaction_matrix(ida; ordering) == interaction[places, places]
     end
-    source = Dict("meta/Z" => 2.0, "meta/note" => "a test", "meta/manifest/interaction/complete" => false, "meta/manifest/interaction/harmonics" => "complex",
-        "meta/manifest/interaction/divided_by_integrals" => true, "meta/manifest/producer/version" => string(Base.pkgversion(GaussletBases)))
-    basis = Dict("public_extent_kind" => "count", "public_count" => 6, "has_public_count" => true, "public_rmax" => NaN, "has_public_rmax" => false,
-        "basis_family" => "G10", "reference_spacing" => 1.0, "tails" => 3, "odd_even_kmax" => 2, "supplement/xgaussian_alphas" => [0.2],
-        "mapping/type" => "AsinhMapping", "mapping/a" => 1.0, "mapping/c" => 0.15, "mapping/s" => 0.15, "mapping/tail_spacing" => 10.0,
-        "channel_l" => first.(by_l), "channel_m" => last.(by_l))
+    count_given = Dict("public_extent_kind" => "count", "public_count" => 6, "has_public_count" => true, "public_rmax" => NaN, "has_public_rmax" => false)
+    notes = Dict("Z" => 2.0, "note" => "a test", "nchannels" => 9, "nradial" => nr, "manifest/interaction/complete" => false,
+        "manifest/interaction/harmonics" => "complex", "manifest/interaction/divided_by_integrals" => true,
+        "manifest/producer/version" => string(Base.pkgversion(GaussletBases)))
+    basis = Dict("radial_dimension" => nr, "basis_family" => "G10", "reference_spacing" => 1.0, "tails" => 3, "odd_even_kmax" => 2,
+        "supplement/xgaussian_alphas" => [0.2], "mapping/type" => "AsinhMapping", "mapping/a" => 1.0, "mapping/c" => 0.15, "mapping/s" => 0.15,
+        "mapping/tail_spacing" => 10.0, "channel_count" => 9, "channel_lmax" => 2, "channel_l" => first.(by_l), "channel_m" => last.(by_l))
     options = (; nelec = 2, meta = (note = "a test",))
+    function check_notes(file)
+        _same_entries(file, merge(notes, count_given), "meta/")
+        _same_entries(file, merge(basis, count_given), "meta/manifest/source/")
+    end
     mktempdir() do dir
         # A file for an atom with p and d functions lacks part of the interaction, and says so. One with s functions alone is complete.
         path = @test_logs (:warn,) write_fullida_dense_jld2(joinpath(dir, "dense.jld2"), ida; options...)
         jldopen(path, "r") do file
             places = place(by_l)
-            @test file["H1"] ≈ (T + attraction)[places, places] atol = 1.0e-12
-            @test file["Vee"] ≈ V[places, places] atol = 1.0e-12
-            _same_entries(file, source)
-            _same_entries(file, ("meta/manifest/source/" * key => value for (key, value) in basis))
-            _same_entries(file, Dict("dims_per_shell" => fill(9, nr), "orders" => 1:nr, "basis_centers" => zeros(n, 3), "bridge/format" => "fullida_dense_v1",
-                "bridge/version" => 1, "bridge/norb" => n, "bridge/nelec" => 2, "bridge/has_nelec" => true, "bridge/has_optional_interaction" => false,
-                "bridge/order/convention" => "shell_major_by_radial_index", "bridge/order/within_shell" => "ylm_channel_order", "bridge/order/shell_centers_r" => radii,
-                "bridge/order/shell_offsets" => 1:9:n+1, "bridge/order/permutation_from_in_memory" => places))
+            _same_as_payload(file, @test_logs (:warn,) fullida_dense_payload(ida; options...))
+            _same_entries(file, Dict("H1" => h[places, places], "Vee" => interaction[places, places], "dims_per_shell" => fill(9, nr), "orders" => 1:nr,
+                "basis_centers" => zeros(n, 3)))
+            check_notes(file)
+            _same_entries(file, Dict("format" => "fullida_dense_v1", "version" => 1, "norb" => n, "nelec" => 2, "has_nelec" => true,
+                "onebody_key" => "H1", "interaction_key" => "Vee", "optional_interaction_key" => "Vps", "has_optional_interaction" => false,
+                "site_type" => "Electron", "interaction_model" => "density_density", "order/convention" => "shell_major_by_radial_index",
+                "order/within_shell" => "ylm_channel_order", "order/dims_per_shell" => fill(9, nr), "order/orders_per_shell" => 1:nr,
+                "order/shell_index" => repeat(1:nr; inner = 9), "order/shell_offsets" => 1:9:n+1, "order/shell_centers_r" => radii,
+                "order/basis_radius" => maximum(radii), "order/permutation_from_in_memory" => places), "bridge/")
         end
         # In blocks: element [a][b] belongs to radial functions a and b. V between functions p and q is the element of their pair.
         blocks(list; pairs = false) = reduce(vcat, [reduce(hcat, [begin
@@ -89,20 +108,27 @@ end
                 foreach((i, j, value) -> block[i, j] = value, b.rows, b.cols, b.vals)
                 pairs ? (@test isdiag(block); permutedims(reshape(diag(block), 9, 9))) : block
             end for b in row]) for row in list])
-        for (write_file, order, format, name) in ((write_sliced_ham_jld2, highest_l_first, "atomic_ida_sliced_v1", "l0_desc_mzigzag"),
-                (write_atomic_hamv6_jld2, by_m, "atomic_hamv6_v1", "mzigzag_then_l"))
+        for (write_file, make_payload, order, format, name, consumer) in (
+                (write_sliced_ham_jld2, sliced_ham_payload, highest_l_first, "atomic_ida_sliced_v1", "l0_desc_mzigzag", "slicedmrgutils.HamIO"),
+                (write_atomic_hamv6_jld2, atomic_hamv6_payload, by_m, "atomic_hamv6_v1", "mzigzag_then_l", "slicedmrgutils.HamIO/HamV6"))
             path, places = write_file(joinpath(dir, format), ida; options...), place(order)
             jldopen(path, "r") do file
-                for (key, matrix) in ("onebody/H1blocks" => T + attraction, "onebody/Tblocks" => T, "onebody/Vnucblocks" => attraction)
-                    @test blocks(file[key]) ≈ matrix[places, places] atol = 1.0e-12
+                _same_as_payload(file, make_payload(ida; options...))
+                for (key, matrix) in ("onebody/H1blocks" => h, "onebody/Tblocks" => T, "onebody/Vnucblocks" => attraction)
+                    @test blocks(file[key]) == matrix[places, places]
                 end
-                @test blocks(file["twobody/Vblocks"]; pairs = true) ≈ V[places, places] atol = 1.0e-12
-                _same_entries(file, source)
+                @test blocks(file["twobody/Vblocks"]; pairs = true) == interaction[places, places]
+                check_notes(file)
                 _same_entries(file, Dict("layout/nslices" => nr, "layout/dims" => fill(9, nr), "layout/offs" => 1:9:n+1, "layout/slice_coord" => radii, "layout/slice_index" => 1:nr,
                     "basis/l_flat" => repeat(first.(order), nr), "basis/m_flat" => repeat(last.(order), nr), "basis/l_by_slice" => fill(first.(order), nr),
                     "basis/m_by_slice" => fill(last.(order), nr), "basis/labels_by_slice" => [["r=$a,l=$l,m=$m" for (l, m) in order] for a in 1:nr],
-                    "ordering/within_slice" => name, "ordering/permutation_from_in_memory" => places, "onebody/stored" => "coo", "twobody/stored" => "coo_all",
-                    "twobody/convention" => "density_density_pairdiag_v1", "meta/format" => format, "meta/norb" => n, "meta/nelec" => 2))
+                    "ordering/major" => "slice_major", "ordering/within_slice" => name, "ordering/permutation_from_in_memory" => places,
+                    "onebody/stored" => "coo", "onebody/is_hermitian" => true, "twobody/stored" => "coo_all",
+                    "twobody/convention" => "density_density_pairdiag_v1", "twobody/symmetry" => "pair_diagonal_density_density"))
+                _same_entries(file, Dict("format" => format, "consumer_shape" => consumer, "norb" => n, "nelec" => 2, "has_nelec" => true,
+                    "slice_kind" => "radial_shell", "slice_coord_kind" => "physical_radial_center", "slice_index_kind" => "radial_index",
+                    "twobody_encoding" => "pair_diagonal_density_density", "orbital_ordering" => "slice_major_by_radial_index_then_" * name,
+                    "permutation_from_in_memory" => places), "meta/")
             end
         end
     end
@@ -112,8 +138,10 @@ end
     radial_ops, atom = _quick_hydrogen_ylm_fixture()[3:4]
     hydrogen = atomic_ida_operators(radial_ops; lmax = atom.channels.lmax)
     for payload in (fullida_dense_payload(hydrogen), sliced_ham_payload(hydrogen), atomic_hamv6_payload(hydrogen))
-        _same_entries(payload.meta_values, Dict("Z" => 1.0, "manifest/source/atomic_charge" => 1.0, "manifest/source/public_extent_kind" => "rmax",
-            "manifest/source/public_rmax" => 30.0, "manifest/source/has_public_rmax" => true, "manifest/source/has_public_count" => false))
+        _same_entries(payload.meta_values, Dict("Z" => 1.0, "manifest/source/atomic_charge" => 1.0))
+        for group in ("", "manifest/source/")
+            _same_entries(payload.meta_values, Dict("public_extent_kind" => "rmax", "public_rmax" => 30.0, "has_public_rmax" => true, "has_public_count" => false), group)
+        end
     end
 end
 
@@ -266,6 +294,16 @@ end
     @test_throws "there is room for one of each spin" fock_matrix_alpha(ida, density, 2 .* density)
     @test_throws "must be symmetric" fock_matrix(ida, UpperTriangular(density))
     @test_throws "there is room for one of each spin" uhf_energy(ida, 2 .* density, density)
+    # Densities for another number of radial functions or harmonics, more electrons than orbitals, and an orbital that does not exist.
+    smaller = density[1:end-1, 1:end-1]
+    for make in (direct_matrix, exchange_matrix, fock_matrix)
+        @test_throws DimensionMismatch make(ida, smaller)
+    end
+    for make in (fock_matrix_alpha, fock_matrix_beta, uhf_energy), densities in ((density, smaller), (smaller, density))
+        @test_throws DimensionMismatch make(ida, densities...)
+    end
+    @test_throws ArgumentError uhf_scf(ida; nalpha = norbitals + 1, nbeta = 0)
+    @test_throws BoundsError atomic_ida_two_electron_problem(ida; orbital_indices = [1, norbitals + 1])
 
     block = channel_range(ida, YlmChannel(0, 0))
     @test size(fock[block, block]) == (radial_dim, radial_dim)
