@@ -269,7 +269,7 @@ function _primitive_gaussian_factor_matrices(
     extents = _primitive_extents(set)
     lower, upper = minimum(first, extents), maximum(extent -> extent[2], extents)
     return map(exponents) do given
-        exponent = first(promote(given, 0.0))       # a number that is larger than any Float64 stays as it is
+        exponent = first(promote(given, 0.0)) + 0.0 # a number that is larger than any Float64 stays as it is, and -0.0 becomes 0.0
         factor = _gaussian_extent(exponent, center)
         bounds = (max(lower, factor[1]), min(upper, factor[2]))
         bounds[1] < bounds[2] || return zeros(length(set), length(set))

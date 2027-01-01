@@ -79,7 +79,7 @@ end
 
 # The place of an atom from any list of three numbers.
 function _atom_center(center)
-    length(center) == 3 || throw(ArgumentError("the center of an atom needs three numbers, not $(length(center))"))
+    length(center) == 3 && all(x -> x isa Number, center) || throw(ArgumentError("the center of an atom needs three numbers, not $(repr(center))"))
     return ntuple(axis -> Float64(center[axis]), 3)
 end
 
