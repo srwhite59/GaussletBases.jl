@@ -34,10 +34,6 @@ function _validate_radial_operator_grid(::PrimitiveSet1D, grid::RadialQuadrature
     return points, weights
 end
 
-function _symmetrize_matrix(matrix::AbstractMatrix{<:Real})
-    return 0.5 .* (Matrix{Float64}(matrix) .+ Matrix{Float64}(transpose(matrix)))
-end
-
 function _weighted_basis_gram(
     left_values::AbstractMatrix{<:Real},
     right_values::AbstractMatrix{<:Real},
