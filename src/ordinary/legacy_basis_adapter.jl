@@ -680,7 +680,8 @@ end
                                                      uncontracted = false, max_width = nothing)
 
 The same Gaussian set on two equal nuclei. `nuclei` holds their two positions, and the other arguments are those of
-[`legacy_atomic_gaussian_supplement`](@ref).
+[`legacy_atomic_gaussian_supplement`](@ref). [`cartesian_residual_gto_mwg_system`](@ref) for nuclei on a line takes it only as
+`basis_representation(set)`.
 """
 function legacy_bond_aligned_diatomic_gaussian_supplement(
     atom::AbstractString,
