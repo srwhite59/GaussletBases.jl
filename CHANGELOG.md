@@ -74,7 +74,7 @@ These calls now warn:
   its lattice the functions now stay px, py and pz, and elsewhere the mixture is always the same. This moves the energy of Ne by up to 0.04 mHa on a good lattice
   (a spacing of 0.22 bohr at the nucleus) and by 25 mHa on a coarse one (0.63 bohr). Nothing changes for s functions alone.
 - `UniformBasisSpec` left out the last function for some lengths of the row, as from -24 to 24 in steps of 0.1.
-- `integral_weight` of a stretched function was inexact where the map stretches much: by 4% for the strongest map that was tried, by at most 4e-5 in the
+- `integral_weight` of a stretched function was wrong where the map stretches much, and by at most 4e-5 in the
   finished radial functions. No energy uses these numbers of the radial functions.
 - `fit_radial_ylm_to_solid_harmonic_gto` left out the narrowest Gaussians for heavy atoms, so the fit was not the best one. The energy of a 3d orbital of
   chromium or krypton came out 5 to 12 mHa too high. For atoms up to neon with the usual sets nothing changes. `fit.diagnostics` always gave the true error.
@@ -82,7 +82,7 @@ These calls now warn:
   that are almost opposite had errors of 1e-8 to 1e-4.
 - `widths` and `gaussians` of `legacy_atomic_gaussian_supplement` did not belong to the contracted s functions, because they took the coefficients for Gaussians of
   height 1. `basis_metadata` of a set that stands at another `center` gave its nucleus as (0, 0, 0). The library uses none of these for an energy.
-- For the results of `match_hartree_fock` and `atomic_gausslet_system`, `one_body_hamiltonian`, `integral_weights` and `centers` gave the stored matrix itself, so a change of it
+- For the results of `match_hartree_fock` and `atomic_gausslet_system` and for nuclei on a line, `one_body_hamiltonian`, `integral_weights` or `centers` gave the stored matrix itself, so a change of it
   also changed the result. They now give a copy, as for molecules.
 - A loosely bound pair, such as H⁻ in `atomic_pair_correction`, could need more than 100 steps, and then the call stopped. It now needs fewer, for H⁻ beside Li
   with `padding = 20` 38 instead of 72, and up to 200 are allowed. If a pair still does not converge, the message names the atom. The strengths stay the same.
