@@ -666,6 +666,9 @@ end
             @test all(<(1.0e-10), fit.diagnostics.relative_residual_norms)
             @test coefficients(fit) ≈ coefficients(fits[1]) atol = 1.0e-12 rtol = 1.0e-12
             @test fit.diagnostics.metric_singular_values ≈ svdvals(overlaps) atol = 1.0e-7
+            for name in (:metric_singular_values, :relative_residual_norms)
+                @test getproperty(fit.diagnostics, name) ≈ getproperty(fits[1].diagnostics, name) atol = 1.0e-12 rtol = 1.0e-12
+            end
             @test (fit.diagnostics.l, fit.diagnostics.m, fit.diagnostics.effective_rank) == (l, m, 4)
         end
     end
@@ -738,11 +741,16 @@ end
     for (factor, d) in ((1, result.diagnostics), (10, project(larger).diagnostics))
         whole, kept = factor * exact_norm, factor * norm(result.cartesian_coefficients)
         for (found, expected) in ((d.source_norms, whole), (d.projected_norms, kept), (d.raw_projected_overlap_singular_values, kept),
-                (d.norm_losses, whole - kept), (d.relative_norm_losses, 1 - kept / whole), (d.projected_subspace_singular_values, kept / whole))
+                (d.norm_losses, whole - kept), (d.relative_norm_losses, 1 - kept / whole), (d.projected_subspace_singular_values, kept / whole),
+                (d.source_orthonormal_projected_singular_values, kept / whole))
             @test only(found) ≈ expected rtol = 1.0e-12
         end
     end
-    mixed = project(two).diagnostics
+    both = project(two)
+    mixed = both.diagnostics
+    @test mixed.raw_projected_overlap_singular_values ≈ svdvals(both.cartesian_coefficients) rtol = 1.0e-12
+    between = [3 / 8 * sqrt(pi) / (x + y)^2.5 for x in (0.25, 1.1), y in (0.25, 1.1)]
+    @test mixed.source_gram_singular_values ≈ reverse(svdvals([0.8 -0.2; 0.1 0.3] * between * [0.8 0.1; -0.2 0.3])) rtol = 1.0e-12
     @test length(mixed.projected_subspace_singular_values) == mixed.source_gram_effective_rank == 2
     @test all(0 .< mixed.projected_subspace_singular_values .<= 1 + 1.0e-8)
     # A basis that is not orthonormal is refused, unless the caller only wants to hear of it.

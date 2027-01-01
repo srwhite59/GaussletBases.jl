@@ -780,6 +780,12 @@ end
     localized = GaussletBases.mapped_pgdg_localized(prototype)
     @test overlap_matrix(localized) ≈ I atol = 1.0e-10 rtol = 1.0e-10
     @test position_matrix(localized) ≈ Diagonal(centers(localized)) atol = 1.0e-10 rtol = 1.0e-10
+    # A Gaussian factor beside the middle, against a sum over points
+    points = -20.0:0.01:20.0
+    for functions in (prototype, localized)
+        values = _basis_sample_matrix(functions, points)
+        @test gaussian_factor_matrix(functions; exponent = 0.35, center = 0.8) ≈ values' * (0.01 .* exp.(-0.35 .* (points .- 0.8) .^ 2) .* values) atol = 1.0e-10
+    end
 
     # The matrices of an axis, by integration on a grid and by formulas
     expansion = coulomb_gaussian_expansion(doacc = false)

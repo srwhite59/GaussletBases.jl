@@ -360,11 +360,16 @@ end
         for (first_power, square, place, sign) in ((moments.X, moments.X2, 4, -1), (moments.Y, moments.Y2, 2, -1), (moments.Z, moments.Z2, 3, 1))
             between = zeros(4, 4)
             between[1, place] = between[place, 1] = sign / sqrt(3)
-            @test P * first_power * P' ≈ kron(radial(1), between[exact, exact]) atol = 1.0e-9
-            @test P * square * P' ≈ kron(radial(2), Diagonal([1 / 3; [k == place ? 3 / 5 : 1 / 5 for k in 2:4]][exact])) atol = 1.0e-9
+            @test P * first_power * P' ≈ kron(radial(1), between[exact, exact]) atol = 1.0e-10
+            @test P * square * P' ≈ kron(radial(2), Diagonal([1 / 3; [k == place ? 3 / 5 : 1 / 5 for k in 2:4]][exact])) atol = 1.0e-10
             @test opnorm(first_power - first_power', Inf) ≤ 1.0e-8 && opnorm(square - square', Inf) ≤ 1.0e-8
         end
         @test moments.S ≈ benchmark.overlap atol = 1.0e-12
+        # The same from the radial basis and a grid, in place of the values that the benchmark keeps.
+        given = build_atomic_injected_angular_cartesian_moments(benchmark; radial_basis = rb, radial_grid = grid)
+        for field in (:S, :X, :Y, :Z, :X2, :Y2, :Z2)
+            @test getfield(given, field) ≈ getfield(moments, field) atol = 1.0e-10 rtol = 1.0e-10
+        end
         @test moments.R2 ≈ moments.X2 + moments.Y2 + moments.Z2 atol = 1.0e-8 rtol = 1.0e-8
     end
 end
