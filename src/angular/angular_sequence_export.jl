@@ -115,12 +115,12 @@ function _fixed_radial_basis_id(radial_ops::RadialAtomicOperators)
     text(value) = value isa AbstractVector ? join(string.(value), ",") : string(value)
     return _angular_digest_strings([
         [string(key, "=", text(values[key])) for key in sort!(collect(keys(values)))];
-        "shell_centers_checksum=" * _angular_digest_float_vector(radial_ops.shell_centers_r);
-        "overlap_checksum=" * _angular_digest_float_matrix(radial_ops.overlap);
-        "kinetic_checksum=" * _angular_digest_float_matrix(radial_ops.kinetic);
-        "nuclear_checksum=" * _angular_digest_float_matrix(radial_ops.nuclear);
-        "centrifugal_l0_checksum=" * _angular_digest_float_matrix(centrifugal(radial_ops, 0));
-        "multipole_l0_checksum=" * _angular_digest_float_matrix(multipole(radial_ops, 0))])
+        "shell_centers_checksum=" * _angular_digest_floats(radial_ops.shell_centers_r);
+        "overlap_checksum=" * _angular_digest_floats(radial_ops.overlap);
+        "kinetic_checksum=" * _angular_digest_floats(radial_ops.kinetic);
+        "nuclear_checksum=" * _angular_digest_floats(radial_ops.nuclear);
+        "centrifugal_l0_checksum=" * _angular_digest_floats(centrifugal(radial_ops, 0));
+        "multipole_l0_checksum=" * _angular_digest_floats(multipole(radial_ops, 0))])
 end
 
 function _fixed_radial_overlap(sequence_id, source, target; pair_kind::Symbol)

@@ -512,7 +512,8 @@ end
     program = """
         using GaussletBases
         tables = filter(name -> endswith(string(name), "_CACHE"), names(GaussletBases; all = true))
-        print(length(tables), " ", all(name -> getfield(GaussletBases, name)[] === nothing, tables), " ", timing_enabled(), " ",
+        unused(table) = table isa Dict ? isempty(table) : table[] === nothing
+        print(length(tables), " ", all(name -> unused(getfield(GaussletBases, name)), tables), " ", timing_enabled(), " ",
             timing_live_enabled())
         """
     @test readchomp(`$(Base.julia_cmd()) --startup-file=no --project=$(Base.active_project()) -e $program`) == "5 true true true"

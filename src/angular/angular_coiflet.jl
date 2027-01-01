@@ -111,15 +111,13 @@ profile = coiflet_angular_profile("Ih_32")
 function coiflet_angular_profile(point_set::SpherePointSet, cubature_weights::AbstractVector{<:Real};
     l_flat::Int, beta::Real = 2.0, l_inject::Union{Int,Symbol} = :auto,
     tau::Real = 1.0e-12, whiten::Symbol = :svd, whiten_target::Bool = false)
-    resolved_l = l_inject === :auto ? _choose_l_inject(point_set.cardinality) : Int(l_inject)
-    resolved_l >= l_flat >= 0 || throw(ArgumentError("coiflet_angular_profile requires l_inject >= l_flat >= 0"))
     w_tag = _coiflet_weights_digest(cubature_weights, point_set.cardinality, whiten_target)
-    mode_tag = Symbol("polar_coiflet_lflat_", l_flat, "_wt", Int(whiten_target), "_w_", w_tag)
-    key = ShellLocalAngularProfileKey(point_set.provenance.source_tag, _shell_local_point_set_checksum(point_set),
-        point_set.order, Float64(beta), resolved_l, Float64(tau), whiten, mode_tag)
-    return _cached_shell_local_angular!(_shell_local_angular_profile_cache, key) do
-        parent = @timeg "coiflet parent profile" shell_local_angular_profile(point_set; beta = beta, l_inject = resolved_l, tau = tau, whiten = whiten)
-        _build_coiflet_profile_from_parent(parent, point_set.coordinates, cubature_weights, l_flat, key; whiten_target = whiten_target)
+    gauge_version = Symbol("polar_coiflet_lflat_", l_flat, "_wt", Int(whiten_target), "_w_", w_tag)
+    key = _shell_local_profile_key(point_set; beta, l_inject, tau, whiten, gauge_version)
+    key.l_inject >= l_flat >= 0 || throw(ArgumentError("coiflet_angular_profile requires l_inject >= l_flat >= 0"))
+    return _cached_shell_local_angular!(_SHELL_LOCAL_ANGULAR_PROFILE_CACHE, key) do
+        parent = @timeg "coiflet parent profile" shell_local_angular_profile(point_set; beta, key.l_inject, tau, whiten)
+        _build_coiflet_profile_from_parent(parent, point_set.coordinates, cubature_weights, l_flat, key; whiten_target)
     end
 end
 

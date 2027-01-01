@@ -192,7 +192,7 @@ end
     profile15 = _shell_local_angular_profile_fixture(15)
     profile15_again = shell_local_angular_profile(15)
     profile15_uncached =
-        GaussletBases._build_shell_local_angular_profile_uncached(sphere_point_set(15))
+        GaussletBases._build_shell_local_angular_profile(sphere_point_set(15), GaussletBases._shell_local_profile_key(sphere_point_set(15)))
     profile32 = _shell_local_angular_profile_fixture(32)
     overlap15_32 = _shell_local_angular_profile_overlap_fixture(15, 32)
     overlap15_32_again = adjacent_shell_local_angular_profile_overlap(profile15, profile32)
