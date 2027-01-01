@@ -35,6 +35,9 @@ end
     @test (length(beyond), length(before)) == (31, 30)
     @test maximum(centers(before)) < 10 < maximum(centers(beyond))
     @test maximum(reference_centers(beyond)) ≈ maximum(reference_centers(before)) + 1.0 atol = 1.0e-10 rtol = 1.0e-10
+    # The paper's count also leaves out a function that lies exactly at rmax.
+    at_rmax(rmax_count_policy) = build_basis(RadialBasisSpec(:G10; rmax = 6.0, mapping = IdentityMapping(), odd_even_kmax = 0, xgaussian_count = 0, rmax_count_policy))
+    @test length.(at_rmax.((:ceil_reference, :legacy_strict_trim))) == (6, 5)
 end
 
 @testset "Named paper-parity radial prototype" begin
@@ -176,12 +179,14 @@ end
     end
     mktempdir() do directory
         path = joinpath(directory, "stored.jld2")
-        cp(joinpath(_PROJECT_ROOT, "data", "radial", "paper_parity_g10_k6_x2.jld2"), path)
-        jldopen(path, "r+") do file
-            delete!(file, "diagnostics/mode_drop_count")
-            file["diagnostics/mode_drop_count"] = 1
+        for (field, wrong) in ("mode_drop_count" => 1, "retained_dimension" => 33)
+            cp(joinpath(_PROJECT_ROOT, "data", "radial", "paper_parity_g10_k6_x2.jld2"), path; force = true)
+            jldopen(path, "r+") do file
+                delete!(file, "diagnostics/$field")
+                file["diagnostics/$field"] = wrong
+            end
+            @test_throws ArgumentError GaussletBases._load_radial_boundary_prototype(path)
         end
-        @test_throws ArgumentError GaussletBases._load_radial_boundary_prototype(path)
     end
 
     @test length(he_extended) == 30
