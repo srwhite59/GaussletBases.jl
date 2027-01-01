@@ -75,6 +75,10 @@ These calls now warn:
 - h and V of a molecule take about a third of the time they took. With two processor cores N₂ took 7 seconds in place of 21 at q = 3
   (537 functions) and 23 in place of 66 at q = 4 (1,088 functions). The numbers are the same to rounding. In a dozen molecules and
   atoms the largest change was 4e-9 Ha in h, for an added Gaussian, and 2e-11 Ha in V.
+- For a molecule with added Gaussians `potential_matrix` takes a quarter to a half of the time it took. With two processor cores a
+  quadratic potential took 11 seconds in place of 36 for LiH with 1,521 functions, and −1/r 9 in place of 36 for FH with 2,293.
+  The matrix is the same to rounding. Rounding errors between added Gaussians had reached 6e-9 Ha. Where they were largest, they are
+  now a thousand times smaller.
 
 ## v0.5.0
 

@@ -122,7 +122,7 @@ println("without: ", hartree_fock(h, V, 2, 2).energy, " Ha")
 println("with screening: ", hartree_fock(h_screened, V, 2, 2).energy + constant, " Ha")
 ```
 
-This gives −14.58618 and −14.56530 Ha. The exact value is −14.57302 Ha. J takes about half a minute, because the potential is evaluated
+This gives −14.58618 and −14.56530 Ha. The exact value is −14.57302 Ha. J takes about 15 seconds, because the potential is evaluated
 at tens of millions of points, with 78 terms at each.
 
 ## What the call checks
