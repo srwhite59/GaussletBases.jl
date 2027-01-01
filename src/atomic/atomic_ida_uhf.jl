@@ -3,14 +3,8 @@
 
 The density matrix C Cᵀ of the occupied orbitals in the columns of `C`. A vector is one orbital.
 """
-function density_matrix(coefficients::AbstractVector{<:Real})
-    orbitals = Vector{Float64}(coefficients)
-    density = orbitals * transpose(orbitals)
-    return 0.5 .* (density .+ transpose(density))
-end
-
-function density_matrix(coefficients::AbstractMatrix{<:Real})
-    occupied = Matrix{Float64}(coefficients)
+function density_matrix(coefficients::AbstractVecOrMat{<:Real})
+    occupied = Array{Float64}(coefficients)
     density = occupied * transpose(occupied)
     return 0.5 .* (density .+ transpose(density))
 end
@@ -26,27 +20,22 @@ function _validate_spin_density(ops::AtomicIDAOperators, density::AbstractMatrix
     return result
 end
 
-function _validate_occupation_count(norbitals::Int, nocc::Integer, name::AbstractString)
-    nocc >= 0 || throw(ArgumentError("$(name) must be nonnegative"))
-    nocc <= norbitals || throw(ArgumentError("$(name) cannot exceed the orbital dimension"))
-    return Int(nocc)
+function _check_occupation(ops::AtomicIDAOperators, nalpha::Int, nbeta::Int)
+    for (count, name) in ((nalpha, "nalpha"), (nbeta, "nbeta"))
+        count >= 0 || throw(ArgumentError("$(name) must be nonnegative"))
+        count <= size(ops.one_body.hamiltonian, 1) || throw(ArgumentError("$(name) cannot exceed the orbital dimension"))
+    end
 end
 
-function _occupied_columns(coefficients::AbstractMatrix{<:Real}, nocc::Int)
-    return nocc == 0 ? coefficients[:, 1:0] : coefficients[:, 1:nocc]
-end
+# The density matrix of the lowest `nocc` orbitals of a Fock matrix.
+_lowest_orbitals_density(fock::Matrix{Float64}, nocc::Int) = density_matrix(eigen(Hermitian(fock)).vectors[:, 1:nocc])
 
-function _diagonalize_fock(fock::AbstractMatrix{<:Real}, nocc::Int)
-    eig = eigen(Hermitian(Matrix{Float64}(fock)))
-    occupied = _occupied_columns(eig.vectors, nocc)
-    density = density_matrix(occupied)
-    return (
-        fock = Matrix{Float64}(fock),
-        orbital_energies = Vector{Float64}(real(eig.values)),
-        coefficients = Matrix{Float64}(eig.vectors),
-        occupied_coefficients = Matrix{Float64}(occupied),
-        density = density,
-    )
+# The Fock matrices of both spins and their orbitals, as the results list them.
+function _orbital_results(fock_alpha::Matrix{Float64}, fock_beta::Matrix{Float64}, nalpha::Int, nbeta::Int)
+    alpha, beta = eigen(Hermitian(fock_alpha)), eigen(Hermitian(fock_beta))
+    return (; fock_alpha, fock_beta, coefficients_alpha = alpha.vectors, coefficients_beta = beta.vectors,
+        occupied_coefficients_alpha = alpha.vectors[:, 1:nalpha], occupied_coefficients_beta = beta.vectors[:, 1:nbeta],
+        orbital_energies_alpha = alpha.values, orbital_energies_beta = beta.values)
 end
 
 """
@@ -58,24 +47,14 @@ The energy of an atom for the density matrices A and B of the two spins,
 
 with J from [`direct_matrix`](@ref) and K from [`exchange_matrix`](@ref).
 """
-function uhf_energy(
-    ops::AtomicIDAOperators,
-    density_alpha::AbstractMatrix{<:Real},
-    density_beta::AbstractMatrix{<:Real},
-)
-    density_alpha_matrix = _validate_spin_density(ops, density_alpha, "density_alpha")
-    density_beta_matrix = _validate_spin_density(ops, density_beta, "density_beta")
-
-    total_density = density_alpha_matrix + density_beta_matrix
-    one_body = ops.one_body.hamiltonian
-    direct = direct_matrix(ops, total_density)
-    exchange_alpha = exchange_matrix(ops, density_alpha_matrix)
-    exchange_beta = exchange_matrix(ops, density_beta_matrix)
-
-    return sum(one_body .* total_density) +
-           0.5 * sum(direct .* total_density) -
-           0.5 * sum(exchange_alpha .* density_alpha_matrix) -
-           0.5 * sum(exchange_beta .* density_beta_matrix)
+function uhf_energy(ops::AtomicIDAOperators, density_alpha::AbstractMatrix{<:Real}, density_beta::AbstractMatrix{<:Real})
+    alpha = _validate_spin_density(ops, density_alpha, "density_alpha")
+    beta = _validate_spin_density(ops, density_beta, "density_beta")
+    total = alpha + beta
+    return sum(ops.one_body.hamiltonian .* total) +
+           0.5 * sum(direct_matrix(ops, total) .* total) -
+           0.5 * sum(exchange_matrix(ops, alpha) .* alpha) -
+           0.5 * sum(exchange_matrix(ops, beta) .* beta)
 end
 
 """
@@ -84,45 +63,16 @@ end
 One step of [`uhf_scf`](@ref) without damping: makes the Fock matrices of the two densities, fills the `nalpha` and `nbeta` lowest orbitals,
 and returns the new densities with the Fock matrices and the change of the densities.
 """
-function uhf_step(
-    ops::AtomicIDAOperators,
-    density_alpha::AbstractMatrix{<:Real},
-    density_beta::AbstractMatrix{<:Real};
-    nalpha::Int,
-    nbeta::Int,
-)
-    density_alpha_matrix = _validate_spin_density(ops, density_alpha, "density_alpha")
-    density_beta_matrix = _validate_spin_density(ops, density_beta, "density_beta")
-    norbitals = size(ops.one_body.hamiltonian, 1)
-    nalpha = _validate_occupation_count(norbitals, nalpha, "nalpha")
-    nbeta = _validate_occupation_count(norbitals, nbeta, "nbeta")
-
-    fock_alpha = _fock_of_one_spin(ops, density_alpha_matrix, density_beta_matrix)
-    fock_beta = _fock_of_one_spin(ops, density_beta_matrix, density_alpha_matrix)
-    alpha_solution = _diagonalize_fock(fock_alpha, nalpha)
-    beta_solution = _diagonalize_fock(fock_beta, nbeta)
-
-    residual_alpha = norm(alpha_solution.density - density_alpha_matrix, Inf)
-    residual_beta = norm(beta_solution.density - density_beta_matrix, Inf)
-    residual = max(residual_alpha, residual_beta)
-    energy = uhf_energy(ops, alpha_solution.density, beta_solution.density)
-
-    return (
-        density_alpha = alpha_solution.density,
-        density_beta = beta_solution.density,
-        fock_alpha = alpha_solution.fock,
-        fock_beta = beta_solution.fock,
-        coefficients_alpha = alpha_solution.coefficients,
-        coefficients_beta = beta_solution.coefficients,
-        occupied_coefficients_alpha = alpha_solution.occupied_coefficients,
-        occupied_coefficients_beta = beta_solution.occupied_coefficients,
-        orbital_energies_alpha = alpha_solution.orbital_energies,
-        orbital_energies_beta = beta_solution.orbital_energies,
-        energy = energy,
-        residual_alpha = residual_alpha,
-        residual_beta = residual_beta,
-        residual = residual,
-    )
+function uhf_step(ops::AtomicIDAOperators, density_alpha::AbstractMatrix{<:Real}, density_beta::AbstractMatrix{<:Real}; nalpha::Int, nbeta::Int)
+    old_alpha = _validate_spin_density(ops, density_alpha, "density_alpha")
+    old_beta = _validate_spin_density(ops, density_beta, "density_beta")
+    _check_occupation(ops, nalpha, nbeta)
+    orbitals = _orbital_results(_fock_of_one_spin(ops, old_alpha, old_beta), _fock_of_one_spin(ops, old_beta, old_alpha), nalpha, nbeta)
+    new_alpha = density_matrix(orbitals.occupied_coefficients_alpha)
+    new_beta = density_matrix(orbitals.occupied_coefficients_beta)
+    residual_alpha, residual_beta = norm(new_alpha - old_alpha, Inf), norm(new_beta - old_beta, Inf)
+    return (; density_alpha = new_alpha, density_beta = new_beta, orbitals..., energy = uhf_energy(ops, new_alpha, new_beta),
+        residual_alpha, residual_beta, residual = max(residual_alpha, residual_beta))
 end
 
 # The densities to start from. They come from a round atom: every shell holds its electrons evenly, and an electron feels h and the field of
@@ -157,7 +107,7 @@ function _initial_uhf_densities(ops::AtomicIDAOperators, nalpha::Int, nbeta::Int
     term = 0.01abs(highest) .* kron(split, Matrix(1.0I, nradial, nradial))
     round_atom = h + Diagonal(repeat(field, length(channels)))
     return map((nalpha => term, nbeta => -term)) do (count, term)
-        density_matrix(_occupied_columns(eigen(Symmetric(round_atom + term)).vectors, count))
+        density_matrix(eigen(Symmetric(round_atom + term)).vectors[:, 1:count])
     end
 end
 
@@ -204,9 +154,7 @@ function uhf_scf(
     tol::Real = 1.0e-8,
     start = nothing,
 )
-    norbitals = size(ops.one_body.hamiltonian, 1)
-    nalpha = _validate_occupation_count(norbitals, nalpha, "nalpha")
-    nbeta = _validate_occupation_count(norbitals, nbeta, "nbeta")
+    _check_occupation(ops, nalpha, nbeta)
     maxiter >= 1 || throw(ArgumentError("uhf_scf requires maxiter >= 1"))
     0 <= damping < 1 || throw(ArgumentError("uhf_scf requires 0 <= damping < 1"))
     tol > 0 || throw(ArgumentError("uhf_scf requires tol > 0"))
@@ -225,8 +173,8 @@ function uhf_scf(
 
     for iteration in 1:maxiter
         iterations = iteration
-        new_alpha = _diagonalize_fock(fock_alpha, nalpha).density
-        new_beta = _diagonalize_fock(fock_beta, nbeta).density
+        new_alpha = _lowest_orbitals_density(fock_alpha, nalpha)
+        new_beta = _lowest_orbitals_density(fock_beta, nbeta)
         change_alpha, change_beta = new_alpha - density_alpha, new_beta - density_beta
         fock_change_alpha = _fock_of_one_spin(ops, new_alpha, new_beta) - fock_alpha
         fock_change_beta = _fock_of_one_spin(ops, new_beta, new_alpha) - fock_beta
@@ -253,33 +201,12 @@ function uhf_scf(
         end
     end
 
-    final_alpha = _fock_of_one_spin(ops, density_alpha, density_beta)
-    final_beta = _fock_of_one_spin(ops, density_beta, density_alpha)
-    alpha_solution = _diagonalize_fock(final_alpha, nalpha)
-    beta_solution = _diagonalize_fock(final_beta, nbeta)
-    final_energy = uhf_energy(ops, density_alpha, density_beta)
-
+    orbitals = _orbital_results(_fock_of_one_spin(ops, density_alpha, density_beta), _fock_of_one_spin(ops, density_beta, density_alpha),
+        nalpha, nbeta)
+    energy = uhf_energy(ops, density_alpha, density_beta)
     if _open_d_shell(ops, density_alpha) || _open_d_shell(ops, density_beta)
         @warn "A d or f shell is partly filled. The calculation may have ended in an excited state, so compare the energy with a known " *
-            "one. Another `damping` can lead to another state." energy = final_energy converged
+            "one. Another `damping` can lead to another state." energy converged
     end
-
-    return (
-        density_alpha = density_alpha,
-        density_beta = density_beta,
-        fock_alpha = final_alpha,
-        fock_beta = final_beta,
-        coefficients_alpha = alpha_solution.coefficients,
-        coefficients_beta = beta_solution.coefficients,
-        occupied_coefficients_alpha = alpha_solution.occupied_coefficients,
-        occupied_coefficients_beta = beta_solution.occupied_coefficients,
-        orbital_energies_alpha = alpha_solution.orbital_energies,
-        orbital_energies_beta = beta_solution.orbital_energies,
-        energy = final_energy,
-        energies = energies,
-        residuals = residuals,
-        energy_change = energy_change,
-        iterations = iterations,
-        converged = converged,
-    )
+    return (; density_alpha, density_beta, orbitals..., energy, energies, residuals, energy_change, iterations, converged)
 end
