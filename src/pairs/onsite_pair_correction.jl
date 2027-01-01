@@ -34,6 +34,10 @@ end
 A number for each function, equal for functions that the symmetry of a linear molecule takes into each other: the rotations by 90° about the
 z axis and the reflections that keep it. `mirror = true` adds the reflection of z, for two equal atoms at −R/2 and R/2. `centers` has a row
 (x, y, z) for each function, as [`centers`](@ref) gives them. Coordinates count as equal if they differ by less than `tol`.
+
+Two kinds of functions get one number without being equal. Far out, the basis of two unlike atoms treats x and y differently, because the corners of its layers belong to the
+pieces at the x sides, and hardly any electrons are there. And in a Cartesian basis of one atom the added Gaussians have the place of the gausslet on the nucleus. In beryllium
+this changes the pair energies by about 0.1 µHa.
 """
 function symmetric_sites(centers::AbstractMatrix{<:Real}; mirror::Bool = false, tol::Real = 1.0e-6)
     size(centers, 2) == 3 || throw(DimensionMismatch("centers needs three columns: x, y and z"))
@@ -59,7 +63,7 @@ end
     group_fractions(occupations; sites = nothing)
 
 How much each group of electrons counts on each function, a matrix with a row for each function and a column for each group. Its rows add
-up to 1. `occupations` has the same shape: the number of electrons, both spins together, that a group has on a function. With `sites` it is first
+up to 1, or are 0 where no electron is. `occupations` has the same shape: the number of electrons, both spins together, that a group has on a function. With `sites` it is first
 averaged over the functions with the same number, as [`symmetric_sites`](@ref) gives them. For an atom take the number of the radial shell.
 
 The strength on function i is then `λ_i = Σ_a f[i, a] λ_a`, or `f * λ`.

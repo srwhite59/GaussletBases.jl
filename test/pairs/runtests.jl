@@ -482,6 +482,9 @@ end
     @test size(matched.down, 2) == 0 && C' * C ≈ I && norm(fock * C - C * (C' * fock * C)) < 1.0e-8
     @test eigvals(Symmetric(C' * fock * C)) ≈ eigvals(Symmetric(fock))[1:3] atol = 1.0e-9
 
+    # He⁻ is not bound in Hartree–Fock: its energy is above that of He, and depends on where the basis ends.
+    unbound = @test_logs (:warn, r"does not bind") atomic_hartree_fock(2; nup = 2, ndn = 1)
+    @test unbound.energy > -2.861679995612 + 0.005
     @test_throws "only the shells 1s, 2s and 2p" atomic_hartree_fock(11; nup = 6, ndn = 5)
     @test_throws "not more down" atomic_hartree_fock(4; nup = 1, ndn = 3)
     @test_throws "for one spin only" atomic_hartree_fock(6; nup = 3, ndn = 3)

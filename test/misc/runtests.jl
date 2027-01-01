@@ -169,6 +169,23 @@ end
     end
 end
 
+@testset "One Gaussian in place of each contracted s function" begin
+    for (atom, name) in (("He", "cc-pVTZ"), ("Be", "cc-pVDZ"), ("H", "STO-6G"))
+        set = legacy_atomic_gaussian_supplement(atom, name)
+        shell = first(set.shells)
+        # The function in space, with coefficients for normalized Gaussians, and its mean square width from the integrals over r.
+        r = range(0.0, 15.0; length = 30_001)
+        R = sum(c .* (2a / pi)^(3 / 4) .* exp.(-a .* r .^ 2) for (a, c) in zip(shell.exponents, shell.coefficients))
+        @test first(set.widths) ≈ sqrt(2 / 3 * sum(r .^ 4 .* R .^ 2) / sum(r .^ 2 .* R .^ 2)) rtol = 1.0e-5
+        along(x) = [(2a / pi)^(3 / 4) * exp(-a * x^2) for a in set.primitive_exponents]
+        @test set.contraction_matrix[:, 1]' * along(0.7) / (set.contraction_matrix[:, 1]' * along(0.0)) ≈ R[1401] / R[1] rtol = 1.0e-12
+    end
+    single = legacy_atomic_gaussian_supplement("He", "cc-pVTZ"; uncontracted = true)
+    shifted = legacy_atomic_gaussian_supplement("He", "cc-pVTZ"; center = 0.5)
+    @test only(basis_metadata(shifted).nuclei) == first(basis_representation(shifted).orbitals).center == (0.5, 0.5, 0.5)
+    @test single.widths ≈ single.primitive_widths rtol = 1.0e-12
+end
+
 @testset "Overlaps of bases with contracted Gaussians" begin
     mapping = fit_asinh_mapping_for_strength(s = 0.5, npoints = 7, xmax = 5.0)
     basis = build_basis(MappedUniformBasisSpec(:G10; count = 7, mapping, reference_spacing = 1.0))
@@ -332,6 +349,9 @@ end
     @test dot(q .^ 2, corrected.interaction_matrix, q .^ 2) ≈ exact atol = 1.0e-10
     fock = density_density_restricted_fock(corrected.one_body_hamiltonian, corrected.interaction_matrix, 2 .* q .* q')
     @test norm(fock * q - dot(q, fock, q) .* q) < 1.0e-10
+    # With one electron in the orbital the averaged Fock matrix is not that of Hartree–Fock.
+    @test_logs (:warn, r"closed shells") egoi_stationary_hamiltonian_correction(he.one_body_hamiltonian, he.interaction_matrix, target.projected_orbitals, target.exact_target, [1.0])
+    @test_logs egoi_stationary_hamiltonian_correction(he.one_body_hamiltonian, he.interaction_matrix, target.projected_orbitals, target.exact_target, [1.0]; include_stationary = false)
     # A column of populations and a density with one filled triangle are no density matrix.
     h, V, D = [0.0 -1.0; -1.0 0.5], [1.0 0.25; 0.25 1.0], [1.0 1.0; 1.0 1.0]
     @test density_density_restricted_fock(h, V, Symmetric([1.0 1.0; 0.0 1.0])) == density_density_restricted_fock(h, V, D) ≈ [0.75 -1.125; -1.125 1.25]
@@ -347,6 +367,26 @@ end
     @test GaussletBases._hc_input("h", [1.0 0.0; 1.0e-17 1.0]) ≈ I
     @test GaussletBases._hc_input("h", Float32[6.0e5 -0.0107; 0 3.0e5]) ≈ Diagonal([6.0e5, 3.0e5])
     @test corrected.one_body_hamiltonian != he.one_body_hamiltonian
+end
+
+@testset "Older residual Gaussians: p functions along x, y and z, whatever the rounding" begin
+    basis = build_basis(MappedUniformBasisSpec(:G10; count = 7, mapping = fit_asinh_mapping_for_strength(s = 0.8, npoints = 7, xmax = 5.0)))
+    supplement = legacy_atomic_gaussian_supplement("He", "cc-pVTZ"; lmax = 1)
+    first, second = [ordinary_cartesian_qiu_white_operators(basis, supplement; Z = 2.0, gausslet_backend) for gausslet_backend in (:auto, :numerical_reference)]
+    # V does not see the sign of a function, but its mixture with others.
+    @test first.interaction_matrix ≈ second.interaction_matrix atol = 1.0e-7
+    # An s function has three equal widths. A p function has one width along its axis and another one across it, and there is one for each axis.
+    added = collect(eachrow(round.(first.residual_widths; digits = 6)))
+    @test count(allequal, added) == 3
+    for axis in 1:3
+        @test count(row -> allequal(row[[a for a in 1:3 if a != axis]]) && !allequal(row), added) == 2
+    end
+
+    # Equal eigenvalues of four functions, of which two go together. A turn among them changes nothing.
+    exact = [1.0 0 0; 0 0.8 0; 0 0.6 0; 0 0 1]
+    turned = exact * Matrix(qr([0.3 1.0 -0.4; 0.7 0.2 0.5; -0.1 0.6 0.9]).Q)
+    @test abs.(GaussletBases._qwrg_separate_equal_directions!(copy(turned), [0.5, 0.5, 0.5 + 1.0e-15])) ≈ exact[:, [1, 3, 2]] atol = 1.0e-14
+    @test GaussletBases._qwrg_separate_equal_directions!(copy(turned), [0.5, 0.6, 0.7]) == turned
 end
 
 @testset "Stop instead of raising or passing over" begin

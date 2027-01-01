@@ -105,7 +105,7 @@ nobody has confirmed since. All times were measured once.
   at H. A larger ``n_s`` at the same d belongs to a different series. New series use ``1.2/(Z n_s)``
   at even ``n_s``, where the core has ``n_s + 1`` functions on an edge. The defaults do so since
   December 2026. Published rows at even ``n_s`` used ``1.2/[Z(n_s-1)]``, so to repeat them give d.
-  The builders take one d for all nuclei. The 0.3 in `bin/cartesian_ham_builder.jl` fits only H at ``n_s = 5``. The default spacing
+  The builders give each nucleus its own default. `core_spacing` takes one d for all nuclei or a list with one for each. The 0.3 in `bin/cartesian_ham_builder.jl` fits only H at ``n_s = 5``. The default spacing
   far outside is 10 bohr, but 2.8 bohr for chains and in the PQS paper.
 - **Keep the overlaps in the kinetic energy.** In a product basis ``T_x`` comes with ``S_y`` and
   ``S_z``. A function that is gone since December 2026 replaced S by the identity, although its

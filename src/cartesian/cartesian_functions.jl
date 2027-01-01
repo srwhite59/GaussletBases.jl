@@ -511,7 +511,7 @@ of its squares) is below `tolerance`, or below 1e-11 of the matrix if that is mo
 a nucleus. If U changes too fast, the call stops and says where.
 
 Two things can go wrong without a message. Where U jumps, the error can be ten times `tolerance` or more, so make the jump smooth.
-And a feature that is fifty times narrower than the distance between the lattice functions around it can be missed.
+And a feature that is ten times narrower than the distance between the lattice functions around it can be missed.
 
 The functions reach beyond the box in which their centers lie. So U must have a value there too, up to 16 lattice steps beyond
 the last centers, which can be 150 bohr or more from the nuclei.

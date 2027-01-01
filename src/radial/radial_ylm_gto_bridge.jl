@@ -243,6 +243,10 @@ function _fit_radial_ylm_values_to_solid_harmonic_gto(
     metric = transpose(design) * weighted_design
     metric = 0.5 .* (metric .+ transpose(metric))
     rhs = transpose(design) * (targets .* reshape(weight_values, :, 1))
+    # Normalized Gaussians. Otherwise the cutoff below leaves out the narrow ones, which have a small norm.
+    scales = [value > 0 ? 1 / sqrt(value) : 0.0 for value in diag(metric)]
+    metric .*= scales .* scales'
+    rhs .*= scales
 
     decomposition = svd(metric)
     singular_values = Vector{Float64}(decomposition.S)
@@ -260,7 +264,7 @@ function _fit_radial_ylm_values_to_solid_harmonic_gto(
         end
     end
     fit_coefficients =
-        decomposition.Vt' * (Diagonal(inverse_values) * (decomposition.U' * rhs))
+        scales .* (decomposition.Vt' * (Diagonal(inverse_values) * (decomposition.U' * rhs)))
 
     fitted_values = design * fit_coefficients
     residual = targets - fitted_values

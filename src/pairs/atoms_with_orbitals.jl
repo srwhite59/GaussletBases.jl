@@ -34,7 +34,9 @@ _partly_filled_p(n) = 2 < n < 5       # the number of electrons of one spin
 The unrestricted Hartree–Fock state of an atom or ion up to neon, with `nup` electrons of one spin and `ndn` of the other, not more than `nup`, in a fine basis of radial
 gausslets times spherical harmonics. The result is an [`AtomicHartreeFock`](@ref). [`atomic_gausslet_system`](@ref) starts from it.
 
-With the usual `radial` (`s = 0.15` and the spacing 0.075/Z at the nucleus) the energies agree with the Hartree–Fock limits to a few 1e-9 Ha. If a p shell is
+With the usual `radial` (`s = 0.15` and the spacing 0.075/Z at the nucleus) the energies of neutral atoms and positive ions agree with the Hartree–Fock limits to a few
+1e-9 Ha. It ends at 30 bohr, which can be too early for a negative ion: Li⁻ comes out 6.5e-6 Ha too high, and right with `rmax = 80`. He⁻ and Be⁻ are not bound in Hartree–Fock.
+Then the box alone holds the last electron, its energy is positive, and the call warns. If a p shell is
 partly filled, as in B, C, O and F, the state is round about the z axis: a single p electron of a spin is in `p_z`, and two are in `p_x` and `p_y`. The
 orbitals then have parts with higher l, up to `lmax`, and the call takes half a minute. For all other atoms the s and p functions are enough, `lmax` does not matter,
 and it takes seconds.
@@ -82,6 +84,8 @@ function atomic_hartree_fock(Z::Real; nup::Integer, ndn::Integer, lmax::Integer 
     end
     nup == ndn && norm(result.density_alpha - result.density_beta) < 1.0e-6 && (orbitals = (orbitals[1], orbitals[1]))
     (up, up_energies), (down, down_energies) = orbitals
+    highest = maximum([up_energies; down_energies])
+    highest < 0 || @warn "An occupied orbital has the energy $(round(highest; digits = 6)) Ha, above 0. The atom does not bind this electron in Hartree-Fock, only the end of the basis holds it."
     return AtomicHartreeFock(Z, result.energy, up, down, up_energies, down_energies, radial, channels.channel_data)
 end
 
@@ -137,7 +141,7 @@ end
 Base.show(io::IO, s::AtomicGaussletSystem) = print(io, "AtomicGaussletSystem(Z = ", s.reference.charge, ", ", s.gausslets, " gausslets and ",
     length(s.shells) - s.gausslets, " functions from orbitals)")
 
-one_body_hamiltonian(system::AtomicGaussletSystem) = system.one_body
+one_body_hamiltonian(system::AtomicGaussletSystem) = copy(system.one_body)
 
 """
     integral_weights(system::AtomicGaussletSystem)
@@ -145,7 +149,7 @@ one_body_hamiltonian(system::AtomicGaussletSystem) = system.one_body
 The integral `∫ φ_i d³r` of each gausslet, as [`onsite_shift`](@ref) needs it. It contains the factor r² of the volume: for the function `χ_a(r)/r · φ_α(Ω)` it is
 `∫ χ_a r dr ∫ φ_α dΩ`. The functions from orbitals get 0, because they enter V with their density and not with their integral.
 """
-integral_weights(system::AtomicGaussletSystem) = system.integrals
+integral_weights(system::AtomicGaussletSystem) = copy(system.integrals)
 
 """
     gausslet_range(system::AtomicGaussletSystem)
@@ -160,7 +164,7 @@ gausslet_range(system::AtomicGaussletSystem) = 1:system.gausslets
 The point (x, y, z) at which each gausslet of an atom sits, one row for each. The functions from orbitals sit at the nucleus. In V a gausslet acts like a charge at
 this point, so `Diagonal.(eachcol(centers(system)))` are the position matrices that go with V. [`localize_orbitals`](@ref) takes them.
 """
-centers(system::AtomicGaussletSystem) = system.positions
+centers(system::AtomicGaussletSystem) = copy(system.positions)
 
 _usual_sphere(r) = r <= 0.06 ? "Ih_12" : r <= 0.18 ? "Ih_32" : r <= 3.5 ? "McLaren_72" : "Ih_32"
 _usual_radial(Z) = build_paper_parity_radial_basis(; rmax = 15.0, mapping = AsinhMapping(c = 1.6 / Z, s = 0.5))

@@ -1569,7 +1569,7 @@ end
 
 # The Hamiltonian of nuclei on a line has h and the repulsion of the nuclei as fields.
 const _CollinearHamiltonian = NamedTuple{(:one_body, :electron_electron_ida, :nuclear_repulsion)}
-one_body_hamiltonian(ham::_CollinearHamiltonian) = ham.one_body
+one_body_hamiltonian(ham::_CollinearHamiltonian) = copy(ham.one_body)
 nuclear_repulsion(ham::_CollinearHamiltonian) = ham.nuclear_repulsion
 
 function _validate_terminal_supplement_candidates(supplement)

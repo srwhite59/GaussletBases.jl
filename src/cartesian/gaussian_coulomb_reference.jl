@@ -67,8 +67,8 @@ The repulsion integrals between Gaussian orbitals, `G[pq, rs] = ∫∫ φ_p(r) �
 stands in row `gaussian_coulomb_pair_index(p, q, n)`. These are the integrals themselves, not divided by anything. They are exact except for
 the sum of Gaussians for 1/r.
 
-`orbitals` is a list of `CartesianGaussianShellOrbitalRepresentation3D` or a set of Gaussians. The table has N⁴ numbers, so it is for small
-sets. Above `max_orbitals` the call stops.
+`orbitals` is a list of `CartesianGaussianShellOrbitalRepresentation3D` or a set of Gaussians. The contracted functions of a named set are not
+normalized: the first one of cc-pVDZ for He has the norm 1.20. The table has N⁴ numbers, so it is for small sets. Above `max_orbitals` the call stops.
 """
 function gaussian_coulomb_pair_matrix(
     orbitals::AbstractVector{<:CartesianGaussianShellOrbitalRepresentation3D};

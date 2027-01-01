@@ -24,4 +24,7 @@ end
     @test hf.energy ≈ -8.75 atol = 1.0e-12
     @test hf.levels ≈ [-2, -1, 1, 2] atol = 1.0e-12
     @test example.mp2(V, hf.levels, hf.C, 2) ≈ opposite_spins + parallel_spins atol = 1.0e-12
+
+    # Both electrons in the lower of two functions lift it above the other one. The iteration stands still there, but this is not the lowest state.
+    @test_throws "not the lowest ones" example.closed_shell_hartree_fock([0.0 0.0; 0.0 0.2], [1.0 0.1; 0.1 1.0], 1)
 end
