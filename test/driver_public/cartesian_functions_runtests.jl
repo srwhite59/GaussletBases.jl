@@ -290,7 +290,7 @@ end
         for supplement in (gaussians, basis_representation(gaussians)))
     @test direct == wrapped
     for ham in (direct, cartesian_collinear_operators(row, z, Z; expansion))
-        @test one_body_hamiltonian(ham) === ham.one_body
+        @test one_body_hamiltonian(ham) == ham.one_body !== one_body_hamiltonian(ham)
         @test nuclear_repulsion(ham) == ham.nuclear_repulsion ≈ 2 / 1.4
     end
 end
