@@ -62,9 +62,11 @@ struct LegacyBondAlignedHeteronuclearGaussianSupplement
     max_width::Union{Nothing, Float64}
 end
 
-function _legacy_atomic_has_nonseparable_shells(data::LegacyAtomicGaussianSupplement)
-    return any(shell -> shell.l > 0, data.shells)
-end
+const _NamedGaussianSet = Union{
+    LegacyAtomicGaussianSupplement,
+    LegacyBondAlignedDiatomicGaussianSupplement,
+    LegacyBondAlignedHeteronuclearGaussianSupplement,
+}
 
 struct _AtomicCartesianShellOrbital3D
     label::String

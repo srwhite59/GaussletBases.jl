@@ -28,7 +28,8 @@ electrons = sum(charges)
 iseven(electrons) || error("the molecule must be a closed shell")
 nuclei = (; atom_symbols = symbols, nuclear_charges = Float64.(charges), atom_locations = [(0.0, 0.0, -distance / 2), (0.0, 0.0, distance / 2)],
     nup = electrons ÷ 2, ndn = electrons ÷ 2)
-basis = (; q, core_spacing = 1.2 ./ (charges .* (q - 1)), padding = 20.0, keep_within = 20.0)
+basis = (; q, core_spacing = 1.2 ./ (charges .* (q - 1)), padding = 20.0, keep_within = 20.0,
+    angular_resolution_scale = any(>(4), charges) ? 1.0 : 1.4)           # with p electrons the functions along the bond must be closer together
 system = cartesian_residual_gto_mwg_system(nuclei; basis, supplement = (; basis_by_center = [sets[symbol] for symbol in symbols], lmax = 1, below_cutoff = :drop))
 molecule = match_hartree_fock(system, packet("molecule"); atoms = [atom.neutral for atom in atoms])
 corrected = atomic_pair_correction(system, atoms)
