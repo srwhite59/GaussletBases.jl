@@ -1,7 +1,7 @@
 # Angular gausslets
 
-The manual page [Angular gausslets](../manual/angular_gausslets.md) shows how these functions work together. The examples on
-this page continue one another.
+The manual page [Angular gausslets](../manual/angular_gausslets.md) shows how these functions work together.
+Lengths are in bohr, energies in hartree (Ha), and Gaussian exponents in bohr⁻². The examples on this page continue one another.
 
 ## Functions on the sphere
 
@@ -23,7 +23,7 @@ julia> finer = shell_local_angular_profile(32);
 
 julia> S = adjacent_shell_local_angular_profile_overlap(sphere, finer).overlap;
 
-julia> S * angular_moments(finer, 1)' ≈ moments'                  # p orbitals go from 12 functions to 32 without loss
+julia> S' * moments' ≈ angular_moments(finer, 1)'                 # p orbitals go from 12 functions to 32 without loss
 true
 
 julia> basis = build_shell_local_injected_angular_basis(32);      # finer.basis
@@ -103,7 +103,8 @@ julia> round.((dot(c, h, c), dot(c .^ 2, V, c .^ 2), dot(c, r2, c)); digits = 5)
 (-2.0, 1.25, 0.75)
 ```
 
-Few points are enough close to the nucleus and far away:
+Few points are enough close to the nucleus and far away. A number of points means one of the evenly spread sets of [`sphere_point_set`](@ref).
+Its 12 points are not the aligned set `Ih_12` from above:
 
 ```jldoctest angular
 julia> orders = assign_atomic_angular_shell_orders(centers(radial); ord_min = 12, ord_max = 32);
@@ -111,11 +112,16 @@ julia> orders = assign_atomic_angular_shell_orders(centers(radial); ord_min = 12
 julia> orders[1], maximum(orders), orders[end]
 (12, 32, 12)
 
+julia> sum(orders), 32 * length(orders)                          # functions here, and with 32 points everywhere
+(473, 736)
+
 julia> smaller = build_atomic_injected_angular_one_body_benchmark(matrices; shell_orders = orders);
 
-julia> abs(atomic_injected_angular_one_body_diagnostics(smaller).benchmark_ground_state_error) < 1e-8
+julia> atomic_injected_angular_one_body_diagnostics(smaller).benchmark_ground_state_error < 1e-8
 true
 ```
+
+The error is the difference from the same radial functions with exact spherical harmonics. So it tests the functions on the sphere, not the radial ones.
 
 ```@docs
 build_atomic_shell_local_angular_assembly
@@ -169,7 +175,7 @@ atomic_injected_angular_hfdmrg_hf_adapter_diagnostics
 
 ## From N points to more
 
-An orbital of the atom with 12 points starts the calculation with 18:
+An orbital of the atom with 12 points starts the calculation with 18, both from the evenly spread sets:
 
 ```jldoctest angular
 julia> series = build_atomic_fixed_radial_angular_sequence(matrices, [12, 18]);
@@ -195,23 +201,33 @@ AtomicFixedRadialAngularSequenceOverlapSidecar
 
 ## Two electrons at the same place
 
-`w` makes the density of an orbital from its coefficients: `c[i]^2 / w[i]` at the point of gausslet i. So ∫ φ⁴ d³r is the sum of `c[i]^4 / w[i]`.
-For the 1s orbital of He⁺ it is Z³/8π = 1/π:
+Integrals over products of four functions need more points on the sphere than overlaps do. Here the points are on n circles, 2n on each. Take more of them
+until the integrals no longer change:
 
 ```jldoctest angular
-julia> rule = cubature_sphere_point_set("Oh_110_Leb");
+julia> function contact(n)
+           z, vectors = eigen(SymTridiagonal(zeros(n), [k / sqrt(4k^2 - 1) for k in 1:n-1]))      # Gauss–Legendre points
+           directions = reduce(vcat, [sqrt(1 - x^2) * cospi(j / n) sqrt(1 - x^2) * sinpi(j / n) x] for x in z for j in 1:2n)
+           weights = [2pi / n * v^2 for v in vectors[1, :] for j in 1:2n]
+           result = atomic_contact_integrals(radial, shells; radial_grid = grid, angular_quadrature = (; directions, weights))
+           return materialize_atomic_contact_integrals(result)
+       end;
 
-julia> angular_quadrature = (; directions = rule.point_set.coordinates, weights = rule.cubature_weights);
+julia> U, T, w = contact(20);
 
-julia> contact = atomic_contact_integrals(radial, shells; radial_grid = grid, angular_quadrature);
+julia> [norm(contact(n).U - U) < 1e-8 * norm(U) for n in (8, 12)] == [false, true]      # 8 circles are too few
+true
+```
 
-julia> U, T, w = materialize_atomic_contact_integrals(contact);
+For smooth orbitals `w` alone gives a good estimate. The density at the point of gausslet i is about `c[i]^2 / w[i]`, and ∫ φ⁴ d³r is about the sum of
+`c[i]^4 / w[i]`. For the 1s orbital of He⁺ the exact value is Z³/8π = 1/π bohr⁻³. For a single gausslet, which is not smooth, the estimate is poor:
 
+```jldoctest angular
 julia> isapprox(sum(c .^ 4 ./ w), 1 / pi; atol = 1e-6)
 true
 
-julia> diag(U) ≈ diag(T)                                          # both are ∫ φ_i⁴ d³r
-true
+julia> round(1 / w[1] / U[1, 1]; digits = 1)                      # the first function: estimate over integral
+0.8
 ```
 
 ```@docs
@@ -221,6 +237,8 @@ write_atomic_contact_integrals_jld2
 ```
 
 ## Small solvers for tests
+
+Here again 12 means the evenly spread set:
 
 ```jldoctest angular
 julia> helium = build_atomic_injected_angular_hf_style_benchmark(matrices; shell_orders = fill(12, length(radial)));
