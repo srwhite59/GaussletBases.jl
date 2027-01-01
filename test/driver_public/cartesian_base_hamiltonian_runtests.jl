@@ -214,7 +214,7 @@ end
 @testset "A basis that cannot be built stops with an error" begin
     build(R, xmax_parallel, xmax_transverse) = GaussletBases.cartesian_base_working_basis(
         (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0], atom_locations = [(0.0, 0.0, -R / 2), (0.0, 0.0, R / 2)],
-            nup = 1, ndn = 1); basis = (; ns = 5, core_spacing = 0.3, xmax_parallel, xmax_transverse, tail_spacing = 2.8))
+            nup = 1, ndn = 1); basis = (; ns = 5, core_spacing = 0.3, xmax_parallel, xmax_transverse, tail_spacing = 2.8, coulomb_accuracy = :compact))
     @test_throws ArgumentError build(1.4, 0.9, 0.2)      # a box smaller than the block of 5³ points around a nucleus
     @test_throws ArgumentError build(1.4, 5.7, 0.5)      # a box long in one direction
     @test_throws ArgumentError build(20.0, 13.0, 3.0)    # two nuclei far apart in a narrow box
@@ -608,7 +608,7 @@ end
     distance(a, b) = maximum(abs, a - b)
     h2(z) = cartesian_base_hamiltonian((; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
         atom_locations = [(0.0, 0.0, z - 2.0), (0.0, 0.0, z + 2.0)], nup = 1, ndn = 1);
-        basis = (; ns = 3, core_spacing = 0.6, xmax_parallel = 6.0, xmax_transverse = 4.0))
+        basis = (; ns = 3, core_spacing = 0.6, xmax_parallel = 6.0, xmax_transverse = 4.0, coulomb_accuracy = :compact))
     centered = h2(0.0)
     for z in (2.0, -31.7)
         moved = h2(z)
@@ -617,7 +617,7 @@ end
         @test distance(moved.electron_electron_ida, centered.electron_electron_ida) < 1.0e-9
     end
 
-    expansion = coulomb_gaussian_expansion()
+    expansion = coulomb_gaussian_expansion(doacc = false)
     row(z) = cartesian_collinear_operators(cartesian_collinear_working_basis(z, ones(3); q = 3, padding_parallel = 4.0,
         padding_transverse = 4.0, expansion), z, ones(3); expansion)
     centered, moved = row([-1.8, 0.0, 1.8]), row([-1.8, 0.0, 1.8] .+ 5.3)
