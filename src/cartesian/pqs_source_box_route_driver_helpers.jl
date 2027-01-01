@@ -466,7 +466,7 @@ function _shell_shapes(input, bundles, regions, overrides)
     # A light atom next to a heavy one can have a much finer grid across the bond.
     # If a shell is over three times as long as wide, use the angle rule along z.
     function long_and_thin(box)
-        x, _, z = _nested_box_physical_widths(bundles, box)
+        x, _, z = map(((low, high),) -> high - low, _box_ends(bundles, box))
         return z > 3 * x
     end
 
@@ -476,7 +476,7 @@ function _shell_shapes(input, bundles, regions, overrides)
         q = orders[i]
         shared = region.role === :shared_molecular_shell
         if shared || (input.kind === :h2 && q == ns && long_and_thin(region.outer_box))
-            shape = _shell_source_dimensions((; nuclei = input.locations), bundles,
+            shape = _shell_source_dimensions(input.locations, bundles,
                 region.outer_box, region.inner_box, q, input.angular_resolution_scale)
             shapes[i] = shared ? shape : (q, q, shape[3])
         else
@@ -503,7 +503,7 @@ function _collinear_terminal_basis(axes, bundles, z, core_side, nref, outer_coun
     direct!(box, excluded) = append_block!(:direct, C._box_sites(box, dims, excluded)..., nothing)
     function shell!(outer, inner)
         indices, states = C._box_sites(outer, dims, (inner,))
-        shape = _shell_source_dimensions((; nuclei), bundles, outer, inner, nref, scale)
+        shape = _shell_source_dimensions(nuclei, bundles, outer, inner, nref, scale)
         if !isnothing(q)
             shape = (q, q, shape[3])
             all(0 < shape[a] <= length(outer[a]) for a in 1:3) ||
@@ -530,8 +530,8 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
     ax, by = positive(a, :a)/2, positive(b, :b)/2
     padding = positive(padding, :padding)
     min(ax, by) > 0 || throw(ArgumentError("rectangle half sides must be positive"))
-    basis = (nuclei=[(x, y, 0.0) for x in (-ax, ax) for y in (-by, by)],)
-    atoms = [(location = p, nuclear_charge = 1.0) for p in basis.nuclei]
+    nuclei = [(x, y, 0.0) for x in (-ax, ax) for y in (-by, by)]
+    atoms = [(location = p, nuclear_charge = 1.0) for p in nuclei]
     axes, bundles = @timeg "rectangle parent" begin
         parent_axes = ntuple(j -> first(_cartesian_center_list_parent_axis(atoms,
             (core_spacing=_default_core_spacing(1.0, ns), s_factor=1.0, reference_spacing=1.0, tail_spacing=2.8,
@@ -556,15 +556,8 @@ function _matched_h4_terminal_bases(a, b; ns, expansion::CoulombGaussianExpansio
     end
     function shell!(outer, inner, merged)
         shape = @timeg "rectangle selector" begin
-            band = any(merged) ? _nested_diatomic_shared_shell_reference_band(
-                basis, bundles, outer; nside=ns, angular_resolution_scale=1.4) : nothing
-            ntuple(3) do j
-                merged[j] || return ns
-                choice = _nested_diatomic_choose_shell_axis_retain_count(
-                    basis, bundles, labels[j], inner[j], outer, band; minimum_retained=ns-2)
-                @debug "Rectangle angular selector" outer axis=labels[j] choice
-                choice + 2
-            end
+            limits = any(merged) ? _angle_limits(nuclei, bundles, outer, ns, 1.4) : nothing
+            ntuple(j -> merged[j] ? 2 + _functions_along_edge(nuclei, bundles, j, inner[j], outer, limits, ns - 2) : ns, 3)
         end
         all(shape .<= length.(outer)) || throw(ArgumentError("rectangle shell counts exceed source"))
         indices, states = C._box_sites(outer, dims, (inner,))

@@ -384,7 +384,7 @@ end
         @test all(==(1), counts)
         selected = Int[]
         function shell!(outer, inner)
-            shape = G._shell_source_dimensions((; nuclei=[(0.,0.,p) for p in z]),
+            shape = G._shell_source_dimensions([(0.,0.,p) for p in z],
                 w.parent_axis_bundles, outer, inner, q, 1.4)
             push!(selected, shape[3])
             @test all((q,q,last(selected))[a] <= length(outer[a]) for a in 1:3)

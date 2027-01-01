@@ -119,7 +119,7 @@ their Hamiltonians.
 | Another one-electron operator for nested gausslets | `pqs_source_box_low_order_materialization.jl`; for the residual Gaussians, `non_nuclear_blocks.jl` | `cartesian` |
 | The choice of residual Gaussians, or their part of V | `residual_basis.jl`, or `mwg_interaction.jl` | `cartesian`, `misc` |
 | The division into cores, shells and slabs | `terminal_geometry.jl` | `cartesian`, `pqs_release` |
-| The number of functions along a bond | `_nested_diatomic_choose_shell_axis_retain_count` in `cartesian_nested_diatomic.jl` | `cartesian`, `pqs_release` |
+| The number of functions along a bond | `_functions_along_edge` in `cartesian_nested_diatomic.jl` | `cartesian`, `pqs_release` |
 | The Gaussian sum for 1/r | `ordinary/ordinary_coulomb.jl` | `core`, `cartesian` |
 | A file format | `cartesian_ida_hamiltonian.jl`, `atomic/fullida_dense_export.jl`, `atomic/sliced_ham_export.jl`; `angular/angular_sequence_export.jl` | `ida`; `angular_public` |
 | Orbitals from another program | `cartesian_external_gto_interchange.jl` | `cartesian` |

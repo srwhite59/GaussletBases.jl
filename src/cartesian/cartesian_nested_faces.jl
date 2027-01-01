@@ -215,22 +215,3 @@ end
 # The products of three functions that hold the first or the last function of at least one axis, in the order of the columns of a PQS shell.
 _nested_projected_q_shell_boundary_comx_product_modes(dims::NTuple{3,Int}) =
     [(x, y, z) for x in 1:dims[1] for y in 1:dims[2] for z in 1:dims[3] if x in (1, dims[1]) || y in (1, dims[2]) || z in (1, dims[3])]
-
-function _nested_interval_physical_width(
-    centers_axis::AbstractVector{<:Real},
-    interval::UnitRange{Int},
-)
-    length(interval) <= 1 && return 0.0
-    return Float64(centers_axis[last(interval)] - centers_axis[first(interval)])
-end
-
-function _nested_box_physical_widths(
-    bundles::_CartesianNestedAxisBundles3D,
-    box::NTuple{3,UnitRange{Int}},
-)
-    return (
-        _nested_interval_physical_width(_nested_axis_pgdg(bundles, :x).centers, box[1]),
-        _nested_interval_physical_width(_nested_axis_pgdg(bundles, :y).centers, box[2]),
-        _nested_interval_physical_width(_nested_axis_pgdg(bundles, :z).centers, box[3]),
-    )
-end
