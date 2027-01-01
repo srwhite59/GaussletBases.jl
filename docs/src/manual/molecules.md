@@ -59,9 +59,9 @@ A single atom sits at (0, 0, 0). These are the settings of the gausslets. All le
 Across the bond the lattice has one spacing for all nuclei, the smallest. So a shell around a light atom beside a heavy one can be long and thin. If it is
 more than three times as long along the bond as across it, it can get more functions along the bond.
 
-In some molecules flat layers of the lattice are left over at the sides of the last shell, for example in LiH, BeH, BH and FH, but not in H₂, N₂ or LiF with the standard
-settings. These layers are divided in another way along x than along y. So two pi orbitals that should have the same energy differ a little there: the lowest
-ones of LiH by 0.04 mHa at q = 3 and by less than 0.0001 mHa at q = 5.
+In some molecules flat layers of the lattice are left over at the sides of the last shell, for example in LiH, BeH, BH and FH, but not in H₂, N₂ or LiF near their usual distances, with the standard
+settings and q = 3 to 5. These layers are divided in another way along x than along y. So two pi orbitals that should have the same energy differ a little there. In LiH at 3.015 bohr the lowest two for
+one electron alone (`h`) differ by 0.04 mHa at q = 3 and by less than 0.0001 mHa at q = 5. The lowest empty ones of Hartree–Fock reach to the edge of the box and differ by 0.2 and 0.1 mHa.
 
 For the Gaussians, `basis_by_center` names a basis set for each nucleus, and `lmax` is the largest angular momentum that is taken from
 it. With `lmax = 1` these are the s and p functions. s and p are enough for the peak at a nucleus. d functions lower the correlation
@@ -81,8 +81,8 @@ describe a combination of the Gaussians. Then the call stops and says what to wr
 
 Of some sets there are two versions. Here cc-pVDZ for Li is the older one, cc-pVTZ and cc-pV5Z for Li are those of today's
 [Basis Set Exchange](https://www.basissetexchange.org). PySCF has the older ones of all three, and its sets for Be differ slightly too. The difference lies mostly
-in the d and higher functions and the contraction, for cc-pV5Z of Li also in the p functions. It matters only if you compare total energies in the same set, or bring orbitals in from another program: cc-pVTZ orbitals of LiH
-then lose 2e-6 of an electron.
+in the d and higher functions and the contraction, for cc-pV5Z of Li also in the p functions. It matters only if you compare total energies in the same set, or bring orbitals in from another program. With all functions of the set
+(`lmax = 3`) and q = 3 cc-pVTZ orbitals of LiH then lose 4e-6 of the four electrons. Without the d and f functions they lose ten times as much, whatever the version.
 
 **White–Lindsey shells** are the older kind ([paper](https://doi.org/10.1063/5.0180092)). There each face, edge and corner of a shell is
 contracted by itself. For the same number of functions take q smaller by 2, or name the size `ns` for both: `ns = 5` is q = 5 for

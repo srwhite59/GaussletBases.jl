@@ -344,7 +344,8 @@ The energy of N₂ at q = 3 is right within 3 mHa, but that of the atom is not. 
 | FH | 3 | 52.4 | 9.2 |
 | | 4 | 5.3 | 0.6 |
 
-Accurate values from other work are about 364 mHa for N₂ and 226 mHa for FH. Against these, FH at q = 4 has too much binding by 2 mHa with the correction.
+Accurate values from other work are about 364 mHa for N₂ and 226 mHa for FH. The 227.7 mHa above are 1.6 mHa too large, because the Gaussians for the energy of the F atom end at d functions.
+So with the correction FH at q = 4 has too much binding by about 2 mHa.
 
 The correction changes nothing between electrons with parallel spins, and their pairs recover too little energy in a small basis: the sum for the N atom is −33.8 mHa at q = 3 and should be −45.2 mHa. In
 N₂ the corrected sum for opposite spins is 9.0 mHa lower at q = 3 than at q = 4. This suggests that two errors cancel in the total energy of N₂, but the pairs alone cannot prove it. For binding energies

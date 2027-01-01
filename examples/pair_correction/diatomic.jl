@@ -43,7 +43,8 @@ zero = corrected.correction.set_to_zero
 if with_pairs                                                       # each pair of electrons by itself, with the others at rest
     cores = count(>(2), charges)
     positions = position_matrices(system)
-    orbitals = hcat(localize_orbitals(positions, up[:, 1:cores]), localize_orbitals(positions, up[:, cores+1:end]))
+    # With a smaller tol two atoms that hardly touch, such as Ne₂, take very long, because the orbitals of a full shell turn at almost no cost.
+    orbitals = hcat(localize_orbitals(positions, up[:, 1:cores]; tol = 1e-8), localize_orbitals(positions, up[:, cores+1:end]; tol = 1e-8))
     for (name, interaction) in (("without the correction", V), ("with the correction", W))
         energies = pair_energies(h, V, orbitals, orbitals; corrected = interaction)
         @printf("sum of the pair energies %-22s  opposite spins %10.3f mHa   parallel spins %10.3f mHa\n", name, 1000 * sum(energies.opposite),
