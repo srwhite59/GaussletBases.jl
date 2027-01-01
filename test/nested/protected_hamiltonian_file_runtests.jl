@@ -25,6 +25,7 @@
         @test loaded.H1_L == h && loaded.Vee_L == V
         @test (loaded.nup, loaded.ndn, loaded.nuclear_charges, loaded.nuclear_positions) == (1, 1, [1.0], [0.0 0.0 0.5])
         @test (loaded.diagnostics, loaded.provenance, loaded.coulomb_expansion) == (diagnostics, provenance, coulomb_expansion)
+        @test (loaded.basis_controls, loaded.geometry_inputs) == (Base.structdiff(basis_controls, (; s_factor = 0)), geometry_inputs)
         jldopen(path, "r+") do file
             for (group, entries) in pairs(given), (name, value) in pairs(entries)
                 saved = file["$group/$name"]
