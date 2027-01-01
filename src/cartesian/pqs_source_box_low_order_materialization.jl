@@ -1,39 +1,16 @@
 
-function _pqs_source_box_route_driver_centered_factor_terms(pgdg, expansion, center)
-    center == pgdg.center && return pgdg.gaussian_factor_terms
-    ops = mapped_ordinary_one_body_operators(
-        pgdg.basis; exponents = expansion.exponents, center, backend = pgdg.backend)
-    return ops.gaussian_factors
-end
+_pqs_source_box_route_driver_centered_factor_terms(pgdg, expansion, center) =
+    CartesianFinalBasisRealization._r3a_centered_factor_terms(pgdg, expansion, center)
 
-function _pqs_source_box_route_driver_terminal_products(terminal_basis_realization, pgdg)
-    S = Tuple(axis.overlap for axis in pgdg)
-    T = Tuple(axis.kinetic for axis in pgdg)
-    n = terminal_basis_realization.final_dimension
-    K = zeros(Float64, n, n)
-    C = CartesianFinalBasisRealization
-    C.assemble_terminal_product_operator!(K, terminal_basis_realization, T[1], S[2], S[3])
-    C.assemble_terminal_product_operator!(K, terminal_basis_realization, S[1], T[2], S[3])
-    C.assemble_terminal_product_operator!(K, terminal_basis_realization, S[1], S[2], T[3])
-    return (; kinetic = K)
-end
+_pqs_source_box_route_driver_terminal_products(terminal_basis_realization, pgdg) =
+    (; kinetic = CartesianFinalBasisRealization._terminal_kinetic(terminal_basis_realization, pgdg))
 
 function _pqs_source_box_route_driver_terminal_unit_nuclear(terminal_basis_realization, expansion, pgdg, atom_locations::Vector{NTuple{3,Float64}})
     _check_pgdg_expansion(pgdg, expansion)
-    n = terminal_basis_realization.final_dimension
     C = CartesianFinalBasisRealization
-    U = Matrix{Float64}[]
     buffers = C._terminal_operator_buffers(terminal_basis_realization)
-    for location in atom_locations
-        matrix = zeros(Float64, n, n)
-        factors = ntuple(axis -> _pqs_source_box_route_driver_centered_factor_terms(
-            pgdg[axis], expansion, location[axis]), 3)
-        C._accumulate_terminal_gaussian_sum!(
-            matrix, terminal_basis_realization, expansion.coefficients,
-            factors[1], factors[2], factors[3], buffers...)
-        push!(U, matrix)
-    end
-    return U
+    return Matrix{Float64}[C._terminal_unit_nuclear(terminal_basis_realization, pgdg, expansion, location, buffers...)
+        for location in atom_locations]
 end
 
 function _pqs_source_box_route_driver_terminal_vee(terminal_basis_realization, expansion, pgdg)

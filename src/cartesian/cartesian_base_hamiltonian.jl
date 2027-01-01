@@ -81,12 +81,6 @@ function _cartesian_base_positive(value, label)
     return x
 end
 
-function _cartesian_base_s_factor(basis)
-    return haskey(basis, :s_factor) ?
-        _cartesian_base_positive(basis.s_factor, "basis.s_factor") :
-        1.0
-end
-
 function _cartesian_base_atom_mapping_d(basis, core_spacing)
     haskey(basis, :d) || return core_spacing
     d = _cartesian_base_positive(basis.d, "basis.d")
@@ -94,20 +88,9 @@ function _cartesian_base_atom_mapping_d(basis, core_spacing)
     return core_spacing
 end
 
-function _cartesian_base_q(value)
-    value isa Integer && !(value isa Bool) ||
-        throw(ArgumentError("basis.q must be a positive integer"))
-    q = Int(value)
-    q > 0 || throw(ArgumentError("basis.q must be positive"))
-    return q
-end
-
-function _cartesian_base_ns(value)
-    value isa Integer && !(value isa Bool) ||
-        throw(ArgumentError("basis.ns must be a positive integer"))
-    ns = Int(value)
-    ns > 0 || throw(ArgumentError("basis.ns must be positive"))
-    return ns
+function _cartesian_base_size(value, name)
+    value isa Integer && !(value isa Bool) && value > 0 || throw(ArgumentError("basis.$name must be a positive integer"))
+    return Int(value)
 end
 
 function _cartesian_base_size_parts(basis, nesting)
@@ -116,15 +99,15 @@ function _cartesian_base_size_parts(basis, nesting)
     has_ns || has_q || throw(ArgumentError("basis needs q or ns, the size of the shells"))
     q_rule = nesting === :pqs ? :pqs_ns_equals_q : :wl_ns_minus_2
     if has_ns
-        ns = _cartesian_base_ns(basis.ns)
+        ns = _cartesian_base_size(basis.ns, :ns)
         nesting === :wl && ns < 3 &&
             throw(ArgumentError("basis.ns must be at least 3 for nesting=:wl"))
         q = nesting === :pqs ? ns : ns - 2
-        has_q && _cartesian_base_q(basis.q) != q &&
+        has_q && _cartesian_base_size(basis.q, :q) != q &&
             throw(ArgumentError("basis.q is inconsistent with basis.ns and basis.nesting"))
         return (; ns, q, q_rule, ns_source = :public_ns)
     end
-    q = _cartesian_base_q(basis.q)
+    q = _cartesian_base_size(basis.q, :q)
     ns = nesting === :pqs ? q : q + 2
     return (; ns, q, q_rule, ns_source = :legacy_q_compatibility)
 end
@@ -223,7 +206,7 @@ function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
     # One number if it is the same for all nuclei, otherwise the list.
     core_spacing = allequal(core_spacings) ? first(core_spacings) : core_spacings
     return merge(parts, (; kind = single ? :h : :h2, size_parts..., core_spacing, core_spacings,
-        s_factor = _cartesian_base_s_factor(basis),
+        s_factor = _cartesian_base_get_positive(basis, :s_factor, 1.0),
         d = single ? _cartesian_base_atom_mapping_d(basis, core_spacing) : nothing,
         _cartesian_base_box(basis, locations, charges)..., nesting,
         source_span = _cartesian_base_source_span(basis),
@@ -235,26 +218,6 @@ function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
         keep_within = _cartesian_base_get_positive(basis, :keep_within, nothing)))
 end
 
-function _cartesian_base_direct_core_side(ns)
-    side = isodd(ns) ? ns : ns + 1
-    side > 0 || throw(ArgumentError("derived public ns must be positive"))
-    return side
-end
-
-function _cartesian_base_atom_parent_axis_counts(input)
-    mapping = white_lindsey_atomic_mapping(;
-        Z = only(input.charges),
-        d = input.core_spacing,
-        tail_spacing = input.tail_spacing,
-        s_factor = input.s_factor)
-    count = _qwrg_mapped_odd_count_for_extent(
-        mapping,
-        input.radius;
-        reference_spacing = input.reference_spacing)
-    side = max(count, _cartesian_base_direct_core_side(input.ns))
-    return (x = side, y = side, z = side)
-end
-
 function _cartesian_base_stages(input, coulomb_expansion::CoulombGaussianExpansion;
     source_mode_overrides = ())
     parent = cartesian_parent(input, coulomb_expansion)
@@ -263,8 +226,7 @@ function _cartesian_base_stages(input, coulomb_expansion::CoulombGaussianExpansi
     end
     axes = map(axis -> axis.center_data, Tuple(parent.parent_basis_object.axes))
     regions = CartesianShellification.raw_terminal_geometry(axes, input.locations;
-        core_side = parent.standard_setup.core_cube_side, q = input.ns,
-        bond_axis = something(parent.bond_axis, :auto), outer_by_layer = input.outer_by_layer)
+        core_side = parent.standard_setup.core_cube_side, input.ns, input.outer_by_layer)
     is_wl = input.nesting === :wl
     live = timing_live_enabled()
     set_timing_live!(false)
@@ -401,16 +363,6 @@ function _cartesian_source_mode_provenance(basis, rows)
             inferred_from_raw_to_final_support = falses(n_relations)))
 end
 
-function _cartesian_inventory_axis_edge(values, index, side)
-    n = length(values)
-    n == 1 && return Float64(only(values))
-    spacing = index == 1 ? abs(values[2] - values[1]) :
-        index == n ? abs(values[n] - values[n - 1]) :
-        (abs(values[index] - values[index - 1]) +
-            abs(values[index + 1] - values[index])) / 2
-    return Float64(values[index] + (side === :low ? -spacing / 2 : spacing / 2))
-end
-
 function _cartesian_inventory_geometry(block, centers)
     box = ntuple(axis -> begin
         vals = (state[axis] for state in block.support_states)
@@ -418,8 +370,8 @@ function _cartesian_inventory_geometry(block, centers)
     end, 3)
     axis_values = (centers.x, centers.y, centers.z)
     physical = ntuple(axis -> (
-        _cartesian_inventory_axis_edge(axis_values[axis], first(box[axis]), :low),
-        _cartesian_inventory_axis_edge(axis_values[axis], last(box[axis]), :high),
+        _site_edge(axis_values[axis], first(box[axis]), :low),
+        _site_edge(axis_values[axis], last(box[axis]), :high),
     ), 3)
     return (; index_ranges = (; x = box[1], y = box[2], z = box[3]),
         physical_ranges = (; x = physical[1], y = physical[2], z = physical[3]))
@@ -459,7 +411,6 @@ function _cartesian_terminal_inventory_rows(basis, bundles, regions, block_regio
 end
 
 _cartesian_range_shape(box) = isnothing(box) ? nothing : Tuple(length.(box))
-_cartesian_axis_spacing(values, index) = length(values) == 1 ? NaN : index == 1 ? abs(values[2] - values[1]) : index == length(values) ? abs(values[end] - values[end - 1]) : (abs(values[index] - values[index - 1]) + abs(values[index + 1] - values[index])) / 2
 function _cartesian_median(values); isempty(values) && return NaN; sorted = sort!(collect(Float64.(values))); n = length(sorted); return isodd(n) ? sorted[(n + 1) ÷ 2] : (sorted[n ÷ 2] + sorted[n ÷ 2 + 1]) / 2; end
 function _cartesian_axis_weight_stats(weights; threshold = 1.0e-14)
     values = Float64.(weights)
@@ -479,7 +430,7 @@ function _cartesian_axis_due_diligence(parent, axis::Symbol, locations)
         _, index = findmin(abs.(centers .- coord))
         (; coordinate = coord, nearest_index = index, nearest_center = centers[index],
             snap_error = centers[index] - coord,
-            nearest_spacing = _cartesian_axis_spacing(centers, index))
+            nearest_spacing = _site_spacing(centers, index))
     end for location in locations]
     return (;
         axis, count = length(centers), centers, physical_min = centers[1],
@@ -591,7 +542,7 @@ function _cartesian_terminal_due_rows(basis, regions, shapes, block_regions, inv
     return rows
 end
 function _cartesian_due_dimensions(parent, basis, rows)
-    parent_grid_size = prod(_cartesian_base_axis_counts_tuple(parent.axis_counts))
+    parent_grid_size = prod(Tuple(parent.axis_counts))
     sumkind(f) = sum(row -> f(row) ? row.final_cols : 0, rows; init = 0)
     direct = sumkind(row -> row.region_kind in (:direct_core, :direct_atom_contact_core)); complete = sumkind(row -> row.region_kind === :complete_shell)
     slab = sumkind(row -> occursin("slab", String(row.region_kind))); compact = sumkind(row -> row.realization_class === :compact_product)
@@ -611,7 +562,7 @@ function _cartesian_terminal_due_diligence_report(input, parent, basis, rows)
         bond_length = input.kind === :h2 ? abs(input.locations[2][3] - input.locations[1][3]) : nothing,
         radius = input.radius, xmax_parallel = input.xmax_parallel, xmax_transverse = input.xmax_transverse, core_spacing = input.core_spacing,
         reference_spacing = input.reference_spacing, tail_spacing = input.tail_spacing,
-        q = input.q, ns = input.ns, parent_axis_counts = _cartesian_base_axis_counts_tuple(parent.axis_counts),
+        q = input.q, ns = input.ns, parent_axis_counts = Tuple(parent.axis_counts),
         parent_physical_bounds = bounds)
     return (; geometry, parent_axes = axes, dimensions, terminal_rows = rows,
         warnings = (;
@@ -623,9 +574,6 @@ end
 
 _cartesian_base_atom_location_matrix(input) =
     [input.locations[row][axis] for row in eachindex(input.locations), axis in 1:3]
-
-_cartesian_base_axis_counts_tuple(axis_counts) =
-    (Int(axis_counts.x), Int(axis_counts.y), Int(axis_counts.z))
 
 function _cartesian_base_mapping_s_standard(input)
     values = sqrt.(input.charges .* input.core_spacings)
@@ -770,7 +718,7 @@ function _cartesian_recipe_provenance(input, parent, base_dimension;
         radius = input.radius, xmax_parallel = input.xmax_parallel,
         xmax_transverse = input.xmax_transverse, outer_by_layer = input.outer_by_layer,
         extent_source = input.kind === :h ? :one_center_radius : :z_axis_diatomic_padding_extents,
-        parent_axis_counts = _cartesian_base_axis_counts_tuple(parent.axis_counts),
+        parent_axis_counts = Tuple(parent.axis_counts),
         atom_symbols = copy(input.symbols), nuclear_charges = copy(input.charges),
         atom_locations = _cartesian_base_atom_location_matrix(input), nup = input.nup, ndn = input.ndn,
         basisname = isnothing(supplement_input) ? nothing : join(unique(supplement_input.basis_by_center), ", "),
@@ -845,7 +793,7 @@ function _cartesian_base_write_hamiltonian(path, ham, base)
         reference_spacing = input.reference_spacing, tail_spacing = input.tail_spacing,
         angular_resolution_scale = input.angular_resolution_scale,
         parent_axis_family = input.parent_axis_family,
-        parent_axis_counts = _cartesian_base_axis_counts_tuple(parent.axis_counts),
+        parent_axis_counts = Tuple(parent.axis_counts),
         mapping_kind, mapping_d = input.d, radius = input.radius,
         mapping_s_factor = input.s_factor,
         mapping_s_standard = _cartesian_base_mapping_s_standard(input),
@@ -1489,23 +1437,11 @@ function cartesian_collinear_working_basis(z, Z; q=nothing,
         Int.((core_side, angular_reference_count, outer_face_count))
     padding_parallel, padding_transverse, tail_spacing, angular_resolution_scale =
         Float64.((padding_parallel, padding_transverse, tail_spacing, angular_resolution_scale))
-    atoms = [(location = (0.0, 0.0, p), nuclear_charge = charge) for (p, charge) in zip(z, Z)]
-    axes = ntuple(3) do a
-        spacing = a == 3 ? core_spacing : transverse_spacing
-        padding = a == 3 ? padding_parallel : padding_transverse
-        xs, rs, hs = _cartesian_center_list_axis_records(atoms, a, spacing, 1.0)
-        mapping = fit_combined_invsqrt_mapping(;
-            centers = xs, core_ranges = rs, target_spacings = hs, tail_spacing,
-            origin = (first(xs) + last(xs)) / 2)
-        count = _qwrg_mapped_odd_count_for_interval(
-            mapping, minimum(xs) - padding, maximum(xs) + padding)
-        build_basis(MappedUniformBasisSpec(:G10; count, mapping))
-    end
-    bundle(axis) = _mapped_ordinary_gausslet_1d_bundle(axis;
-        exponents = expansion.exponents, center = 0.0, backend = :pgdg_localized_experimental)
-    bx, bz = bundle(axes[1]), bundle(axes[3])
+    across = _axis_for_nuclei(zero(z), Z, -padding_transverse, padding_transverse; core_spacing = transverse_spacing, tail_spacing)
+    along = _axis_for_nuclei(z, Z, first(z) - padding_parallel, last(z) + padding_parallel; core_spacing, tail_spacing)
+    bx, bz = _parent_axis_bundle(across, expansion), _parent_axis_bundle(along, expansion)
     bundles = _CartesianNestedAxisBundles3D(bx, bx, bz)
-    terminal = _collinear_terminal_basis(centers.(axes), bundles, z,
+    terminal = _collinear_terminal_basis(centers.((across, across, along)), bundles, z,
         core_side, angular_reference_count, outer_face_count, angular_resolution_scale; q)
     return _CartesianCollinearWorkingBasis(terminal, bundles)
 end

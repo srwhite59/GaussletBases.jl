@@ -1,55 +1,9 @@
-function _cartesian_product_labels(
-    orbitals::AbstractVector{<:CartesianProductOrbital3D},
-)
-    return [string("g(", orbital.ix, ",", orbital.iy, ",", orbital.iz, ")") for orbital in orbitals]
-end
+_cartesian_center_matrix(orbitals) = Float64[getproperty(orbital, axis) for orbital in orbitals, axis in (:x, :y, :z)]
 
-function _cartesian_labels(orbitals::AbstractVector{<:OrdinaryCartesianOrbital3D})
-    return String[String(orbital.label) for orbital in orbitals]
-end
+# The functions of the axis after the cleanup, not the stretched Gaussians they are made of.
+_cartesian_axis_representation(basis::MappedUniformBasis) = _mapped_ordinary_working_basis_representation(basis)
 
-function _cartesian_center_matrix(
-    orbitals::AbstractVector{<:CartesianProductOrbital3D},
-)
-    centers_out = Matrix{Float64}(undef, length(orbitals), 3)
-    for (row, orbital) in pairs(orbitals)
-        centers_out[row, 1] = orbital.x
-        centers_out[row, 2] = orbital.y
-        centers_out[row, 3] = orbital.z
-    end
-    return centers_out
-end
-
-function _cartesian_center_matrix(
-    orbitals::AbstractVector{<:OrdinaryCartesianOrbital3D},
-)
-    centers_out = Matrix{Float64}(undef, length(orbitals), 3)
-    for (row, orbital) in pairs(orbitals)
-        centers_out[row, 1] = orbital.x
-        centers_out[row, 2] = orbital.y
-        centers_out[row, 3] = orbital.z
-    end
-    return centers_out
-end
-
-function _cartesian_axis_representation(basis::MappedUniformBasis)
-    # The mapped ordinary Cartesian lane should expose the post-proxy,
-    # post-cleanup working layer rather than the upstream distorted primitives.
-    return _mapped_ordinary_working_basis_representation(basis)
-end
-
-function _cartesian_axis_representations(basis::MappedUniformBasis)
-    representation = _cartesian_axis_representation(basis)
-    return (x = representation, y = representation, z = representation)
-end
-
-function _cartesian_axis_metadata(axis_representations::NamedTuple)
-    return (
-        x = axis_representations.x.metadata,
-        y = axis_representations.y.metadata,
-        z = axis_representations.z.metadata,
-    )
-end
+_cartesian_axis_metadata(axis_representations::NamedTuple) = map(axis -> axis.metadata, axis_representations)
 
 function _cartesian_axis_signature(representation::BasisRepresentation1D)
     metadata = representation.metadata
@@ -83,44 +37,24 @@ function _cartesian_axis_sharing(axis_representations::NamedTuple)
     return :separate_axes
 end
 
-function _cartesian_axis_counts(axis_representations::NamedTuple)
-    return (
-        length(axis_representations.x.metadata.center_data),
-        length(axis_representations.y.metadata.center_data),
-        length(axis_representations.z.metadata.center_data),
-    )
-end
-
-function _cartesian_axis_centers(axis_representations::NamedTuple)
-    return (
-        axis_representations.x.metadata.center_data,
-        axis_representations.y.metadata.center_data,
-        axis_representations.z.metadata.center_data,
-    )
-end
-
-function _cartesian_direct_product_representation(
-    axis_representations::NamedTuple;
-    route_metadata::NamedTuple = (;),
-)
+function _cartesian_direct_product_representation(axis_representations::NamedTuple)
     axis_metadata = _cartesian_axis_metadata(axis_representations)
-    axis_counts = _cartesian_axis_counts(axis_representations)
-    x_centers, y_centers, z_centers = _cartesian_axis_centers(axis_representations)
-    orbitals = _mapped_cartesian_orbitals(x_centers, y_centers, z_centers)
-    labels = _cartesian_product_labels(orbitals)
+    axis_centers = map(metadata -> metadata.center_data, Tuple(axis_metadata))
+    orbitals = _mapped_cartesian_orbitals(axis_centers...)
+    labels = ["g($(orbital.ix),$(orbital.iy),$(orbital.iz))" for orbital in orbitals]
     centers_matrix = _cartesian_center_matrix(orbitals)
     metadata = CartesianBasisMetadata3D(
         :direct_product,
         _cartesian_axis_sharing(axis_representations),
         axis_metadata,
         :cartesian_product_basis,
-        axis_counts,
+        map(length, axis_centers),
         length(orbitals),
         length(orbitals),
         nothing,
         labels,
         centers_matrix,
-        route_metadata,
+        (;),
     )
     return CartesianBasisRepresentation3D(
         metadata,
@@ -135,12 +69,7 @@ function _cartesian_direct_product_representation(
     )
 end
 
-function _cartesian_direct_product_representation(
-    basis::MappedUniformBasis;
-    route_metadata::NamedTuple = (;),
-)
-    return _cartesian_direct_product_representation(
-        _cartesian_axis_representations(basis);
-        route_metadata = route_metadata,
-    )
+function _cartesian_direct_product_representation(basis::MappedUniformBasis)
+    axis = _cartesian_axis_representation(basis)
+    return _cartesian_direct_product_representation((x = axis, y = axis, z = axis))
 end
