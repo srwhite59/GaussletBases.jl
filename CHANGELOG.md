@@ -70,8 +70,9 @@ These calls now warn:
 - `build_atomic_injected_angular_hfdmrg_payload` and `build_atomic_injected_angular_hfdmrg_hf_adapter` gave five electrons for `nelec = 4, nup = 3`.
   The other spin now gets the rest, and numbers that do not fit each other stop the call.
 - `ordinary_cartesian_qiu_white_operators` with p or d Gaussians mixed px, py and pz as rounding chose, and V depends on the mixture. So two machines, or
-  the two values of `gausslet_backend`, gave energies that differed by up to 0.02 mHa for Ne on a good lattice, and much more on a coarse one. The functions
-  now stay px, py and pz. Nothing changes for s functions alone.
+  the two values of `gausslet_backend`, gave energies that differed by up to 0.02 mHa for Ne on a good lattice, and by some mHa on a coarse one. For an atom at the center of
+  its lattice the functions now stay px, py and pz, and elsewhere the mixture is always the same. This moves the energy of Ne by up to 0.04 mHa on a good lattice
+  (a spacing of 0.22 bohr at the nucleus) and by 25 mHa on a coarse one (0.63 bohr). Nothing changes for s functions alone.
 - `UniformBasisSpec` left out the last function for some lengths of the row, as from -24 to 24 in steps of 0.1.
 - `integral_weight` of a stretched function was inexact where the map stretches much: by 4% for the strongest map that was tried, by at most 4e-5 in the
   finished radial functions. No energy uses these numbers of the radial functions.
@@ -79,8 +80,8 @@ These calls now warn:
   chromium or krypton came out 5 to 12 mHa too high. For atoms up to neon with the usual sets nothing changes. `fit.diagnostics` always gave the true error.
 - `SpherePointSet` for points in single precision (`Float32`), `real_spherical_harmonic` within 1e-6 of the z axis, and the field `final_kinetic` for two points
   that are almost opposite had errors of 1e-8 to 1e-4.
-- `widths`, `gaussians` and `contraction_matrix` of `legacy_atomic_gaussian_supplement` did not belong to the contracted functions, because they took the
-  coefficients for Gaussians of height 1. No energy uses them.
+- `widths` and `gaussians` of `legacy_atomic_gaussian_supplement` did not belong to the contracted s functions, because they took the coefficients for Gaussians of
+  height 1. `basis_metadata` of a set that stands at another `center` gave its nucleus as (0, 0, 0). The library uses none of these for an energy.
 - For the results of `match_hartree_fock` and `atomic_gausslet_system`, `one_body_hamiltonian`, `integral_weights` and `centers` gave the stored matrix itself, so a change of it
   also changed the result. They now give a copy, as for molecules.
 - A loosely bound pair, such as H⁻ in `atomic_pair_correction`, could need more than 100 steps, and then the call stopped. It now needs fewer, for H⁻ beside Li
@@ -206,7 +207,7 @@ These calls now warn:
 - If the gausslets already describe a combination of the added Gaussians (an eigenvalue of 10⁻⁸ or less), the call stops
   and says which function to leave out. Before, it left out the combination, which changed all other added functions of that atom, and the
   energy could jump by some millihartree along a curve. `below_cutoff = :drop` still does this. With the usual spacing this concerns
-  single atoms only from q = 7 on (Li with cc-pV5Z from q = 7; C, O and Ne with cc-pV6Z from q = 8), and molecules with these atoms, such as LiH at q = 7.
+  single atoms only from q = 6 on with d functions and from q = 7 on without them, and molecules with these atoms, such as LiH at q = 7.
 - `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` stop if a chemical symbol and its nuclear charge do not belong together, for the elements up to uranium and whole charges.
 
 ## v0.3.0

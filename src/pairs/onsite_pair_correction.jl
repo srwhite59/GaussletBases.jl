@@ -37,7 +37,7 @@ z axis and the reflections that keep it. `mirror = true` adds the reflection of 
 
 Two kinds of functions get one number without being equal. Far out, the basis of two unlike atoms treats x and y differently, because the corners of its layers belong to the
 pieces at the x sides, and hardly any electrons are there. And in a Cartesian basis of one atom the added Gaussians have the place of the gausslet on the nucleus. In beryllium
-this changes the pair energies by less than 0.1 µHa.
+this changes the pair energies by about 0.1 µHa.
 """
 function symmetric_sites(centers::AbstractMatrix{<:Real}; mirror::Bool = false, tol::Real = 1.0e-6)
     size(centers, 2) == 3 || throw(DimensionMismatch("centers needs three columns: x, y and z"))

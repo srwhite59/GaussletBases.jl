@@ -418,7 +418,7 @@ function egoi_stationary_hamiltonian_correction(
     interaction_delta =
         egoi_result === nothing ? zeros(Float64, size(interaction)) : egoi_result.interaction_delta
 
-    include_stationary && !all(n -> n == 0 || n == 2, occupations) && @warn "h is corrected for closed shells, but an occupation is not 0 or 2. " *
+    include_stationary && any(n -> min(abs(n), abs(n - 2)) > 1.0e-8, occupations) && @warn "h is corrected for closed shells, but an occupation is not 0 or 2. " *
         "The orbitals solve the equations with the averaged Fock matrix h + J - K/2, and unrestricted Hartree-Fock will leave them." occupations
     density = projected_orbital_density(Qtarget, occupations)
     fock = density_density_restricted_fock(h, corrected_v, density)

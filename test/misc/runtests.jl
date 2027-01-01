@@ -177,10 +177,12 @@ end
         r = range(0.0, 15.0; length = 30_001)
         R = sum(c .* (2a / pi)^(3 / 4) .* exp.(-a .* r .^ 2) for (a, c) in zip(shell.exponents, shell.coefficients))
         @test first(set.widths) ≈ sqrt(2 / 3 * sum(r .^ 4 .* R .^ 2) / sum(r .^ 2 .* R .^ 2)) rtol = 1.0e-5
-        along(x) = [exp(-x^2 / (2w^2)) for w in set.primitive_widths]
+        along(x) = [(2a / pi)^(3 / 4) * exp(-a * x^2) for a in set.primitive_exponents]
         @test set.contraction_matrix[:, 1]' * along(0.7) / (set.contraction_matrix[:, 1]' * along(0.0)) ≈ R[1401] / R[1] rtol = 1.0e-12
     end
     single = legacy_atomic_gaussian_supplement("He", "cc-pVTZ"; uncontracted = true)
+    shifted = legacy_atomic_gaussian_supplement("He", "cc-pVTZ"; center = 0.5)
+    @test only(basis_metadata(shifted).nuclei) == first(basis_representation(shifted).orbitals).center == (0.5, 0.5, 0.5)
     @test single.widths ≈ single.primitive_widths rtol = 1.0e-12
 end
 

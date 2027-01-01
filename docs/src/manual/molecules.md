@@ -76,8 +76,8 @@ describe a combination of the Gaussians. Then the call stops and says what to wr
 | Cr | cc-pV5Z |
 
 Of some sets there are two versions. Here cc-pVDZ for Li is the older one, cc-pVTZ and cc-pV5Z for Li are those of today's
-[Basis Set Exchange](https://www.basissetexchange.org). PySCF has the older ones of all three, and for Be a slightly different cc-pVDZ. The difference lies
-in the d functions and the contraction. It matters only if you compare total energies in the same set, or bring orbitals in from another program: cc-pVTZ orbitals of LiH
+[Basis Set Exchange](https://www.basissetexchange.org). PySCF has the older ones of all three, and its sets for Be differ slightly too. The difference lies mostly
+in the d and higher functions and the contraction, for cc-pV5Z of Li also in the p functions. It matters only if you compare total energies in the same set, or bring orbitals in from another program: cc-pVTZ orbitals of LiH
 then lose 2e-6 of an electron.
 
 **White–Lindsey shells** are the older kind ([paper](https://doi.org/10.1063/5.0180092)). There each face, edge and corner of a shell is
@@ -184,7 +184,7 @@ q = 5 comes from the long shells around both atoms, where the functions stand to
 functions.
 
 For two unlike atoms the outermost layers of functions, 12 bohr from the bond in LiH, are not the same along x and along y. So two π levels that must be equal
-can differ a little: the lowest pair of one electron in LiH by 0.04 mHa at q = 3, and by less than 0.001 mHa at q = 5.
+can differ a little: the lowest pair of one electron in LiH by 0.04 mHa at q = 3, and by less than 0.002 mHa at q = 5.
 
 ## Energies at several distances
 

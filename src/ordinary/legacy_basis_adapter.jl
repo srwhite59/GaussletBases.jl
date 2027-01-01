@@ -18,8 +18,8 @@ The Gaussians of a named set for one atom, from [`legacy_atomic_gaussian_supplem
 `LegacyAtomicGaussianShell`. `basis_representation(set).orbitals` gives them as functions in space.
 
 The other fields describe the s functions: `primitive_exponents`, `primitive_widths` and `primitive_gaussians` (along one axis, with height 1) for
-the single Gaussians, in the columns of `contraction_matrix` what each function in space holds of them, and in `widths` and `gaussians` one Gaussian
-for each function, with the same mean square width along an axis.
+the single Gaussians, in the columns of `contraction_matrix` what each function in space holds of them if they are normalized in space, and in `widths` and `gaussians`
+one Gaussian for each function, with the same mean square width along an axis. To combine `primitive_gaussians`, multiply row i of the matrix by (2α_i/π)^(3/4).
 """
 struct LegacyAtomicGaussianSupplement
     atom::String
@@ -598,17 +598,17 @@ function _legacy_atomic_shell_data(
         ArgumentError("current atomic legacy supplement needs at least one centered s shell in \"$basis_name\" for atom \"$atom\""),
     )
 
-    # The coefficients of a set belong to Gaussians that are normalized in space.
     columns = map(filter(shell -> shell.l == 0, filtered_shells)) do shell
-        heights = (2 .* shell.exponents ./ pi) .^ (3 / 4)
-        uncontracted ? Matrix(Diagonal(heights)) : reshape(heights .* normalize(shell.coefficients), :, 1)
+        uncontracted ? Matrix(1.0I, length(shell.exponents), length(shell.exponents)) : reshape(normalize(shell.coefficients), :, 1)
     end
     contraction_matrix = cat(columns...; dims = (1, 2))
+    # Its coefficients belong to Gaussians that are normalized in space, and the ones below have the height 1.
+    heights = (2 .* primitive_exponents ./ pi) .^ (3 / 4)
 
     primitive_gaussians = Gaussian[Gaussian(center = center, width = width) for width in primitive_widths]
     widths, gaussians = _legacy_contracted_gaussian_representatives(
         primitive_gaussians,
-        contraction_matrix,
+        heights .* contraction_matrix,
     )
 
     return LegacyAtomicGaussianSupplement(

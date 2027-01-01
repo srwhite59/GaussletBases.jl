@@ -200,13 +200,14 @@ function _cartesian_supplement_metadata(::Nothing)
 end
 
 function _cartesian_supplement_metadata(data::LegacyAtomicGaussianSupplement)
+    center = isempty(data.primitive_gaussians) ? 0.0 : Float64(data.primitive_gaussians[1].center_value)
     return (
         source_kind = :legacy_atomic_gaussian_supplement,
         atom = String(data.atom),
         basis_name = String(data.basis_name),
         basisfile = String(data.basisfile),
         lmax = data.lmax,
-        nuclei = NTuple{3,Float64}[(0.0, 0.0, 0.0)],
+        nuclei = NTuple{3,Float64}[(center, center, center)],
         uncontracted = data.uncontracted,
         max_width = data.max_width,
     )
