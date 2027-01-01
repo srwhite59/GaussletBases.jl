@@ -368,8 +368,9 @@ nothing in common with this one, such as a state of another symmetry.
 `corrected` is the V of an [`onsite_pair_correction`](@ref), or another symmetric matrix for the same purpose. It acts between the two electrons of the pair only. The field of the others
 and the energy from which the gain is counted keep V.
 
-`tol` is the residual in hartree at which the search for a state stops. The energy is then closer than that to an exact one, usually by far. This can be a higher state if it
-lies less than about 1000 `tol` above the lowest one, or if the Hartree–Fock orbitals have hardly anything in common with the lowest one.
+`tol` is the residual in hartree at which the search for a state stops. The energy is then closer than that to an exact one, usually by far. This does not prove that the state is
+the lowest. It can be a higher one, above all if two states are close together, if the Hartree–Fock orbitals have little in common with the lowest state, or if the correction is so
+strong that it changes the whole state. A smaller `tol` is a first check.
 """
 function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-8, maxiter::Integer = 200)
     orbitals = _check_pair_input(h, V, up, down)

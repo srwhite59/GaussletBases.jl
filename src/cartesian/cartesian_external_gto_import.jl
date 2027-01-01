@@ -332,9 +332,10 @@ function import_external_gto_orbitals(
 end
 
 # A file from PySCF knows its nuclei, and so does the result of `cartesian_residual_gto_mwg_system` unless it was made from a working basis.
-# Anything else may stand in `provenance`, so without two matrices of places there is nothing to compare.
+# Anything else may stand in `provenance`, so without charges and a row x, y, z for each there is nothing to compare.
 function _warn_about_other_nuclei(working, packet)
-    known(object) = all(name -> hasproperty(object, name), (:nuclear_charges, :nuclear_positions)) && object.nuclear_positions isa AbstractMatrix
+    known(object) = all(name -> hasproperty(object, name), (:nuclear_charges, :nuclear_positions)) && object.nuclear_charges isa AbstractVector{<:Real} &&
+        object.nuclear_positions isa AbstractMatrix{<:Real} && size(object.nuclear_positions) == (length(object.nuclear_charges), 3)
     hamiltonian = hasproperty(working, :hamiltonian) ? working.hamiltonian : nothing
     identity = packet.provenance isa NamedTuple ? get(packet.provenance, :external_cartesian_gto, nothing) : nothing
     known(hamiltonian) && known(identity) || return

@@ -318,7 +318,8 @@ end
     expansion = coulomb_gaussian_expansion(doacc = false)
     working = cartesian_collinear_working_basis(places, nuclear_charges; q = 3, expansion)
     bare = cartesian_residual_gto_mwg_system(working, places, nuclear_charges; supplement = lih.probes, expansion)
-    for (basis, packet) in ((bare, lih), (system, rebuilt(lih; provenance = "LiH")), (system, rebuilt(lih; provenance = nothing)))
+    lying = (; external_cartesian_gto = (; nuclear_charges, nuclear_positions = Matrix(nuclear_positions'), energy))
+    for (basis, packet) in ((bare, lih), (system, rebuilt(lih; provenance = "LiH")), (system, rebuilt(lih; provenance = nothing)), (system, rebuilt(lih; provenance = lying)))
         imported = @test_logs import_external_gto_orbitals(basis, packet)
         @test norm(imported.alpha.imported_coefficients)^2 ≈ 2 atol = 1.0e-3
     end
