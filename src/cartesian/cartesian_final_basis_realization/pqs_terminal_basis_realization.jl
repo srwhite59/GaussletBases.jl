@@ -625,91 +625,38 @@ function _push_block!(blocks, key, indices, states, coefficients, nextcol)
         nextcol:(nextcol + count - 1)))
     return nextcol + count
 end
-function _validate_block_support!(block, support, seen)
-    length(block.support_indices) == length(support.support_indices) &&
-        length(block.support_states) == length(support.support_states) ||
-        throw(ArgumentError("terminal block support length does not match owned support"))
-    local_seen = Set{Int}()
-    for i in eachindex(block.support_indices)
-        index = block.support_indices[i]
-        index == support.support_indices[i] &&
-            block.support_states[i] == support.support_states[i] ||
-            throw(ArgumentError("terminal block support does not match owned support"))
-        index in local_seen &&
-            throw(ArgumentError("terminal block support contains duplicate parent rows"))
-        push!(local_seen, index)
-        index in seen &&
-            throw(ArgumentError("terminal block supports are not disjoint"))
-        push!(seen, index)
-    end
-    return nothing
-end
-function _append_direct!(blocks, record, bundles, overlaps, nextcol, identity_atol)
-    support = record.support_record
-    error = _support_identity_error(support.support_states, overlaps)
+
+function _append_direct!(blocks, key, indices, states, bundles, overlaps, nextcol, identity_atol)
+    error = _support_identity_error(states, overlaps)
     error <= identity_atol ||
         throw(ArgumentError("terminal direct sector overlap is not identity"))
     all(weight -> isfinite(weight) && weight > 0,
-        _support_weights(support.support_states, bundles)) ||
+        _support_weights(states, bundles)) ||
         throw(ArgumentError("terminal direct sector weights must be finite and positive"))
     return _push_block!(
-        blocks, support.unit_key, support.support_indices, support.support_states,
+        blocks, key, indices, states,
         nothing, nextcol)
 end
-function _validate_shell_seed_contract(support, rule, raw_plan, modes, source_shape)
-    isnothing(rule) &&
-        throw(ArgumentError("terminal PQS seed requires retained source-mode rule"))
-    rule.retained_rule_kind === :boundary_comx_product_mode_selection ||
-        throw(ArgumentError("terminal PQS seed requires boundary retained rule"))
-    rule.transform_kind === :source_mode_column_selector ||
-        throw(ArgumentError("terminal PQS seed requires source-mode column selector"))
-    rule.source_mode_dims == source_shape ||
-        throw(ArgumentError("terminal PQS seed retained-rule source-mode mismatch"))
-    rule.source_mode_ordering === :x_major_y_major_z_fast ||
-        throw(ArgumentError("terminal PQS seed requires x-major/y-major/z-fast ordering"))
-    rule.retained_column_indices == modes.column_indices ||
-        throw(ArgumentError("terminal PQS seed retained columns do not match generated boundary columns"))
-    rule.retained_mode_indices == modes.mode_indices ||
-        throw(ArgumentError("terminal PQS seed retained modes do not match generated boundary modes"))
-    rule.retained_count == length(modes.column_indices) ||
-        throw(ArgumentError("terminal PQS seed retained count does not match boundary columns"))
-    isnothing(raw_plan) && return nothing
-    raw_plan.source_intervals == support.outer_box ||
-        throw(ArgumentError("terminal PQS seed raw source intervals do not match support outer box"))
-    raw_plan.source_shape == length.(support.outer_box) ||
-        throw(ArgumentError("terminal PQS seed raw source shape does not match support outer box"))
-    raw_plan.source_mode_dims == source_shape ||
-        throw(ArgumentError("terminal PQS seed raw source-mode dimensions mismatch"))
-    raw_plan.source_mode_ordering == rule.source_mode_ordering ||
-        throw(ArgumentError("terminal PQS seed raw source-mode ordering mismatch"))
-    raw_plan.source_mode_count == prod(source_shape) ||
-        throw(ArgumentError("terminal PQS seed raw source-mode count mismatch"))
-    return nothing
-end
-function _shell_seed(record, contract, bundles)
-    support = record.support_record
-    source_shape = Tuple(Int(value) for value in support.source_mode_shape)
-    modes = _nested_projected_q_shell_boundary_comx_product_modes(source_shape)
-    indices = support.support_indices
-    states = support.support_states
-    sides = _nested_projected_q_shell_full_sides(bundles, support.outer_box, source_shape)
+
+# Y = Q C P. Form the boundary products only on sites owned by this shell.
+function _shell_seed(states, box, shape, bundles)
+    modes = _nested_projected_q_shell_boundary_comx_product_modes(shape)
+    sides = _nested_projected_q_shell_full_sides(bundles, box, shape)
     matrices::NTuple{3,Matrix{Float64}} = ntuple(axis -> sides[axis].local_coefficients, 3)
-    coefficients = zeros(Float64, length(states), length(modes.mode_indices))
-    for (column, mode) in pairs(modes.mode_indices), (row, state) in pairs(states)
-        lx = state[1] - first(support.outer_box[1]) + 1
-        ly = state[2] - first(support.outer_box[2]) + 1
-        lz = state[3] - first(support.outer_box[3]) + 1
+    coefficients = zeros(Float64, length(states), length(modes))
+    for (column, mode) in pairs(modes), (row, state) in pairs(states)
+        lx = state[1] - first(box[1]) + 1
+        ly = state[2] - first(box[2]) + 1
+        lz = state[3] - first(box[3]) + 1
         vx = Float64(matrices[1][lx, mode[1]])
         vy = Float64(matrices[2][ly, mode[2]])
         vz = Float64(matrices[3][lz, mode[3]])
         (iszero(vx) || iszero(vy) || iszero(vz)) && continue
         coefficients[row, column] = vx * vy * vz
     end
-    rule = get(contract.metadata, :raw_product_source_retained_rule, nothing)
-    raw_plan = get(contract.metadata, :raw_product_source_plan, nothing)
-    _validate_shell_seed_contract(support, rule, raw_plan, modes, source_shape)
-    return (; indices, states, coefficients)
+    return coefficients
 end
+
 function _canonicalize!(coefficients, states, bundles, weight_atol)
     weights = vec(transpose(coefficients) * _support_weights(states, bundles))
     for col in eachindex(weights)
@@ -719,65 +666,76 @@ function _canonicalize!(coefficients, states, bundles, weight_atol)
     end
     return coefficients
 end
-function _realize_shell(record, contract, bundles, overlaps, identity_atol, weight_atol)
-    state = _shell_seed(record, contract, bundles)
-    gram = transpose(state.coefficients) *
-           _support_action(state.states, state.states, state.coefficients, overlaps)
+function _realize_shell(states, box, shape, bundles, overlaps, identity_atol, weight_atol)
+    seed = _shell_seed(states, box, shape, bundles)
+    gram = transpose(seed) * _support_action(states, states, seed, overlaps)
     overlap = Symmetric((gram + transpose(gram)) ./ 2)
-    coefficients = _canonicalize!(
-        state.coefficients * inv(sqrt(overlap)), state.states, bundles, weight_atol)
+    coefficients = _canonicalize!(seed * inv(sqrt(overlap)), states, bundles, weight_atol)
     error = _matrix_identity_error(transpose(coefficients) *
-                 _support_action(state.states, state.states, coefficients, overlaps))
+        _support_action(states, states, coefficients, overlaps))
     error <= identity_atol ||
         throw(ArgumentError("terminal PQS realized shell overlap is not identity"))
-    return state.indices, state.states, coefficients
+    return coefficients
 end
-function pqs_terminal_basis_realization(
-    support_records, retained_records, transform_contracts, bundles;
-    identity_atol::Real = 1.0e-8,
-    weight_atol::Real = 1.0e-14,
-)
-    length(support_records) == length(retained_records) ||
-        throw(ArgumentError("terminal support and retained records must match"))
-    contracts = Dict(contract.unit_key => contract for contract in transform_contracts)
-    overlaps = (_nested_axis_pgdg(bundles, :x).overlap,
-        _nested_axis_pgdg(bundles, :y).overlap,
-        _nested_axis_pgdg(bundles, :z).overlap)
+
+function _terminal_basis(regions, shapes, ns, is_wl, bundles)
+    dims = _nested_axis_lengths(bundles)
+    overlaps = map(axis -> _nested_axis_pgdg(bundles, axis).overlap, (:x, :y, :z))
     blocks = CartesianTerminalBasisBlock[]
-    seen_support = Set{Int}()
+    block_regions = Int[]
+    owner = zeros(Int, prod(dims))
     nextcol = 1
-    for (support, record) in zip(support_records, retained_records)
-        support.unit_key == record.support_record.unit_key ||
-            throw(ArgumentError("terminal support and retained record order mismatch"))
-        if record.transform_kind === :direct_identity_transform_contract
-            nextcol = _append_direct!(
-                blocks, record, bundles, overlaps, nextcol, identity_atol)
-            _validate_block_support!(last(blocks), support, seen_support)
-        elseif record.transform_kind === :pqs_source_modes_boundary_selection_shell_realization_contract
-            contract = get(contracts, record.transform_contract_unit_key, nothing)
-            isnothing(contract) && throw(ArgumentError("missing terminal transform contract"))
-            indices, states, coefficients = _realize_shell(
-                record, contract, bundles, overlaps, identity_atol, weight_atol)
-            nextcol = _push_block!(
-                blocks, record.support_record.unit_key, indices, states,
-                coefficients, nextcol)
-            _validate_block_support!(last(blocks), support, seen_support)
-        elseif record.transform_kind === :compact_thin_slab_face_product_contract
-            contract = get(contracts, record.transform_contract_unit_key, nothing)
-            isnothing(contract) && throw(ArgumentError("missing terminal transform contract"))
-            indices, states, coefficients =
-                _terminal_compact_thin_slab_block(contract.source_cpbs, contract.metadata, bundles)
-            error = _matrix_identity_error(transpose(coefficients) *
+    for (i, region) in pairs(regions)
+        start = length(blocks) + 1
+        box, inner = region.outer_box, region.inner_box
+        key = Symbol("terminal_region_", i)
+        if is_wl && !isnothing(inner)
+            nextcol = _append_white_lindsey_shell!(blocks, key, box, inner, shapes[i],
+                bundles, overlaps, nextcol)
+        elseif region.slab_thickness > 0
+            label = is_wl ? Symbol(key, "_compact_thin_slab_product_retained_unit") :
+                Symbol(key, "_", region.role)
+            indices, states, coefficients = _terminal_compact_thin_slab_block(
+                box, region.slab_normal_axis, region.slab_side, ns, bundles)
+            if is_wl
+                _wl_validate_coefficients(states, coefficients, overlaps, 1e-8)
+            else
+                error = _matrix_identity_error(transpose(coefficients) *
                     _support_action(states, states, coefficients, overlaps))
-            error <= identity_atol ||
-                throw(ArgumentError("terminal compact thin slab overlap is not identity"))
-            nextcol = _push_block!(
-                blocks, record.support_record.unit_key, indices, states,
-                coefficients, nextcol)
-            _validate_block_support!(last(blocks), support, seen_support)
+                error <= 1e-8 ||
+                    throw(ArgumentError("terminal compact thin slab overlap is not identity"))
+            end
+            nextcol = _push_block!(blocks, label, indices, states, coefficients, nextcol)
         else
-            throw(ArgumentError("unsupported terminal transform kind for PQS basis realization"))
+            label = is_wl ? Symbol(key, "_direct_core_identity_cpb_retained_unit") :
+                Symbol(key, "_", region.role)
+            states = [(x, y, z) for x in box[1] for y in box[2] for z in box[3]
+                if isnothing(inner) || !(x in inner[1] && y in inner[2] && z in inner[3])]
+            indices = [_cartesian_flat_index(s..., dims) for s in states]
+            if isnothing(inner)
+                nextcol = _append_direct!(blocks, label, indices, states, bundles, overlaps, nextcol, 1e-8)
+            else
+                coefficients = _realize_shell(states, box, shapes[i], bundles, overlaps, 1e-8, 1e-14)
+                nextcol = _push_block!(blocks, label, indices, states, coefficients, nextcol)
+            end
         end
+
+        # One block for a core, slab or PQS shell. A White–Lindsey shell has 26.
+        nsites = 0
+        for j in start:length(blocks)
+            push!(block_regions, i)
+            for index in blocks[j].support_indices
+                owner[index] == j && throw(ArgumentError("terminal block support contains duplicate parent rows"))
+                owner[index] == 0 || throw(ArgumentError("terminal block supports are not disjoint"))
+                owner[index] = j
+                nsites += 1
+            end
+        end
+        nsites == prod(length, box) - (isnothing(inner) ? 0 : prod(length, inner)) ||
+            throw(ArgumentError("region $i support_count does not match explicit index count"))
     end
-    return CartesianTerminalBasisRealization(blocks, nextcol - 1, 0.0)
+    missing = count(iszero, owner)
+    missing == 0 || throw(ArgumentError("terminal shellification coverage failed: " *
+        "covered=$(length(owner) - missing), expected=$(length(owner)), duplicates=0, missing=$missing"))
+    return CartesianTerminalBasisRealization(blocks, nextcol - 1, 0.0), block_regions
 end

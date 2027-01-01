@@ -227,6 +227,18 @@ end
     check_sector_parity(he2_base, he2_ham, he2_2plus_base, he2_2plus_ham)
     wl_h2_base = GaussletBases.cartesian_base_working_basis(h2_system(); basis = merge(H2_BASIS, (; nesting = :wl)))
     wl_h2 = GaussletBases.cartesian_base_hamiltonian_assembly(wl_h2_base)
+    for working in (h2_base, wl_h2_base)
+        visits = zeros(Int, Tuple(working.parent.axis_counts))
+        for (block, row) in zip(working.terminal_basis.blocks, working.terminal_due_diligence.terminal_rows)
+            sites = [s for s in Iterators.product(row.outer_box...) if
+                isnothing(row.inner_box) || !all(s[a] in row.inner_box[a] for a in 1:3)]
+            @test sort!(sites) == sort(block.support_states)
+            for site in block.support_states
+                visits[site...] += 1
+            end
+        end
+        @test all(==(1), visits)
+    end
     @test all(axis -> let p = GaussletBases._nested_axis_pgdg(h2_base.parent.parent_axis_bundle_object, axis),
             w = GaussletBases._nested_axis_pgdg(wl_h2_base.parent.parent_axis_bundle_object, axis)
         p.centers == w.centers && p.weights == w.weights end, (:x, :y, :z))
@@ -370,12 +382,11 @@ end
             startswith(string(b.unit_key), "shell_") && push!(shell_counts, size(Q, 2))
         end
         @test all(==(1), counts)
-        selected = Int[]; retention = G._nested_resolve_complete_shell_retention(q)
+        selected = Int[]
         function shell!(outer, inner)
-            plan = G._nested_diatomic_source_box_dimension_plan((; nuclei=[(0.,0.,p) for p in z]),
-                w.parent_axis_bundles, outer, inner, retention; bond_axis=:z, nside=q,
-                selected_q=q, shared_shell_angular_resolution_scale=1.4)
-            push!(selected, plan.source_mode_dims[3])
+            shape = G._shell_source_dimensions((; nuclei=[(0.,0.,p) for p in z]),
+                w.parent_axis_bundles, outer, inner, q, 1.4)
+            push!(selected, shape[3])
             @test all((q,q,last(selected))[a] <= length(outer[a]) for a in 1:3)
         end
         G.CartesianShellification._collinear_terminal_geometry((a,b)->nothing,
@@ -560,7 +571,7 @@ end
     function slab(piece)
         exterior[] += mark(piece.box, [])
         indices, states, coefficients = C._terminal_compact_thin_slab_block(
-            [GB.CartesianCPB.cpb(piece.box)],piece.metadata,bundles)
+            piece.box, piece.axis, piece.side, 3, bundles)
         S = ntuple(a -> GB._nested_axis_pgdg(bundles,(:x,:y,:z)[a]).overlap,3)
         @test size(coefficients) == (49,9)
         @test maximum(abs, coefficients'*C._support_action(states,states,coefficients,S)-I) <= 1e-10
