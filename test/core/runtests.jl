@@ -123,6 +123,7 @@ end
     for (Z, d, wi) in ((10.0, 0.02, 6.0), (10.0, 0.03, 6.0), (2.0, 0.2, 10.0))
         map = white_lindsey_atomic_mapping(; Z, d, tail_spacing = wi)
         a, s = sqrt(d / Z), sqrt(d * Z)
+        @test [map.a, map.s, map.a * map.s, map.tail_spacing] ≈ [a, s, d, wi] atol = 1.0e-14 rtol = 0.0
         for x in (-12.0, -1.25, 0.0, 2.5, 11.0)
             @test uofx(map, x) ≈ x / wi + asinh(x / a) / s atol = 1.0e-12 rtol = 1.0e-12
             @test dudx(map, x) ≈ 1 / wi + 1 / (s * sqrt(x^2 + a^2)) atol = 1.0e-12 rtol = 1.0e-12
@@ -788,6 +789,10 @@ end
 @testset "A Gaussian as a sum of three times narrower ones" begin
     mask = GaussletBases._default_ternary_gaussian_refinement_mask()
     @test mask.coefficients == reverse(mask.coefficients) && all(>(0), mask.coefficients)
+    # Gaussians of width 1.2 at the integers, from those of width 0.4 at the thirds
+    for x in (-1.3, 0.0, 0.1, 2.0)
+        @test sum(c * exp(-((x - k / 3) / 0.4)^2 / 2) for (c, k) in zip(mask.coefficients, -24:24)) ≈ exp(-(x / 1.2)^2 / 2) atol = 1.0e-10
+    end
     # The sum of all Gaussians of a row stays constant only if each of the three shifts has the same share.
     @test [sum(mask.coefficients[k:3:end]) for k in 1:3] ≈ ones(3) atol = 3.0e-11
 end
