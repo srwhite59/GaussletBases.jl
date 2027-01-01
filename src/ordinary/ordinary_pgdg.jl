@@ -57,83 +57,30 @@ struct MappedPGDGLogFitPrototype1D
     primitive_center_data::Vector{Float64}
 end
 
-function Base.show(io::IO, prototype::MappedPGDGPrototype1D)
-    print(
-        io,
-        "MappedPGDGPrototype1D(experimental, nbasis=",
-        length(prototype),
-        ", nprimitive=",
-        length(prototype.primitive_layer),
-        ", family=:",
-        family(prototype.source_basis).name,
-        ")",
-    )
-end
+const _PlainGaussianRow = Union{MappedPGDGPrototype1D,MappedPGDGLocalized1D,MappedPGDGLogFitPrototype1D}
 
-function Base.show(io::IO, localized::MappedPGDGLocalized1D)
-    print(
-        io,
-        "MappedPGDGLocalized1D(experimental, nbasis=",
-        length(localized),
-        ", nprimitive=",
-        length(primitive_set(localized)),
-        ", family=:",
-        family(localized.source_prototype.source_basis).name,
-        ")",
-    )
-end
+Base.show(io::IO, row::_PlainGaussianRow) = print(io, nameof(typeof(row)), "(experimental, nbasis=", length(row),
+    ", nprimitive=", length(primitive_set(row)), ", family=:", family(row).name, ")")
 
-function Base.show(io::IO, prototype::MappedPGDGLogFitPrototype1D)
-    print(
-        io,
-        "MappedPGDGLogFitPrototype1D(experimental, nbasis=",
-        length(prototype),
-        ", nprimitive=",
-        length(prototype.primitive_layer),
-        ", family=:",
-        family(prototype.source_basis).name,
-        ")",
-    )
-end
+primitive_set(row::_PlainGaussianRow) = row.primitive_layer
+primitive_set(localized::MappedPGDGLocalized1D) = localized.source_prototype.primitive_layer
+primitives(row::_PlainGaussianRow) = primitives(primitive_set(row))
+stencil_matrix(row::_PlainGaussianRow) = row.coefficient_matrix
+Base.length(row::_PlainGaussianRow) = size(row.coefficient_matrix, 2)
 
-Base.length(prototype::MappedPGDGPrototype1D) = size(prototype.coefficient_matrix, 2)
-Base.length(localized::MappedPGDGLocalized1D) = size(localized.coefficient_matrix, 2)
-Base.length(prototype::MappedPGDGLogFitPrototype1D) = size(prototype.coefficient_matrix, 2)
-
-primitive_set(prototype::MappedPGDGPrototype1D) = prototype.primitive_layer
-primitives(prototype::MappedPGDGPrototype1D) = primitives(prototype.primitive_layer)
-stencil_matrix(prototype::MappedPGDGPrototype1D) = prototype.coefficient_matrix
-primitive_set(localized::MappedPGDGLocalized1D) = primitive_set(localized.source_prototype)
-primitives(localized::MappedPGDGLocalized1D) = primitives(primitive_set(localized))
-stencil_matrix(localized::MappedPGDGLocalized1D) = localized.coefficient_matrix
-primitive_set(prototype::MappedPGDGLogFitPrototype1D) = prototype.primitive_layer
-primitives(prototype::MappedPGDGLogFitPrototype1D) = primitives(prototype.primitive_layer)
-stencil_matrix(prototype::MappedPGDGLogFitPrototype1D) = prototype.coefficient_matrix
-
-basis_spec(prototype::MappedPGDGPrototype1D) = basis_spec(prototype.source_basis)
-family(prototype::MappedPGDGPrototype1D) = family(prototype.source_basis)
-mapping(prototype::MappedPGDGPrototype1D) = mapping(prototype.source_basis)
-centers(prototype::MappedPGDGPrototype1D) = centers(prototype.source_basis)
-reference_centers(prototype::MappedPGDGPrototype1D) = reference_centers(prototype.source_basis)
-basis_spec(localized::MappedPGDGLocalized1D) = basis_spec(localized.source_prototype.source_basis)
-family(localized::MappedPGDGLocalized1D) = family(localized.source_prototype.source_basis)
-mapping(localized::MappedPGDGLocalized1D) = mapping(localized.source_prototype.source_basis)
+_source_basis(row::_PlainGaussianRow) = row.source_basis
+_source_basis(localized::MappedPGDGLocalized1D) = localized.source_prototype.source_basis
+basis_spec(row::_PlainGaussianRow) = basis_spec(_source_basis(row))
+family(row::_PlainGaussianRow) = family(_source_basis(row))
+mapping(row::_PlainGaussianRow) = mapping(_source_basis(row))
+centers(row::_PlainGaussianRow) = centers(row.source_basis)
 centers(localized::MappedPGDGLocalized1D) = localized.center_data
+reference_centers(row::_PlainGaussianRow) = reference_centers(row.source_basis)
 reference_centers(localized::MappedPGDGLocalized1D) = localized.center_data
-basis_spec(prototype::MappedPGDGLogFitPrototype1D) = basis_spec(prototype.source_basis)
-family(prototype::MappedPGDGLogFitPrototype1D) = family(prototype.source_basis)
-mapping(prototype::MappedPGDGLogFitPrototype1D) = mapping(prototype.source_basis)
-centers(prototype::MappedPGDGLogFitPrototype1D) = centers(prototype.source_basis)
-reference_centers(prototype::MappedPGDGLogFitPrototype1D) = reference_centers(prototype.source_basis)
 
 _pgdg_integral_weights(primitives, coefficient_matrix) = vec(transpose(coefficient_matrix) * Float64[integral_weight(primitive) for primitive in primitives])
-integral_weights(prototype::MappedPGDGPrototype1D) = _pgdg_integral_weights(primitives(prototype), stencil_matrix(prototype))
+integral_weights(row::_PlainGaussianRow) = _pgdg_integral_weights(primitives(row), stencil_matrix(row))
 integral_weights(localized::MappedPGDGLocalized1D) = localized.integral_weight_data
-
-function integral_weights(prototype::MappedPGDGLogFitPrototype1D)
-    primitive_weights = Float64[integral_weight(primitive) for primitive in primitives(prototype)]
-    return vec(transpose(stencil_matrix(prototype)) * primitive_weights)
-end
 
 function _mapped_pgdg_primitive_data(basis::MappedUniformBasis)
     gaussian_primitives = Gaussian[]
@@ -354,116 +301,7 @@ function mapped_pgdg_localized(prototype::MappedPGDGLogFitPrototype1D)
     )
 end
 
-function overlap_matrix(prototype::MappedPGDGPrototype1D)
-    return contract_primitive_matrix(prototype, overlap_matrix(primitive_set(prototype)))
-end
-
-function overlap_matrix(localized::MappedPGDGLocalized1D)
-    return contract_primitive_matrix(localized, overlap_matrix(primitive_set(localized)))
-end
-
-function overlap_matrix(prototype::MappedPGDGLogFitPrototype1D)
-    return contract_primitive_matrix(prototype, overlap_matrix(primitive_set(prototype)))
-end
-
-function position_matrix(prototype::MappedPGDGPrototype1D)
-    return contract_primitive_matrix(prototype, position_matrix(primitive_set(prototype)))
-end
-
-function position_matrix(localized::MappedPGDGLocalized1D)
-    return contract_primitive_matrix(localized, position_matrix(primitive_set(localized)))
-end
-
-function position_matrix(prototype::MappedPGDGLogFitPrototype1D)
-    return contract_primitive_matrix(prototype, position_matrix(primitive_set(prototype)))
-end
-
-function kinetic_matrix(prototype::MappedPGDGPrototype1D)
-    return contract_primitive_matrix(prototype, kinetic_matrix(primitive_set(prototype)))
-end
-
-function kinetic_matrix(localized::MappedPGDGLocalized1D)
-    return contract_primitive_matrix(localized, kinetic_matrix(primitive_set(localized)))
-end
-
-function kinetic_matrix(prototype::MappedPGDGLogFitPrototype1D)
-    return contract_primitive_matrix(prototype, kinetic_matrix(primitive_set(prototype)))
-end
-
-function gaussian_factor_matrix(
-    prototype::MappedPGDGPrototype1D;
-    exponent::Real,
-    center::Real = 0.0,
-)
-    primitive_matrix = gaussian_factor_matrix(
-        primitive_set(prototype);
-        exponent = exponent,
-        center = center,
-    )
-    return contract_primitive_matrix(prototype, primitive_matrix)
-end
-
-function gaussian_factor_matrix(
-    localized::MappedPGDGLocalized1D;
-    exponent::Real,
-    center::Real = 0.0,
-)
-    primitive_matrix = gaussian_factor_matrix(
-        primitive_set(localized);
-        exponent = exponent,
-        center = center,
-    )
-    return contract_primitive_matrix(localized, primitive_matrix)
-end
-
-function gaussian_factor_matrix(
-    prototype::MappedPGDGLogFitPrototype1D;
-    exponent::Real,
-    center::Real = 0.0,
-)
-    primitive_matrix = gaussian_factor_matrix(
-        primitive_set(prototype);
-        exponent = exponent,
-        center = center,
-    )
-    return contract_primitive_matrix(prototype, primitive_matrix)
-end
-
-function gaussian_factor_matrices(
-    prototype::MappedPGDGPrototype1D;
-    exponents::AbstractVector{<:Real},
-    center::Real = 0.0,
-)
-    primitive_matrices = gaussian_factor_matrices(
-        primitive_set(prototype);
-        exponents = exponents,
-        center = center,
-    )
-    return [contract_primitive_matrix(prototype, matrix) for matrix in primitive_matrices]
-end
-
-function gaussian_factor_matrices(
-    localized::MappedPGDGLocalized1D;
-    exponents::AbstractVector{<:Real},
-    center::Real = 0.0,
-)
-    primitive_matrices = gaussian_factor_matrices(
-        primitive_set(localized);
-        exponents = exponents,
-        center = center,
-    )
-    return [contract_primitive_matrix(localized, matrix) for matrix in primitive_matrices]
-end
-
-function gaussian_factor_matrices(
-    prototype::MappedPGDGLogFitPrototype1D;
-    exponents::AbstractVector{<:Real},
-    center::Real = 0.0,
-)
-    primitive_matrices = gaussian_factor_matrices(
-        primitive_set(prototype);
-        exponents = exponents,
-        center = center,
-    )
-    return [contract_primitive_matrix(prototype, matrix) for matrix in primitive_matrices]
-end
+# The other integrals come from the methods for any one-dimensional basis.
+overlap_matrix(row::_PlainGaussianRow) = contract_primitive_matrix(row, overlap_matrix(primitive_set(row)))
+position_matrix(row::_PlainGaussianRow) = contract_primitive_matrix(row, position_matrix(primitive_set(row)))
+kinetic_matrix(row::_PlainGaussianRow) = contract_primitive_matrix(row, kinetic_matrix(primitive_set(row)))
