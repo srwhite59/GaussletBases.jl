@@ -568,6 +568,12 @@ function _legacy_atomic_shell_data(
             end
             (l, exponents[new], coefficients[new])
         end
+    else                            # files from the Basis Set Exchange list every exponent of an atom for each function, many with the coefficient 0
+        shells_raw = map(shells_raw) do (l, exponents, coefficients)
+            used = findall(!iszero, coefficients)
+            isempty(used) && throw(ArgumentError("a function of the basis \"$basis_name\" for atom \"$atom\" has only zeros as coefficients"))
+            (l, exponents[used], coefficients[used])
+        end
     end
     filtered_shells = LegacyAtomicGaussianShell[]
     primitive_exponents = Float64[]

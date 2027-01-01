@@ -654,10 +654,12 @@ end
 _axis_functions(bundles, axis, interval, n) =
     _nested_doside_1d(_nested_axis_pgdg(bundles, (:x, :y, :z)[axis]), interval, n).local_coefficients
 
-# A slab at a side of the box. Each layer of sites has ns² products of functions along the two axes in the layer.
+# A slab at a side of the box. Each layer of sites has ns² products of functions along the two axes in the layer. The columns go layer by layer, for
+# every direction of the slab. In `kron` the last factor runs fastest, as z does in `_box_sites`.
 function _terminal_compact_thin_slab_block(box, normal::Symbol, ns, bundles)
     indices, states = _box_sites(box, _nested_axis_lengths(bundles))
     k = findfirst(==(normal), (:x, :y, :z))
+    isnothing(k) && throw(ArgumentError("the direction of a slab must be :x, :y or :z, not $(repr(normal))"))
     layers = Matrix{Float64}(I, length(box[k]), length(box[k]))
     factors = ntuple(a -> a == k ? layers : _axis_functions(bundles, a, box[a], ns), 3)
     return indices, states, reduce(hcat, [kron(Base.setindex(factors, layers[:, j:j], k)...) for j in axes(layers, 2)])

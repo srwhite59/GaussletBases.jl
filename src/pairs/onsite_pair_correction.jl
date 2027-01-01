@@ -134,7 +134,7 @@ function onsite_pair_correction(V::AbstractMatrix{<:Real}, shifts::AbstractVecto
 end
 
 """
-    localize_orbitals(positions, orbitals)
+    localize_orbitals(positions, orbitals; starts = 10, tol = 1e-10, maxiter = 5000)
 
 Rotates occupied orbitals of one spin among each other until each is as compact as it can be (Foster and Boys): the sum of their squared distances between two
 points of the same orbital is smallest. `orbitals` holds them in its orthonormal columns. `positions` holds the matrices of x, y and z, as
@@ -143,7 +143,8 @@ points of the same orbital is smallest. `orbitals` holds them in its orthonormal
 The energies of single pairs depend on this choice. A triple bond becomes three equal bent bonds. For an atom take [`atomic_hybrids`](@ref) instead, because
 an atom has equally compact orbitals in many directions.
 
-The search starts from `starts` different rotations and returns the best result. Each search ends when a round over all pairs of orbitals gains less than `tol`.
+The search starts from `starts` different rotations and returns the best result. Each search ends when a round over all pairs of orbitals gains less than `tol`, in bohr².
+If this does not happen in `maxiter` rounds, the call stops. Then take a larger `tol`, such as 1e-8. It can happen for two closed shells that hardly touch, as in Ne₂.
 """
 function localize_orbitals(positions, orbitals::AbstractMatrix{<:Real}; starts::Integer = 10, tol::Real = 1.0e-10, maxiter::Integer = 5000)
     _check_localization(positions, orbitals)

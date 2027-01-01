@@ -3,6 +3,8 @@
 The descriptions of the public functions and types. In Julia, type `?` and the name to read one there. A keyword without a value in the
 first line of a description is usually one that you must give.
 
+Each page has short examples for its groups of functions. They run whenever the website is built, so they work with this version.
+
 | Page | Content |
 | :--- | :--- |
 | [Atoms in spherical harmonics](atoms.md) | radial functions, their matrices, Hartree–Fock, two electrons |
