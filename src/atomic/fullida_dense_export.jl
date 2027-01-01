@@ -173,7 +173,7 @@ function fullida_dense_payload(
         "basis_centers" => zeros(Float64, norb, 3),
     )
     if Vps !== nothing
-        second = _hc_input("Vps", Vps)
+        second = _hc_input("Vps", Matrix{Float64}(Vps))
         size(second) == (norb, norb) || throw(DimensionMismatch("Vps must have size ($norb, $norb), got $(size(second))"))
         payload["Vps"] = second[perm, perm]
     end

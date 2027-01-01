@@ -74,7 +74,7 @@ end
 # An orbital that the basis holds only in part, such as a column of `gto_overlap_matrix`, has a norm below 1. Its integrals in the basis are
 # then too small, and V would be raised until they fit.
 function _hc_check_norms(Q)
-    worst = maximum(abs(norm(column) - 1) for column in eachcol(Q); init = 0.0)
+    worst = maximum(abs(norm(Float64.(column)) - 1) for column in eachcol(Q); init = 0.0)
     worst <= 1.0e-6 || throw(ArgumentError("the columns of Q must be normalized, but the norm of one of them differs from 1 by $(round(worst; sigdigits = 2)). " *
         "Divide each column by its norm, and check first that the basis holds nearly all of the orbital"))
 end
