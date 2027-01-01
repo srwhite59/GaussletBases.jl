@@ -1,73 +1,9 @@
-@inline function _atomic_orbital_index(radial_dim::Int, channel_index::Int, radial_index::Int)
-    return (channel_index - 1) * radial_dim + radial_index
-end
-
-function _radial_diagonal_density_blocks(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real})
-    norbitals = length(ops.orbital_data)
+# The density as D[r, a, s, b], between the radial function r with the harmonic a and s with b.
+function _density_by_harmonics(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real})
+    norbitals, nchannels = length(ops.orbital_data), length(ops.one_body.channels)
     size(density) == (norbitals, norbitals) ||
         throw(DimensionMismatch("density matrix must have size ($(norbitals), $(norbitals))"))
-
-    radial_dim = size(radial_multipole(ops, 0), 1)
-    nchannels = length(ops.one_body.channels)
-    blocks = [zeros(Float64, nchannels, nchannels) for _ in 1:radial_dim]
-
-    for radial_index in 1:radial_dim
-        block = blocks[radial_index]
-        for left_channel in 1:nchannels, right_channel in 1:nchannels
-            left = _atomic_orbital_index(radial_dim, left_channel, radial_index)
-            right = _atomic_orbital_index(radial_dim, right_channel, radial_index)
-            block[left_channel, right_channel] = density[left, right]
-        end
-    end
-
-    return blocks
-end
-
-function _sectorized_direct_blocks(
-    ops::AtomicIDAOperators,
-    density_blocks::AbstractVector{<:AbstractMatrix{<:Real}},
-)
-    radial_dim = size(radial_multipole(ops, 0), 1)
-    nchannels = length(ops.one_body.channels)
-    length(density_blocks) == radial_dim ||
-        throw(DimensionMismatch("density block count must match the radial dimension"))
-    all(size(block) == (nchannels, nchannels) for block in density_blocks) ||
-        throw(DimensionMismatch("each radial density block must have size ($(nchannels), $(nchannels))"))
-
-    direct_blocks = [zeros(Float64, nchannels, nchannels) for _ in 1:radial_dim]
-
-    for L in 0:gaunt_Lmax(ops.gaunt_table)
-        entries_by_M = _gaunt_entries_by_M(ops.gaunt_table, ops.one_body.channels, ops.channel_lookup, L)
-        density_coefficients = zeros(Float64, radial_dim, 2 * L + 1)
-
-        for slot in eachindex(entries_by_M)
-            entries = entries_by_M[slot]
-            for (left_channel, right_channel, value) in entries
-                for radial_index in 1:radial_dim
-                    density_coefficients[radial_index, slot] +=
-                        value * density_blocks[radial_index][left_channel, right_channel]
-                end
-            end
-        end
-
-        weighted_coefficients = radial_multipole(ops, L) * density_coefficients
-        prefactor = 4 * pi / (2 * L + 1)
-
-        for M in -L:L
-            slot = M + L + 1
-            partner_slot = -M + L + 1
-            scale = prefactor * (isodd(M) ? -1.0 : 1.0)
-
-            for (left_channel, right_channel, value) in entries_by_M[slot]
-                for radial_index in 1:radial_dim
-                    direct_blocks[radial_index][left_channel, right_channel] +=
-                        scale * value * weighted_coefficients[radial_index, partner_slot]
-                end
-            end
-        end
-    end
-
-    return direct_blocks
+    return reshape(density, :, nchannels, norbitals ÷ nchannels, nchannels)
 end
 
 """
@@ -77,22 +13,23 @@ The matrix J of the repulsion by the electrons with the density matrix `density`
 only elements of the density between functions with the same radial function count, and J connects only such functions.
 """
 function direct_matrix(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real})
-    radial_dim = size(radial_multipole(ops, 0), 1)
-    nchannels = length(ops.one_body.channels)
-    density_blocks = _radial_diagonal_density_blocks(ops, density)
-    direct_blocks = _sectorized_direct_blocks(ops, density_blocks)
+    D = _density_by_harmonics(ops, density)
+    nradial = size(D, 1)
+    direct = zeros(Float64, size(D))
 
-    norbitals = length(ops.orbital_data)
-    direct = zeros(Float64, norbitals, norbitals)
-
-    for radial_index in 1:radial_dim
-        block = direct_blocks[radial_index]
-        for left_channel in 1:nchannels, right_channel in 1:nchannels
-            left = _atomic_orbital_index(radial_dim, left_channel, radial_index)
-            right = _atomic_orbital_index(radial_dim, right_channel, radial_index)
-            direct[left, right] = block[left_channel, right_channel]
+    for L in 0:gaunt_Lmax(ops.gaunt_table)
+        entries_by_M = _gaunt_entries_by_M(ops.gaunt_table, ops.channel_lookup, L)
+        charge = zeros(Float64, nradial, 2 * L + 1)
+        for (slot, entries) in enumerate(entries_by_M), (a, b, value) in entries, r in 1:nradial
+            charge[r, slot] += value * D[r, a, r, b]
+        end
+        potential = radial_multipole(ops, L) * charge
+        for (M, entries) in zip(-L:L, entries_by_M), (a, b, value) in entries, r in 1:nradial
+            scale = 4 * pi / (2 * L + 1) * (isodd(M) ? -1.0 : 1.0)
+            direct[r, a, r, b] += scale * value * potential[r, -M + L + 1]
         end
     end
 
-    return 0.5 .* (direct .+ transpose(direct))
+    matrix = reshape(direct, size(density))
+    return 0.5 .* (matrix .+ transpose(matrix))
 end

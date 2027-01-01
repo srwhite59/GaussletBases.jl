@@ -1,72 +1,3 @@
-function _radial_pair_density_blocks(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real})
-    norbitals = length(ops.orbital_data)
-    size(density) == (norbitals, norbitals) ||
-        throw(DimensionMismatch("density matrix must have size ($(norbitals), $(norbitals))"))
-
-    radial_dim = size(radial_multipole(ops, 0), 1)
-    nchannels = length(ops.one_body.channels)
-    blocks = Matrix{Matrix{Float64}}(undef, radial_dim, radial_dim)
-
-    for left_radial in 1:radial_dim, right_radial in 1:radial_dim
-        block = zeros(Float64, nchannels, nchannels)
-        for left_channel in 1:nchannels, right_channel in 1:nchannels
-            left = _atomic_orbital_index(radial_dim, left_channel, left_radial)
-            right = _atomic_orbital_index(radial_dim, right_channel, right_radial)
-            block[left_channel, right_channel] = density[left, right]
-        end
-        blocks[left_radial, right_radial] = block
-    end
-
-    return blocks
-end
-
-function _sectorized_exchange_blocks(
-    ops::AtomicIDAOperators,
-    density_blocks::AbstractMatrix{<:AbstractMatrix{<:Real}},
-)
-    radial_dim = size(radial_multipole(ops, 0), 1)
-    nchannels = length(ops.one_body.channels)
-    size(density_blocks) == (radial_dim, radial_dim) ||
-        throw(DimensionMismatch("density block grid must have size ($(radial_dim), $(radial_dim))"))
-    all(size(block) == (nchannels, nchannels) for block in density_blocks) ||
-        throw(DimensionMismatch("each radial-pair density block must have size ($(nchannels), $(nchannels))"))
-
-    exchange_blocks = Matrix{Matrix{Float64}}(undef, radial_dim, radial_dim)
-    sectors = ops.angular_sectors
-    radial_multipoles = [radial_multipole(ops, L) for L in 0:gaunt_Lmax(ops.gaunt_table)]
-
-    for left_radial in 1:radial_dim, right_radial in 1:radial_dim
-        density_block = density_blocks[left_radial, right_radial]
-        exchange_block = zeros(Float64, nchannels, nchannels)
-
-        for (sector_index, sector) in enumerate(sectors.exchange_sectors)
-            x = Vector{Float64}(undef, length(sector.pair_indices))
-            for local_index in eachindex(sector.pair_indices)
-                left_channel = sector.left_channel_indices[local_index]
-                right_channel = sector.right_channel_indices[local_index]
-                x[local_index] = density_block[left_channel, right_channel]
-            end
-
-            y = zeros(Float64, length(x))
-            for (level_index, multipole) in enumerate(radial_multipoles)
-                coefficient = multipole[left_radial, right_radial]
-                coefficient == 0.0 && continue
-                y .+= coefficient .* (sectors.exchange_sector_matrices[level_index][sector_index] * x)
-            end
-
-            for local_index in eachindex(sector.pair_indices)
-                left_channel = sector.left_channel_indices[local_index]
-                right_channel = sector.right_channel_indices[local_index]
-                exchange_block[left_channel, right_channel] = y[local_index]
-            end
-        end
-
-        exchange_blocks[left_radial, right_radial] = exchange_block
-    end
-
-    return exchange_blocks
-end
-
 """
     exchange_matrix(operators::AtomicIDAOperators, density)
 
@@ -74,22 +5,22 @@ The exchange matrix K for the electrons of one spin with the density matrix `den
 the formula.
 """
 function exchange_matrix(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real})
-    radial_dim = size(radial_multipole(ops, 0), 1)
-    nchannels = length(ops.one_body.channels)
-    density_blocks = _radial_pair_density_blocks(ops, density)
-    exchange_blocks = _sectorized_exchange_blocks(ops, density_blocks)
+    D = _density_by_harmonics(ops, density)
+    exchange = zeros(Float64, size(D))
+    radial_matrices = [radial_multipole(ops, L) for L in 0:gaunt_Lmax(ops.gaunt_table)]
+    sectors = ops.angular_sectors
 
-    norbitals = length(ops.orbital_data)
-    exchange = zeros(Float64, norbitals, norbitals)
-
-    for left_radial in 1:radial_dim, right_radial in 1:radial_dim
-        block = exchange_blocks[left_radial, right_radial]
-        for left_channel in 1:nchannels, right_channel in 1:nchannels
-            left = _atomic_orbital_index(radial_dim, left_channel, left_radial)
-            right = _atomic_orbital_index(radial_dim, right_channel, right_radial)
-            exchange[left, right] = block[left_channel, right_channel]
+    for r in axes(D, 1), s in axes(D, 3), (group, pairs) in enumerate(sectors.exchange_pairs)
+        x = Float64[D[r, a, s, b] for (a, b) in pairs]
+        y = zeros(Float64, length(pairs))
+        for (radial, angular) in zip(radial_matrices, sectors.exchange_matrices)
+            radial[r, s] == 0.0 || (y .+= radial[r, s] .* (angular[group] * x))
+        end
+        for ((a, b), value) in zip(pairs, y)
+            exchange[r, a, s, b] = value
         end
     end
 
-    return 0.5 .* (exchange .+ transpose(exchange))
+    matrix = reshape(exchange, size(density))
+    return 0.5 .* (matrix .+ transpose(matrix))
 end
