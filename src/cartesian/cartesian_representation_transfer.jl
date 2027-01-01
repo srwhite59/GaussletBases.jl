@@ -134,7 +134,7 @@ end
 """
     basis_projector(source, target)
 
-The matrix that takes orbitals from one Cartesian basis to another: the overlaps between the functions of `target` (rows) and `source`
+What takes orbitals from one Cartesian basis to another. `result.matrix` holds the overlaps between the functions of `target` (rows) and `source`
 (columns), see [`cross_overlap`](@ref). If there are several sets of orbitals to transfer, give the result to [`transfer_orbitals`](@ref) in
 place of the two bases.
 """

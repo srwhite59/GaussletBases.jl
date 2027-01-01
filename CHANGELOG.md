@@ -34,6 +34,7 @@
   full lattices. The numbers for these stay the same to about 1e-11. For an added Gaussian that the lattice almost describes, large numbers cancel, and the old and
   the new number can differ by up to 1e-8. `materialize_projector = false` now works for every basis. A representation that contradicts itself after a change by hand stops the
   call. The field `transfer_path` of the diagnostics is gone, because there is only one way now.
+- The pages of the reference have a short example for most groups of functions. They run with every build of the website.
 - Example 43 computes LiH from h and V alone: Hartree–Fock, then the correlation energy to second order (MP2). It needs no other program.
 
 ### Mistakes that no longer give a wrong number without a message

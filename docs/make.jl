@@ -4,6 +4,8 @@
 using Documenter
 using GaussletBases
 
+set_timing_live!(false)          # otherwise the library's own times stand among the results of the examples
+
 makedocs(
     sitename = "GaussletBases.jl",
     modules = [GaussletBases],
