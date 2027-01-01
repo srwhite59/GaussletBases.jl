@@ -50,7 +50,7 @@ These calls now stop:
   orbital, such as that of both spins of a closed shell, or one that is not symmetric;
 - `atomic_operators` for a grid on which the overlaps of the inner radial functions are wrong by 0.05 or more;
 - `atomic_contact_integrals` for weights on the sphere that do not add up to 4π, and all calls that take radial functions and an angular assembly made for other radii;
-- `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two;
+- `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two, and with a Hartree–Fock result made with another number of radial functions. The reference energy came out wrong there, without a word;
 - `fit_asinh_mapping_for_strength` if the functions reach `xmax` only with a useless spacing at the nucleus. It gave a box of another size;
 - `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave coordinates that are infinite or no numbers;
 - `shell_local_angular_profile`, and all that builds on it, for points at which a combination of the harmonics vanishes, as for two or three rings of points. The functions were then
