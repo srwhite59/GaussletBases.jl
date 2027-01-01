@@ -356,14 +356,14 @@ if _RUN_SLOW_TESTS
         rdata_fixed = GaussletBases._build_radial_coefficients(rspec; grid_h = 0.04)
         rdata_refined = GaussletBases._select_construction_data(
             h -> GaussletBases._build_radial_coefficients(rspec; grid_h = h),
-            GaussletBases._radial_overlap_deviation,
+            GaussletBases._overlap_deviation,
             0.04;
             refine_grid_h = true,
         )
 
         @test rb_fixed isa RadialBasis
         @test rb_refined isa RadialBasis
-        @test GaussletBases._radial_overlap_deviation(rdata_refined) <= GaussletBases._radial_overlap_deviation(rdata_fixed) + 1.0e-12
+        @test GaussletBases._overlap_deviation(rdata_refined) <= GaussletBases._overlap_deviation(rdata_fixed) + 1.0e-12
 
         hspec = HalfLineBasisSpec(:G10;
             xmax = 2.0,
@@ -376,14 +376,14 @@ if _RUN_SLOW_TESTS
         hdata_fixed = GaussletBases._build_halfline_coefficients(hspec; grid_h = 0.04)
         hdata_refined = GaussletBases._select_construction_data(
             h -> GaussletBases._build_halfline_coefficients(hspec; grid_h = h),
-            GaussletBases._halfline_overlap_deviation,
+            GaussletBases._overlap_deviation,
             0.04;
             refine_grid_h = true,
         )
 
         @test hb_fixed isa HalfLineBasis
         @test hb_refined isa HalfLineBasis
-        @test GaussletBases._halfline_overlap_deviation(hdata_refined) <= GaussletBases._halfline_overlap_deviation(hdata_fixed) + 1.0e-12
+        @test GaussletBases._overlap_deviation(hdata_refined) <= GaussletBases._overlap_deviation(hdata_fixed) + 1.0e-12
     end
 end
 

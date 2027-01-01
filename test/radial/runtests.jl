@@ -282,7 +282,7 @@ end
 
     @test GaussletBases._radial_quadrature_umax(basis_tails4) ≈ expected_quadrature_umax atol = 1.0e-12 rtol = 1.0e-12
     @test GaussletBases._radial_quadrature_umax(basis_tails6) ≈ expected_quadrature_umax atol = 1.0e-12 rtol = 1.0e-12
-    @test GaussletBases._radial_build_umax(basis_tails6) > GaussletBases._radial_build_umax(basis_tails4)
+    @test basis_tails6.build_umax > basis_tails4.build_umax
     @test abs(GaussletBases._radial_quadrature_umax(basis_tails6) - GaussletBases._radial_quadrature_umax(basis_tails4)) < 1.0e-9
     @test abs(GaussletBases._radial_quadrature_tail_bound(basis_tails6) - GaussletBases._radial_quadrature_tail_bound(basis_tails4)) < 1.0e-7
 end
@@ -290,39 +290,24 @@ end
 @testset "Interval-sampled radial setup layer" begin
     family = GaussletFamily(:G10)
     spacing = 1.0
-    seed = Gausslet(family; center = 0.0, spacing = spacing)
-    js = collect(-2:2)
-    xgrid, weights = GaussletBases._make_erf_grid(; h = 0.05, rmax = 6.0)
-    phi = (j::Int, x::Float64) -> seed(x - j * spacing)
-
-    _, _, sampled_dense = GaussletBases._seed_scalar_integrals(phi, js, xgrid, weights)
-    overlap_dense = sampled_dense' * (weights .* sampled_dense)
-    position_dense = sampled_dense' * ((xgrid .* weights) .* sampled_dense)
-
-    _, sampled_intervals = GaussletBases._sample_shifted_gausslets(family, js, xgrid, spacing)
-    sampled_interval = GaussletBases._interval_sample_matrix(sampled_intervals, length(xgrid))
-    overlap_interval = GaussletBases._interval_gram_matrix(sampled_intervals, weights)
-    position_interval = GaussletBases._interval_gram_matrix(sampled_intervals, xgrid .* weights)
-
-    @test sampled_interval ≈ sampled_dense atol = 1.0e-12 rtol = 1.0e-12
-    @test overlap_interval ≈ overlap_dense atol = 1.0e-12 rtol = 1.0e-12
-    @test position_interval ≈ position_dense atol = 1.0e-12 rtol = 1.0e-12
-
+    js = -2:2
     xgaussians = recommended_xgaussians(2)
-    sampled_x_dense = GaussletBases._xgaussian_sample_matrix(xgaussians, xgrid)
-    sampled_x_interval = GaussletBases._interval_sample_matrix(
-        GaussletBases._sample_xgaussian_intervals(xgaussians, xgrid),
-        length(xgrid),
-    )
+    xgrid, weights = GaussletBases._make_erf_grid(; h = 0.05, rmax = 6.0)
+    functions = [[Gausslet(family; center = j * spacing, spacing) for j in js]; xgaussians]
+    dense = [f(x) for x in xgrid, f in functions]
 
-    @test sampled_x_interval ≈ sampled_x_dense atol = 1.0e-12 rtol = 1.0e-12
+    samples, ranges = GaussletBases._sample_seeds(family, js, spacing, xgaussians, xgrid)
+    @test samples ≈ dense atol = 1.0e-12 rtol = 1.0e-12
+    for w in (weights, xgrid .* weights)
+        @test GaussletBases._gram_matrix(samples, ranges, w) ≈ dense' * (w .* dense) atol = 1.0e-12 rtol = 1.0e-12
+    end
 end
 
 @testset "Quadrature notification" begin
     spec = RadialBasisSpec(:G10;count=9,mapping=AsinhMapping(c=.15,s=.15))
     basis = @test_logs min_level=Logging.Warn build_basis(spec)
     @test stencil_matrix(basis) == stencil_matrix(build_basis(spec;grid_h=.00125,refine_grid_h=false))
-    @test GaussletBases._radial_overlap_deviation(GaussletBases._build_radial_coefficients(spec;grid_h=.00125)) <= 1e-6
+    @test GaussletBases._overlap_deviation(GaussletBases._build_radial_coefficients(spec;grid_h=.00125)) <= 1e-6
     for options in ((;), (;refine=1), (;quadrature_rmax=1.), (;accuracy=:medium), (;accuracy=:veryhigh))
         logger = Test.TestLogger(min_level=Logging.Warn)
         grid = with_logger(logger) do; radial_quadrature(basis;options...); end

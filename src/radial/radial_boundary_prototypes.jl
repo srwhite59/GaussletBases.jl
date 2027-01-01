@@ -228,7 +228,7 @@ function build_paper_parity_radial_basis(
     (; family_value, reference_spacing, xgaussians, reference_centers, runtime_primitives, runtime_coefficients) = prototype
     spec = RadialBasisSpec(family_value; rmax, mapping, reference_spacing, tails = prototype.even_tail_kmax,
         odd_even_kmax = prototype.even_tail_kmax, xgaussians, rmax_count_policy)
-    nodd = _radial_rmax_target_odd_count(spec, reference_spacing)
+    nodd = _radial_rmax_target_odd_count(spec)
     nstored = min(nodd + prototype.even_tail_kmax + length(xgaussians), length(reference_centers))
 
     # Beyond the stored functions the gausslets of the row follow as they are.
@@ -245,8 +245,7 @@ function build_paper_parity_radial_basis(
     coefficients[(end - length(xgaussians) + 1):end, 1:nstored] = runtime_coefficients[(ngaussians + 1):end, 1:nstored]
     coefficients[places .- first_place .+ 1, (nstored + 1):end] = tail
     centers_ref = [reference_centers[1:nstored]; [reference_spacing * j for j in js]]
-    build_umax = max(_RADIAL_BOUNDARY_PROTOTYPE_RMAX_INT, _gausslet_reference_support_umax(centers_ref, family_value, reference_spacing),
-        _xgaussian_reference_support_umax(xgaussians))
+    build_umax = max(_RADIAL_BOUNDARY_PROTOTYPE_RMAX_INT, _radial_quadrature_umax(spec, centers_ref))
     return RadialBasis(spec, _stretched_fields(primitives_ref, coefficients, centers_ref, mapping)..., build_umax)
 end
 
