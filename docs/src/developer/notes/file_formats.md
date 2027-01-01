@@ -110,7 +110,7 @@ Run `python bin/export_pyscf_cartesian_gto.py --checkpoint in.chk --output name.
 - `[state]`: `kind` is `rhf`, `uhf`, `alpha_only` (no β electrons) or `restricted_open` (ROHF, or a density averaged over a shell), with charge,
   numbers of electrons and, since format version 2, the energy (`energy_hartree`).
 - `[[nuclei]]`: symbol, charge, position. `closest_external_gto_determinant` compares them with the Hamiltonian and stops if they
-  differ, and `import_external_gto_orbitals` warns.
+  differ. `import_external_gto_orbitals` warns if the basis has no such nucleus.
 - `[[aos]]`: one Cartesian Gaussian each, with its powers of x, y, z, center, exponents in bohr⁻², and contraction
   coefficients. The coefficients multiply normalized primitives. Within a shell the power of x falls first, then that
   of y: xx, xy, xz, yy, yz, zz.

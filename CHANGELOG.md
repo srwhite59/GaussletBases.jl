@@ -88,7 +88,7 @@ These calls now warn:
 - For the results of `match_hartree_fock` and `atomic_gausslet_system` and for nuclei on a line, `one_body_hamiltonian`, `integral_weights` or `centers` gave the stored matrix itself, so a change of it
   also changed the result. They now give a copy, as for molecules.
 - A loosely bound pair, such as H⁻ in `atomic_pair_correction`, could need more than 100 steps, and then the call stopped. It now needs fewer, for one H⁻ beside Li
-  (q = 3, `padding = 20`) about 20 instead of 72, and up to 200 are allowed. If a pair still does not converge, the message names the atom. The strengths stay the same.
+  (q = 3, `padding = 20`) about 20 instead of 72, and up to 1000 are allowed. If a pair still does not converge, the message names the atom. The strengths stay the same.
 - `pair_energies` stopped at a residual of 1e-6 Ha, where it could still mix two states less than a millihartree apart and then give the energy of the higher one. It now goes on to 1e-8 Ha,
   as the fit of the strengths always did. Otherwise the numbers change by far less than `tol`, in LiH by less than 1e-9 Ha. In small models with special sites the search also missed the lowest state,
   because it treated all pairs of levels close to the energy alike.

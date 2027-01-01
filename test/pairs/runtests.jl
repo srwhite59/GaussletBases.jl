@@ -164,6 +164,12 @@ _model_fit(args...; keep...) = Logging.with_logger(() -> fit_onsite_pair_correct
     W1 = onsite_pair_correction(V1, [-0.24, -0.25, -0.11]).interaction
     h1 = diagm([-0.1, 0.0, 0.0])
     @test only(pair_energies(h1, V1, third, third; corrected = W1).opposite) ≈ exact(h1, W1, V1, third) atol = 1.0e-12
+    # Twenty sites whose levels lie within a few microhartree, so that the search needs several hundred steps.
+    n = 20
+    even, b = fill(1 / sqrt(n), n, 1), range(0.0004, 0.004; length = n)
+    V1 = [0.2 * (i == j) + 0.001 / sqrt(1 + (i - j)^2) + b[i] + b[j] for i in 1:n, j in 1:n]
+    h1 = -Diagonal(V1 * vec(even) .^ 2) - 1.0e-6 * even * even'
+    @test only(pair_energies(h1, V1, even, even).opposite) ≈ exact(h1, V1, V1, even) atol = 1.0e-9
     # Two full orbitals that differ by rounding between the spins. Nothing can move.
     turned = [cos(1.0e-10) -sin(1.0e-10); sin(1.0e-10) cos(1.0e-10)]
     @test all(abs.(pair_energies(diagm([1.0, 2.0]), Matrix(1.0I, 2, 2), Matrix(1.0I, 2, 2), turned).opposite) .< 1.0e-12)
