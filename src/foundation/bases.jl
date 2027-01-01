@@ -271,27 +271,33 @@ function _build_radial_coefficients(spec; grid_h::Float64)
         odd[lseed + 1 + k, k], odd[lseed + 1 - k, k] = 1.0, -1.0
         k <= odd_even_kmax && (even[lseed + 1 + k, k + 1] = even[lseed + 1 - k, k + 1] = 1.0)
     end
-    normalized(block) = block * Diagonal(1.0 ./ sqrt.(vec(sum(block .* (overlap * block); dims = 1))))
+    function normalized(block)
+        norms = vec(sum(block .* (overlap * block); dims = 1))
+        any(<=(0.0), norms) && throw(ArgumentError("encountered a nonpositive block norm during radial construction"))
+        return block * Diagonal(1.0 ./ sqrt.(norms))
+    end
 
     odd = normalized(odd)
     vectors, invhalf = _s_invsqrt_reduced(Matrix(Symmetric(odd' * overlap * odd)))
     localizer, _ = _comx_reduced(vectors, invhalf, Matrix(Symmetric(odd' * position[1:nseed, 1:nseed] * odd)))
-    odd = odd * (vectors * (invhalf * localizer))
+    odd = odd * (vectors * (invhalf * localizer))      # fewer than lseed if the grid is coarse
 
     if odd_even_kmax > 0
         # Take away from the even ones what the odd ones describe, and then the one combination that is not zero at u = 0.
         even = normalized(even)
         even = even .- odd * (odd' * (overlap * even))
         at_origin = vec(sample_seeds([0.0])[:, 1:nseed] * even)
-        reflector = at_origin ./ sqrt(dot(at_origin, at_origin))
-        reflector[1] += reflector[1] >= 0.0 ? 1.0 : -1.0
-        householder = I - (2.0 / dot(reflector, reflector)) .* (reflector * reflector')
-        even = even * householder[:, 2:end]
+        if dot(at_origin, at_origin) > 0.0
+            reflector = at_origin ./ sqrt(dot(at_origin, at_origin))
+            reflector[1] += reflector[1] >= 0.0 ? 1.0 : -1.0
+            householder = I - (2.0 / dot(reflector, reflector)) .* (reflector * reflector')
+            even = even * householder[:, 2:end]
+        end
     else
         even = zeros(Float64, nseed, 0)
     end
 
-    base = [odd even zeros(nseed, ninj); zeros(ninj, lseed + odd_even_kmax) Matrix(1.0I, ninj, ninj)]
+    base = [odd even zeros(nseed, ninj); zeros(ninj, size(odd, 2) + size(even, 2)) Matrix(1.0I, ninj, ninj)]
     coefficients, reference_centers = _finalize_localized_basis(base, samples, position, weights)
     nkeep = nodd + odd_even_kmax + ninj
     return (; grid_h, grid_max, js, sample_seeds, coefficients = coefficients[:, 1:nkeep], reference_centers = reference_centers[1:nkeep])

@@ -341,6 +341,15 @@ end
     @test result == .02 && steps == [.02]
 end
 
+@testset "A coarse construction grid leaves out some combinations" begin
+    # On the first grid fewer odd combinations remain than there are gausslets on one side. The finer grids then give a good basis.
+    for odd_even_kmax in (0, 2)
+        spec = RadialBasisSpec(:G10; count = 15, mapping = IdentityMapping(), odd_even_kmax, xgaussian_count = 0)
+        @test length(build_basis(spec; grid_h = 0.525, refine_grid_h = false)) == 15
+        @test basis_diagnostics(build_basis(spec; grid_h = 0.525)).overlap_error < 1.0e-6
+    end
+end
+
 if _RUN_SLOW_TESTS
     @testset "Construction grid controls" begin
         rspec = RadialBasisSpec(:G10;
