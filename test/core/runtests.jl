@@ -215,6 +215,8 @@ GaussletBases.du2dx2(::SinglePrecisionMap, x::Real) = 0.0
     @test basis_diagnostics(basis).overlap_error < 1.0e-6
     # So far from 0 the numbers are more than one function apart.
     @test_throws ArgumentError basis_diagnostics(build_basis(UniformBasisSpec(:G4; xmin = 1.0e20, xmax = 1.0e20)))
+    # A step of the grid that rounding loses
+    @test_throws "too small for a grid" basis_diagnostics(build_basis(UniformBasisSpec(:G4; xmin = 1.0e16, xmax = 1.0e16)))
 end
 
 if _RUN_SLOW_TESTS

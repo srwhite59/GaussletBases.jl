@@ -22,9 +22,9 @@ function basis_diagnostics(basis::UniformBasis)
     lower, upper = _basis_support_bounds(basis)
     upper > lower || throw(ArgumentError("grid upper bound must exceed lower bound"))
     step = basis.spec.spacing / 8.0
-    step > eps(max(-lower, upper)) || throw(ArgumentError("the spacing of the basis is too small for a grid"))
     edges = [lower]
     while last(edges) + step < upper
+        last(edges) + step > last(edges) || throw(ArgumentError("the spacing of the basis is too small for a grid"))
         push!(edges, last(edges) + step)
     end
     push!(edges, upper)
