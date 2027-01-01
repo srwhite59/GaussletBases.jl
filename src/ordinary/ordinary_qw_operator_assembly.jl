@@ -78,16 +78,10 @@ function _qwrg_final_one_body(row, blocks, expansion, Z::Float64, G, A)
     h = kron(T, S, S) + kron(S, T, S) + kron(S, S, T)
     h .+= _qwrg_sum_of_products(-Z .* expansion.coefficients, row.gaussian_factor_terms)
     h_gg = 0.5 .* (h .+ transpose(h))
-    h_ga, h_aa = copy(blocks.ga.kinetic), copy(blocks.aa.kinetic)
-    for (term, coefficient) in enumerate(expansion.coefficients)
-        h_ga .-= Z * coefficient .* blocks.ga.factor[term]
-        h_aa .-= Z * coefficient .* blocks.aa.factor[term]
-    end
-    h_aa = 0.5 .* (h_aa .+ transpose(h_aa))
+    h_ga, h_aa = (block.kinetic .+ Z .* block.nuclear for block in (blocks.ga, blocks.aa))
     h_gr = h_gg * G + h_ga * A
-    h_rg = transpose(G) * h_gg + transpose(A) * transpose(h_ga)
     h_rr = transpose(G) * h_gr + transpose(A) * (transpose(h_ga) * G + h_aa * A)
-    h = [h_gg h_gr; h_rg h_rr]
+    h = [h_gg h_gr; transpose(h_gr) h_rr]
     return 0.5 .* (h .+ transpose(h))
 end
 
