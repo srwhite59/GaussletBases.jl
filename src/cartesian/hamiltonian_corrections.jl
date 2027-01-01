@@ -58,7 +58,8 @@ function _hc_symmetrize(matrix::AbstractMatrix{<:Real})
 end
 
 # A matrix that a caller gives. A column of populations or a single filled triangle would otherwise become another symmetric matrix.
-function _hc_input(name, A::AbstractMatrix{<:Real})
+function _hc_input(name, matrix::AbstractMatrix{<:Real})
+    A = Matrix{Float64}(matrix)
     size(A, 1) == size(A, 2) || throw(DimensionMismatch("$name must be a square matrix, but it is $(size(A))"))
     all(isfinite, A) || throw(ArgumentError("$name must hold finite numbers"))
     # An entry that is there on one side only shows also beside large numbers on the diagonal. Else only a coarse difference counts, because a

@@ -266,15 +266,16 @@ end
 
 # x at u for many points in a row, by Newton's method from a value nearby, because `xofu` is slow for the maps of the library.
 # A map of a user may not be defined for every x that the method tries.
-_xofu_near(mapping::AbstractCoordinateMapping, u, near, tolerance) = xofu(mapping, u)
-function _xofu_near(mapping::Union{AsinhMapping,CombinedInvsqrtMapping}, u, near, tolerance)
-    x = near
-    for _ in 1:20
-        rest = u - uofx(mapping, x)
-        x += rest / dudx(mapping, x)
-        abs(rest) < tolerance && return x
+_xofu_near(mapping::AbstractCoordinateMapping, u, near) = xofu(mapping, u)
+function _xofu_near(mapping::Union{AsinhMapping,CombinedInvsqrtMapping}, u, near)
+    x, rest = near, u - uofx(mapping, near)
+    while true
+        better = x + rest / dudx(mapping, x)
+        smaller = u - uofx(mapping, better)
+        abs(smaller) < abs(rest) || break      # only rounding is left, or the method does not find the way
+        x, rest = better, smaller
     end
-    return xofu(mapping, u)
+    return abs(rest) <= 1.0e-13 * max(1.0, abs(u)) ? x : xofu(mapping, u)
 end
 
 # Checks the input of the next two functions and returns u at `xmax`.

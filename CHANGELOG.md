@@ -58,7 +58,7 @@ These calls now stop:
 - `ordinary_cartesian_qiu_white_operators` without the nuclear charge `Z`. It took 2, also with the Gaussians of another atom;
 - `egoi_density_density_correction` and `egoi_stationary_hamiltonian_correction` for orbitals that are not normalized, such as columns of `gto_overlap_matrix`. V became too large, and the reported error was nearly zero;
 - `build_atomic_injected_angular_hfdmrg_hf_adapter` for an `interaction` that is not symmetric to 1e-4 of its largest element;
-- `fullida_dense_payload` and `write_fullida_dense_jld2` for a second interaction `Vps` that is not symmetric or has the wrong size;
+- `fullida_dense_payload` and `write_fullida_dense_jld2` for a second interaction `Vps` that is not symmetric in the same sense or has the wrong size;
 - `fit_asinh_mapping_for_strength` if the functions reach `xmax` only with a useless spacing at the nucleus. It gave a box of another size;
 - `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave coordinates that are infinite or no numbers;
 - `shell_local_angular_profile`, and all that builds on it, for points at which a combination of the harmonics vanishes, as for two or three rings of points. The functions were then

@@ -172,7 +172,7 @@ end
 
 # Where a function differs from zero, before it is stretched.
 _reference_bounds(f::Gaussian) = f.center_value - 12.0 * f.width, f.center_value + 12.0 * f.width
-_reference_bounds(f::HalfLineGaussian) = max(0.0, f.center_value - 12.0 * f.width), max(0.0, f.center_value) + 12.0 * f.width
+_reference_bounds(f::HalfLineGaussian) = max(0.0, f.center_value - 12.0 * f.width), max(0.0, f.center_value + 12.0 * f.width)
 _reference_bounds(f::XGaussian) = 0.0, 12.0 * f.alpha
 _reference_bounds(f::Distorted) = _reference_bounds(f.primitive)
 
@@ -184,7 +184,7 @@ function integral_weight(f::Distorted)
     total = 0.0
     for i in 0:800
         u = i == 800 ? last_u : first_u + i * step
-        x, before = _xofu_near(map, u, 2x - before, 1.0e-6 * step), x
+        x, before = _xofu_near(map, u, 2x - before), x
         total += (i in (0, 800) ? 1 : isodd(i) ? 4 : 2) * value(f.primitive, u) / sqrt(dudx(map, x))
     end
     return total * step / 3

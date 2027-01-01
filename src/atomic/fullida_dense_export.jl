@@ -193,8 +193,8 @@ Saves an atom from [`atomic_ida_operators`](@ref) in a JLD2 file, with full matr
 - `dims_per_shell`, the number of harmonics for each radial function, and `orders`, the numbers of the radial functions;
 - `bridge/…` and `meta/…`: how the file was made. `nelec` is the number of electrons, and `meta` can hold notes of your own.
 
-The order is not that of [`orbitals`](@ref): all harmonics with the first radial function come first, in the order of
-[`ylm_channels`](@ref), then those with the second.
+The order is not that of [`orbitals`](@ref): all harmonics with the first radial function come first, then those with the second.
+The harmonics keep their order among each other.
 
 **For s functions alone the file is complete.** `Vee` holds only the terms in which each electron keeps its complex harmonic `Y_lm`. With p,
 d, … functions it lacks part of the exchange and all angular correlation. The call then prints a warning, and

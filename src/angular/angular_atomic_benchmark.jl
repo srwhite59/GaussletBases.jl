@@ -717,8 +717,16 @@ function _check_same_atom(radial_ops::RadialAtomicOperators, one_body::AtomicInj
     same(mine.overlap, radial_ops.overlap) && same(mine.kinetic, radial_ops.kinetic) && same(mine.nuclear, radial_ops.nuclear) &&
         (length(radial_ops.centrifugal_data) == 1 || same(one_body.inverse_r2, centrifugal(radial_ops, 1))) || throw(ArgumentError(
         "the radial operators are not those of the result made before: another nucleus, other radial functions or another grid"))
-    same(multipole(mine, 0), multipole(radial_ops, 0)) || throw(ArgumentError(
-        "the repulsion integrals of the radial operators are not those of the result made before: the grid has another rule for them"))
+    _same_repulsion(mine, radial_ops) || throw(ArgumentError(
+        "the repulsion integrals of the radial operators are not those of the result made before: another grid, or one with another rule for them"))
+end
+
+# Two grids can give the same integrals for one electron, and even the same for L = 0, but others for larger L.
+function _same_repulsion(a::RadialAtomicOperators, b::RadialAtomicOperators)
+    (old, new) = a.multipole_samples, b.multipole_samples
+    (old === nothing || new === nothing) && return all(splat(==), zip(a.multipole_data, b.multipole_data))
+    rule(samples) = samples.panel_rule === nothing ? nothing : samples.panel_rule.geometry_digest
+    return old.points == new.points && old.weights == new.weights && old.values == new.values && rule(old) == rule(new)
 end
 
 """

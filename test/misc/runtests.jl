@@ -366,7 +366,7 @@ end
             Q -> egoi_stationary_hamiltonian_correction(he.one_body_hamiltonian, he.interaction_matrix, Q, target.exact_target, [2.0]; include_egoi = false))
         @test_throws "must be normalized" call(0.99 .* target.projected_orbitals)
         @test_throws "must be normalized" call((1 + 2.0e-6) .* target.projected_orbitals ./ norm(target.projected_orbitals))
-        @test call((1 + 5.0e-7) .* target.projected_orbitals ./ norm(target.projected_orbitals)) isa NamedTuple
+        @test all(isfinite, call((1 + 5.0e-7) .* target.projected_orbitals ./ norm(target.projected_orbitals)).interaction_matrix)
     end
     # With one electron in the orbital the averaged Fock matrix is not that of Hartree–Fock.
     # A rest of 1e-12 electrons in a second orbital is no reason to leave out the mixing of the two.
