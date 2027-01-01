@@ -135,14 +135,14 @@ end
 
 The simple functions of a one-dimensional basis as a [`PrimitiveSet1D`](@ref). [`stencil_matrix`](@ref) has the coefficients.
 """
-function primitive_set(basis::Union{UniformBasis, MappedUniformBasis, HalfLineBasis, RadialBasis})
+function primitive_set(basis::_Basis)
     return PrimitiveSet1D(
         primitives(basis);
         name = Symbol(_basis_kind(basis), "_primitives"),
     )
 end
 
-function basis_metadata(basis::Union{UniformBasis, MappedUniformBasis, HalfLineBasis, RadialBasis})
+function basis_metadata(basis::_Basis)
     primitive_layer = primitive_set(basis)
     return BasisMetadata1D(
         _basis_kind(basis),
@@ -205,7 +205,7 @@ functions), `coefficient_matrix`, and the matrices of `operators` between the si
 functions (`basis_matrices`).
 """
 function basis_representation(
-    basis::Union{UniformBasis, MappedUniformBasis, HalfLineBasis, RadialBasis};
+    basis::_Basis;
     operators = (:overlap, :position, :kinetic),
 )
     return _basis_representation_from_metadata(basis_metadata(basis); operators = operators)

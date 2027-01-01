@@ -333,7 +333,7 @@ chi = evaluate_basis(basis, quadrature_points(grid))
 overlap = chi' * (quadrature_weights(grid) .* chi)      # the unit matrix, to about 1e-8
 ```
 """
-evaluate_basis(basis::Union{UniformBasis,MappedUniformBasis,HalfLineBasis,RadialBasis}, points::AbstractVector{<:Real};
+evaluate_basis(basis::_Basis, points::AbstractVector{<:Real};
     derivative::Integer = 0) = _basis_values_matrix(basis, points; order = Int(derivative))
 
 function _quadrature_quality_metrics(

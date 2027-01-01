@@ -410,14 +410,6 @@ function _with_mapping(primitives_ref::Vector{AbstractPrimitiveFunction1D}, mapp
     return AbstractPrimitiveFunction1D[Distorted(primitive, mapping_value) for primitive in primitives_ref]
 end
 
-function _shared_stencil_from_column(
-    coefficient_matrix::AbstractMatrix{Float64},
-    column::Integer,
-    primitive_list::Vector{AbstractPrimitiveFunction1D},
-)
-    return FunctionStencil(view(coefficient_matrix, :, column), primitive_list)
-end
-
 function _integral_weights_from_representation(
     primitive_list::Vector{AbstractPrimitiveFunction1D},
     coefficient_matrix::AbstractMatrix{Float64},
@@ -964,185 +956,48 @@ struct MappedGausslet{B <: MappedUniformBasis} <: AbstractBasisFunction1D
     index::Int
 end
 
-function Base.show(io::IO, spec::UniformBasisSpec)
-    print(
-        io,
-        "UniformBasisSpec(",
-        repr(spec.family_value.name),
-        "; xmin=",
-        spec.xmin,
-        ", xmax=",
-        spec.xmax,
-        ", spacing=",
-        spec.spacing,
-        ")",
-    )
-end
+_kind(spec::AbstractBasisSpec) = repr(spec.family_value.name)
+_extent(spec::RadialBasisSpec) = spec.count === nothing ? "rmax=$(spec.rmax)" : "count=$(spec.count)"
 
-function Base.show(io::IO, spec::MappedUniformBasisSpec)
-    print(
-        io,
-        "MappedUniformBasisSpec(",
-        repr(spec.family_value.name),
-        "; count=",
-        spec.count,
-        ", reference_spacing=",
-        spec.reference_spacing,
-        ", mapping=",
-    )
-    show(io, spec.mapping_value)
-    print(io, ")")
-end
+Base.show(io::IO, spec::UniformBasisSpec) =
+    print(io, "UniformBasisSpec(", _kind(spec), "; xmin=", spec.xmin, ", xmax=", spec.xmax, ", spacing=", spec.spacing, ")")
+Base.show(io::IO, spec::MappedUniformBasisSpec) = print(io, "MappedUniformBasisSpec(", _kind(spec), "; count=", spec.count,
+    ", reference_spacing=", spec.reference_spacing, ", mapping=", spec.mapping_value, ")")
+Base.show(io::IO, spec::HalfLineBasisSpec) = print(io, "HalfLineBasisSpec(", _kind(spec), "; xmax=", spec.xmax,
+    ", reference_spacing=", spec.reference_spacing, ", tails=", spec.tails, ", mapping=", spec.mapping_value, ")")
+Base.show(io::IO, spec::RadialBasisSpec) = print(io, "RadialBasisSpec(", _kind(spec), "; ", _extent(spec), ", mapping=", spec.mapping_value,
+    ", reference_spacing=", spec.reference_spacing, ", tails=", spec.tails, ", odd_even_kmax=", spec.odd_even_kmax,
+    ", xgaussians=", length(spec.xgaussians), spec.rmax_count_policy == :ceil_reference ? "" : ", rmax_count_policy=$(spec.rmax_count_policy)", ")")
 
-function Base.show(io::IO, spec::HalfLineBasisSpec)
-    print(
-        io,
-        "HalfLineBasisSpec(",
-        repr(spec.family_value.name),
-        "; xmax=",
-        spec.xmax,
-        ", reference_spacing=",
-        spec.reference_spacing,
-        ", tails=",
-        spec.tails,
-        ", mapping=",
-    )
-    show(io, spec.mapping_value)
-    print(io, ")")
-end
+Base.show(io::IO, basis::UniformBasis) = print(io, "UniformBasis(length=", length(basis), ", family=", _kind(basis.spec),
+    ", xmin=", basis.spec.xmin, ", xmax=", basis.spec.xmax, ", spacing=", basis.spec.spacing, ")")
+Base.show(io::IO, basis::MappedUniformBasis) = print(io, "MappedUniformBasis(length=", length(basis), ", family=", _kind(basis.spec),
+    ", reference_spacing=", basis.spec.reference_spacing, ", mapping=", mapping(basis), ")")
+Base.show(io::IO, basis::HalfLineBasis) = print(io, "HalfLineBasis(length=", length(basis), ", family=", _kind(basis.spec),
+    ", xmax=", basis.spec.xmax, ", reference_spacing=", basis.spec.reference_spacing, ", mapping=", mapping(basis), ")")
+Base.show(io::IO, basis::RadialBasis) = print(io, "RadialBasis(length=", length(basis), ", family=", _kind(basis.spec),
+    ", ", _extent(basis.spec), ", reference_spacing=", basis.spec.reference_spacing, ", mapping=", mapping(basis), ")")
 
-function Base.show(io::IO, spec::RadialBasisSpec)
-    print(io, "RadialBasisSpec(", repr(spec.family_value.name), "; ")
-    if spec.count === nothing
-        print(io, "rmax=", spec.rmax)
-    else
-        print(io, "count=", spec.count)
-    end
-    print(
-        io,
-        ", mapping=",
-    )
-    show(io, spec.mapping_value)
-    print(
-        io,
-        ", reference_spacing=",
-        spec.reference_spacing,
-        ", tails=",
-        spec.tails,
-        ", odd_even_kmax=",
-        spec.odd_even_kmax,
-        ", xgaussians=",
-        length(spec.xgaussians),
-    )
-    if spec.rmax_count_policy != :ceil_reference
-        print(io, ", rmax_count_policy=", spec.rmax_count_policy)
-    end
-    print(io, ")")
-end
+# The four kinds of bases have the same fields, except that an even row has no centers before the stretching and no map.
+const _StretchedBasis = Union{MappedUniformBasis, HalfLineBasis, RadialBasis}
+const _Basis = Union{UniformBasis, _StretchedBasis}
 
-function Base.show(io::IO, basis::UniformBasis)
-    print(
-        io,
-        "UniformBasis(length=",
-        length(basis),
-        ", family=",
-        repr(basis.spec.family_value.name),
-        ", xmin=",
-        basis.spec.xmin,
-        ", xmax=",
-        basis.spec.xmax,
-        ", spacing=",
-        basis.spec.spacing,
-        ")",
-    )
-end
+Base.length(basis::_Basis) = size(basis.coefficient_matrix, 2)
 
-function Base.show(io::IO, basis::MappedUniformBasis)
-    print(
-        io,
-        "MappedUniformBasis(length=",
-        length(basis),
-        ", family=",
-        repr(basis.spec.family_value.name),
-        ", reference_spacing=",
-        basis.spec.reference_spacing,
-        ", mapping=",
-    )
-    show(io, basis.spec.mapping_value)
-    print(io, ")")
-end
-
-function Base.show(io::IO, basis::HalfLineBasis)
-    print(
-        io,
-        "HalfLineBasis(length=",
-        length(basis),
-        ", family=",
-        repr(basis.spec.family_value.name),
-        ", xmax=",
-        basis.spec.xmax,
-        ", reference_spacing=",
-        basis.spec.reference_spacing,
-        ", mapping=",
-    )
-    show(io, basis.spec.mapping_value)
-    print(io, ")")
-end
-
-function Base.show(io::IO, basis::RadialBasis)
-    print(io, "RadialBasis(length=", length(basis), ", family=", repr(basis.spec.family_value.name), ", ")
-    if basis.spec.count === nothing
-        print(io, "rmax=", basis.spec.rmax)
-    else
-        print(io, "count=", basis.spec.count)
-    end
-    print(io, ", reference_spacing=", basis.spec.reference_spacing, ", mapping=")
-    show(io, basis.spec.mapping_value)
-    print(io, ")")
-end
-
-Base.length(basis::UniformBasis) = size(basis.coefficient_matrix, 2)
-Base.length(basis::MappedUniformBasis) = size(basis.coefficient_matrix, 2)
-Base.length(basis::HalfLineBasis) = size(basis.coefficient_matrix, 2)
-Base.length(basis::RadialBasis) = size(basis.coefficient_matrix, 2)
-
-function Base.getindex(basis::UniformBasis, index::Integer)
-    return Gausslet(basis.spec.family_value; center = basis.center_data[index], spacing = basis.spec.spacing)
-end
-
+Base.getindex(basis::UniformBasis, index::Integer) =
+    Gausslet(basis.spec.family_value; center = basis.center_data[index], spacing = basis.spec.spacing)
 Base.getindex(basis::MappedUniformBasis, index::Integer) = MappedGausslet(basis, index)
 Base.getindex(basis::HalfLineBasis, index::Integer) = BoundaryGausslet(basis, index)
 Base.getindex(basis::RadialBasis, index::Integer) = RadialGausslet(basis, index)
 
-basis_spec(basis::UniformBasis) = basis.spec
-basis_spec(basis::MappedUniformBasis) = basis.spec
-basis_spec(basis::HalfLineBasis) = basis.spec
-basis_spec(basis::RadialBasis) = basis.spec
-
-family(basis::UniformBasis) = basis.spec.family_value
-family(basis::MappedUniformBasis) = basis.spec.family_value
-family(basis::HalfLineBasis) = basis.spec.family_value
-family(basis::RadialBasis) = basis.spec.family_value
-
+basis_spec(basis::_Basis) = basis.spec
+family(basis::_Basis) = basis.spec.family_value
 mapping(::UniformBasis) = IdentityMapping()
-mapping(basis::MappedUniformBasis) = basis.spec.mapping_value
-mapping(basis::HalfLineBasis) = basis.spec.mapping_value
-mapping(basis::RadialBasis) = basis.spec.mapping_value
-
-centers(basis::UniformBasis) = basis.center_data
-centers(basis::MappedUniformBasis) = basis.center_data
-centers(basis::HalfLineBasis) = basis.center_data
-centers(basis::RadialBasis) = basis.center_data
-
+mapping(basis::_StretchedBasis) = basis.spec.mapping_value
+centers(basis::_Basis) = basis.center_data
 reference_centers(basis::UniformBasis) = basis.center_data
-reference_centers(basis::MappedUniformBasis) = basis.reference_center_data
-reference_centers(basis::HalfLineBasis) = basis.reference_center_data
-reference_centers(basis::RadialBasis) = basis.reference_center_data
-
-integral_weights(basis::UniformBasis) = basis.integral_weight_data
-integral_weights(basis::MappedUniformBasis) = basis.integral_weight_data
-integral_weights(basis::HalfLineBasis) = basis.integral_weight_data
-integral_weights(basis::RadialBasis) = basis.integral_weight_data
+reference_centers(basis::_StretchedBasis) = basis.reference_center_data
+integral_weights(basis::_Basis) = basis.integral_weight_data
 
 # Internal mapped-coordinate setup extent used while building/localizing the
 # radial basis.
@@ -1165,36 +1020,20 @@ end
 
 The simple functions of which all functions of `basis` are sums, mostly Gaussians. The coefficients are in [`stencil_matrix`](@ref).
 """
-primitives(basis::UniformBasis) = basis.primitive_data
-primitives(basis::MappedUniformBasis) = basis.primitive_data
-primitives(basis::HalfLineBasis) = basis.primitive_data
-primitives(basis::RadialBasis) = basis.primitive_data
+primitives(basis::_Basis) = basis.primitive_data
 
 """
     stencil_matrix(basis)
 
 The coefficients S of the basis functions in the simple functions of [`primitives`](@ref): `φ_i(x) = Σ_μ S[μ, i] p_μ(x)`.
 """
-stencil_matrix(basis::UniformBasis) = basis.coefficient_matrix
-stencil_matrix(basis::MappedUniformBasis) = basis.coefficient_matrix
-stencil_matrix(basis::HalfLineBasis) = basis.coefficient_matrix
-stencil_matrix(basis::RadialBasis) = basis.coefficient_matrix
+stencil_matrix(basis::_Basis) = basis.coefficient_matrix
 
-stencil(f::MappedGausslet) = _shared_stencil_from_column(f.basis.coefficient_matrix, f.index, f.basis.primitive_data)
-stencil(f::BoundaryGausslet) = _shared_stencil_from_column(f.basis.coefficient_matrix, f.index, f.basis.primitive_data)
-stencil(f::RadialGausslet) = _shared_stencil_from_column(f.basis.coefficient_matrix, f.index, f.basis.primitive_data)
-
-center(f::MappedGausslet) = f.basis.center_data[f.index]
-center(f::BoundaryGausslet) = f.basis.center_data[f.index]
-center(f::RadialGausslet) = f.basis.center_data[f.index]
-
-reference_center(f::MappedGausslet) = f.basis.reference_center_data[f.index]
-reference_center(f::BoundaryGausslet) = f.basis.reference_center_data[f.index]
-reference_center(f::RadialGausslet) = f.basis.reference_center_data[f.index]
-
-integral_weight(f::MappedGausslet) = f.basis.integral_weight_data[f.index]
-integral_weight(f::BoundaryGausslet) = f.basis.integral_weight_data[f.index]
-integral_weight(f::RadialGausslet) = f.basis.integral_weight_data[f.index]
+const _StretchedFunction = Union{MappedGausslet, BoundaryGausslet, RadialGausslet}
+stencil(f::_StretchedFunction) = FunctionStencil(view(f.basis.coefficient_matrix, :, f.index), f.basis.primitive_data)
+center(f::_StretchedFunction) = f.basis.center_data[f.index]
+reference_center(f::_StretchedFunction) = f.basis.reference_center_data[f.index]
+integral_weight(f::_StretchedFunction) = f.basis.integral_weight_data[f.index]
 
 """
     contract_primitive_matrix(basis, A)
