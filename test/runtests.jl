@@ -153,44 +153,6 @@ end
 
 const _basis_sample_matrix = GaussletBases._basis_sample_matrix
 
-function _projection_error(basis_like, target::Function; xmin = -10.0, xmax = 10.0, h = 0.05)
-    points = collect((xmin + 0.5 * h):h:(xmax - 0.5 * h))
-    weights = fill(h, length(points))
-    values = _basis_sample_matrix(basis_like, points)
-    target_values = Float64[target(point) for point in points]
-    gram = transpose(values) * (weights .* values)
-    rhs = transpose(values) * (weights .* target_values)
-    coefficients = gram \ rhs
-    residual = target_values - values * coefficients
-    residual_norm = sqrt(sum(weights .* (residual .^ 2)))
-    target_norm = sqrt(sum(weights .* (target_values .^ 2)))
-    return residual_norm / target_norm
-end
-
-function _subspace_overlap_metric(basis_a, basis_b; xmin = -10.0, xmax = 10.0, h = 0.05)
-    points = collect((xmin + 0.5 * h):h:(xmax - 0.5 * h))
-    weights_sqrt = sqrt.(fill(h, length(points)))
-    values_a = _basis_sample_matrix(basis_a, points) .* weights_sqrt
-    values_b = _basis_sample_matrix(basis_b, points) .* weights_sqrt
-    qa = Matrix(qr(values_a).Q[:, 1:size(values_a, 2)])
-    qb = Matrix(qr(values_b).Q[:, 1:size(values_b, 2)])
-    singular_values = svdvals(transpose(qa) * qb)
-    min_sv = minimum(singular_values)
-    return (min_sv = min_sv, max_angle = acos(clamp(min_sv, -1.0, 1.0)))
-end
-
-function _projector_difference_metric(basis_a, basis_b; xmin = -10.0, xmax = 10.0, h = 0.05)
-    points = collect((xmin + 0.5 * h):h:(xmax - 0.5 * h))
-    weights_sqrt = sqrt.(fill(h, length(points)))
-    values_a = _basis_sample_matrix(basis_a, points) .* weights_sqrt
-    values_b = _basis_sample_matrix(basis_b, points) .* weights_sqrt
-    qa = Matrix(qr(values_a).Q[:, 1:size(values_a, 2)])
-    qb = Matrix(qr(values_b).Q[:, 1:size(values_b, 2)])
-    pa = qa * transpose(qa)
-    pb = qb * transpose(qb)
-    return (frob = norm(pa - pb), op = opnorm(pa - pb))
-end
-
 function _radial_operator_fixture(; accuracy = :medium, refine = nothing, quadrature_rmax = 12.0)
     rb = build_basis(RadialBasisSpec(:G10;
         count = 6,
@@ -228,28 +190,20 @@ function _mapped_pgdg_1d_fixture()
         representation = basis_representation(basis; operators = (:overlap, :kinetic))
         prototype = GaussletBases.mapped_pgdg_prototype(basis)
         localized = GaussletBases.mapped_pgdg_localized(prototype)
-        refined = GaussletBases.mapped_pgdg_logfit_prototype(basis)
-        refined_localized = GaussletBases.mapped_pgdg_localized(refined)
         exponent = 0.35
         factor_numeric = gaussian_factor_matrix(basis; exponent = exponent, center = 0.0)
         factor_pgdg = gaussian_factor_matrix(prototype; exponent = exponent, center = 0.0)
         factor_localized = gaussian_factor_matrix(localized; exponent = exponent, center = 0.0)
-        factor_refined = gaussian_factor_matrix(refined; exponent = exponent, center = 0.0)
-        factor_refined_localized = gaussian_factor_matrix(refined_localized; exponent = exponent, center = 0.0)
         (
             basis,
             mapping,
             representation,
             prototype,
             localized,
-            refined,
-            refined_localized,
             exponent,
             factor_numeric,
             factor_pgdg,
             factor_localized,
-            factor_refined,
-            factor_refined_localized,
         )
     end)
 end
