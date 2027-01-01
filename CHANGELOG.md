@@ -63,8 +63,8 @@ These calls now warn:
   energy stays the same to about `tol`, but the method now needs more steps, and `krylovdim` and `maxiter` are 400 without a value of yours, not 200.
 - `build_atomic_injected_angular_hfdmrg_payload` and `build_atomic_injected_angular_hfdmrg_hf_adapter` gave five electrons for `nelec = 4, nup = 3`.
   The other spin now gets the rest, and numbers that do not fit each other stop the call.
-- A loosely bound pair, such as H⁻ in `atomic_pair_correction`, could need more than 100 steps, and then the call stopped. It now needs fewer, for H⁻ beside Li
-  with `padding = 20` 38 instead of 72, and up to 200 are allowed. If a pair still does not converge, the message names the atom. The strengths stay the same.
+- A loosely bound pair, such as H⁻ in `atomic_pair_correction`, could need more than 100 steps, and then the call stopped. It now needs fewer, for one H⁻ beside Li
+  (q = 3, `padding = 20`) 38 instead of 72, and up to 200 are allowed. If a pair still does not converge, the message names the atom. The strengths stay the same.
 - `pair_energies` stopped at a residual of 1e-6 Ha, where it could still mix two states less than a millihartree apart and then give the energy of the higher one. It now goes on to 1e-8 Ha,
   as the fit of the strengths always did. Otherwise the numbers change by far less than `tol`, in LiH by less than 1e-9 Ha.
 - `xofu` of an `AsinhMapping` returned infinity or a far too large distance some hundred bohr from the nucleus, where `sinh` is enormous.
