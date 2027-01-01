@@ -31,25 +31,28 @@ function moment_matched_gaussians(operators, residual)
     return _moment_matched_gaussian_rows(
         operators, (nG + 1):(nG + nR), "residual")
 end
+# For each axis and each term exp(-ζ(x-x')²) of the sum for 1/r: the integrals over x and x', divided by those of the two functions. `ga` has the
+# gausslets along the axis and the effective Gaussians of the added functions, `aa` these Gaussians among themselves.
 function _mwg_axis_pairs(bundles, expansion, residual_centers, residual_widths)
-    bundle(axis) = axis == 1 ? bundles.bundle_x : axis == 2 ? bundles.bundle_y : bundles.bundle_z
-    expansion isa getfield(_RG_PARENT, :CoulombGaussianExpansion) ||
+    expansion isa _RG_PARENT.CoulombGaussianExpansion ||
         throw(ArgumentError("residual MWG requires a producer-owned Coulomb expansion"))
-    for axis in 1:3
-        pgdg = bundle(axis).pgdg_intermediate
-        _check_coulomb_exponents(pgdg.exponents, expansion,
+    (; gaussian_pair_factor) = _RG_PARENT.GaussianAnalyticIntegrals
+    checked(weights, label) = all(w -> isfinite(w) && abs(w) > 1.0e-12, weights) ? weights :
+        throw(ArgumentError("V needs the integral of every function: one along $label is zero or not finite"))
+    axes = map(1:3, (:x, :y, :z)) do axis, label
+        row = getproperty(bundles, Symbol(:bundle_, label)).pgdg_intermediate
+        _check_coulomb_exponents(row.exponents, expansion,
             "residual MWG PGDG Coulomb exponent sequence mismatch"; check_count = true)
+        gaussians = [_RG_PARENT.Gaussian(; center, width) for (center, width) in zip(residual_centers[:, axis], residual_widths[:, axis])]
+        primitives = _RG_PARENT._qwrg_proxy_gaussian_primitives(row.auxiliary_layer)
+        row_weights = checked(row.weights, label)
+        weights = checked([_RG_PARENT.integral_weight(g) for g in gaussians], label)
+        table(left, right, exponent) = Float64[gaussian_pair_factor(a, b, exponent) for a in left, b in right]
+        (; ga = [_RG_PARENT._qwrg_left_contract_cross_matrix(row.auxiliary_layer, table(primitives, gaussians, exponent)) ./ (row_weights .* transpose(weights))
+                for exponent in expansion.exponents],
+            aa = [table(gaussians, gaussians, exponent) ./ (weights .* transpose(weights)) for exponent in expansion.exponents])
     end
-    effective = getfield(_RG_PARENT, :_qwrg_effective_gaussians)(residual_centers, residual_widths)
-    split = ntuple(axis -> getfield(_RG_PARENT, :_qwrg_split_block_matrices)(
-        bundle(axis), effective[axis], expansion), 3)
-    analytic = ntuple(axis -> getfield(_RG_PARENT, :_qwrg_gaussian_analytic_blocks)(effective[axis], expansion), 3)
-    weights = ntuple(axis -> getfield(_RG_PARENT, :_qwrg_supplement_integral_weights)(effective[axis]), 3)
-    normalize = getfield(_RG_PARENT, :_qwrg_density_normalized_pair_matrices)
-    return (; ga = ntuple(axis -> normalize(split[axis].pair_ga, split[axis].weight_gg,
-        weights[axis]; label = "MWG $((:x, :y, :z)[axis]) G-M"), 3),
-        aa = ntuple(axis -> normalize(analytic[axis].pair_aa, weights[axis],
-        weights[axis]; label = "MWG $((:x, :y, :z)[axis]) M-M"), 3))
+    return (; ga = Tuple(a.ga for a in axes), aa = Tuple(a.aa for a in axes))
 end
 function _mwg_support_weights(states, bundles)
     axis_pgdg = getfield(_RG_PARENT, :_nested_axis_pgdg)

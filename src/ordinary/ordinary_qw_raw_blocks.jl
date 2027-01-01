@@ -1,66 +1,5 @@
-function _qwrg_gausslet_1d_blocks(bundle::_MappedOrdinaryGausslet1DBundle)
-    pgdg_intermediate = bundle.pgdg_intermediate
-    return (
-        overlap_gg = pgdg_intermediate.overlap,
-        kinetic_gg = pgdg_intermediate.kinetic,
-        position_gg = pgdg_intermediate.position,
-        x2_gg = pgdg_intermediate.x2,
-        factor_gg_terms = pgdg_intermediate.gaussian_factor_terms,
-        pair_gg_terms = pgdg_intermediate.pair_factor_terms,
-    )
-end
-
 function _qwrg_proxy_gaussian_primitives(proxy_layer)
     return Gaussian[primitive for primitive in primitives(primitive_set(proxy_layer))]
-end
-
-function _qwrg_validate_supplement_proxy_layer(proxy_layer, label::AbstractString)
-    nprimitive = length(_qwrg_proxy_gaussian_primitives(proxy_layer))
-    size(stencil_matrix(proxy_layer), 1) == nprimitive || throw(
-        DimensionMismatch("$label proxy coefficient rows must match primitive count"),
-    )
-    return proxy_layer
-end
-
-function _qwrg_supplement_integral_weights(gaussians::AbstractVector{<:Gaussian})
-    return Float64[integral_weight(gaussian) for gaussian in gaussians]
-end
-
-function _qwrg_validate_pair_density_weights(
-    weights::AbstractVector{<:Real},
-    label::AbstractString,
-)
-    for (index, weight) in pairs(weights)
-        weight_value = Float64(weight)
-        isfinite(weight_value) ||
-            throw(ArgumentError("$label pair-density normalization weight $index is not finite"))
-        abs(weight_value) > 1.0e-12 ||
-            throw(ArgumentError("$label pair-density normalization weight $index is near zero"))
-    end
-    return nothing
-end
-
-function _qwrg_density_normalized_pair_matrices(
-    matrices::AbstractVector{<:AbstractMatrix{<:Real}},
-    left_weights::AbstractVector{<:Real},
-    right_weights::AbstractVector{<:Real};
-    label::AbstractString,
-)
-    _qwrg_validate_pair_density_weights(left_weights, "$label left")
-    _qwrg_validate_pair_density_weights(right_weights, "$label right")
-    normalized = Vector{Matrix{Float64}}(undef, length(matrices))
-    for (index, matrix) in pairs(matrices)
-        size(matrix) == (length(left_weights), length(right_weights)) || throw(
-            DimensionMismatch("$label pair-density matrix dimensions must match normalization weights"),
-        )
-        normalized_matrix = zeros(Float64, size(matrix))
-        @inbounds for column in axes(matrix, 2), row in axes(matrix, 1)
-            denominator = Float64(left_weights[row]) * Float64(right_weights[column])
-            normalized_matrix[row, column] = Float64(matrix[row, column]) / denominator
-        end
-        normalized[index] = normalized_matrix
-    end
-    return normalized
 end
 
 _qwrg_gaussian_exponent(gaussian::Gaussian) =
@@ -304,36 +243,6 @@ function _qwrg_atomic_weighted_hadamard(
     right_coefficients::AbstractVector{<:Real},
 )
     return _cartesian_weighted_hadamard3(left_coefficients, right_coefficients, x, y, z)
-end
-
-function _qwrg_gausslet_axis_matrix(data, axis::Symbol; squared::Bool = false)
-    gg_axis = squared ? data.x2_gg : data.position_gg
-    overlap_gg = data.overlap_gg
-    ngausslet3d = length(_mapped_cartesian_orbitals(1:size(overlap_gg, 1)))
-    gg_block = zeros(Float64, ngausslet3d, ngausslet3d)
-    if axis == :x
-        _qwrg_fill_product_matrix!(gg_block, gg_axis, overlap_gg, overlap_gg)
-    elseif axis == :y
-        _qwrg_fill_product_matrix!(gg_block, overlap_gg, gg_axis, overlap_gg)
-    elseif axis == :z
-        _qwrg_fill_product_matrix!(gg_block, overlap_gg, overlap_gg, gg_axis)
-    else
-        throw(ArgumentError("axis must be :x, :y, or :z"))
-    end
-    return gg_block
-end
-
-function _qwrg_atomic_cartesian_one_body_aa(
-    blocks,
-    expansion::CoulombGaussianExpansion;
-    Z::Real,
-)
-    matrix = Matrix{Float64}(blocks.kinetic_aa)
-    z_value = Float64(Z)
-    for term in eachindex(expansion.coefficients)
-        matrix .-= z_value * expansion.coefficients[term] .* blocks.factor_aa[term]
-    end
-    return Matrix{Float64}(0.5 .* (matrix .+ transpose(matrix)))
 end
 
 function _qwrg_cartesian_shell_cross_moment_blocks_3d(
@@ -590,56 +499,13 @@ function _qwrg_cartesian_shell_self_moment_blocks_3d(
     )
 end
 
-function _qwrg_mapped_supplement_proxy_layer(
-    _basis::MappedUniformBasis,
-    gausslet_bundle::_MappedOrdinaryGausslet1DBundle,
-)
-    return _qwrg_validate_supplement_proxy_layer(
-        gausslet_bundle.pgdg_intermediate.auxiliary_layer,
-        "explicit atomic Cartesian shell supplement",
-    )
-end
-
-function _qwrg_atomic_cartesian_blocks_3d(
-    gausslet_bundle::_MappedOrdinaryGausslet1DBundle,
-    supplement::_AtomicCartesianShellSupplement3D,
-    expansion::CoulombGaussianExpansion,
-)
-    proxy_layer = _qwrg_mapped_supplement_proxy_layer(gausslet_bundle.basis, gausslet_bundle)
-
-    n1d = size(gausslet_bundle.pgdg_intermediate.overlap, 1)
-    ngausslet3d = n1d^3
-    cross = _qwrg_cartesian_shell_cross_moment_blocks_3d(
-        (x = proxy_layer, y = proxy_layer, z = proxy_layer),
-        supplement,
-        expansion,
-        ngausslet3d,
-    )
-    self = _qwrg_cartesian_shell_self_moment_blocks_3d(
-        supplement,
-        expansion,
-    )
-
-    return (
-        overlap_ga = cross.overlap_ga,
-        overlap_aa = self.overlap_aa,
-        kinetic_ga = cross.kinetic_ga,
-        kinetic_aa = self.kinetic_aa,
-        position_x_ga = cross.position_x_ga,
-        position_y_ga = cross.position_y_ga,
-        position_z_ga = cross.position_z_ga,
-        position_x_aa = self.position_x_aa,
-        position_y_aa = self.position_y_aa,
-        position_z_aa = self.position_z_aa,
-        x2_x_ga = cross.x2_x_ga,
-        x2_y_ga = cross.x2_y_ga,
-        x2_z_ga = cross.x2_z_ga,
-        x2_x_aa = self.x2_x_aa,
-        x2_y_aa = self.x2_y_aa,
-        x2_z_aa = self.x2_z_aa,
-        factor_ga = cross.factor_ga,
-        factor_aa = self.factor_aa,
-    )
+# The matrices of the added Gaussians A, with the lattice (ga) and among themselves (aa). 1/r is the sum of `factor` with the coefficients of `expansion`.
+function _qwrg_atomic_blocks(bundle, supplement, expansion)
+    layer = bundle.pgdg_intermediate.auxiliary_layer
+    c = _qwrg_cartesian_shell_cross_moment_blocks_3d((x = layer, y = layer, z = layer), supplement, expansion, length(bundle.pgdg_intermediate.centers)^3)
+    s = _qwrg_cartesian_shell_self_moment_blocks_3d(supplement, expansion)
+    return (; ga = (; overlap = c.overlap_ga, kinetic = c.kinetic_ga, position = (c.position_x_ga, c.position_y_ga, c.position_z_ga), x2 = (c.x2_x_ga, c.x2_y_ga, c.x2_z_ga), factor = c.factor_ga),
+        aa = (; overlap = s.overlap_aa, kinetic = s.kinetic_aa, position = (s.position_x_aa, s.position_y_aa, s.position_z_aa), x2 = (s.x2_x_aa, s.x2_y_aa, s.x2_z_aa), factor = s.factor_aa))
 end
 
 function _qwrg_left_contract_cross_matrix(
@@ -651,43 +517,6 @@ function _qwrg_left_contract_cross_matrix(
         DimensionMismatch("Qiu-White proxy cross contraction requires primitive row count to match proxy coefficients"),
     )
     return Matrix{Float64}(transpose(coefficient_matrix) * primitive_cross)
-end
-
-function _qwrg_diatomic_supplement_proxy_layer(
-    _axis_basis::MappedUniformBasis,
-    bundle::_MappedOrdinaryGausslet1DBundle,
-    axis::Symbol,
-)
-    return _qwrg_validate_supplement_proxy_layer(
-        bundle.pgdg_intermediate.auxiliary_layer,
-        "bond-aligned diatomic molecular supplement $(axis) axis",
-    )
-end
-
-function _qwrg_gaussian_cross_matrix(
-    left::AbstractVector{<:Gaussian},
-    right::AbstractVector{<:Gaussian},
-    builder,
-)
-    matrix = zeros(Float64, length(left), length(right))
-    @inbounds for j in eachindex(right), i in eachindex(left)
-        matrix[i, j] = builder(left[i], right[j])
-    end
-    return matrix
-end
-
-function _qwrg_split_block_matrices(
-    bundle::_MappedOrdinaryGausslet1DBundle,
-    gaussians::AbstractVector{<:Gaussian},
-    expansion::CoulombGaussianExpansion,
-)
-    proxy = _qwrg_mapped_supplement_proxy_layer(bundle.basis, bundle)
-    primitives = _qwrg_proxy_gaussian_primitives(proxy)
-    pair_ga = map(expansion.exponents) do exponent
-        raw = _qwrg_gaussian_cross_matrix(primitives, gaussians, (a, b) -> _gaussian_pair_factor(a, b, exponent))
-        _qwrg_left_contract_cross_matrix(proxy, raw)
-    end
-    return (; pair_ga, weight_gg = bundle.pgdg_intermediate.weights)
 end
 
 function _qwrg_fill_product_column!(
@@ -705,78 +534,4 @@ function _qwrg_fill_product_column!(
         destination[index] = x[ix] * y[iy] * z[iz]
     end
     return destination
-end
-
-function _qwrg_fill_product_matrix!(
-    destination::AbstractMatrix{<:Real},
-    x::AbstractMatrix{<:Real},
-    y::AbstractMatrix{<:Real},
-    z::AbstractMatrix{<:Real},
-)
-    size(destination, 1) == size(x, 1) * size(y, 1) * size(z, 1) || throw(
-        ArgumentError("Qiu-White separable 3D matrix assembly requires matching row dimensions"),
-    )
-    size(destination, 2) == size(x, 2) * size(y, 2) * size(z, 2) || throw(
-        ArgumentError("Qiu-White separable 3D matrix assembly requires matching column dimensions"),
-    )
-    row = 0
-    @inbounds for ix in axes(x, 1), iy in axes(y, 1), iz in axes(z, 1)
-        row += 1
-        column = 0
-        for jx in axes(x, 2), jy in axes(y, 2), jz in axes(z, 2)
-            column += 1
-            destination[row, column] =
-                x[ix, jx] * y[iy, jy] * z[iz, jz]
-        end
-    end
-    return destination
-end
-
-function _qwrg_gausslet_one_body_matrix(
-    data,
-    expansion::CoulombGaussianExpansion;
-    Z::Real,
-)
-    overlap = data.overlap_gg
-    kinetic = data.kinetic_gg
-    n3 = size(overlap, 1)^3
-    hamiltonian = zeros(Float64, n3, n3)
-    scratch = zeros(Float64, n3, n3)
-    _qwrg_fill_product_matrix!(hamiltonian, kinetic, overlap, overlap)
-    _qwrg_fill_product_matrix!(scratch, overlap, kinetic, overlap)
-    hamiltonian .+= scratch
-    _qwrg_fill_product_matrix!(scratch, overlap, overlap, kinetic)
-    hamiltonian .+= scratch
-    hamiltonian .+= _mapped_coulomb_expanded_symmetric_matrix(
-        -Float64(Z) .* expansion.coefficients,
-        data.factor_gg_terms,
-        data.factor_gg_terms,
-        data.factor_gg_terms,
-    )
-    return 0.5 .* (hamiltonian .+ transpose(hamiltonian))
-end
-
-function _qwrg_gausslet_interaction_matrix(data, expansion::CoulombGaussianExpansion)
-    return _mapped_coulomb_expanded_symmetric_matrix(
-        expansion.coefficients,
-        data.pair_gg_terms,
-        data.pair_gg_terms,
-        data.pair_gg_terms,
-    )
-end
-
-function _qwrg_gaussian_analytic_blocks(
-    gaussians::AbstractVector{<:Gaussian},
-    expansion::CoulombGaussianExpansion,
-)
-    gaussian_set = PrimitiveSet1D(
-        AbstractPrimitiveFunction1D[gaussian for gaussian in gaussians];
-        name = :qiu_white_analytic_gaussians,
-    )
-    pair_aa = _primitive_pair_gaussian_factor_matrices(
-        gaussian_set,
-        _select_primitive_matrix_backend(gaussian_set);
-        exponents = expansion.exponents,
-    )
-    return (; pair_aa)
 end
