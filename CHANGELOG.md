@@ -97,6 +97,10 @@ These calls now warn:
 - `atomic_ida_two_electron_problem` stops if it needs more memory than `memory_limit_gib`, 16 GiB if you give nothing. With s, p and d functions of 23 radial functions it asked for 59 GB without a word.
 - `cartesian_residual_gto_mwg_system` for nuclei on a line and `gaussian_coulomb_pair_matrix` refused the Gaussians of `legacy_bond_aligned_diatomic_gaussian_supplement`. Now they take every named set.
 - `bin/pqs_paper_h2_driver.jl` with `system=:h2` stopped since version 0.3.0, because the library's cutoff for added Gaussians had changed. It now asks for the one of the paper, 1e-6.
+- A limit for the width of added Gaussians (`max_width`) gave coefficients NaN, or stopped with a message that did not fit, if a file of your own lists all exponents for each
+  function, with zeros, and the limit leaves only zeros of one. Now this function is left out. The sets of the library have no such zeros.
+- `potential_relative_max` and `potential_relative_l2` of a saved reference atom counted the charge at each grid point twice and could not fall below about 0.003, however good the fit
+  was. For the two inner electrons of Be it is now 3e-6, before 0.0023. No Hamiltonian uses these two numbers.
 - `xofu` of an `AsinhMapping` returned infinity or a far too large distance some hundred bohr from the nucleus, where `sinh` is enormous.
 - `bin/export_pyscf_cartesian_gto.py` could leave one of its two files behind if it was interrupted. With the new option `--replace` it replaces the files of an earlier export, but only
   when the new ones are complete. An interruption between the two brings the old files back. The example programs use this option. Before, they deleted the old files first.
