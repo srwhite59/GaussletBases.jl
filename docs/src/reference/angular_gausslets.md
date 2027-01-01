@@ -220,7 +220,7 @@ true
 ```
 
 For smooth orbitals `w` alone gives a good estimate. The density at the point of gausslet i is about `c[i]^2 / w[i]`, and ∫ φ⁴ d³r is about the sum of
-`c[i]^4 / w[i]`. For the 1s orbital of He⁺ the exact value is Z³/8π = 1/π bohr⁻³. For a single gausslet, which is not smooth, the estimate is poor:
+`c[i]^4 / w[i]`. For the 1s orbital of He⁺ the exact value is Z³/8π = 1/π bohr⁻³. A single gausslet varies too rapidly for it, and the estimate is poor:
 
 ```jldoctest angular
 julia> isapprox(sum(c .^ 4 ./ w), 1 / pi; atol = 1e-6)

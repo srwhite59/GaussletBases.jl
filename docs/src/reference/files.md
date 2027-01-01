@@ -33,7 +33,7 @@ read_cartesian_ida_hamiltonian
 
 V has two indices in these files. For p and d functions this is not the complete repulsion, and the calls print a warning.
 
-Another program reads h and V with the package JLD2. The check is the energy of two electrons in the 1s orbital of He⁺, which is −11/4 Ha:
+Another program reads h and V with the package JLD2 (`import Pkg; Pkg.add("JLD2")`). The check is the energy of two electrons in the 1s orbital of He⁺, which is −11/4 Ha:
 
 ```jldoctest files
 julia> radial = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.1, s = 0.3)));
