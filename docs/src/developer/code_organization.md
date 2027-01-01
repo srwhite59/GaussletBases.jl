@@ -30,7 +30,7 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 | `atomic` | 2 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
 | `angular` | 5 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
 | `ordinary` | 5 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, the Qiu–White basis for one atom on a full lattice | `ordinary_mapped_backends.jl` |
-| `cartesian` | 18 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
+| `cartesian` | 15 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
 | `pairs` | 1 | the pair correction: matching a Hartree–Fock state, pair energies and the fit of the strengths, atoms with added orbitals | `onsite_pair_correction.jl` |
 
 Each folder inside `cartesian` is one module.
@@ -65,7 +65,6 @@ afterwards, `screened_hartree_correction`.
 
 **Shared functions.** Both PQS and White–Lindsey use `cartesian_nested_diatomic.jl` to choose the number of functions
 along a bond. In `cartesian_nested_faces.jl` they number the lattice points and contract intervals on each axis.
-White–Lindsey also uses the products on faces and edges.
 
 Example 38 builds an atom on a full lattice with residual Gaussians. The code in `ordinary/ordinary_qw_*.jl` also supplies
 integrals to the nested bases. The calculation of V looks up `_qwrg_split_block_matrices` by name. Reference densities
@@ -114,14 +113,14 @@ their Hamiltonians.
 
 | Change | Start in | Tests |
 | :--- | :--- | :--- |
-| A coordinate map | `foundation/mappings.jl`: a type with methods for `uofx`, `xofu`, `dudx`, `du2dx2`. The nested code picks its maps itself, in `_cartesian_one_center_parent_mapping`, `_cartesian_center_list_parent_axis` and `cartesian_collinear_working_basis` | `core`, `radial`, `cartesian` |
+| A coordinate map | `foundation/mappings.jl`: a type with methods for `uofx`, `xofu`, `dudx`, `du2dx2`. The nested code picks its maps itself, in `cartesian_parent` for one atom and in `_axis_for_nuclei` for more | `core`, `radial`, `cartesian` |
 | A set of angular points | give points and weights to `coiflet_angular_profile`, or add them to `data/angular/cubature_sphere_points.toml` | `angular_public` |
 | A one-electron operator for radial or angular gausslets | `radial/operators.jl`; `build_atomic_injected_angular_cartesian_moments` as a model | `radial`; `angular` |
 | A one-electron potential for nested gausslets | no change needed: `potential_matrix` takes any function of x, y and z (`cartesian_functions.jl`) | `cartesian` |
 | Another one-electron operator for nested gausslets | `pqs_source_box_low_order_materialization.jl`; for the residual Gaussians, `non_nuclear_blocks.jl` | `cartesian` |
 | The choice of residual Gaussians, or their part of V | `residual_basis.jl`, or `mwg_interaction.jl` | `cartesian`, `misc` |
 | The division into cores, shells and slabs | `terminal_geometry.jl` | `cartesian`, `pqs_release` |
-| The number of functions along a bond | `_nested_diatomic_choose_shell_axis_retain_count` in `cartesian_nested_diatomic.jl` | `cartesian`, `pqs_release` |
+| The number of functions along a bond | `_functions_along_edge` in `cartesian_nested_diatomic.jl` | `cartesian`, `pqs_release` |
 | The Gaussian sum for 1/r | `ordinary/ordinary_coulomb.jl` | `core`, `cartesian` |
 | A file format | `cartesian_ida_hamiltonian.jl`, `atomic/fullida_dense_export.jl`, `atomic/sliced_ham_export.jl`; `angular/angular_sequence_export.jl` | `ida`; `angular_public` |
 | Orbitals from another program | `cartesian_external_gto_interchange.jl` | `cartesian` |

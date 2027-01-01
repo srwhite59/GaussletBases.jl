@@ -11,12 +11,6 @@ function _qwrg_residual_null_rank_tol(values::AbstractVector{<:Real})
     return max(_QWRG_RESIDUAL_NULL_ABS_TOL, _QWRG_RESIDUAL_NULL_REL_TOL * max_value)
 end
 
-function _qwrg_atomic_residual_keep_policy(keep_policy::Symbol)
-    keep_policy == :legacy_profile && return :near_null_only
-    keep_policy == :near_null_only && return keep_policy
-    throw(ArgumentError("QW residual keep policy must be :near_null_only or the compatibility alias :legacy_profile"))
-end
-
 function _qwrg_stabilize_residual_coefficients(
     raw_overlap::AbstractMatrix{<:Real},
     residual_coefficients::AbstractMatrix{<:Real},

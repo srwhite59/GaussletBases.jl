@@ -205,29 +205,14 @@ function _atomic_reference_hartree_potential_terms(terms, expansion)
 end
 
 function _atomic_reference_hartree_factor_packets(bundles, terms, expansion)
-    axes = Tuple(getfield(_GB_PARENT, :_nested_axis_pgdg)(bundles, axis) for axis in (:x, :y, :z))
-    coefficients = Float64[]
-    factors = (Matrix{Float64}[], Matrix{Float64}[], Matrix{Float64}[])
+    potential_terms = _atomic_reference_hartree_potential_terms(terms, expansion)
     cache = Dict{Tuple{UInt,Float64,Float64,Int},Matrix{Float64}}()
-    for term in terms, expansion_index in eachindex(expansion.coefficients)
-        coupling = Float64(expansion.exponents[expansion_index])
-        factor_exponent = term.exponent * coupling / (term.exponent + coupling)
-        axis_components = ntuple(axis -> _mixed_hartree_axis_convolution_components(
-            term.powers[axis], term.exponent, coupling), 3)
-        for xcomp in axis_components[1], ycomp in axis_components[2], zcomp in axis_components[3]
-            coefficient = term.coefficient * Float64(expansion.coefficients[expansion_index]) *
-                xcomp.second * ycomp.second * zcomp.second
-            coefficient == 0.0 && continue
-            push!(coefficients, coefficient)
-            push!(factors[1], _mixed_hartree_cached_axis_factor!(
-                cache, axes[1], factor_exponent, term.center[1], xcomp.first))
-            push!(factors[2], _mixed_hartree_cached_axis_factor!(
-                cache, axes[2], factor_exponent, term.center[2], ycomp.first))
-            push!(factors[3], _mixed_hartree_cached_axis_factor!(
-                cache, axes[3], factor_exponent, term.center[3], zcomp.first))
-        end
+    factors = map(enumerate((:x, :y, :z))) do (a, axis)
+        pgdg = getfield(_GB_PARENT, :_nested_axis_pgdg)(bundles, axis)
+        Matrix{Float64}[_mixed_hartree_cached_axis_factor!(cache, pgdg, term.exponent, term.center[a], term.powers[a])
+            for term in potential_terms]
     end
-    return (; coefficients, x = factors[1], y = factors[2], z = factors[3])
+    return (; coefficients = Float64[term.coefficient for term in potential_terms], x = factors[1], y = factors[2], z = factors[3])
 end
 
 function _mixed_hartree_polynomial_factor_integral(

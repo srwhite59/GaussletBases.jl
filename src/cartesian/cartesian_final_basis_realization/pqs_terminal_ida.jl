@@ -51,20 +51,13 @@ function assemble_terminal_ida_interaction!(
     coeffs = Float64.(coefficients)
     !isempty(coeffs) && all(isfinite, coeffs) ||
         throw(ArgumentError("terminal IDA coefficients must be finite"))
-    max_state = (0, 0, 0)
-    for block in basis.blocks, state in block.support_states
-        max_state = ntuple(axis -> max(max_state[axis], state[axis]), 3)
-    end
-    nterms = length(coeffs)
-    raw_terms = (
-        _check_terminal_factor_terms(_terminal_factor_terms(raw_pair_terms_x), nterms, max_state[1], "raw pair x"),
-        _check_terminal_factor_terms(_terminal_factor_terms(raw_pair_terms_y), nterms, max_state[2], "raw pair y"),
-        _check_terminal_factor_terms(_terminal_factor_terms(raw_pair_terms_z), nterms, max_state[3], "raw pair z"),
-    )
+    largest = _largest_site(basis.blocks)
+    raw_terms = _check_terminal_gaussian_factors(
+        (raw_pair_terms_x, raw_pair_terms_y, raw_pair_terms_z), length(coeffs), largest, "raw pair ")
     weights = (
-        _check_terminal_ida_weights(weights_x, max_state[1], "x"),
-        _check_terminal_ida_weights(weights_y, max_state[2], "y"),
-        _check_terminal_ida_weights(weights_z, max_state[3], "z"),
+        _check_terminal_ida_weights(weights_x, largest[1], "x"),
+        _check_terminal_ida_weights(weights_y, largest[2], "y"),
+        _check_terminal_ida_weights(weights_z, largest[3], "z"),
     )
     block_weights = [
         _terminal_ida_final_weights(block, weights, Float64(weight_atol))
@@ -90,8 +83,7 @@ function assemble_terminal_ida_interaction!(
 end
 
 function parent_gaussian_direct_resource(bundles, expansion::CoulombGaussianExpansion)
-    _r3_validate_pgdg_expansion(bundles, expansion)
-    pgdg = Tuple(_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
+    pgdg = _r3_validate_pgdg_expansion(bundles, expansion)
     dims = _nested_axis_lengths(bundles)
     nterms = length(expansion)
     raw_terms = ntuple(axis -> _check_terminal_factor_terms(
@@ -166,8 +158,7 @@ function _parent_backed_direct_blocks(
         "parent-backed direct tolerances must be finite and nonnegative"))
     ranges, geometry = _validate_parent_residual_collection(
         basis, bundles, prfs, Float64(orthogonality_atol), Float64(identity_atol))
-    prf_charges = Matrix{Float64}[]
-    prf_charge_sums = Vector{Float64}[]
+    prf_charges, prf_charge_sums = Matrix{Float64}[], Vector{Float64}[]
     for (index, prf) in pairs(prfs)
         charges, sums = _parent_backed_charge_matrix(
             prf.coefficients, tolerance, "parent residual block $index")
@@ -215,7 +206,7 @@ function parent_gaussian_direct_blocks(
     resource::_ParentGaussianDirectResource,
     expansion::CoulombGaussianExpansion,
 )
-    _r3_validate_pgdg_expansion(bundles, expansion)
+    pgdg = _r3_validate_pgdg_expansion(bundles, expansion)
     dims = _nested_axis_lengths(bundles)
     prod(dims) == length(resource.centers) ||
         throw(DimensionMismatch("parent Gaussian-direct resource has the wrong parent size"))
@@ -226,7 +217,6 @@ function parent_gaussian_direct_blocks(
         resource.coulomb_expansion_fingerprint ==
             _coulomb_expansion_fingerprint(expansion) || throw(ArgumentError(
         "parent Gaussian-direct resource Coulomb expansion identity is inconsistent"))
-    pgdg = Tuple(_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
     for index in eachindex(resource.centers)
         state = _cartesian_unflat_index(index, dims)
         expected = ntuple(axis -> Float64(pgdg[axis].centers[state[axis]]), 3)
@@ -253,9 +243,8 @@ function parent_backed_injected_interaction_base_blocks(
     expansion,
 )
     validation = _validate_parent_backed_injected_composition(composition, bundles)
-    _r3_validate_pgdg_expansion(bundles, expansion)
+    pgdg = _r3_validate_pgdg_expansion(bundles, expansion)
     basis = composition.terminal_basis
-    pgdg = Tuple(_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
     terminal = zeros(Float64, basis.final_dimension, basis.final_dimension)
     assemble_terminal_ida_interaction!(terminal, basis, expansion.coefficients,
         pgdg[1].pair_factor_terms_raw, pgdg[2].pair_factor_terms_raw,
@@ -289,8 +278,7 @@ function parent_ida_direct_blocks(
     bundles,
     expansion::CoulombGaussianExpansion,
 )
-    _r3_validate_pgdg_expansion(bundles, expansion)
-    pgdg = Tuple(_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
+    pgdg = _r3_validate_pgdg_expansion(bundles, expansion)
     dims = _nested_axis_lengths(bundles)
     terms = Tuple(axis.pair_factor_terms for axis in pgdg)
     all(all(isfinite, term) for term in terms) || throw(ArgumentError(

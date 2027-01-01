@@ -129,7 +129,8 @@ function run_method(nesting)
         q, nesting, core_spacing = 0.30, tail_spacing, coulomb_accuracy = :high,
         xmax_parallel = R / 2 + padding, xmax_transverse = padding))
     parent, basis, due = built.value.parent, built.value.terminal_basis, built.value.terminal_due_diligence
-    setup = parent.standard_setup
+    setup = built.value.input
+    mapping_s_standard, mapping_s_effective = Tuple(GB._cartesian_base_mapping_s_standard(setup)), Tuple(GB._cartesian_base_mapping_s_effective(setup))
     rows = due.terminal_rows; isempty(rows) && error("complete terminal due-diligence rows are unavailable")
     required = (:region_key, :region_kind, :lowering_kind, :retained_unit_kind, :realization_kind, :realization_class, :shell_index, :index_ranges, :physical_ranges, :support_rows, :final_cols, :terminal_order, :retained_count, :final_column_range, :slab_axis, :slab_side, :slab_thickness, :slab_stack_index, :slab_stack_count, :warning_flags, :warning_summary)
     all(row -> all(name -> hasproperty(row, name), required), rows) || error("terminal due-diligence row structure is incomplete")
@@ -142,9 +143,8 @@ function run_method(nesting)
     all(row -> row.region_kind !== :complete_shell || row.realization_kind === expected_realization, rows) || error("complete-shell realization differs from route")
     route = nesting === :pqs ? :pqs_source_box_first : :white_lindsey_product; setup.q == q || error("route-local q gate failed")
     expected_s = (sqrt(0.30), sqrt(0.30))
-    (setup.n_s, setup.core_spacing, setup.s_factor, setup.tail_spacing, setup.mapping_s_standard, setup.mapping_s_effective) == (5, 0.30, 1.0, tail_spacing, expected_s, expected_s) || error("resolved parent setup differs")
-    parent_basis = parent.parent_basis_object; axes = GB.CartesianParentGaussletBases.parent_axes(parent_basis)
-    axis_counts = GB.CartesianParentGaussletBases.parent_axis_counts(parent_basis); parent_dimension = GB.CartesianParentGaussletBases.parent_dimension(parent_basis)
+    (setup.ns, setup.core_spacing, setup.s_factor, setup.tail_spacing, mapping_s_standard, mapping_s_effective) == (5, 0.30, 1.0, tail_spacing, expected_s, expected_s) || error("resolved parent setup differs")
+    axes = parent.parent_basis_object.axes; axis_counts = Tuple(parent.axis_counts); parent_dimension = prod(axis_counts)
     pgdg = Tuple(GB._nested_axis_pgdg(parent.parent_axis_bundle_object, axis) for axis in (:x, :y, :z))
     bounds = (; x = extrema(pgdg[1].centers), y = extrema(pgdg[2].centers), z = extrema(pgdg[3].centers))
     mappings = (GB.mapping(axes.x), GB.mapping(axes.y), GB.mapping(axes.z))
@@ -169,8 +169,8 @@ function run_method(nesting)
         "system" => String(system), "method" => String(nesting), "R_bohr" => repr(R), "padding_bohr" => repr(padding),
         "output_dir" => output_dir, "git_head" => git_head, "git_dirty" => string(git_dirty),
         "route" => String(route), "route_q" => string(setup.q),
-        "ns" => string(setup.n_s), "core_spacing" => repr(setup.core_spacing), "s_factor" => repr(setup.s_factor),
-        "mapping_s_standard" => repr(setup.mapping_s_standard), "mapping_s_effective" => repr(setup.mapping_s_effective),
+        "ns" => string(setup.ns), "core_spacing" => repr(setup.core_spacing), "s_factor" => repr(setup.s_factor),
+        "mapping_s_standard" => repr(mapping_s_standard), "mapping_s_effective" => repr(mapping_s_effective),
         "mapping_types" => join(string.(nameof.(typeof.(mappings))), ","),
         "tail_spacing" => repr(setup.tail_spacing), "source_span" => String(due.geometry.source_span),
         "coulomb_accuracy" => String(coulomb.policy), "coulomb_terms" => string(coulomb.term_count),
