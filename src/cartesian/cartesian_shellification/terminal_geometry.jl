@@ -1,3 +1,9 @@
+# A box of sites is given by the numbers of its sites along x, y and z.
+_grow(box) = map(r -> first(r)-1:last(r)+1, box)
+_fits(box, dims) = all(a -> first(box[a]) >= 1 && last(box[a]) <= dims[a], 1:3)
+_hull(boxes) = ntuple(a -> minimum(box -> first(box[a]), boxes):maximum(box -> last(box[a]), boxes), 3)
+
+# The slabs between two boxes: at the two sides along x, then y, then z.
 function _outer_mismatch_pieces(parent_box, inner_box)
     pieces = Vector{@NamedTuple{role::Symbol, box::NTuple{3,UnitRange{Int}}, axis::Symbol, side::Symbol}}()
     for axis in 1:3, side in (:low, :high)
@@ -15,11 +21,6 @@ end
 
 function _collinear_terminal_geometry(direct!, shell!, slab!, axes, z, core_side, outer_count)
     dims = ntuple(a -> length(axes[a]), 3)
-    parent = ntuple(a -> 1:dims[a], 3)
-    hull(boxes) = ntuple(a -> minimum(first(b[a]) for b in boxes):
-        maximum(last(b[a]) for b in boxes), 3)
-    inside(b) = all(first(b[a]) >= 1 && last(b[a]) <= dims[a] for a in 1:3)
-    expand(b) = ntuple(a -> first(b[a])-1:last(b[a])+1, 3)
     # Ordered collinear boxes have identical transverse intervals and monotone
     # longitudinal endpoints. This partitions the overlap graph without mutating pairs.
     function components(boxes)
@@ -38,28 +39,28 @@ function _collinear_terminal_geometry(direct!, shell!, slab!, axes, z, core_side
     centers = [(argmin(abs.(axes[1])), argmin(abs.(axes[2])),
         argmin(abs.(axes[3] .- position))) for position in z]
     initial = [ntuple(a -> c[a]-radius:c[a]+radius, 3) for c in centers]
-    all(inside, initial) || throw(ArgumentError("collinear core lies outside parent"))
-    boxes = [hull(@view initial[g]) for g in components(initial)]
+    all(box -> _fits(box, dims), initial) || throw(ArgumentError("collinear core lies outside parent"))
+    boxes = [_hull(@view initial[g]) for g in components(initial)]
     for box in boxes
         direct!(box, empty(boxes))
     end
     while true
-        grown = expand.(boxes)
-        all(inside, grown) || break
+        grown = _grow.(boxes)
+        all(box -> _fits(box, dims), grown) || break
         groups = components(grown)
         next = empty(boxes)
         for group in groups
             previous = @view boxes[group]
-            inner, outer = hull(previous), hull(@view grown[group])
+            inner, outer = _hull(previous), _hull(@view grown[group])
             direct!(inner, previous)
             shell!(outer, inner)
             push!(next, outer)
         end
         boxes = next
     end
-    inner = hull(boxes)
+    inner = _hull(boxes)
     direct!(inner, boxes)
-    for piece in _outer_mismatch_pieces(parent, inner)
+    for piece in _outer_mismatch_pieces(map(n -> 1:n, dims), inner)
         normal = findfirst(==(piece.axis), (:x, :y, :z))
         all(a == normal || outer_count <= length(piece.box[a]) for a in 1:3) ||
             throw(ArgumentError("outer_face_count exceeds an in-plane slab length"))
@@ -119,453 +120,110 @@ function _h4_rectangle_geometry(direct!, shell!, exterior!, axes, half_sides, co
 end
 
 """
-Divide the lattice into cores, shells and slabs. Each nucleus starts at its
-nearest site. A shell owns its outer box minus the inner box.
+Divide the lattice into cores, shells and slabs for one nucleus, or for two on the z axis. Each nucleus starts at its
+nearest site. A shell owns its outer box minus the inner box. A slab has at most `ns` layers.
 """
-function raw_terminal_geometry(
-    parent_axes::NTuple{3,<:AbstractVector},
-    nuclear_positions;
-    core_side::Int = 5,
-    q::Int = core_side,
-    bond_axis::Symbol = :auto,
-    outer_by_layer::Bool = false,
-)
-    shell_side = q
-    core_side > 0 && isodd(core_side) ||
-        throw(ArgumentError("core_side must be a positive odd integer"))
-    shell_side > 0 || throw(ArgumentError("shell_side must be a positive integer"))
-    all(!isempty, parent_axes) ||
-        throw(ArgumentError("parent axes must be nonempty"))
-
-    parent_dims = length.(parent_axes)
-    parent_box = ntuple(axis -> 1:parent_dims[axis], 3)
-
-    as_position_tuple(position) = begin
-        length(position) == 3 ||
-            throw(ArgumentError("each nuclear position must have length 3"))
-        return (Float64(position[1]), Float64(position[2]), Float64(position[3]))
-    end
-
-    nuclei =
-        nuclear_positions isa Tuple &&
-        length(nuclear_positions) == 3 &&
-        all(x -> x isa Real, nuclear_positions) ?
-        [as_position_tuple(nuclear_positions)] :
-        [as_position_tuple(position) for position in nuclear_positions]
-
-    length(nuclei) in (1, 2) ||
-        throw(
-            ArgumentError(
-                "the shells can be built for one atom or for two",
-            ),
-        )
-
-    nearest_index(axis_values, x) = begin
-        distances = abs.(Float64.(axis_values) .- Float64(x))
-        return findmin(distances)[2]
-    end
-
-    nuclear_indices = [
-        ntuple(axis -> nearest_index(parent_axes[axis], nucleus[axis]), 3)
-        for nucleus in nuclei
-    ]
-
-    box_shape(box) = Tuple(length(box[axis]) for axis in 1:3)
-    box_count(box) = prod(box_shape(box))
-    same_box(a, b) = all(a[axis] == b[axis] for axis in 1:3)
-
-    function box_inside_parent(box)
-        return all(
-            first(parent_box[axis]) <= first(box[axis]) &&
-            last(box[axis]) <= last(parent_box[axis])
-            for axis in 1:3
-        )
-    end
-
-    function centered_box(center::NTuple{3,Int}, side::Int)
-        radius = div(side - 1, 2)
-        box = ntuple(axis -> (center[axis] - radius):(center[axis] + radius), 3)
-        box_inside_parent(box) || throw(ArgumentError(
-            "the box is too small: it has $(join(length.(parent_box), " × ")) grid points, and the innermost block around a " *
-            "nucleus, $side points on each side, does not fit. Make the box larger"))
-        return box
-    end
-
-    function can_expand(box)
-        return all(
-            first(parent_box[axis]) < first(box[axis]) &&
-            last(box[axis]) < last(parent_box[axis])
-            for axis in 1:3
-        )
-    end
-
-    expand_box(box) =
-        ntuple(axis -> (first(box[axis]) - 1):(last(box[axis]) + 1), 3)
-
-    function hull_box(boxes...)
-        return ntuple(
-            axis -> begin
-                lo = minimum(first(box[axis]) for box in boxes)
-                hi = maximum(last(box[axis]) for box in boxes)
-                lo:hi
-            end,
-            3,
-        )
-    end
-
-    axis_symbol(axis) = (:x, :y, :z)[axis]
-    shell_count(outer_box, inner_box) = box_count(outer_box) - box_count(inner_box)
-
+function raw_terminal_geometry(axes, nuclei; core_side, ns, outer_by_layer = false)
+    core_side > 0 && isodd(core_side) || throw(ArgumentError("core_side must be a positive odd integer"))
+    length(nuclei) in (1, 2) || throw(ArgumentError("the shells can be built for one atom or for two"))
+    dims = length.(axes)
+    whole = map(n -> 1:n, dims)
     regions = TerminalRegion[]
-    function push_region!(; role, region_kind, outer_box, inner_box = nothing,
-        atom_index = 0, shell_index = 0, bond_axis = nothing,
-        slab_normal_axis = :unavailable, slab_side = :unavailable,
-        slab_stack_index = 0, slab_stack_count = 0)
-        n = isnothing(inner_box) ? box_count(outer_box) : shell_count(outer_box, inner_box)
-        n > 0 || throw(ArgumentError("terminal shellification region $role has nonpositive support"))
-        thickness = 0
-        if slab_normal_axis !== :unavailable
-            axis = findfirst(==(slab_normal_axis), (:x, :y, :z))
-            thickness = length(outer_box[axis])
-            thickness <= q || throw(ArgumentError(
-                "the box is too long in one direction: at its side a slab of $thickness layers of grid points is left over, and a " *
-                "slab can have at most ns = $q. Bring xmax_parallel, counted from the nucleus, and xmax_transverse closer together"))
-        end
-        push!(regions, TerminalRegion(role, region_kind, outer_box, inner_box,
-            atom_index, shell_index, bond_axis, slab_normal_axis, slab_side, thickness,
-            slab_stack_index, slab_stack_count))
+    # `atom` is 0 for a region around both atoms, and `stack` the number of a slab and how many lie on each other.
+    function push_region!(role, kind, box, inner = nothing; atom = 0, shell = 0,
+        normal = :unavailable, side = :unavailable, stack = (0, 0))
+        thickness = normal === :unavailable ? 0 : length(box[findfirst(==(normal), (:x, :y, :z))])
+        thickness <= ns || throw(ArgumentError(
+            "the box is too long in one direction: at its side a slab of $thickness layers of grid points is left over, and a " *
+            "slab can have at most ns = $ns. Bring xmax_parallel, counted from the nucleus, and xmax_transverse closer together"))
+        push!(regions, TerminalRegion(role, kind, box, inner, atom, shell, atom == 0 ? :z : nothing, normal, side, thickness, stack...))
     end
-
-    function ordered_diatomic_indices(indices)
-        length(indices) == 2 ||
-            throw(ArgumentError("ordered_diatomic_indices requires two nuclei"))
-        axis = if bond_axis == :auto
-            deltas = ntuple(a -> abs(indices[2][a] - indices[1][a]), 3)
-            findmax(deltas)[2]
-        elseif bond_axis == :x
-            1
-        elseif bond_axis == :y
-            2
-        elseif bond_axis == :z
-            3
-        else
-            throw(ArgumentError("bond_axis must be :auto, :x, :y, or :z"))
-        end
-
-        for a in 1:3
-            a == axis && continue
-            indices[1][a] == indices[2][a] ||
-                throw(
-                    ArgumentError(
-                        "diatomic nuclei must be bond-aligned on the parent grid; transverse index mismatch on axis $a",
-                    ),
-                )
-        end
-
-        if indices[1][axis] <= indices[2][axis]
-            return axis, 1, 2
-        else
-            return axis, 2, 1
+    function push_outer_slabs!(outer, inner, shell; atom = 0)
+        for (; role, box, axis, side) in _outer_mismatch_pieces(outer, inner)
+            push_region!(role, :outer_mismatch_slab, box; atom, shell, normal = axis, side, stack = (1, 1))
         end
     end
 
-    gap_between(left_box, right_box, axis) =
-        first(right_box[axis]) - last(left_box[axis]) - 1
+    centers = [ntuple(a -> argmin(abs.(axes[a] .- nucleus[a])), 3) for nucleus in nuclei]
+    radius = div(core_side - 1, 2)
+    cores = [map(i -> i-radius:i+radius, center) for center in centers]
+    all(core -> _fits(core, dims), cores) || throw(ArgumentError(
+        "the box is too small: it has $(join(dims, " × ")) grid points, and the innermost block around a " *
+        "nucleus, $core_side points on each side, does not fit. Make the box larger"))
 
-    function central_gap_box_between(left_box, right_box, axis)
-        gap = gap_between(left_box, right_box, axis)
-        gap > 0 || return nothing
-        ranges = Vector{UnitRange{Int}}(undef, 3)
-        for a in 1:3
-            if a == axis
-                ranges[a] = (last(left_box[a]) + 1):(first(right_box[a]) - 1)
-            else
-                lo = min(first(left_box[a]), first(right_box[a]))
-                hi = max(last(left_box[a]), last(right_box[a]))
-                ranges[a] = lo:hi
-            end
+    if length(nuclei) == 1
+        box, shell = only(cores), 1
+        push_region!(:atom_local_core, :direct_core, box; atom = 1)
+        while _fits(_grow(box), dims)
+            push_region!(:atom_local_shell, :complete_shell, _grow(box), box; atom = 1, shell)
+            box, shell = _grow(box), shell + 1
         end
-        return Tuple(ranges)
+        push_outer_slabs!(whole, box, shell; atom = 1)
+        return regions
     end
 
-    function local_axis_spacing(axis_values, index::Int)
-        n = length(axis_values)
-        n == 1 && return 1.0
-        if index == 1
-            return abs(Float64(axis_values[2]) - Float64(axis_values[1]))
-        elseif index == n
-            return abs(Float64(axis_values[n]) - Float64(axis_values[n - 1]))
-        else
-            left = abs(Float64(axis_values[index]) - Float64(axis_values[index - 1]))
-            right = abs(Float64(axis_values[index + 1]) - Float64(axis_values[index]))
-            return (left + right) / 2
-        end
-    end
-
-    physical_edge(a, i, side) = Float64(parent_axes[a][i]) +
-        (side == :low ? -1 : 1) * local_axis_spacing(parent_axes[a], i) / 2
-
-    function push_central_gap_regions!(left_box, right_box, axis)
-        gap_width = gap_between(left_box, right_box, axis)
-        gap_width == 0 && return nothing
-        gap_width > 0 ||
-            throw(ArgumentError("atom-local boxes overlap before central gap handling"))
-
-        gap_width < shell_side || throw(ArgumentError(
-            "the two nuclei are too far apart for this box: the shells around each nucleus reach a side of the box before " *
-            "they meet, and $gap_width layers of grid points are left between them. Make xmax_transverse and xmax_parallel " *
-            "larger, or calculate the two atoms separately"))
-
-        gap_box = central_gap_box_between(left_box, right_box, axis)
-        for (slice_index, slice) in enumerate(gap_box[axis])
-            slab_box = ntuple(a -> a == axis ? (slice:slice) : gap_box[a], 3)
-            push_region!(
-                role = :midpoint_slab,
-                region_kind = :direct_midpoint_slab,
-                outer_box = slab_box,
-                shell_index = slice_index,
-                bond_axis = axis_symbol(axis), slab_normal_axis = axis_symbol(axis),
-                slab_side = :midpoint, slab_stack_index = slice_index, slab_stack_count = gap_width,
-            )
-        end
-        return gap_box
-    end
-
-    outer_mismatch_pieces(inner_box) =
-        _outer_mismatch_pieces(parent_box, inner_box)
-
-    # What the shared shells leave over at the sides. One slab for each side covers the whole width of the lattice, however near
-    # its first layer is to the nuclei. With `outer_by_layer` the box grows on by one layer at a time on the sides that have room.
-    function push_diatomic_outer_remainder!(current, axis, shell_index)
-        while !same_box(current, parent_box)
-            next = outer_by_layer ? ntuple(a -> max(first(current[a]) - 1, first(parent_box[a])):
-                min(last(current[a]) + 1, last(parent_box[a])), 3) : parent_box
-            for piece in _outer_mismatch_pieces(next, current)
-                push_region!(role = piece.role, region_kind = :outer_mismatch_slab,
-                    outer_box = piece.box, shell_index = shell_index,
-                    bond_axis = axis_symbol(axis), slab_normal_axis = piece.axis,
-                    slab_side = piece.side, slab_stack_index = 1, slab_stack_count = 1)
-            end
-            current, shell_index = next, shell_index + 1
-        end
-    end
-
-    function transverse_scale_for_box(box, axis, atom)
-        return minimum(
-            min(
-                nuclei[atom][a] - physical_edge(a, first(box[a]), :low),
-                physical_edge(a, last(box[a]), :high) - nuclei[atom][a],
-            )
-            for a in 1:3 if a != axis
-        )
-    end
-
-    function angular_target_box(ordinary_body, axis, left_atom, right_atom)
-        axis_symbol(axis) == :z || return ordinary_body
-        transverse_scale = transverse_scale_for_box(ordinary_body, axis, left_atom)
-        transverse_scale > 0.0 || return ordinary_body
-        lo = first(ordinary_body[axis])
-        hi = last(ordinary_body[axis])
-        low_target = nuclei[left_atom][axis] - transverse_scale
-        high_target = nuclei[right_atom][axis] + transverse_scale
-        while lo > first(parent_box[axis]) && physical_edge(axis, lo, :low) > low_target
-            lo -= 1
-        end
-        while hi < last(parent_box[axis]) && physical_edge(axis, hi, :high) < high_target
-            hi += 1
-        end
-        future_shell_layers = minimum(
-            min(
-                first(ordinary_body[a]) - first(parent_box[a]),
-                last(parent_box[a]) - last(ordinary_body[a]),
-            )
-            for a in 1:3 if a != axis
-        )
-        lo = min(first(ordinary_body[axis]),
-            max(lo, first(parent_box[axis]) + future_shell_layers))
-        hi = max(last(ordinary_body[axis]),
-            min(hi, last(parent_box[axis]) - future_shell_layers))
-        return ntuple(a -> a == axis ? (lo:hi) : ordinary_body[a], 3)
-    end
-
-    function push_angular_z_extension_slabs!(
-        ordinary_body, angular_target, axis, shell_index,
-    )
-        same_box(ordinary_body, angular_target) && return nothing
-        for (side, extension) in (
-            (:low, first(angular_target[axis]):(first(ordinary_body[axis]) - 1)),
-            (:high, (last(ordinary_body[axis]) + 1):last(angular_target[axis])),
-        )
-            isempty(extension) && continue
-            stack_count = cld(length(extension), shell_side)
-            for stack_index in 1:stack_count
-                if side == :low
-                    hi = last(extension) - (stack_index - 1) * shell_side
-                    lo = max(first(extension), hi - shell_side + 1)
-                else
-                    lo = first(extension) + (stack_index - 1) * shell_side
-                    hi = min(last(extension), lo + shell_side - 1)
-                end
-                slab_range = lo:hi
-                box = ntuple(a -> a == axis ? slab_range : ordinary_body[a], 3)
-                push_region!(role = :angular_z_extension_slab,
-                    region_kind = :angular_z_extension_slab, outer_box = box,
-                    shell_index = shell_index, slab_side = side,
-                    slab_normal_axis = axis_symbol(axis), bond_axis = axis_symbol(axis),
-                    slab_stack_index = stack_index, slab_stack_count = stack_count)
-            end
-        end
-        return nothing
-    end
-
-    function grow_shared_molecular_shells!(current, axis, left_atom, right_atom)
-        shared_shell_index = 0
-        while can_expand(current)
-            ordinary_body = expand_box(current)
-            angular_target = angular_target_box(ordinary_body, axis, left_atom, right_atom)
-            shared_shell_index += 1
-            push_region!(role = :shared_molecular_shell, region_kind = :complete_shell,
-                outer_box = ordinary_body, inner_box = current, shell_index = shared_shell_index,
-                bond_axis = axis_symbol(axis),
-            )
-            push_angular_z_extension_slabs!(
-                ordinary_body, angular_target, axis,
-                shared_shell_index,
-            )
-            current = angular_target
-        end
-        push_diatomic_outer_remainder!(current, axis, shared_shell_index + 1)
-        return current
-    end
-
-    function grow_single_atom!(atom_index::Int, center::NTuple{3,Int})
-        core = centered_box(center, core_side)
-        push_region!(
-            role = :atom_local_core,
-            region_kind = :direct_core,
-            outer_box = core,
-            atom_index = atom_index,
-            shell_index = 0,
-        )
-
-        current = core
-        shell_index = 0
-        while can_expand(current)
-            next_box = expand_box(current)
-            shell_index += 1
-            push_region!(
-                role = :atom_local_shell,
-                region_kind = :complete_shell,
-                outer_box = next_box,
-                inner_box = current,
-                atom_index = atom_index,
-                shell_index = shell_index,
-            )
-            current = next_box
-        end
-
-        for piece in outer_mismatch_pieces(current)
-            push_region!(
-                role = piece.role,
-                region_kind = :outer_mismatch_slab,
-                outer_box = piece.box,
-                slab_normal_axis = piece.axis,
-                slab_side = piece.side, slab_stack_index = 1, slab_stack_count = 1,
-                atom_index = atom_index,
-                shell_index = shell_index + 1,
-            )
-        end
-        return current
-    end
-
-    function grow_diatomic!()
-        axis, left_atom, right_atom = ordered_diatomic_indices(nuclear_indices)
-
-        left_core = centered_box(nuclear_indices[left_atom], core_side)
-        right_core = centered_box(nuclear_indices[right_atom], core_side)
-        initial_gap = gap_between(left_core, right_core, axis)
-        if initial_gap < shell_side
-            # Alg PQS-SHELL diatomic atom-contact core: if q-side atom seed
-            # boxes overlap, touch, or have a sub-q gap, use exactly their
-            # discrete hull as the direct core. Do not force double-core
-            # volume or odd bond-axis length.
-            # See docs/src/algorithms/pqs_shell_construction.md.
-            contact_core = hull_box(left_core, right_core)
-            push_region!(
-                role = :atom_contact_core,
-                region_kind = :direct_atom_contact_core,
-                outer_box = contact_core,
-                shell_index = 0,
-                bond_axis = axis_symbol(axis),
-            )
-
-            grow_shared_molecular_shells!(contact_core, axis, left_atom, right_atom)
-
-            return nothing
-        end
-
-        push_region!(
-            role = :atom_local_core,
-            region_kind = :direct_core,
-            outer_box = left_core,
-            atom_index = left_atom,
-            shell_index = 0,
-        )
-        push_region!(
-            role = :atom_local_core,
-            region_kind = :direct_core,
-            outer_box = right_core,
-            atom_index = right_atom,
-            shell_index = 0,
-        )
-
-        left_box = left_core
-        right_box = right_core
-        shell_index = 0
-
-        while gap_between(left_box, right_box, axis) > 1 &&
-              can_expand(left_box) &&
-              can_expand(right_box)
-            next_left = expand_box(left_box)
-            next_right = expand_box(right_box)
-            gap_between(next_left, next_right, axis) >= 0 || break
-
-            shell_index += 1
-            push_region!(
-                role = :atom_local_shell,
-                region_kind = :complete_shell,
-                outer_box = next_left,
-                inner_box = left_box,
-                atom_index = left_atom,
-                shell_index = shell_index,
-            )
-            push_region!(
-                role = :atom_local_shell,
-                region_kind = :complete_shell,
-                outer_box = next_right,
-                inner_box = right_box,
-                atom_index = right_atom,
-                shell_index = shell_index,
-            )
-            left_box = next_left
-            right_box = next_right
-        end
-
-        central_gap = push_central_gap_regions!(left_box, right_box, axis)
-        molecular_inner =
-            isnothing(central_gap) ?
-            hull_box(left_box, right_box) :
-            hull_box(left_box, central_gap, right_box)
-
-        grow_shared_molecular_shells!(molecular_inner, axis, left_atom, right_atom)
-
-        return nothing
-    end
-
-    if length(nuclear_indices) == 1
-        grow_single_atom!(1, only(nuclear_indices))
+    left, right = centers[1][3] <= centers[2][3] ? (1, 2) : (2, 1)
+    low, high = cores[left], cores[right]
+    gap() = first(high[3]) - last(low[3]) - 1
+    if gap() < ns
+        # Two cores that share sites, touch or nearly touch become one: the smallest box around both.
+        push_region!(:atom_contact_core, :direct_atom_contact_core, _hull(cores))
     else
-        grow_diatomic!()
+        push_region!(:atom_local_core, :direct_core, low; atom = left)
+        push_region!(:atom_local_core, :direct_core, high; atom = right)
+        shell = 1
+        while gap() > 1 && _fits(_grow(low), dims) && _fits(_grow(high), dims)
+            push_region!(:atom_local_shell, :complete_shell, _grow(low), low; atom = left, shell)
+            push_region!(:atom_local_shell, :complete_shell, _grow(high), high; atom = right, shell)
+            low, high, shell = _grow(low), _grow(high), shell + 1
+        end
+        gap() < ns || throw(ArgumentError(
+            "the two nuclei are too far apart for this box: the shells around each nucleus reach a side of the box before " *
+            "they meet, and $(gap()) layers of grid points are left between them. Make xmax_transverse and xmax_parallel " *
+            "larger, or calculate the two atoms separately"))
+        x, y, _ = _hull((low, high))
+        for (k, z) in enumerate(last(low[3])+1:first(high[3])-1)
+            push_region!(:midpoint_slab, :direct_midpoint_slab, (x, y, z:z); shell = k, normal = :z, side = :midpoint, stack = (k, gap()))
+        end
+    end
+
+    # The 45-degree rule. t is the smallest distance from the bond to a side face of the box. The box gets longer until each
+    # end face is at least t beyond the nucleus at that end, but it leaves the layers of sites that later shells need.
+    function lengthened((x, y, z))
+        t = minimum(min(-_site_edge(axes[a], first(r), :low), _site_edge(axes[a], last(r), :high)) for (a, r) in ((1, x), (2, y)))
+        t > 0 || return (x, y, z)
+        later = minimum(min(first(r) - 1, dims[a] - last(r)) for (a, r) in ((1, x), (2, y)))
+        bottom, top = first(z), last(z)
+        while bottom > 1 + later && _site_edge(axes[3], bottom, :low) > nuclei[left][3] - t
+            bottom -= 1
+        end
+        while top < dims[3] - later && _site_edge(axes[3], top, :high) < nuclei[right][3] + t
+            top += 1
+        end
+        return x, y, bottom:top
+    end
+
+    box, shell = _hull((low, high)), 1
+    while _fits(_grow(box), dims)
+        grown = _grow(box)
+        push_region!(:shared_molecular_shell, :complete_shell, grown, box; shell)
+        x, y, z = grown
+        box = lengthened(grown)
+        for (side, layers) in ((:low, first(z)-1:-1:first(box[3])), (:high, last(z)+1:last(box[3])))
+            stacks = collect(Iterators.partition(layers, ns))
+            for (k, stack) in enumerate(stacks)
+                push_region!(:angular_z_extension_slab, :angular_z_extension_slab, (x, y, UnitRange(extrema(stack)...));
+                    shell, normal = :z, side, stack = (k, length(stacks)))
+            end
+        end
+        shell += 1
+    end
+    # What is left over at the sides. One slab for each side covers the whole width of the lattice, however near its first
+    # layer is to the nuclei. With `outer_by_layer` the box grows on by one layer at a time on the sides that have room.
+    while box != whole
+        next = outer_by_layer ? ntuple(a -> max(first(box[a]) - 1, 1):min(last(box[a]) + 1, dims[a]), 3) : whole
+        push_outer_slabs!(next, box, shell)
+        box, shell = next, shell + 1
     end
     return regions
 end

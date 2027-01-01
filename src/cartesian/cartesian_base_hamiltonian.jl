@@ -263,8 +263,7 @@ function _cartesian_base_stages(input, coulomb_expansion::CoulombGaussianExpansi
     end
     axes = map(axis -> axis.center_data, Tuple(parent.parent_basis_object.axes))
     regions = CartesianShellification.raw_terminal_geometry(axes, input.locations;
-        core_side = parent.standard_setup.core_cube_side, q = input.ns,
-        bond_axis = something(parent.bond_axis, :auto), outer_by_layer = input.outer_by_layer)
+        core_side = parent.standard_setup.core_cube_side, input.ns, input.outer_by_layer)
     is_wl = input.nesting === :wl
     live = timing_live_enabled()
     set_timing_live!(false)
@@ -401,16 +400,6 @@ function _cartesian_source_mode_provenance(basis, rows)
             inferred_from_raw_to_final_support = falses(n_relations)))
 end
 
-function _cartesian_inventory_axis_edge(values, index, side)
-    n = length(values)
-    n == 1 && return Float64(only(values))
-    spacing = index == 1 ? abs(values[2] - values[1]) :
-        index == n ? abs(values[n] - values[n - 1]) :
-        (abs(values[index] - values[index - 1]) +
-            abs(values[index + 1] - values[index])) / 2
-    return Float64(values[index] + (side === :low ? -spacing / 2 : spacing / 2))
-end
-
 function _cartesian_inventory_geometry(block, centers)
     box = ntuple(axis -> begin
         vals = (state[axis] for state in block.support_states)
@@ -418,8 +407,8 @@ function _cartesian_inventory_geometry(block, centers)
     end, 3)
     axis_values = (centers.x, centers.y, centers.z)
     physical = ntuple(axis -> (
-        _cartesian_inventory_axis_edge(axis_values[axis], first(box[axis]), :low),
-        _cartesian_inventory_axis_edge(axis_values[axis], last(box[axis]), :high),
+        _site_edge(axis_values[axis], first(box[axis]), :low),
+        _site_edge(axis_values[axis], last(box[axis]), :high),
     ), 3)
     return (; index_ranges = (; x = box[1], y = box[2], z = box[3]),
         physical_ranges = (; x = physical[1], y = physical[2], z = physical[3]))
@@ -459,7 +448,6 @@ function _cartesian_terminal_inventory_rows(basis, bundles, regions, block_regio
 end
 
 _cartesian_range_shape(box) = isnothing(box) ? nothing : Tuple(length.(box))
-_cartesian_axis_spacing(values, index) = length(values) == 1 ? NaN : index == 1 ? abs(values[2] - values[1]) : index == length(values) ? abs(values[end] - values[end - 1]) : (abs(values[index] - values[index - 1]) + abs(values[index + 1] - values[index])) / 2
 function _cartesian_median(values); isempty(values) && return NaN; sorted = sort!(collect(Float64.(values))); n = length(sorted); return isodd(n) ? sorted[(n + 1) ÷ 2] : (sorted[n ÷ 2] + sorted[n ÷ 2 + 1]) / 2; end
 function _cartesian_axis_weight_stats(weights; threshold = 1.0e-14)
     values = Float64.(weights)
@@ -479,7 +467,7 @@ function _cartesian_axis_due_diligence(parent, axis::Symbol, locations)
         _, index = findmin(abs.(centers .- coord))
         (; coordinate = coord, nearest_index = index, nearest_center = centers[index],
             snap_error = centers[index] - coord,
-            nearest_spacing = _cartesian_axis_spacing(centers, index))
+            nearest_spacing = _site_spacing(centers, index))
     end for location in locations]
     return (;
         axis, count = length(centers), centers, physical_min = centers[1],

@@ -212,6 +212,13 @@ function _cartesian_unflat_index(index::Int, dims::NTuple{3,Int})
     return (ix, iy, iz)
 end
 
+# The spacing of the lattice at a site, and the end of the cell of the site on the side `:low` or `:high`, half a spacing away.
+_site_spacing(centers, i) =
+    i == 1 ? centers[2] - centers[1] :
+    i == length(centers) ? centers[i] - centers[i-1] :
+    ((centers[i] - centers[i-1]) + (centers[i+1] - centers[i])) / 2
+_site_edge(centers, i, side) = centers[i] + (side === :low ? -_site_spacing(centers, i) / 2 : _site_spacing(centers, i) / 2)
+
 # The products of three functions that hold the first or the last function of at least one axis, in the order of the columns of a PQS shell.
 _nested_projected_q_shell_boundary_comx_product_modes(dims::NTuple{3,Int}) =
     [(x, y, z) for x in 1:dims[1] for y in 1:dims[2] for z in 1:dims[3] if x in (1, dims[1]) || y in (1, dims[2]) || z in (1, dims[3])]

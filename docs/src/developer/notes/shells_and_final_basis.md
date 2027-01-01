@@ -75,20 +75,20 @@ positive integral (`_nested_doside_1d`, `cartesian_nested_faces.jl`).
 ## 3. One atom
 
 The core box is a cube of n\_s sites per side around the nucleus, or n\_s + 1 if n\_s is even. It is direct. Shells one
-site thick surround it, up to the end of the lattice, which is a cube too (`grow_single_atom!`). This function and those
-named in Sections 4 and 5 are inside `raw_terminal_geometry`.
+site thick surround it, up to the end of the lattice, which is a cube too. One function,
+`raw_terminal_geometry`, divides the lattice as told here and in Sections 4 and 5.
 
 ## 4. Two atoms
 
-Both atoms get the same core box. The *gap* is the number of sites on the bond between the two boxes (`grow_diatomic!`).
+Both atoms get the same core box. The *gap* is the number of sites on the bond between the two boxes.
 
 - *Gap smaller than n\_s:* the smallest box around both becomes one direct *contact core*.
 - *Otherwise* each atom gets its own shells, in step, until the gap is 0 or 1. Layers that are left between them become
-  *midpoint slabs*, each one layer thick (`push_central_gap_regions!`).
+  *midpoint slabs*, each one layer thick.
 
-Then *shared shells* grow around both atoms until one would leave the lattice (`grow_shared_molecular_shells!`). After
-each shell the 45-degree rule may lengthen the box. The rest of the lattice becomes *outer slabs*
-(`push_diatomic_outer_remainder!`). Every site belongs to exactly one region, and the code checks this.
+Then *shared shells* grow around both atoms until one would leave the lattice. After
+each shell the 45-degree rule may lengthen the box. The rest of the lattice becomes *outer slabs*.
+Every site belongs to exactly one region, and the code checks this.
 
 Beyond a light atom the spacing of the lattice is wider than beyond a heavy one. So for two unlike atoms the shells reach the
 side of the light atom first, and several layers are left over at the other sides. The box then goes on by one layer at a time on
@@ -106,9 +106,9 @@ With n\_s = 5, d = 0.3, T = 2.8 and 10 bohr sideways, this starts at a bond of a
 
 t is the smallest distance from the bond axis to a side face of the new box. A face lies half a local spacing outside
 the last site. The code moves each end of the box outward until its end face is at least t beyond the nucleus at that
-end (`angular_target_box`). Seen from that nucleus, the middle of an edge of the end face is then at most 45 degrees off
+end (`lengthened`). Seen from that nucleus, the middle of an edge of the end face is then at most 45 degrees off
 the bond axis. The rule leaves the layers that later shells need, and it works only along z. The added layers become
-*extension slabs* of at most n\_s layers (`push_angular_z_extension_slabs!`). The next shell starts from the longer box.
+*extension slabs* of at most n\_s layers. The next shell starts from the longer box.
 
 ## 6. Slabs
 
