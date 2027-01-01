@@ -91,8 +91,8 @@ up, is the family of gausslets that the papers use.
   The spacing at the nuclei and the size of the box have usual values, here 0.3 and 10 bohr beyond the nuclei. The page
   [Molecules and chains](manual/molecules.md) says how to choose others.
 - `lmax = 1` takes the s and p functions of the basis set.
-- `nup` and `ndn` are the numbers of electrons with spin up and down. h and V do not depend on them. They are only kept with the Hamiltonian,
-  for the programs that read it from a file.
+- `nup` and `ndn` are the numbers of electrons with spin up and down. h and V do not depend on them. They are kept with the Hamiltonian
+  for the programs that read it from a file, and for the calls that take orbitals from another program, which must have the same numbers.
 
 Now h and V are two matrices, 945 by 945, and every method that you know can start from them. Hartree–Fock for two electrons is a
 short loop. Both electrons are in one orbital c, and each one feels the density of the other, `c .^ 2`:

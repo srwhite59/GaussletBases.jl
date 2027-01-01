@@ -280,8 +280,8 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
         U, W = pair.states
         next = _keep_parity(pair, _project(pair, U * ((U' * r * W) ./ gaps) * W'))
         if length(space) == 16
-            # Go on with the three lowest states, because the next ones can be close, and with the state of the step before. Without that one a loosely
-            # bound pair such as H⁻ needs more than twice as many steps.
+            # Go on with the three lowest states, because the next ones can be close, and with the state of the step before, as the method of conjugate
+            # gradients does. Without that one a loosely bound pair such as H⁻ can need many more steps.
             kept = Matrix(qr([vectors[:, 1:3] before]).Q)
             space, images = [[sum(column .* set) for column in eachcol(kept)] for set in (space, images)]
             mix = kept' * mix
@@ -351,7 +351,7 @@ function _check_pair_input(h, V, up, down)
 end
 
 """
-    pair_energies(h, V, up, down; corrected = V, tol = 1e-6, maxiter = 200)
+    pair_energies(h, V, up, down; corrected = V, tol = 1e-8, maxiter = 200)
 
 The energy that each pair of electrons gains when the two may move freely in all functions of the basis while the others stay in their orbitals
 (independent electron pairs, IEPA). h and V are real matrices in hartree. `up` and `down` hold the occupied Hartree–Fock orbitals of the two spins, one in each column. They may be localized, but all of them
@@ -364,10 +364,10 @@ nothing in common with this one, such as a state of another symmetry.
 `corrected` is the V of an [`onsite_pair_correction`](@ref), or another symmetric matrix for the same purpose. It acts between the two electrons of the pair only. The field of the others
 and the energy from which the gain is counted keep V.
 
-`tol` is the residual in hartree at which the search for a state stops. The energy is then closer than that to an exact one, usually by far. If two states of a pair
-lie as close together as `tol`, take a smaller value.
+`tol` is the residual in hartree at which the search for a state stops. The energy is then closer than that to an exact one, usually by far. This can be a higher state if it
+lies less than about 1000 `tol` above the lowest one, or if the Hartree–Fock orbitals have hardly anything in common with the lowest one.
 """
-function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-6, maxiter::Integer = 200)
+function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-8, maxiter::Integer = 200)
     orbitals = _check_pair_input(h, V, up, down)
     size(corrected) == size(V) || throw(DimensionMismatch("corrected is $(size(corrected)) and V is $(size(V))"))
     _check_symmetric("corrected", corrected)

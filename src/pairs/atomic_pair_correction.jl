@@ -66,7 +66,7 @@ function _naming_the_atom(fit, a, charge)
         return fit()
     catch problem
         problem isa ErrorException || rethrow()
-        throw(ErrorException("atom $a" * (charge == 1 ? ", H⁻ (is the box large enough? It needs `padding = 20`)" : " with the charge $charge") * ": $(problem.msg)"))
+        throw(ErrorException("atom $a" * (charge == 1 ? ", H⁻ (does a larger box help, such as `padding = 20`?)" : " with the charge $charge") * ": $(problem.msg)"))
     end
 end
 
@@ -87,8 +87,8 @@ result of [`cartesian_residual_gto_mwg_system`](@ref). `atoms` has one entry for
 A reference that belongs to another atom of [`atomic_pair_energies`](@ref) gives a warning, but still a result. There is also a warning if the functions whose `V_ii` became zero hold 0.02
 electrons or more of the neutral atoms, because the correction is then too strong for this basis.
 
-The ion H⁻ needs many s functions down to very small exponents, and a large box for the gausslets: `padding = 20` in `basis`. With an ordinary set or
-the usual box its strength comes out far too large.
+The ion H⁻ needs many s functions down to very small exponents. With an ordinary set its strength comes out far too large. It also needs a large box for the gausslets,
+`padding = 20` in `basis`: with the usual box the strength is 0.5% larger in LiH and 9% larger in FH at 1.5 bohr (q = 3).
 
 For LiH these are
 

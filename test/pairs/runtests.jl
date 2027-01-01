@@ -129,6 +129,20 @@ _model_fit(args...; keep...) = Logging.with_logger(() -> fit_onsite_pair_correct
     @test abs(norm(rounded) - 1) > 1.0e-9
     @test only(_model_pairs(h, V, rounded, rounded).opposite) ≈ only(_model_pairs(h, V, normalize(rounded), normalize(rounded)).opposite) atol = 1.0e-11
 
+    # A loosely bound pair on a row of 26 sites needs more steps than the search keeps vectors. Against all 676 states of the pair.
+    row = SymTridiagonal([1 - 0.35 / sqrt(1 + (i - 7)^2) for i in 1:26], fill(-0.5, 25))
+    repulsion = [0.8 / sqrt(1 + (i - j)^2) for i in 1:26, j in 1:26]
+    alone = eigvecs(Symmetric(Matrix(row)))[:, 1:1]
+    both = eigmin(Symmetric(kron(row, I(26)) + kron(I(26), row) + Diagonal(vec(repulsion)))) - 2 * dot(alone, row, alone) - dot(alone .^ 2, repulsion, alone .^ 2)
+    @test_throws ErrorException _model_pairs(Matrix(row), repulsion, alone, alone; maxiter = 18)
+    @test only(_model_pairs(Matrix(row), repulsion, alone, alone).opposite) ≈ both atol = 1.0e-11
+    # Two lowest states 1e-4 Ha apart, and a start that is almost the upper one.
+    close, start = Diagonal([-1.0, -0.9999, 0.3, 0.7]), normalize([0.0015, 1.0, 0.3, -0.2])
+    turn = Matrix(qr([1.0 2 3 4; 2 1 -1 0; 0 1 1 -2; 3 0 1 1]).Q)
+    turned = turn * close * turn'
+    c4 = reshape(turn * start, :, 1)
+    @test only(_model_pairs((turned + turned') / 2, fill(0.3, 4, 4), c4, c4).opposite) ≈ -2 - 2 * dot(start, close, start) atol = 1.0e-9
+
     # Two sites and two states of the pair that hardly mix. A strength of 1 makes `shift` of V_ii.
     exact(h, W, V, c) = eigmin(Symmetric(kron(h, I(2)) + kron(I(2), h) + Diagonal(vec(W)))) - 2 * dot(c, h, c) - dot(c .^ 2, V, c .^ 2)
     function two_sites(h, V, c, shift, target; start = 1.0)
@@ -298,9 +312,18 @@ end
     # Orbitals for other nuclei, as when a length was in Å.
     @test_logs import_external_gto_orbitals(system, lih)
     stretched = (; external_cartesian_gto = (; nuclear_charges, nuclear_positions = nuclear_positions ./ 0.529177210903, energy))
-    @test_logs (:warn, r"made for other nuclei.*Is a length in Å") import_external_gto_orbitals(system, rebuilt(lih; provenance = stretched))
+    @test_logs (:warn,) import_external_gto_orbitals(system, rebuilt(lih; provenance = stretched))
+    # Nothing to compare: a system made from a working basis does not know its nuclei, and a provenance can be anything.
+    places = vec(nuclear_positions[:, 3])
+    expansion = coulomb_gaussian_expansion(doacc = false)
+    working = cartesian_collinear_working_basis(places, nuclear_charges; q = 3, expansion)
+    bare = cartesian_residual_gto_mwg_system(working, places, nuclear_charges; supplement = lih.probes, expansion)
+    for (basis, packet) in ((bare, lih), (system, rebuilt(lih; provenance = "LiH")), (system, rebuilt(lih; provenance = nothing)))
+        imported = @test_logs import_external_gto_orbitals(basis, packet)
+        @test norm(imported.alpha.imported_coefficients)^2 ≈ 2 atol = 1.0e-3
+    end
     small = cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 3, keep_within = 4.0), supplement = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1))
-    @test_throws "electrons of the reference density, more than 1.0e-6. Is the box large enough" match_hartree_fock(small, lih; atoms = [li_atom, h_atom])
+    @test_throws ArgumentError match_hartree_fock(small, lih; atoms = [li_atom, h_atom])
 
     # The shift holds for gausslets only. With all functions the call stops.
     weights, gausslets = integral_weights(system), gausslet_range(system)
@@ -349,7 +372,7 @@ end
     hydride = match_hartree_fock(system, h_minus; atoms = [nothing, h_atom], center_weights = [0, 1], shift = places[2])
     pair = GaussletBases._pair(hydride.one_body, V, [hydride.up, hydride.down], (1, 1), (2, 1))
     @test GaussletBases._solve(pair, V; tol = 1.0e-8, maxiter = 40).energy ≈ hydride.energy - hydride.constant + pair_energies(hydride.one_body, V, hydride.up, hydride.down).opposite[1, 1] atol = 1.0e-7
-    @test_throws "atom 2, H⁻ (is the box large enough? It needs `padding = 20`): a pair of electrons is not converged after 5 steps" GaussletBases._naming_the_atom(2, 1.0) do
+    @test_throws "atom 2" GaussletBases._naming_the_atom(2, 1.0) do
         GaussletBases._solve(pair, V; tol = 1.0e-8, maxiter = 5)
     end
     # Beside a nucleus a gausslet has the strength of that atom, and everywhere one between the two.

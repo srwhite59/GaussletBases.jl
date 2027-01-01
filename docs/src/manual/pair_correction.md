@@ -213,8 +213,8 @@ The strengths are 0.804 and 0.778. Without the hybrids the same call gives 0.609
 For a new molecule the pair energies are not known. Those of its atoms are. So each atom is computed alone in the basis of the molecule, and its strengths are fitted
 there. A gausslet then gets the average of all strengths, weighted by the electrons of the neutral atoms. [`atomic_pair_correction`](@ref) does this in one call. For
 the molecule `system` of the section on the starting state this needs two more PySCF calculations. A hydrogen atom has no pair, so its strength comes from the ion H⁻. Its electrons
-reach far out. So use many s functions for it, down to very small exponents, and make the box of the gausslets large too, with `padding = 20` in `basis`.
-Lithium needs full orbitals for each spin:
+reach far out. So use many s functions for it, down to very small exponents. The box of the gausslets should be large too, with `padding = 20` in `basis` when you make `system` and then `matched`.
+Here the usual box is good enough: it changes the strength of hydrogen by 0.5%. In FH at 1.5 bohr the change is 9%. Lithium needs full orbitals for each spin:
 
 ```python
 save("li_uhf", scf.UHF, atom="Li 0 0 0", spin=1)
