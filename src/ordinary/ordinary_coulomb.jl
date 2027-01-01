@@ -76,6 +76,13 @@ function (expansion::CoulombGaussianExpansion)(r::Real)
     return sum(expansion.coefficients .* exp.(-expansion.exponents .* (rval^2)))
 end
 
+# Nuclei and electrons farther apart than the sum for 1/r reaches would lack part of their attraction and repulsion.
+function _warn_beyond_range(expansion::CoulombGaussianExpansion, distance)
+    missing_part = distance > 0 ? 1 - distance * expansion(distance) : 0.0
+    missing_part > 1.0e-3 && @warn "The sum of Gaussians for 1/r is too small at the distance of the outermost nuclei. Repulsion and attraction are missing there. " *
+        "The sum with 135 terms, `coulomb_gaussian_expansion()`, reaches 500 bohr." distance missing_part
+end
+
 """
     _short_gaucoulomb_coefficients(doacc=true; del=nothing, s=nothing, c=nothing, maxu=nothing)
 
@@ -159,6 +166,10 @@ to the nucleus is too weak, by this much for each unit of charge:
 | 4,000 | 3e-9 Ha | 0.003 Ha |
 | 100,000 | 3.5e-7 Ha | 0.41 Ha |
 | 1,000,000 | 1.1e-5 Ha | |
+
+Far away the sum falls below 1/r, because it ends with a widest Gaussian. With 135 terms it is good to 2e-8 up to 500 bohr and 0.4% too small at 800.
+With 45 terms it is good to 2e-5 up to 100 bohr and 9% too small at 200. [`cartesian_collinear_working_basis`](@ref) warns if the nuclei are
+too far apart for the sum.
 
 `del`, `s`, `c` and `maxu` change the construction: the exponents are (c sinh(s u))² for u = del/2, 3 del/2, … up to `maxu`.
 """

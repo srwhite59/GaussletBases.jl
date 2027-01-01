@@ -141,6 +141,10 @@ end
     pop!(broken.one_body.channel_ranges)
     @test_throws BoundsError sliced_ham_payload(broken)
     @test_throws BoundsError atomic_hamv6_payload(broken)
+    # A second interaction comes in the order of h and goes into the file in the order of `Vee`.
+    second = with_logger(() -> fullida_dense_payload(ida; Vps = interaction), NullLogger()).payload
+    @test second["Vps"] == second["Vee"]
+    @test_throws DimensionMismatch with_logger(() -> fullida_dense_payload(ida; Vps = interaction[1:5, 1:5]), NullLogger())
     s_functions_only = _tiny_atomic_ida_lanczos_fixture()[4]
     @test (@test_logs fullida_dense_payload(s_functions_only)).meta_values["manifest/interaction/complete"]
     # A radial basis that was given by its outer radius

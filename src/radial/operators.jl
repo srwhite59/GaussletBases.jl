@@ -118,10 +118,8 @@ end
 #     B_p = rho_{p+1} (B_{p+1} + x_{p+1} / r_{p+1}) = sum_{q > p} x_q (r_p / r_q)^L / r_q
 #
 # and inner_p = A_p / r_p + B_p. Local ratios avoid artificial global-scale loss, but do not
-# remove genuine Float64 range or cancellation limitations. (The previous form scaled
-# r^L by r_max^L and r^-(L+1) by
-# r_min^-(L+1); their product underflowed for L * log(r_max / r_min) beyond ~700, i.e. L >= 17 on
-# production atomic grids, and silently returned zeros.)
+# remove genuine Float64 range or cancellation limitations. (Do not scale r^L by r_max^L and r^-(L+1) by r_min^-(L+1) for
+# the whole grid: the product underflows for L * log(r_max / r_min) beyond ~700, and the result is zero.)
 function _integral_diagonal_kernel_matrix(
     values::AbstractMatrix{<:Real},
     points::AbstractVector{Float64},
@@ -271,8 +269,7 @@ struct RadialAtomicOperators{A <: AbstractDiagonalApproximation,S <: _AtomicRadi
     multipole_samples::Union{Nothing,_RadialMultipoleSamples}
 end
 
-# Pre-2026-10 positional layout: no retained quadrature samples, so multipoles cannot be
-# extended beyond `multipole_data`.
+# Without the samples, for programs that fill in the fields themselves: no multipoles beyond `multipole_data`.
 RadialAtomicOperators(args::Vararg{Any,8}) = RadialAtomicOperators(args..., nothing)
 RadialAtomicOperators{A,S}(args::Vararg{Any,8}) where {A,S} =
     RadialAtomicOperators{A,S}(args..., nothing)

@@ -59,7 +59,8 @@ function _atomic_source_manifest(ops::AtomicIDAOperators)
         "manifest/source/channel_lmax" => channels.lmax,
         "manifest/source/channel_l" => Int[channel.l for channel in channels],
         "manifest/source/channel_m" => Int[channel.m for channel in channels],
-        "manifest/source/channel_convention" => "ylm_channels_increasing_l_then_m",
+        "manifest/source/channel_convention" =>
+            issorted((channel.l, channel.m) for channel in collect(channels)) ? "ylm_channels_increasing_l_then_m" : "ylm_channels_as_listed",
         "manifest/source/mapping/is_identity" => spec.mapping_value isa IdentityMapping,
     ))
 end
@@ -172,7 +173,11 @@ function fullida_dense_payload(
         "orders" => orders,
         "basis_centers" => zeros(Float64, norb, 3),
     )
-    Vps !== nothing && (payload["Vps"] = Matrix{Float64}(Vps))
+    if Vps !== nothing
+        second = _hc_input("Vps", Matrix{Float64}(Vps))
+        size(second) == (norb, norb) || throw(DimensionMismatch("Vps must have size ($norb, $norb), got $(size(second))"))
+        payload["Vps"] = second[perm, perm]
+    end
 
     return (; payload, bridge_meta, meta_values)
 end
@@ -184,12 +189,12 @@ Saves an atom from [`atomic_ida_operators`](@ref) in a JLD2 file, with full matr
 
 - `H1`: h for one electron;
 - `Vee`: a V with two indices, [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions, and `Vps`
-  if you give one;
+  if you give one. Give it in the order of [`orbitals`](@ref), as h and V of the library are. The file gets it in the order of `Vee`;
 - `dims_per_shell`, the number of harmonics for each radial function, and `orders`, the numbers of the radial functions;
 - `bridge/…` and `meta/…`: how the file was made. `nelec` is the number of electrons, and `meta` can hold notes of your own.
 
-The order is not that of [`orbitals`](@ref): all harmonics with the first radial function come first, in the order of
-[`ylm_channels`](@ref), then those with the second.
+The order is not that of [`orbitals`](@ref): all harmonics with the first radial function come first, then those with the second.
+The harmonics keep their order among each other.
 
 **For s functions alone the file is complete.** `Vee` holds only the terms in which each electron keeps its complex harmonic `Y_lm`. With p,
 d, … functions it lacks part of the exchange and all angular correlation. The call then prints a warning, and

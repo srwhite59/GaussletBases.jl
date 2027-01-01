@@ -26,18 +26,6 @@ function _gaussian_derivative(center_value::Float64, width::Float64, x::Real, or
     return ((-1.0 / width)^order) * _probabilists_hermite(order, z) * exp(-0.5 * z * z)
 end
 
-function _simpson_integral(f::Function, a::Float64, b::Float64; intervals::Int = 800)
-    a == b && return 0.0
-    n = iseven(intervals) ? intervals : intervals + 1
-    h = (b - a) / n
-    total = f(a) + f(b)
-    for i in 1:(n - 1)
-        x = a + i * h
-        total += (isodd(i) ? 4.0 : 2.0) * f(x)
-    end
-    return total * h / 3.0
-end
-
 """
     Gaussian(; center=0.0, width)
 
@@ -184,11 +172,20 @@ end
 
 # Where a function differs from zero, before it is stretched.
 _reference_bounds(f::Gaussian) = f.center_value - 12.0 * f.width, f.center_value + 12.0 * f.width
-_reference_bounds(f::HalfLineGaussian) = max(0.0, f.center_value - 12.0 * f.width), f.center_value + 12.0 * f.width
+_reference_bounds(f::HalfLineGaussian) = max(0.0, f.center_value - 12.0 * f.width), max(0.0, f.center_value + 12.0 * f.width)
 _reference_bounds(f::XGaussian) = 0.0, 12.0 * f.alpha
 _reference_bounds(f::Distorted) = _reference_bounds(f.primitive)
 
 function integral_weight(f::Distorted)
-    # ∫ f(u(x)) √u′ dx = ∫ f(u) / √u′ du. Even steps in u follow the function also where the map stretches much.
-    return _simpson_integral(u -> value(f.primitive, u) / sqrt(dudx(f.mapping, xofu(f.mapping, u))), _reference_bounds(f.primitive)...)
+    # ∫ f(u(x)) √u′ dx = ∫ f(u) / √u′ du. Even steps in u follow the function also where the map stretches much. Simpson's rule.
+    map, (first_u, last_u) = f.mapping, _reference_bounds(f.primitive)
+    step = (last_u - first_u) / 800
+    x = before = xofu(map, first_u)
+    total = 0.0
+    for i in 0:800
+        u = i == 800 ? last_u : first_u + i * step
+        x, before = _xofu_near(map, u, 2x - before), x
+        total += (i in (0, 800) ? 1 : isodd(i) ? 4 : 2) * value(f.primitive, u) / sqrt(dudx(map, x))
+    end
+    return total * step / 3
 end

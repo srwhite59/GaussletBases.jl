@@ -54,11 +54,12 @@ end
 
 function _hc_symmetrize(matrix::AbstractMatrix{<:Real})
     dense = Matrix{Float64}(matrix)
-    return Matrix{Float64}(0.5 .* (dense .+ transpose(dense)))
+    return Matrix{Float64}(0.5 .* dense .+ 0.5 .* transpose(dense))
 end
 
 # A matrix that a caller gives. A column of populations or a single filled triangle would otherwise become another symmetric matrix.
-function _hc_input(name, A::AbstractMatrix{<:Real})
+function _hc_input(name, matrix::AbstractMatrix{<:Real})
+    A = Matrix{Float64}(matrix)
     size(A, 1) == size(A, 2) || throw(DimensionMismatch("$name must be a square matrix, but it is $(size(A))"))
     all(isfinite, A) || throw(ArgumentError("$name must hold finite numbers"))
     # An entry that is there on one side only shows also beside large numbers on the diagonal. Else only a coarse difference counts, because a
@@ -69,6 +70,14 @@ function _hc_input(name, A::AbstractMatrix{<:Real})
         throw(ArgumentError("$name must be symmetric. If only its upper triangle is filled, pass `Symmetric($name, :U)`, and `:L` for the lower one. If only rounding did it, pass the mean of $name and its transpose"))
     end
     return _hc_symmetrize(A)
+end
+
+# An orbital that the basis holds only in part, such as a column of `gto_overlap_matrix`, has a norm below 1. Its integrals in the basis are
+# then too small, and V would be raised until they fit.
+function _hc_check_norms(Q)
+    worst = maximum(abs(norm(Float64.(column)) - 1) for column in eachcol(Q); init = 0.0)
+    worst <= 1.0e-6 || throw(ArgumentError("the columns of Q must be normalized, but the norm of one of them differs from 1 by $(round(worst; sigdigits = 2)). " *
+        "Divide each column by its norm, and check first that the basis holds nearly all of the orbital"))
 end
 
 function _hc_max_abs(values)
@@ -220,7 +229,8 @@ end
 """
     egoi_density_density_correction(V, Q, exact; regularization = 1e-18)
 
-Changes V so that a few orbitals, the columns of Q in an orthonormal basis, get their exact repulsion integrals. Among all symmetric
+Changes V so that a few orbitals, the columns of Q in an orthonormal basis, get their exact repulsion integrals. The columns must be
+normalized: a projected orbital, such as a column of [`gto_overlap_matrix`](@ref), has a norm below 1. Among all symmetric
 matrices ΔV with Pᵀ (V + ΔV) P = `exact`, where P are the products of the orbitals ([`egoi_target_product_matrix`](@ref)), the smallest one
 is taken. `exact` comes from [`egoi_target_coulomb_matrix`](@ref). V must be
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
@@ -238,6 +248,7 @@ function egoi_density_density_correction(
     size(interaction, 1) == size(Qtarget, 1) || throw(
         DimensionMismatch("V dimension must match the target working-basis row count"),
     )
+    _hc_check_norms(Qtarget)
     product = egoi_target_product_matrix(Qtarget)
     target = _hc_input("exact_target", exact_target)
     size(target) == (size(product, 2), size(product, 2)) || throw(
@@ -377,7 +388,7 @@ end
     egoi_stationary_hamiltonian_correction(h, V, Q, exact, occupations; include_egoi = true, include_stationary = true, regularization = 1e-18)
 
 Changes V so that a few orbitals get their exact repulsion integrals ([`egoi_density_density_correction`](@ref)), and then h so that these
-orbitals stay a solution of Hartree–Fock ([`stationary_fock_one_body_correction`](@ref)). The orbitals are the columns of Q in an
+orbitals stay a solution of Hartree–Fock ([`stationary_fock_one_body_correction`](@ref)). The orbitals are the normalized columns of Q in an
 orthonormal basis, and `occupations` are their numbers of electrons, both spins together.
 
 The change of h is made for closed shells. If an occupation is not 0 or 2, the call warns: the averaged Fock matrix h + J − K/2 of
@@ -405,6 +416,7 @@ function egoi_stationary_hamiltonian_correction(
         throw(DimensionMismatch("Qtarget row count must match H/V dimension"))
     length(occupations) == size(Qtarget, 2) ||
         throw(DimensionMismatch("occupation count must match target orbital count"))
+    _hc_check_norms(Qtarget)
 
     egoi_result =
         include_egoi ?

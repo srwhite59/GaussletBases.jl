@@ -271,6 +271,14 @@ end
         (; padding_parallel=0), (; tail_spacing=Inf), (; outer_face_count=0))
         @test_throws ArgumentError cartesian_collinear_working_basis(z, ones(3); q=5, expansion, kw...)
     end
+    # A sum for 1/r that is a quarter too small at the distance of the outermost nuclei. The other builds here give no warning.
+    @test_logs (:warn, r"too small at the distance of the outermost nuclei") cartesian_collinear_working_basis(z, ones(3); q = 3,
+        expansion = coulomb_gaussian_expansion(doacc = false, c = 2.0))
+    @test_logs cartesian_collinear_working_basis(z, ones(3); q = 3, expansion)
+    # The warning comes when a thousandth is missing.
+    short_by(part) = CoulombGaussianExpansion([(1 - part) * exp(1.0) / 2], [0.25]; del = 1.0, s = 1.0, c = 1.0, maxu = 1.0)
+    @test_logs (:warn, r"too small at the distance of the outermost nuclei") GaussletBases._warn_beyond_range(short_by(0.00101), 2.0)
+    @test_logs GaussletBases._warn_beyond_range(short_by(0.00099), 2.0)
     # Unlike nuclei are fine with q alone (test/driver_public/cartesian_functions_runtests.jl), but every nucleus needs a charge.
     @test_throws ArgumentError cartesian_collinear_working_basis(z, [1.,0.,1.]; q=5, expansion)
     @test_throws ArgumentError cartesian_collinear_working_basis(z, [1.,2.]; q=5, expansion)

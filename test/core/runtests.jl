@@ -45,13 +45,31 @@ end
     end
 end
 
+# A map of a user that is not defined below 0
+struct PositiveMap <: AbstractCoordinateMapping end
+GaussletBases.uofx(::PositiveMap, x::Real) = sqrt(x + 0.01) - 0.1
+GaussletBases.xofu(::PositiveMap, u::Real) = u * (u + 0.2)
+GaussletBases.dudx(::PositiveMap, x::Real) = x < 0 ? throw(DomainError(x)) : 0.5 / sqrt(x + 0.01)
+
 @testset "Integrals of stretched functions" begin
-    for s in (0.2, 1.0), primitive in (Gaussian(width = 1.0), XGaussian(alpha = 1.0))
-        map = AsinhMapping(c = 0.1, s = s)
-        u = (primitive isa Gaussian ? -12.0 : 0.0):0.002:12.0
+    function check(primitive, map, width; rtol)
+        u = (primitive isa Gaussian ? -12.0 : 0.0) * width:(0.002 * width):(12.0 * width)
         f = [value(primitive, v) / sqrt(dudx(map, xofu(map, v))) for v in u]
-        @test integral_weight(GaussletBases.Distorted(primitive, map)) ≈ 0.002 * (sum(f) - (f[1] + f[end]) / 2) rtol = 1.0e-5
+        @test integral_weight(GaussletBases.Distorted(primitive, map)) ≈ 0.002 * width * (sum(f) - (f[1] + f[end]) / 2) rtol = rtol
     end
+    for s in (0.2, 1.0), primitive in (Gaussian(width = 1.0), XGaussian(alpha = 1.0))
+        check(primitive, AsinhMapping(c = 0.1, s = s), 1.0; rtol = 1.0e-5)
+    end
+    check(XGaussian(alpha = 2.0), PositiveMap(), 2.0; rtol = 1.0e-5)
+    # A half-line Gaussian with its center far below 0 is zero within rounding. The integral must not run backward.
+    @test 0 <= integral_weight(GaussletBases.Distorted(HalfLineGaussian(center = -13.0, width = 1.0), IdentityMapping())) < 1.0e-30
+    # A weak and narrow core beside a wide function. The value is from the map inverted at each point.
+    weak = CombinedInvsqrtMapping(centers = [-0.768], core_ranges = [0.001], amplitudes = [1.0e-7], tail_spacing = 1.0e6)
+    @test integral_weight(GaussletBases.Distorted(Gaussian(width = 100.0), weak)) ≈ 250265.77 atol = 0.02
+    weakest = CombinedInvsqrtMapping(centers = [0.0], core_ranges = [1.0e-4], amplitudes = [1.0e-14], tail_spacing = 1.0e14)
+    @test integral_weight(GaussletBases.Distorted(Gaussian(width = 3.0e-13), weakest)) ≈ 5.526135e-6 rtol = 1.0e-6
+    # Very narrow in u. Near 0 the map changes within a hundredth of the width, and Simpson's rule is then right to 3e-4.
+    check(Gaussian(width = 1.0e-8), CombinedInvsqrtMapping(centers = [0.0], core_ranges = [1.0], amplitudes = [1.0e-10], tail_spacing = 1.0e12), 1.0e-8; rtol = 1.0e-3)
 end
 
 @testset "Gausslet construction and evaluation" begin

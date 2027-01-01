@@ -465,7 +465,7 @@ end
     more = _paper_style_angular_anchor_radial_fixture()[3]
     @test_throws ArgumentError build_atomic_injected_angular_one_body_benchmark(more, hf.one_body.angular_assembly)
     @test_throws ArgumentError build_atomic_injected_angular_hf_style_benchmark(more, hf.one_body)
-    @test_throws Union{BoundsError,DimensionMismatch} build_atomic_injected_angular_small_ed_benchmark(more, hf)
+    @test_throws ArgumentError build_atomic_injected_angular_small_ed_benchmark(more, hf)
     @test_throws "for two electrons, but nelec = 4" build_atomic_injected_angular_small_ed_benchmark(radial_ops; nelec = 4)
     @test_throws "GiB of memory" build_atomic_injected_angular_small_ed_benchmark(radial_ops; shell_orders, memory_limit_gib = 0)
 end
@@ -615,13 +615,35 @@ end
     @test diagnostics.full_energy ≈ 12.976438248657 atol = 1.0e-9
     @test diagnostics.energy_difference_to_exact_reference < -1.0e-3
 
-    # A Hartree-Fock result belongs to its radial functions.
+    # A Hartree-Fock result belongs to its radial functions and its nucleus.
     one, two = map(1:2) do count
         basis = build_basis(RadialBasisSpec(:G10; count, odd_even_kmax = count - 1, xgaussian_count = 0, mapping = AsinhMapping(c = 0.3, s = 1.0)))
-        atomic_operators(basis, radial_quadrature(basis); Z = 2, lmax = 1)
+        grid = radial_quadrature(basis)
+        (; basis, grid, ops = atomic_operators(basis, grid; Z = 2, lmax = 1))
     end
-    hf_style = GaussletBases.build_atomic_injected_angular_hf_style_benchmark(two; shell_orders = [10, 10], l_inject = 0)
-    @test_throws "another number of radial functions" GaussletBases.build_atomic_injected_angular_small_ed_benchmark(one, hf_style)
+    hf_style = build_atomic_injected_angular_hf_style_benchmark(two.ops; shell_orders = [10, 10], l_inject = 0)
+    lithium = atomic_operators(two.basis, two.grid; Z = 3, lmax = 1)
+    for other in (one.ops, lithium)
+        @test_throws "another nucleus, other radial functions" build_atomic_injected_angular_small_ed_benchmark(other, hf_style)
+    end
+    # Operators for s functions alone hold no 1/r² to compare.
+    energy(input...) = build_atomic_injected_angular_small_ed_benchmark(input...).lanczos_result.value
+    @test energy(atomic_operators(two.basis, two.grid; Z = 2, lmax = 0), hf_style) == energy(two.ops, hf_style) == energy(hf_style)
+    # The same points without the rule for the repulsion give another V.
+    points_only = RadialQuadratureGrid(quadrature_points(two.grid), quadrature_weights(two.grid); mapping = mapping(two.basis))
+    other_rule = atomic_operators(two.basis, points_only; Z = 2, lmax = 1)
+    @test_throws "repulsion integrals" build_atomic_injected_angular_small_ed_benchmark(other_rule, hf_style)
+    # The repulsion of a Hartree-Fock result is that of the first argument, not that of the operators in the part for one electron.
+    mixed = build_atomic_injected_angular_hf_style_benchmark(other_rule, hf_style.one_body)
+    @test_throws "repulsion integrals" build_atomic_injected_angular_small_ed_benchmark(two.ops, mixed)
+    @test energy(other_rule, mixed) == energy(mixed) != energy(hf_style)
+    # Without samples all terms in the result must be there.
+    fields = [getfield(two.ops, name) for name in fieldnames(RadialAtomicOperators)[1:(end - 1)]]
+    @test_throws "multipole" build_atomic_injected_angular_small_ed_benchmark(RadialAtomicOperators(fields...), hf_style)
+    # V of one's own must be symmetric: the solver takes any matrix.
+    V = hf_style.interaction
+    @test_throws "interaction must be symmetric" build_atomic_injected_angular_hfdmrg_hf_adapter(hf_style.one_body; interaction = triu(V))
+    @test build_atomic_injected_angular_hfdmrg_hf_adapter(hf_style.one_body; interaction = Symmetric(triu(V), :U)).interaction ≈ V rtol = 1.0e-14
 end
 
 @testset "Atomic Ylm one-body layer" begin

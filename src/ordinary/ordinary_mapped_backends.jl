@@ -5,7 +5,7 @@ Bundle of one-dimensional one-body ingredients for the mapped ordinary branch.
 
 The object stores:
 
-- the source basis or hybrid basis
+- the source basis
 - the backend label
 - the overlap matrix
 - the kinetic matrix
