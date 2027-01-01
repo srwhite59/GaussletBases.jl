@@ -152,7 +152,9 @@ nobody has confirmed since. All times were measured once.
   and eigenvectors of S otherwise. The second way lowers the energy by 2.61 mHa for C₂ at
   ``n_s = 5``, and by 2.18, 1.60 and 0.02 mHa for LiH at q = 3, 4 and 5. C₂ at ``n_s = 7`` keeps 50
   Gaussians at R = 2.35 bohr and 48 at 3.00, so a curve jumps. Neither way is always better.
-  Eigenvectors are also not unique. Rounding turned x and y partners in C₂ by 17 degrees.
+  Eigenvectors of equal eigenvalues are also not unique. Rounding turned x and y partners in C₂ by 17 degrees. `separate_equal_directions!`
+  makes them px and py. Its limit for "equal" is absolute, because rounding errors do not shrink with the eigenvalue: with a limit relative to the
+  largest eigenvalue, 99 of 102 atoms at q = 6 to 8 still gave other functions after a change of 10⁻¹³ in the overlaps.
 - **Leave out functions until no tiny overlap eigenvalue remains, or stop (rule 23).** A raised
   eigenvalue hides a function that is not normalized. Until December 2026 four older functions
   raised them without a word. The prototypes on the stored point sets have none below 0.003.

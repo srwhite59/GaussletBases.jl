@@ -93,7 +93,7 @@ using TOML
         return so,ho
     end
 
-    function h4_block_audit(s, locations, e, selected; scaled=false)
+    function h4_block_audit(@nospecialize(s), locations, e, selected; scaled=false)
         t, b, A, r = s.terminal_basis, s.parent_axis_bundles, s.supplement, s.residual
         n, m = r.base_dimension, r.candidate_count
         pg = C._r3_validate_pgdg_expansion(b, e)
@@ -222,7 +222,8 @@ using TOML
         end
         out
     end
-    function validate(w,data,z,Z,e; primitive_case=true)
+    # Without the types of the many parts of `data`, this compiles in a third of the time.
+    function validate(@nospecialize(w),@nospecialize(data),z,Z,e; primitive_case=true)
         s=data.result; r=s.residual; n=r.base_dimension; nr=r.residual_dimension
         loc=[(0.,0.,v) for v in z]
         @test 0 < nr <= length(s.supplement.orbitals)
@@ -287,7 +288,7 @@ using TOML
         padding_parallel=3.,padding_transverse=3.,core_side=3,angular_reference_count=3,
         outer_face_count=3,tail_spacing=2.8,angular_resolution_scale=1.4,expansion=e)
     for (z,Z,n,repulsion) in (([-1.2,0.,1.2],ones(3),231,25/12),([-2.4,0.,2.4],[1.,2.,1.],223,1.875))
-        w=build(z,Z); A=candidates(z); data=reference(w,z,Z,A,e)
+        w=build(z,Z); data=reference(w,z,Z,candidates(z),e)
         @test size(data.result.hamiltonian.one_body)==(n+12,n+12)
         @test data.result.residual.owner_retained_counts==[4,4,4]
         @test abs(data.result.hamiltonian.nuclear_repulsion-repulsion)<=1e-12
@@ -302,6 +303,7 @@ using TOML
     packet=ExternalGTOOrbitalPacket(A,data.raw.self.overlap,ExternalGTOOrbitalSpinBlock(:restricted,inv(cholesky(Symmetric(data.raw.self.overlap)).U),ones(3)))
     @test import_external_gto_orbitals(data.result,packet).alpha.imported_coefficients==gto_overlap_matrix(data.result,A)*packet.alpha.coefficients
     explicit=cartesian_residual_gto_mwg_system(w,z2,Z2;supplement=A,expansion=e,residual_occupation_cutoff=1e-8)
+    @test abs(data.result.hamiltonian.nuclear_repulsion-(2/1.4+2/1.3+1/2.7))<=1e-12
     @test data.result.residual.occupation_cutoff==1e-8
     @test explicit.hamiltonian==data.result.hamiltonian
     @test explicit.residual.T_G==data.result.residual.T_G
@@ -596,6 +598,12 @@ end
     fixture_expected = fixture_overlap * fixture_packet.alpha.coefficients
     fixture_import = import_external_gto_orbitals(result, fixture_packet)
     @test fixture_import.alpha.imported_coefficients == fixture_expected
+    # Two electrons in one orbital. What the basis does not hold of it is lost.
+    kept = sum(abs2, fixture_expected)
+    @test fixture_import.alpha.density_trace_source == 2.0
+    @test fixture_import.alpha.density_trace_capture ≈ 2kept rtol = 1.0e-14
+    @test fixture_import.alpha.density_trace_loss ≈ 2 * (1 - kept) atol = 1.0e-14
+    @test 0 < fixture_import.alpha.density_trace_loss < 1.0e-6
     @test fixture_import.ordering_fingerprint_valid
     @test fixture_import.S_GG_fingerprint_valid
     closest = closest_external_gto_determinant(

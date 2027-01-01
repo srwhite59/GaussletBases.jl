@@ -45,8 +45,7 @@ because comments in the code name the numbers.
 
 7. Construct the gausslet-gausslet part of the two-electron interaction using
    the integral-diagonal approximation (IDA).
-   Code: `src/ordinary/ordinary_qw_raw_blocks.jl`,
-   `src/ordinary/ordinary_qw_operator_assembly.jl`
+   Code: `src/ordinary/ordinary_qw_operator_assembly.jl`
 
 8. For all interaction terms involving one or more residual Gaussians, use a
    residual-Gaussian approximation.
@@ -112,15 +111,17 @@ Comments such as `# Alg QW-RG step 4: …` mark the steps.
 - `src/ordinary/ordinary_qw_operator_assembly.jl`
   - `ordinary_cartesian_qiu_white_operators(...)`
     one atom on a full product grid with Gaussians
-  - `_qwrg_interaction_matrix_nearest(...)`
-    step `8a`, nearest-center / GGT residual interaction
-  - `_qwrg_interaction_matrix_mwg(...)`
-    steps `8b`-`8d`, MWG residual moment matching and interaction
+  - `_qwrg_final_one_body(...)`
+    step `6`, the one-particle matrix in the final basis
+  - `_qwrg_centers_and_widths(...)`
+    step `8b`, the moments of the residual Gaussians
+  - `_qwrg_interaction_matrix(...)`
+    steps `7`, `8a`, `8c` and `8d`, the interaction by GGT or MWG
 - `src/ordinary/ordinary_qw_residuals.jl`
   - `_qwrg_residual_space(...)`
     steps `4`-`5`, residual-space construction and final-basis map
 - `src/ordinary/ordinary_qw_raw_blocks.jl`
-  - `_qwrg_atomic_cartesian_blocks_3d(...)`
+  - `_qwrg_atomic_blocks(...)`
     step `6`, the matrices between gausslets and Gaussians
 - `src/ordinary/legacy_basis_adapter.jl`
   - `legacy_atomic_gaussian_supplement` reads the Gaussian set for step 3

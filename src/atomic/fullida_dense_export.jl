@@ -20,43 +20,48 @@ _public_extent(spec::RadialBasisSpec) = Dict{String,Any}(
     "has_public_count" => spec.count !== nothing,
 )
 
-function _atomic_source_manifest(ops::AtomicIDAOperators)
-    source = ops.radial_operators.source_manifest
-    spec = source.basis_spec
-    channels = ops.one_body.channels
-    xgaussian_alphas = Float64[xgaussian.alpha for xgaussian in spec.xgaussians]
+# How the radial basis was made
+function _radial_basis_manifest(spec::RadialBasisSpec)
     stretch = spec.mapping_value
     a, c, s, tail_spacing = stretch isa AsinhMapping ? (stretch.a, stretch.a * stretch.s, stretch.s, stretch.tail_spacing) : (NaN, NaN, NaN, NaN)
-
     values = Dict{String,Any}(
-        "manifest/source/branch" => "atomic_ida",
-        "manifest/source/model" => "radial_atomic_ida",
-        "manifest/source/atomic_charge" => source.nuclear_charge,
         "manifest/source/basis_spec_type" => "RadialBasisSpec",
         "manifest/source/basis_family" => string(spec.family_value.name),
-        "manifest/source/basis_description" => "RadialBasisSpec($(_extent(spec)), family=$(spec.family_value.name))",
         "manifest/source/reference_spacing" => spec.reference_spacing,
         "manifest/source/tails" => spec.tails,
         "manifest/source/odd_even_kmax" => spec.odd_even_kmax,
         "manifest/source/supplement_kind" => "xgaussian",
         "manifest/source/supplement_count" => length(spec.xgaussians),
-        "manifest/source/supplement/xgaussian_alphas" => xgaussian_alphas,
-        "manifest/source/supplement_description" =>
-            isempty(xgaussian_alphas) ? "none" : "XGaussian(alpha=$(join(string.(xgaussian_alphas), ",")))",
-        "manifest/source/radial_dimension" => size(ops.radial_operators.overlap, 1),
-        "manifest/source/channel_count" => length(channels),
-        "manifest/source/channel_lmax" => channels.lmax,
-        "manifest/source/channel_l" => Int[channel.l for channel in channels],
-        "manifest/source/channel_m" => Int[channel.m for channel in channels],
-        "manifest/source/channel_convention" => "ylm_channels_increasing_l_then_m",
+        "manifest/source/supplement/xgaussian_alphas" => Float64[xgaussian.alpha for xgaussian in spec.xgaussians],
         "manifest/source/mapping/type" => string(nameof(typeof(stretch))),
-        "manifest/source/mapping/is_identity" => stretch isa IdentityMapping,
         "manifest/source/mapping/a" => a,
         "manifest/source/mapping/c" => c,
         "manifest/source/mapping/s" => s,
         "manifest/source/mapping/tail_spacing" => tail_spacing,
     )
     return merge!(values, Dict("manifest/source/$key" => value for (key, value) in _public_extent(spec)))
+end
+
+function _atomic_source_manifest(ops::AtomicIDAOperators)
+    source = ops.radial_operators.source_manifest
+    spec = source.basis_spec
+    channels = ops.one_body.channels
+    alphas = Float64[xgaussian.alpha for xgaussian in spec.xgaussians]
+    return merge!(_radial_basis_manifest(spec), Dict{String,Any}(
+        "manifest/source/branch" => "atomic_ida",
+        "manifest/source/model" => "radial_atomic_ida",
+        "manifest/source/atomic_charge" => source.nuclear_charge,
+        "manifest/source/basis_description" => "RadialBasisSpec($(_extent(spec)), family=$(spec.family_value.name))",
+        "manifest/source/supplement_description" =>
+            isempty(alphas) ? "none" : "XGaussian(alpha=$(join(string.(alphas), ",")))",
+        "manifest/source/radial_dimension" => size(ops.radial_operators.overlap, 1),
+        "manifest/source/channel_count" => length(channels),
+        "manifest/source/channel_lmax" => channels.lmax,
+        "manifest/source/channel_l" => Int[channel.l for channel in channels],
+        "manifest/source/channel_m" => Int[channel.m for channel in channels],
+        "manifest/source/channel_convention" => "ylm_channels_increasing_l_then_m",
+        "manifest/source/mapping/is_identity" => spec.mapping_value isa IdentityMapping,
+    ))
 end
 
 function _atomic_export_meta_values(
@@ -190,8 +195,10 @@ The order is not that of [`orbitals`](@ref): all harmonics with the first radial
 d, … functions it lacks part of the exchange and all angular correlation. The call then prints a warning, and
 `meta/manifest/interaction/complete` in the file is `false`.
 """
-function write_fullida_dense_jld2(path::AbstractString, ops::AtomicIDAOperators; options...)
-    data = fullida_dense_payload(ops; options...)
+write_fullida_dense_jld2(path::AbstractString, ops::AtomicIDAOperators; options...) = _write_dense_payload(path, fullida_dense_payload(ops; options...))
+
+# A file with the matrices of `data.payload` and the notes in the groups "bridge" and "meta"
+function _write_dense_payload(path::AbstractString, data)
     jldopen(path, "w") do file
         for (key, value) in data.payload
             file[key] = value

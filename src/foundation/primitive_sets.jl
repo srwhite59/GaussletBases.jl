@@ -210,7 +210,7 @@ _symmetrize_matrix(matrix::AbstractMatrix{<:Real}) = 0.5 .* (Matrix{Float64}(mat
 const _symmetrize_primitive_matrix = _symmetrize_matrix
 
 # The matrix of a formula for two functions.
-function _analytic_matrix(formula, set::PrimitiveSet1D)
+function _symmetric_integrals(formula, set::PrimitiveSet1D)
     functions = primitives(set)
     matrix = zeros(Float64, length(functions), length(functions))
     for b in eachindex(functions), a in 1:b
@@ -227,10 +227,10 @@ function _numerical_matrix(factor, set::PrimitiveSet1D, label; derivative_order 
     end)
 end
 
-_primitive_overlap_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _analytic_matrix(_gaussian_overlap, set)
-_primitive_position_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _analytic_matrix(GaussianAnalyticIntegrals.gaussian_position, set)
-_primitive_x2_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _analytic_matrix(GaussianAnalyticIntegrals.gaussian_x2, set)
-_primitive_kinetic_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _analytic_matrix(GaussianAnalyticIntegrals.gaussian_kinetic, set)
+_primitive_overlap_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _symmetric_integrals(GaussianAnalyticIntegrals.gaussian_overlap, set)
+_primitive_position_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _symmetric_integrals(GaussianAnalyticIntegrals.gaussian_position, set)
+_primitive_x2_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _symmetric_integrals(GaussianAnalyticIntegrals.gaussian_x2, set)
+_primitive_kinetic_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _symmetric_integrals(GaussianAnalyticIntegrals.gaussian_kinetic, set)
 
 _primitive_overlap_matrix(set::PrimitiveSet1D, ::_NumericalPrimitiveMatrixBackend) = _numerical_matrix(one, set, "overlap matrix")
 _primitive_position_matrix(set::PrimitiveSet1D, ::_NumericalPrimitiveMatrixBackend) = _numerical_matrix(identity, set, "position matrix")
@@ -238,10 +238,8 @@ _primitive_x2_matrix(set::PrimitiveSet1D, ::_NumericalPrimitiveMatrixBackend) = 
 _primitive_kinetic_matrix(set::PrimitiveSet1D, ::_NumericalPrimitiveMatrixBackend) =
     _numerical_matrix(one, set, "kinetic matrix"; derivative_order = 1, scale = 0.5)
 
-_gaussian_overlap(a::Gaussian, b::Gaussian) = GaussianAnalyticIntegrals.gaussian_overlap(a, b)
-
 _primitive_cross_overlap_matrix(left::PrimitiveSet1D, right::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) =
-    Float64[_gaussian_overlap(a, b) for a in primitives(left), b in primitives(right)]
+    Float64[GaussianAnalyticIntegrals.gaussian_overlap(a, b) for a in primitives(left), b in primitives(right)]
 function _primitive_cross_overlap_matrix(left::PrimitiveSet1D, right::PrimitiveSet1D, ::_NumericalPrimitiveMatrixBackend)
     return only(_converged_integrals(_primitive_extents(left, right), "cross-overlap matrix") do points, weights
         (transpose(_primitive_sample_matrix(left, points)) * (weights .* _primitive_sample_matrix(right, points)),)
@@ -249,12 +247,6 @@ function _primitive_cross_overlap_matrix(left::PrimitiveSet1D, right::PrimitiveS
 end
 
 _supports_analytic_gaussian_backend(set::PrimitiveSet1D) = all(primitive -> primitive isa Gaussian, primitives(set))
-
-function _require_analytic_primitive_backend(set::PrimitiveSet1D, context_label::AbstractString)
-    _supports_analytic_gaussian_backend(set) || throw(ArgumentError("$(context_label) requires a plain-Gaussian primitive layer; " *
-        "numerical primitive quadrature fallback is outside the PGDG production contract"))
-    return _AnalyticPrimitiveMatrixBackend()
-end
 
 _select_primitive_matrix_backend(sets::PrimitiveSet1D...) =
     all(_supports_analytic_gaussian_backend, sets) ? _AnalyticPrimitiveMatrixBackend() : _NumericalPrimitiveMatrixBackend()

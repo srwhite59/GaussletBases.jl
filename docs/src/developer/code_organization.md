@@ -67,7 +67,7 @@ afterwards, `screened_hartree_correction`.
 along a bond. In `cartesian_nested_faces.jl` they number the lattice points and contract intervals on each axis.
 
 Example 38 builds an atom on a full lattice with residual Gaussians. The code in `ordinary/ordinary_qw_*.jl` also supplies
-integrals to the nested bases. The calculation of V looks up `_qwrg_split_block_matrices` by name. Reference densities
+integrals to the nested bases, and takes V with residual Gaussians from `_mwg_axis_pairs` there. Reference densities
 use `_cartesian_supplement_cross_overlap` from `cartesian_cross_overlap.jl` in the same way.
 
 Such a lookup is written `getfield(parent, :name)`. Before you rename or remove a function there, search for `:name` too. A
@@ -169,7 +169,5 @@ Rules 26 to 33 of `AGENTS.md` come first. These habits make the code easy to rea
 
 ## Parts that nothing uses at present
 
-The mask from `ordinary/ordinary_pgdg_refinement_masks.jl` has no reader in the library.
-
-Search the programs outside the library before you remove any of these (rule 9). `represented_molecular_hartree.jl` also has no
-caller in the library, but it stays: its test is the only independent check of the fitted field of an atom.
+`represented_molecular_hartree.jl` has no caller in the library, but it stays: its test is the only independent check of the fitted
+field of an atom.

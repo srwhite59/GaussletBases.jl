@@ -25,6 +25,9 @@
   Neither forces the 1s energy to be exact.
 - The value `residual_keep_policy = :legacy_profile` of `ordinary_cartesian_qiu_white_operators` is gone. It did the same as
   `:near_null_only`, the default.
+- Some records in results that describe how a calculation ran are gone, because nothing read them: `exact_channel_ranges` of atoms in angular gausslets,
+  `coulomb.transverse_terms` of the hydrogen chains, and 16 entries of `diagnostics` from `screened_hartree_correction`, such as `q0_min`.
+- A file format for imported orbitals in a basis with protected Gaussians is gone. It was never public, and we found no program that uses it.
 - Example 29 is gone, and with it the row that has Gaussians on each axis (`GaussletBases.hybrid_mapped_ordinary_basis`, which was not public).
 
 ### Added
@@ -47,8 +50,9 @@ These calls now stop:
 - `fock_matrix`, `fock_matrix_alpha`, `fock_matrix_beta`, `uhf_energy`, `uhf_step` and `uhf_scf` for a density with 1.01 or more electrons of one spin in an
   orbital, such as that of both spins of a closed shell, or one that is not symmetric;
 - `atomic_operators` for a grid on which the overlaps of the inner radial functions are wrong by 0.05 or more;
+- `nuclear_matrix` and `centrifugal_matrix` for a grid with points that are not numbers, and `direct_matrix` and `exchange_matrix` for an atom put together by hand from parts that do not fit;
 - `atomic_contact_integrals` for weights on the sphere that do not add up to 4π, and all calls that take radial functions and an angular assembly made for other radii;
-- `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two;
+- `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two, and with a Hartree–Fock result made with another number of radial functions. The reference energy came out wrong there, without a word;
 - `fit_asinh_mapping_for_strength` if the functions reach `xmax` only with a useless spacing at the nucleus. It gave a box of another size;
 - `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave coordinates that are infinite or no numbers;
 - `shell_local_angular_profile`, and all that builds on it, for points at which a combination of the harmonics vanishes, as for two or three rings of points. The functions were then
@@ -77,8 +81,21 @@ These calls now warn:
   The other spin now gets the rest, and numbers that do not fit each other stop the call.
 - `ordinary_cartesian_qiu_white_operators` with p or d Gaussians mixed px, py and pz as rounding chose, and V depends on the mixture. So two machines, or
   the two values of `gausslet_backend`, gave energies that differed by up to 0.02 mHa for Ne on a good lattice, and by some mHa on a coarse one. For an atom at the center of
-  its lattice the functions now stay px, py and pz, and elsewhere the mixture is always the same. This moves the energy of Ne by up to 0.04 mHa on a good lattice
+  its lattice the functions now stay px, py and pz, and two d functions with equal eigenvalues become 2z² - x² - y² and x² - y².
+  Elsewhere the mixture is always the same. This moves the energy of Ne by up to 0.04 mHa on a good lattice
   (a spacing of 0.22 bohr at the nucleus) and by 25 mHa on a coarse one (0.63 bohr). Nothing changes for s functions alone.
+- `ordinary_cartesian_qiu_white_operators` with `interaction_treatment = :ggt_nearest` takes V from the nearest gausslet. If several are equally near, as for an atom at the center of a
+  lattice with an even number of functions along each axis, rounding chose one. Now it is always the first. In a test with Ne on such a lattice the repulsion
+  of two electrons was 3.64 or 3.67 Ha, as rounding chose, and is 3.81 Ha now. The default, `:mwg`, does not change.
+- `cartesian_residual_gto_mwg_system` with `below_cutoff = :drop` mixed px, py and pz of an atom, and px and py of atoms on the z axis, in the same way where it left out a
+  combination of the Gaussians. Another processor, or another last digit of a spacing, then gave another energy. The functions now stay px, py and pz.
+  With the usual cutoff and cc-pV5Z or cc-pV6Z up to f functions something is left out only from q = 7 on, and for Li with d functions from q = 6 on, with
+  White–Lindsey shells up to two steps earlier. There the Hartree–Fock energy moved by at most 0.003 mHa in our tests, but empty levels can move by some mHa.
+  With a higher cutoff the energy moves more: by 0.007 mHa for C₂ at n_s = 5 with 1e-6, by 1 to 2 mHa for N₂ at q = 4 with 1e-5, and by 5 to 7 mHa for neon at q = 4
+  with 1e-4, where the three 2p levels also differed by up to 0.7 mHa. Where nothing is left out, all numbers stay the same bit for bit.
+- If a call stops because the gausslets already describe a combination of the added Gaussians, its advice for `leave_out` depended on rounding when several functions do
+  equally well. For Li with cc-pV5Z it could name `s3`, `s4` or the contracted 2s function `s5`. Now a single Gaussian that does about as well goes first, and the advice is
+  the same each time.
 - `UniformBasisSpec` left out the last function for some lengths of the row, as from -24 to 24 in steps of 0.1.
 - `integral_weight` of a stretched function was wrong where the map stretches much, and by at most 4e-5 in the
   finished radial functions. No energy uses these numbers of the radial functions.

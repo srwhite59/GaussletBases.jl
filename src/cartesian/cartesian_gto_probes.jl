@@ -48,16 +48,6 @@ function _gto_block_indices(final_dimension::Int, block_indices)
     )
 end
 
-# The overlap of a final basis with the orbitals of another Gaussian basis. raw_to_final makes the final basis from the
-# functions of `working` and the Gaussians `supplement`.
-function _cartesian_final_gto_cross_overlap(working, supplement, raw_to_final::AbstractMatrix{<:Real}, probes)
-    probe = _gto_probe_representation(probes)
-    raw = [gto_overlap_matrix(working, probe); _cartesian_supplement_cross_overlap(_gto_probe_representation(supplement), probe)]
-    size(raw_to_final, 1) == size(raw, 1) || throw(DimensionMismatch(
-        "raw_to_final has $(size(raw_to_final, 1)) rows, the basis and its Gaussians have $(size(raw, 1)) functions"))
-    return Matrix{Float64}(transpose(raw_to_final) * raw)
-end
-
 function _gto_overlap_matrix(
     working::CartesianBasisRepresentation3D,
     probes::CartesianGaussianShellSupplementRepresentation3D,

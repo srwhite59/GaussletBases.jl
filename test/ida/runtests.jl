@@ -38,475 +38,120 @@ include(joinpath(@__DIR__, "cartesian_ida_hamiltonian_runtests.jl"))
     @test orbital_data[radial_dim + 1].radial_index == 1
 end
 
-@testset "Atomic full-IDA dense export" begin
-    _, _, _, channels, _, ida = _quick_radial_atomic_fixture()
-    nchannels = length(channels)
-    radial_dim = size(ida.radial_operators.overlap, 1)
-    norbitals = length(orbitals(ida))
-    shell_centers_r = Float64[Float64(value) for value in ida.radial_operators.shell_centers_r]
-    expected_channel_l = Int[channel.l for channel in channels]
-    expected_channel_m = Int[channel.m for channel in channels]
-    package_version = string(Base.pkgversion(GaussletBases))
-    perm = GaussletBases._atomic_shell_major_permutation(ida)
-    expected_h1 = Matrix{Float64}(ida.one_body.hamiltonian[perm, perm])
-    expected_vee = GaussletBases._ida_density_interaction_matrix(ida, orbitals(ida)[perm])
-    expected_dims = fill(nchannels, radial_dim)
-    expected_orders = collect(1:radial_dim)
-    # A file for an atom with p and d functions lacks part of the interaction, and says so. One with s functions alone is complete.
-    payload_data = @test_logs (:warn,) fullida_dense_payload(
-        ida;
-        nelec = 2,
-        meta = (example = "test_atomic_fullida_dense_export",),
-    )
-    @test !payload_data.meta_values["manifest/interaction/complete"]
-    s_functions_only = _tiny_atomic_ida_lanczos_fixture()[4]
-    @test (@test_logs fullida_dense_payload(s_functions_only)).meta_values["manifest/interaction/complete"]
+# Every entry of `file` named in `expected` has its value. NaN counts as equal to NaN.
+function _same_entries(file, expected, group = "")
+    for (key, value) in expected
+        @test isequal(key => file[group * key], key => value)
+    end
+end
 
+# The file holds exactly what the payload has: each part such as `layout_values` in a group `layout`, and the matrices of `payload` at the top.
+function _same_as_payload(file, payload)
+    for (part, values) in pairs(payload)
+        group = part == :payload ? "" : first(split(string(part), '_')) * "/"
+        @test [key for (key, value) in values if !isequal(file[group * key], value)] == []
+    end
+end
+
+@testset "Files with the Hamiltonian of an atom" begin
+    ida = _quick_radial_atomic_fixture()[6]
+    radii = Float64.(ida.radial_operators.shell_centers_r)
+    nr, n = length(radii), 9 * length(radii)
+    # All harmonics with the first radial function come first, then those with the second. Within them the three files have three orders.
+    by_l = [(0, 0), (1, -1), (1, 0), (1, 1), (2, -2), (2, -1), (2, 0), (2, 1), (2, 2)]
+    highest_l_first = [(0, 0), (2, 0), (2, -1), (2, 1), (2, -2), (2, 2), (1, 0), (1, -1), (1, 1)]
+    by_m = [(0, 0), (1, 0), (2, 0), (1, -1), (2, -1), (1, 1), (2, 1), (2, -2), (2, 2)]
+    place(order) = [(findfirst(==(lm), by_l) - 1) * nr + a for a in 1:nr for lm in order]
+    T, attraction, V = zeros(n, n), zeros(n, n), zeros(n, n)
+    for (i, (l, _)) in enumerate(by_l), (j, _) in enumerate(by_l)
+        rows, columns = ((i - 1) * nr + 1):(i * nr), ((j - 1) * nr + 1):(j * nr)
+        if i == j
+            T[rows, rows] = ida.radial_operators.kinetic + centrifugal(ida.radial_operators, l)
+            attraction[rows, rows] = ida.radial_operators.nuclear
+        end
+        V[rows, columns] = sum(angular_kernel(ida, L)[i, i, j, j] .* radial_multipole(ida, L) for L in 0:4)
+    end
+    # Without `ordering` all radial functions with the first harmonic come first, as in h. The files hold the same numbers, not only close ones.
+    h, interaction = ida.one_body.hamiltonian, atomic_ida_density_interaction_matrix(ida)
+    @test h ≈ T + attraction rtol = 1.0e-14                 # it has elements of 1000 hartree, rounded in another order
+    @test interaction ≈ V atol = 1.0e-12
+    for (ordering, places) in ((:channel_major, 1:n), (:shell_major, place(by_l)), (:sliced_native, place(highest_l_first)), (:hamv6, place(by_m)), (place(by_m), place(by_m)))
+        @test atomic_ida_density_interaction_matrix(ida; ordering) == interaction[places, places]
+    end
+    count_given = Dict("public_extent_kind" => "count", "public_count" => 6, "has_public_count" => true, "public_rmax" => NaN, "has_public_rmax" => false)
+    notes = Dict("Z" => 2.0, "note" => "a test", "nchannels" => 9, "nradial" => nr, "manifest/interaction/complete" => false,
+        "manifest/interaction/harmonics" => "complex", "manifest/interaction/divided_by_integrals" => true,
+        "manifest/producer/version" => string(Base.pkgversion(GaussletBases)))
+    basis = Dict("atomic_charge" => 2.0, "supplement_count" => 1, "radial_dimension" => nr, "basis_family" => "G10", "reference_spacing" => 1.0, "tails" => 3, "odd_even_kmax" => 2,
+        "supplement/xgaussian_alphas" => [0.2], "mapping/type" => "AsinhMapping", "mapping/a" => 1.0, "mapping/c" => 0.15, "mapping/s" => 0.15,
+        "mapping/tail_spacing" => 10.0, "channel_count" => 9, "channel_lmax" => 2, "channel_l" => first.(by_l), "channel_m" => last.(by_l))
+    options = (; nelec = 2, meta = (note = "a test",))
+    function check_notes(file)
+        _same_entries(file, merge(notes, count_given), "meta/")
+        _same_entries(file, merge(basis, count_given), "meta/manifest/source/")
+    end
     mktempdir() do dir
-        path = joinpath(dir, "atomic_fullida_dense_test.jld2")
-        @test write_fullida_dense_jld2(
-            path,
-            ida;
-            nelec = 2,
-            meta = (example = "test_atomic_fullida_dense_export",),
-        ) == path
-
+        # A file for an atom with p and d functions lacks part of the interaction, and says so. One with s functions alone is complete.
+        path = @test_logs (:warn,) write_fullida_dense_jld2(joinpath(dir, "dense.jld2"), ida; options...)
         jldopen(path, "r") do file
-            top_keys = Set(
-                key isa AbstractVector ? join(string.(key), "/") : string(key) for key in keys(file)
-            )
-            @test "H1" in top_keys
-            @test "Vee" in top_keys
-            @test "dims_per_shell" in top_keys
-            @test "orders" in top_keys
-            @test "basis_centers" in top_keys
-            @test "bridge" in top_keys
-            @test "meta" in top_keys
-
-            @test size(file["H1"]) == (norbitals, norbitals)
-            @test size(file["Vee"]) == (norbitals, norbitals)
-            @test size(file["basis_centers"]) == (norbitals, 3)
-            @test Int.(file["dims_per_shell"]) == expected_dims
-            @test Int.(file["orders"]) == expected_orders
-            @test Matrix{Float64}(file["H1"]) ≈ expected_h1 atol = 0.0 rtol = 0.0
-            @test Matrix{Float64}(file["Vee"]) ≈ expected_vee atol = 0.0 rtol = 0.0
-            @test Matrix{Float64}(file["basis_centers"]) == zeros(norbitals, 3)
-
-            @test String(file["bridge/format"]) == "fullida_dense_v1"
-            @test Int(file["bridge/version"]) == 1
-            @test String(file["bridge/site_type"]) == "Electron"
-            @test String(file["bridge/interaction_model"]) == "density_density"
-            @test String(file["bridge/model_detail"]) == "two_index_ida"
-            @test String(file["bridge/source_branch"]) == "atomic_ida"
-            @test String(file["bridge/onebody_key"]) == "H1"
-            @test String(file["bridge/interaction_key"]) == "Vee"
-            @test String(file["bridge/optional_interaction_key"]) == "Vps"
-            @test !Bool(file["bridge/has_optional_interaction"])
-            @test Int(file["bridge/norb"]) == norbitals
-            @test Int(file["bridge/nelec"]) == 2
-            @test Bool(file["bridge/has_nelec"])
-            @test String(file["bridge/order/convention"]) == "shell_major_by_radial_index"
-            @test String(file["bridge/order/within_shell"]) == "ylm_channel_order"
-            @test Int.(file["bridge/order/dims_per_shell"]) == expected_dims
-            @test Int.(file["bridge/order/shell_offsets"]) == collect(1:nchannels:(norbitals + 1))
-            @test Int.(file["bridge/order/shell_index"]) == vcat((fill(shell, nchannels) for shell in 1:radial_dim)...)
-            @test Int.(file["bridge/order/orders_per_shell"]) == expected_orders
-            @test String(file["bridge/order/basis_centers_kind"]) == "origin_only_atomic_orbitals"
-            @test Float64.(file["bridge/order/shell_centers_r"]) == shell_centers_r
-            @test !any(isnan, Float64.(file["bridge/order/shell_centers_r"]))
-            @test Float64(file["bridge/order/basis_radius"]) == maximum(shell_centers_r)
-            @test Int.(file["bridge/order/permutation_from_in_memory"]) == perm
-            @test file["bridge/order/shell_centers_r"] == payload_data.bridge_meta["order/shell_centers_r"]
-            @test Matrix{Float64}(file["H1"]) == payload_data.payload["H1"]
-            @test Matrix{Float64}(file["Vee"]) == payload_data.payload["Vee"]
-
-            @test String(file["meta/producer"]) == "GaussletBases.write_fullida_dense_jld2"
-            @test String(file["meta/producer_type"]) == "AtomicIDAOperators"
-            @test Float64(file["meta/Z"]) == 2.0
-            @test String(file["meta/source_branch"]) == "atomic_ida"
-            @test String(file["meta/source_model"]) == "radial_atomic_ida"
-            @test String(file["meta/interaction_model"]) == "density_density_ida"
-            @test String(file["meta/interaction_detail"]) == "two_index_ida"
-            @test Int(file["meta/nchannels"]) == nchannels
-            @test Int(file["meta/nradial"]) == radial_dim
-            @test String(file["meta/public_extent_kind"]) == "count"
-            @test isnan(Float64(file["meta/public_rmax"]))
-            @test Int(file["meta/public_count"]) == 6
-            @test !Bool(file["meta/has_public_rmax"])
-            @test Bool(file["meta/has_public_count"])
-            @test String(file["meta/manifest/producer/package"]) == "GaussletBases"
-            @test String(file["meta/manifest/producer/version"]) == package_version
-            @test String(file["meta/manifest/producer/entrypoint"]) == "GaussletBases.write_fullida_dense_jld2"
-            @test String(file["meta/manifest/producer/object_type"]) == "AtomicIDAOperators"
-            @test String(file["meta/manifest/interaction/model"]) == "density_density_ida"
-            @test String(file["meta/manifest/interaction/detail"]) == "two_index_ida"
-            @test file["meta/manifest/interaction/divided_by_integrals"]
-            @test !file["meta/manifest/interaction/complete"]
-            @test String(file["meta/manifest/source/branch"]) == "atomic_ida"
-            @test String(file["meta/manifest/source/model"]) == "radial_atomic_ida"
-            @test Float64(file["meta/manifest/source/atomic_charge"]) == 2.0
-            @test String(file["meta/manifest/source/basis_spec_type"]) == "RadialBasisSpec"
-            @test String(file["meta/manifest/source/basis_family"]) == "G10"
-            @test String(file["meta/manifest/source/public_extent_kind"]) == "count"
-            @test isnan(Float64(file["meta/manifest/source/public_rmax"]))
-            @test Int(file["meta/manifest/source/public_count"]) == 6
-            @test !Bool(file["meta/manifest/source/has_public_rmax"])
-            @test Bool(file["meta/manifest/source/has_public_count"])
-            @test Float64(file["meta/manifest/source/reference_spacing"]) == 1.0
-            @test Int(file["meta/manifest/source/tails"]) == 3
-            @test Int(file["meta/manifest/source/odd_even_kmax"]) == 2
-            @test String(file["meta/manifest/source/supplement_kind"]) == "xgaussian"
-            @test Int(file["meta/manifest/source/supplement_count"]) == 1
-            @test Float64.(file["meta/manifest/source/supplement/xgaussian_alphas"]) == [0.2]
-            @test String(file["meta/manifest/source/mapping/type"]) == "AsinhMapping"
-            @test !Bool(file["meta/manifest/source/mapping/is_identity"])
-            @test Float64(file["meta/manifest/source/mapping/a"]) == 1.0
-            @test Float64(file["meta/manifest/source/mapping/c"]) == 0.15
-            @test Float64(file["meta/manifest/source/mapping/s"]) == 0.15
-            @test Float64(file["meta/manifest/source/mapping/tail_spacing"]) == 10.0
-            @test Int(file["meta/manifest/source/radial_dimension"]) == radial_dim
-            @test Int(file["meta/manifest/source/channel_count"]) == nchannels
-            @test Int(file["meta/manifest/source/channel_lmax"]) == channels.lmax
-            @test Int.(file["meta/manifest/source/channel_l"]) == expected_channel_l
-            @test Int.(file["meta/manifest/source/channel_m"]) == expected_channel_m
-            @test String(file["meta/manifest/source/channel_convention"]) == "ylm_channels_increasing_l_then_m"
-            @test String(file["meta/example"]) == "test_atomic_fullida_dense_export"
+            places = place(by_l)
+            _same_as_payload(file, @test_logs (:warn,) fullida_dense_payload(ida; options...))
+            _same_entries(file, Dict("H1" => h[places, places], "Vee" => interaction[places, places], "dims_per_shell" => fill(9, nr), "orders" => 1:nr,
+                "basis_centers" => zeros(n, 3)))
+            check_notes(file)
+            _same_entries(file, Dict("format" => "fullida_dense_v1", "version" => 1, "norb" => n, "nelec" => 2, "has_nelec" => true,
+                "onebody_key" => "H1", "interaction_key" => "Vee", "optional_interaction_key" => "Vps", "has_optional_interaction" => false,
+                "site_type" => "Electron", "interaction_model" => "density_density", "order/convention" => "shell_major_by_radial_index",
+                "order/within_shell" => "ylm_channel_order", "order/dims_per_shell" => fill(9, nr), "order/orders_per_shell" => 1:nr,
+                "order/shell_index" => repeat(1:nr; inner = 9), "order/shell_offsets" => 1:9:n+1, "order/shell_centers_r" => radii,
+                "order/basis_radius" => maximum(radii), "order/permutation_from_in_memory" => places), "bridge/")
+        end
+        # In blocks: element [a][b] belongs to radial functions a and b. V between functions p and q is the element of their pair.
+        blocks(list; pairs = false) = reduce(vcat, [reduce(hcat, [begin
+                block = zeros(pairs ? (81, 81) : (9, 9))
+                foreach((i, j, value) -> block[i, j] = value, b.rows, b.cols, b.vals)
+                pairs ? (@test isdiag(block); permutedims(reshape(diag(block), 9, 9))) : block
+            end for b in row]) for row in list])
+        for (write_file, make_payload, order, format, name, consumer) in (
+                (write_sliced_ham_jld2, sliced_ham_payload, highest_l_first, "atomic_ida_sliced_v1", "l0_desc_mzigzag", "slicedmrgutils.HamIO"),
+                (write_atomic_hamv6_jld2, atomic_hamv6_payload, by_m, "atomic_hamv6_v1", "mzigzag_then_l", "slicedmrgutils.HamIO/HamV6"))
+            path, places = write_file(joinpath(dir, format), ida; options...), place(order)
+            jldopen(path, "r") do file
+                _same_as_payload(file, make_payload(ida; options...))
+                for (key, matrix) in ("onebody/H1blocks" => h, "onebody/Tblocks" => T, "onebody/Vnucblocks" => attraction)
+                    @test blocks(file[key]) == matrix[places, places]
+                end
+                @test blocks(file["twobody/Vblocks"]; pairs = true) == interaction[places, places]
+                check_notes(file)
+                _same_entries(file, Dict("layout/nslices" => nr, "layout/dims" => fill(9, nr), "layout/offs" => 1:9:n+1, "layout/slice_coord" => radii, "layout/slice_index" => 1:nr,
+                    "basis/l_flat" => repeat(first.(order), nr), "basis/m_flat" => repeat(last.(order), nr), "basis/l_by_slice" => fill(first.(order), nr),
+                    "basis/m_by_slice" => fill(last.(order), nr), "basis/labels_by_slice" => [["r=$a,l=$l,m=$m" for (l, m) in order] for a in 1:nr],
+                    "ordering/major" => "slice_major", "ordering/within_slice" => name, "ordering/permutation_from_in_memory" => places,
+                    "onebody/stored" => "coo", "onebody/is_hermitian" => true, "twobody/stored" => "coo_all",
+                    "twobody/convention" => "density_density_pairdiag_v1", "twobody/symmetry" => "pair_diagonal_density_density"))
+                _same_entries(file, Dict("format" => format, "consumer_shape" => consumer, "norb" => n, "nelec" => 2, "has_nelec" => true,
+                    "slice_kind" => "radial_shell", "slice_coord_kind" => "physical_radial_center", "slice_index_kind" => "radial_index",
+                    "twobody_encoding" => "pair_diagonal_density_density", "orbital_ordering" => "slice_major_by_radial_index_then_" * name,
+                    "permutation_from_in_memory" => places), "meta/")
+            end
         end
     end
-end
-
-# The matrix from the blocks in a file. The blocks of V are diagonal matrices between pairs of orbitals.
-function _coo_blocks_to_dense(blocks, dims)
-    ends = cumsum(dims)
-    matrix = zeros(last(ends), last(ends))
-    for n in eachindex(dims), m in eachindex(dims), (row, col, value) in zip(blocks[n][m].rows, blocks[n][m].cols, blocks[n][m].vals)
-        matrix[ends[n] - dims[n] + row, ends[m] - dims[m] + col] = value
-    end
-    return matrix
-end
-function _pairdiag_blocks_to_density_matrix(blocks, dims)
-    @test all(block.rows == block.cols for row in blocks for block in row)
-    single(block, width) = (rows = (block.rows .- 1) .÷ width .+ 1, cols = (block.cols .- 1) .% width .+ 1, vals = block.vals)
-    return _coo_blocks_to_dense([[single(blocks[n][m], dims[m]) for m in eachindex(dims)] for n in eachindex(dims)], dims)
-end
-
-@testset "Atomic sliced Hamiltonian export" begin
-    _, _, _, channels, _, ida = _quick_radial_atomic_fixture()
     # A harmonic without its place in the matrices must not become a block of zeros in the file.
     broken = deepcopy(ida)
     pop!(broken.one_body.channel_ranges)
     @test_throws BoundsError sliced_ham_payload(broken)
     @test_throws BoundsError atomic_hamv6_payload(broken)
-    nchannels = length(channels)
-    radial_dim = size(ida.radial_operators.overlap, 1)
-    norbitals = length(orbitals(ida))
-    shell_centers_r = Float64[Float64(value) for value in ida.radial_operators.shell_centers_r]
-    expected_channel_l = Int[channel.l for channel in channels]
-    expected_channel_m = Int[channel.m for channel in channels]
-    package_version = string(Base.pkgversion(GaussletBases))
-    orbital_perm, channel_perm = GaussletBases._atomic_sliced_permutation(ida)
-    ordered_channels = ida.one_body.channels.channel_data[channel_perm]
-    expected_dims = fill(nchannels, radial_dim)
-    expected_offs = collect(1:nchannels:(norbitals + 1))
-    expected_m = Int[channel.m for channel in ordered_channels]
-    expected_l = Int[channel.l for channel in ordered_channels]
-    expected_labels = String["r=1,l=$(channel.l),m=$(channel.m)" for channel in ordered_channels]
-    components = GaussletBases._atomic_onebody_component_matrices(ida)
-    expected_h1 = Matrix{Float64}(components.H1[orbital_perm, orbital_perm])
-    expected_t = Matrix{Float64}(components.T[orbital_perm, orbital_perm])
-    expected_vnuc = Matrix{Float64}(components.Vnuc[orbital_perm, orbital_perm])
-    expected_vee = GaussletBases._ida_density_interaction_matrix(ida, orbitals(ida)[orbital_perm])
-    payload_data = sliced_ham_payload(
-        ida;
-        nelec = 2,
-        meta = (example = "test_atomic_sliced_export",),
-    )
-
-    mktempdir() do dir
-        path = joinpath(dir, "atomic_sliced_ham_test.jld2")
-        @test write_sliced_ham_jld2(
-            path,
-            ida;
-            nelec = 2,
-            meta = (example = "test_atomic_sliced_export",),
-        ) == path
-
-        jldopen(path, "r") do file
-            top_keys = Set(
-                key isa AbstractVector ? join(string.(key), "/") : string(key) for key in keys(file)
-            )
-            @test "layout" in top_keys
-            @test "basis" in top_keys
-            @test "ordering" in top_keys
-            @test "onebody" in top_keys
-            @test "twobody" in top_keys
-            @test "meta" in top_keys
-
-            @test Int(file["layout/nslices"]) == radial_dim
-            @test Int.(file["layout/dims"]) == expected_dims
-            @test Int.(file["layout/offs"]) == expected_offs
-            @test Float64.(file["layout/slice_coord"]) == shell_centers_r
-            @test !any(isnan, Float64.(file["layout/slice_coord"]))
-            @test Int.(file["layout/slice_index"]) == collect(1:radial_dim)
-            @test file["layout/slice_coord"] == payload_data.layout_values["slice_coord"]
-
-            m_by_slice = [Int.(collect(v)) for v in file["basis/m_by_slice"]]
-            l_by_slice = [Int.(collect(v)) for v in file["basis/l_by_slice"]]
-            labels_by_slice = [String.(collect(v)) for v in file["basis/labels_by_slice"]]
-            @test length(m_by_slice) == radial_dim
-            @test length(l_by_slice) == radial_dim
-            @test length(labels_by_slice) == radial_dim
-            @test m_by_slice[1] == expected_m
-            @test l_by_slice[1] == expected_l
-            @test Int.(file["basis/m_flat"]) == vcat(fill(expected_m, radial_dim)...)
-            @test Int.(file["basis/l_flat"]) == vcat(fill(expected_l, radial_dim)...)
-            @test labels_by_slice[1] == expected_labels
-
-            @test String(file["ordering/major"]) == "slice_major"
-            @test String(file["ordering/slice_meaning"]) == "radial_shell"
-            @test String(file["ordering/within_slice"]) == "l0_desc_mzigzag"
-            @test occursin("slice-major by radial index", String(file["ordering/description"]))
-            @test Int.(file["ordering/permutation_from_in_memory"]) == orbital_perm
-
-            @test String(file["onebody/stored"]) == "coo"
-            @test Bool(file["onebody/is_hermitian"])
-            @test occursin("centrifugal", String(file["onebody/decomposition"]))
-            @test String(file["twobody/stored"]) == "coo_all"
-            @test String(file["twobody/convention"]) == "density_density_pairdiag_v1"
-            @test String(file["twobody/symmetry"]) == "pair_diagonal_density_density"
-            @test occursin("density-density interaction model", String(file["twobody/description"]))
-
-            H1blocks = file["onebody/H1blocks"]
-            Tblocks = file["onebody/Tblocks"]
-            Vnucblocks = file["onebody/Vnucblocks"]
-            Vblocks = file["twobody/Vblocks"]
-            @test length(H1blocks) == radial_dim
-            @test length(H1blocks[1]) == radial_dim
-            @test length(Vblocks) == radial_dim
-            @test length(Vblocks[1]) == radial_dim
-
-            @test _coo_blocks_to_dense(H1blocks, expected_dims) ≈ expected_h1 atol = 0.0 rtol = 0.0
-            @test _coo_blocks_to_dense(Tblocks, expected_dims) ≈ expected_t atol = 0.0 rtol = 0.0
-            @test _coo_blocks_to_dense(Vnucblocks, expected_dims) ≈ expected_vnuc atol = 0.0 rtol = 0.0
-            @test _pairdiag_blocks_to_density_matrix(Vblocks, expected_dims) ≈ expected_vee atol = 0.0 rtol = 0.0
-
-            @test String(file["meta/format"]) == "atomic_ida_sliced_v1"
-            @test String(file["meta/consumer_shape"]) == "slicedmrgutils.HamIO"
-            @test Float64(file["meta/Z"]) == 2.0
-            @test String(file["meta/producer"]) == "GaussletBases.write_sliced_ham_jld2"
-            @test String(file["meta/producer_type"]) == "AtomicIDAOperators"
-            @test String(file["meta/source_branch"]) == "atomic_ida"
-            @test String(file["meta/source_model"]) == "radial_atomic_ida"
-            @test String(file["meta/interaction_model"]) == "density_density_ida"
-            @test String(file["meta/interaction_detail"]) == "two_index_ida_pair_diagonal"
-            @test String(file["meta/twobody_encoding"]) == "pair_diagonal_density_density"
-            @test String(file["meta/slice_kind"]) == "radial_shell"
-            @test String(file["meta/slice_coord_kind"]) == "physical_radial_center"
-            @test String(file["meta/slice_index_kind"]) == "radial_index"
-            @test String(file["meta/orbital_ordering"]) == "slice_major_by_radial_index_then_l0_desc_mzigzag"
-            @test Int(file["meta/nchannels"]) == nchannels
-            @test Int(file["meta/nradial"]) == radial_dim
-            @test String(file["meta/public_extent_kind"]) == "count"
-            @test isnan(Float64(file["meta/public_rmax"]))
-            @test Int(file["meta/public_count"]) == 6
-            @test !Bool(file["meta/has_public_rmax"])
-            @test Bool(file["meta/has_public_count"])
-            @test Int(file["meta/norb"]) == norbitals
-            @test Int(file["meta/nelec"]) == 2
-            @test Bool(file["meta/has_nelec"])
-            @test Int.(file["meta/permutation_from_in_memory"]) == orbital_perm
-            @test String(file["meta/manifest/producer/package"]) == "GaussletBases"
-            @test String(file["meta/manifest/producer/version"]) == package_version
-            @test String(file["meta/manifest/producer/entrypoint"]) == "GaussletBases.write_sliced_ham_jld2"
-            @test String(file["meta/manifest/producer/object_type"]) == "AtomicIDAOperators"
-            @test String(file["meta/manifest/interaction/model"]) == "density_density_ida"
-            @test String(file["meta/manifest/interaction/detail"]) == "two_index_ida_pair_diagonal"
-            @test file["meta/manifest/interaction/divided_by_integrals"]
-            @test !file["meta/manifest/interaction/complete"]
-            @test String(file["meta/manifest/source/branch"]) == "atomic_ida"
-            @test String(file["meta/manifest/source/model"]) == "radial_atomic_ida"
-            @test Float64(file["meta/manifest/source/atomic_charge"]) == 2.0
-            @test String(file["meta/manifest/source/basis_spec_type"]) == "RadialBasisSpec"
-            @test String(file["meta/manifest/source/basis_family"]) == "G10"
-            @test String(file["meta/manifest/source/public_extent_kind"]) == "count"
-            @test isnan(Float64(file["meta/manifest/source/public_rmax"]))
-            @test Int(file["meta/manifest/source/public_count"]) == 6
-            @test !Bool(file["meta/manifest/source/has_public_rmax"])
-            @test Bool(file["meta/manifest/source/has_public_count"])
-            @test Float64(file["meta/manifest/source/reference_spacing"]) == 1.0
-            @test Int(file["meta/manifest/source/tails"]) == 3
-            @test Int(file["meta/manifest/source/odd_even_kmax"]) == 2
-            @test String(file["meta/manifest/source/supplement_kind"]) == "xgaussian"
-            @test Int(file["meta/manifest/source/supplement_count"]) == 1
-            @test Float64.(file["meta/manifest/source/supplement/xgaussian_alphas"]) == [0.2]
-            @test String(file["meta/manifest/source/mapping/type"]) == "AsinhMapping"
-            @test !Bool(file["meta/manifest/source/mapping/is_identity"])
-            @test Float64(file["meta/manifest/source/mapping/a"]) == 1.0
-            @test Float64(file["meta/manifest/source/mapping/c"]) == 0.15
-            @test Float64(file["meta/manifest/source/mapping/s"]) == 0.15
-            @test Float64(file["meta/manifest/source/mapping/tail_spacing"]) == 10.0
-            @test Int(file["meta/manifest/source/radial_dimension"]) == radial_dim
-            @test Int(file["meta/manifest/source/channel_count"]) == nchannels
-            @test Int(file["meta/manifest/source/channel_lmax"]) == channels.lmax
-            @test Int.(file["meta/manifest/source/channel_l"]) == expected_channel_l
-            @test Int.(file["meta/manifest/source/channel_m"]) == expected_channel_m
-            @test String(file["meta/manifest/source/channel_convention"]) == "ylm_channels_increasing_l_then_m"
-            @test String(file["meta/example"]) == "test_atomic_sliced_export"
+    s_functions_only = _tiny_atomic_ida_lanczos_fixture()[4]
+    @test (@test_logs fullida_dense_payload(s_functions_only)).meta_values["manifest/interaction/complete"]
+    # A radial basis that was given by its outer radius
+    radial_ops, atom = _quick_hydrogen_ylm_fixture()[3:4]
+    hydrogen = atomic_ida_operators(radial_ops; lmax = atom.channels.lmax)
+    for payload in (fullida_dense_payload(hydrogen), sliced_ham_payload(hydrogen), atomic_hamv6_payload(hydrogen))
+        _same_entries(payload.meta_values, Dict("Z" => 1.0, "manifest/source/atomic_charge" => 1.0))
+        for group in ("", "manifest/source/")
+            _same_entries(payload.meta_values, Dict("public_extent_kind" => "rmax", "public_rmax" => 30.0, "has_public_rmax" => true, "has_public_count" => false), group)
         end
     end
-end
-
-@testset "Atomic HamV6 compatibility export and interaction accessor" begin
-    _, _, _, channels, _, ida = _quick_radial_atomic_fixture()
-    nchannels = length(channels)
-    radial_dim = size(ida.radial_operators.overlap, 1)
-    norbitals = length(orbitals(ida))
-    shell_centers_r = Float64[Float64(value) for value in ida.radial_operators.shell_centers_r]
-    expected_dims = fill(nchannels, radial_dim)
-    expected_offs = collect(1:nchannels:(norbitals + 1))
-    package_version = string(Base.pkgversion(GaussletBases))
-    shell_perm = GaussletBases._atomic_shell_major_permutation(ida)
-    native_perm, _ = GaussletBases._atomic_sliced_permutation(ida)
-    orbital_perm, channel_perm = GaussletBases._atomic_hamv6_permutation(ida)
-    ordered_channels = ida.one_body.channels.channel_data[channel_perm]
-    expected_m = Int[channel.m for channel in ordered_channels]
-    expected_l = Int[channel.l for channel in ordered_channels]
-    expected_labels = String["r=1,l=$(channel.l),m=$(channel.m)" for channel in ordered_channels]
-    components = GaussletBases._atomic_onebody_component_matrices(ida)
-    expected_h1 = Matrix{Float64}(components.H1[orbital_perm, orbital_perm])
-    expected_t = Matrix{Float64}(components.T[orbital_perm, orbital_perm])
-    expected_vnuc = Matrix{Float64}(components.Vnuc[orbital_perm, orbital_perm])
-    expected_vee = GaussletBases._ida_density_interaction_matrix(ida, orbitals(ida)[orbital_perm])
-
-    @test atomic_ida_density_interaction_matrix(ida) ≈
-        GaussletBases._ida_density_interaction_matrix(ida, orbitals(ida)) atol = 0.0 rtol = 0.0
-    @test atomic_ida_density_interaction_matrix(ida; ordering = :shell_major) ≈
-        GaussletBases._ida_density_interaction_matrix(ida, orbitals(ida)[shell_perm]) atol = 0.0 rtol = 0.0
-    @test atomic_ida_density_interaction_matrix(ida; ordering = :sliced_native) ≈
-        GaussletBases._ida_density_interaction_matrix(ida, orbitals(ida)[native_perm]) atol = 0.0 rtol = 0.0
-    @test atomic_ida_density_interaction_matrix(ida; ordering = :hamv6) ≈ expected_vee atol = 0.0 rtol = 0.0
-    @test atomic_ida_density_interaction_matrix(ida; ordering = orbital_perm) ≈ expected_vee atol = 0.0 rtol = 0.0
-
-    payload_data = atomic_hamv6_payload(
-        ida;
-        nelec = 2,
-        meta = (example = "test_atomic_hamv6_export",),
-    )
-
-    mktempdir() do dir
-        path = joinpath(dir, "atomic_hamv6_test.jld2")
-        @test write_atomic_hamv6_jld2(
-            path,
-            ida;
-            nelec = 2,
-            meta = (example = "test_atomic_hamv6_export",),
-        ) == path
-
-        jldopen(path, "r") do file
-            top_keys = Set(
-                key isa AbstractVector ? join(string.(key), "/") : string(key) for key in keys(file)
-            )
-            @test "layout" in top_keys
-            @test "basis" in top_keys
-            @test "ordering" in top_keys
-            @test "onebody" in top_keys
-            @test "twobody" in top_keys
-            @test "meta" in top_keys
-
-            @test Int(file["layout/nslices"]) == radial_dim
-            @test Int.(file["layout/dims"]) == expected_dims
-            @test Int.(file["layout/offs"]) == expected_offs
-            @test Float64.(file["layout/slice_coord"]) == shell_centers_r
-            @test Int.(file["layout/slice_index"]) == collect(1:radial_dim)
-
-            m_by_slice = [Int.(collect(v)) for v in file["basis/m_by_slice"]]
-            l_by_slice = [Int.(collect(v)) for v in file["basis/l_by_slice"]]
-            labels_by_slice = [String.(collect(v)) for v in file["basis/labels_by_slice"]]
-            @test m_by_slice[1] == expected_m
-            @test l_by_slice[1] == expected_l
-            @test Int.(file["basis/m_flat"]) == vcat(fill(expected_m, radial_dim)...)
-            @test Int.(file["basis/l_flat"]) == vcat(fill(expected_l, radial_dim)...)
-            @test labels_by_slice[1] == expected_labels
-
-            @test String(file["ordering/major"]) == "slice_major"
-            @test String(file["ordering/slice_meaning"]) == "radial_shell"
-            @test String(file["ordering/within_slice"]) == "mzigzag_then_l"
-            @test occursin("for each m, l increasing", String(file["ordering/description"]))
-            @test Int.(file["ordering/permutation_from_in_memory"]) == orbital_perm
-
-            H1blocks = file["onebody/H1blocks"]
-            Tblocks = file["onebody/Tblocks"]
-            Vnucblocks = file["onebody/Vnucblocks"]
-            Vblocks = file["twobody/Vblocks"]
-            @test _coo_blocks_to_dense(H1blocks, expected_dims) ≈ expected_h1 atol = 0.0 rtol = 0.0
-            @test _coo_blocks_to_dense(Tblocks, expected_dims) ≈ expected_t atol = 0.0 rtol = 0.0
-            @test _coo_blocks_to_dense(Vnucblocks, expected_dims) ≈ expected_vnuc atol = 0.0 rtol = 0.0
-            @test _pairdiag_blocks_to_density_matrix(Vblocks, expected_dims) ≈ expected_vee atol = 0.0 rtol = 0.0
-
-            @test String(file["meta/format"]) == "atomic_hamv6_v1"
-            @test String(file["meta/consumer_shape"]) == "slicedmrgutils.HamIO/HamV6"
-            @test Float64(file["meta/Z"]) == 2.0
-            @test String(file["meta/source_model"]) == "radial_atomic_ida"
-            @test String(file["meta/interaction_model"]) == "density_density_ida"
-            @test String(file["meta/interaction_detail"]) == "two_index_ida_pair_diagonal"
-            @test String(file["meta/orbital_ordering"]) == "slice_major_by_radial_index_then_mzigzag_then_l"
-            @test Int(file["meta/norb"]) == norbitals
-            @test Int(file["meta/nelec"]) == 2
-            @test String(file["meta/public_extent_kind"]) == "count"
-            @test Int.(file["meta/permutation_from_in_memory"]) == orbital_perm
-            @test String(file["meta/manifest/producer/package"]) == "GaussletBases"
-            @test String(file["meta/manifest/producer/version"]) == package_version
-            @test String(file["meta/manifest/producer/entrypoint"]) == "GaussletBases.write_atomic_hamv6_jld2"
-            @test String(file["meta/example"]) == "test_atomic_hamv6_export"
-
-            @test file["layout/slice_coord"] == payload_data.layout_values["slice_coord"]
-            @test file["basis/m_flat"] == payload_data.basis_values["m_flat"]
-            @test file["ordering/permutation_from_in_memory"] == payload_data.ordering_values["permutation_from_in_memory"]
-            @test file["meta/Z"] == payload_data.meta_values["Z"]
-        end
-    end
-end
-
-if _RUN_SLOW_TESTS
-@testset "The low-l reference of the angular benchmark in HamV6 order" begin
-    benchmark = _atomic_injected_angular_small_ed_benchmark_fixture()
-    reference = benchmark.hf_style.exact_ida_reference
-    payload = atomic_hamv6_payload(reference; nelec = 2)
-    @test payload.meta_values["Z"] == 2.0
-    @test payload.meta_values["consumer_shape"] == "slicedmrgutils.HamIO/HamV6"
-    mktempdir() do dir
-        path = joinpath(dir, "reference.jld2")
-        @test write_atomic_hamv6_jld2(path, reference; nelec = 2) == path
-        jldopen(path, "r") do file
-            @test String(file["ordering/within_slice"]) == "mzigzag_then_l"
-            @test Float64(file["meta/Z"]) == 2.0
-            @test file["layout/dims"] == payload.layout_values["dims"]
-            @test file["basis/l_flat"] == payload.basis_values["l_flat"]
-        end
-    end
-end
-end
-
-@testset "Atomic export source metadata supports rmax-based recipes" begin
-    _, _, radial_ops, atom = _quick_hydrogen_ylm_fixture()
-    ida = atomic_ida_operators(radial_ops; lmax = atom.channels.lmax)
-    dense_payload = fullida_dense_payload(ida)
-    sliced_payload = sliced_ham_payload(ida)
-
-    @test String(dense_payload.meta_values["manifest/source/public_extent_kind"]) == "rmax"
-    @test dense_payload.meta_values["Z"] == 1.0
-    @test String(dense_payload.meta_values["source_model"]) == "radial_atomic_ida"
-    @test String(dense_payload.meta_values["public_extent_kind"]) == "rmax"
-    @test dense_payload.meta_values["public_rmax"] == 30.0
-    @test dense_payload.meta_values["manifest/source/public_rmax"] == 30.0
-    @test !Bool(dense_payload.meta_values["manifest/source/has_public_count"])
-    @test Bool(dense_payload.meta_values["manifest/source/has_public_rmax"])
-    @test String(dense_payload.meta_values["manifest/source/mapping/type"]) == "AsinhMapping"
-    @test sliced_payload.meta_values["manifest/source/public_rmax"] == dense_payload.meta_values["manifest/source/public_rmax"]
-    @test sliced_payload.meta_values["manifest/source/atomic_charge"] == dense_payload.meta_values["manifest/source/atomic_charge"]
-    @test sliced_payload.meta_values["Z"] == dense_payload.meta_values["Z"]
-    @test sliced_payload.meta_values["manifest/source/channel_l"] == dense_payload.meta_values["manifest/source/channel_l"]
-    @test sliced_payload.meta_values["manifest/source/channel_m"] == dense_payload.meta_values["manifest/source/channel_m"]
 end
 
 @testset "Atomic IDA direct matrix" begin
@@ -667,6 +312,16 @@ end
     @test_throws "there is room for one of each spin" fock_matrix_alpha(ida, density, 2 .* density)
     @test_throws "must be symmetric" fock_matrix(ida, UpperTriangular(density))
     @test_throws "there is room for one of each spin" uhf_energy(ida, 2 .* density, density)
+    # Densities for another number of radial functions or harmonics, more electrons than orbitals, and an orbital that does not exist.
+    smaller = density[1:end-1, 1:end-1]
+    for make in (direct_matrix, exchange_matrix, fock_matrix)
+        @test_throws DimensionMismatch make(ida, smaller)
+    end
+    for make in (fock_matrix_alpha, fock_matrix_beta, uhf_energy), densities in ((density, smaller), (smaller, density))
+        @test_throws DimensionMismatch make(ida, densities...)
+    end
+    @test_throws ArgumentError uhf_scf(ida; nalpha = norbitals + 1, nbeta = 0)
+    @test_throws BoundsError atomic_ida_two_electron_problem(ida; orbital_indices = [1, norbitals + 1])
 
     block = channel_range(ida, YlmChannel(0, 0))
     @test size(fock[block, block]) == (radial_dim, radial_dim)
@@ -730,7 +385,8 @@ end
 end
 
 @testset "Atomic IDA UHF" begin
-    _rb, _grid, _radial_ops, ida, exact_problem, scf = _tiny_atomic_ida_uhf_fixture()
+    ida, exact_problem = _tiny_atomic_ida_lanczos_fixture()[4:5]
+    scf = uhf_scf(ida; nalpha = 1, nbeta = 1, maxiter = 80, damping = 0.25, tol = 1.0e-10)
     exact_energy = ground_state_energy(exact_problem)
     norbitals = length(orbitals(ida))
 
@@ -1104,10 +760,18 @@ end
     @test row == dense_h1[mid, :]
     sliced_row!(row, vee, mid)
     @test row == dense_vee[mid, :]
+    @test sliced_row!(Vector{Any}(undef, n), vee, mid) == dense_vee[mid, :]
     mul!(destination, h1, source)
     @test destination ≈ dense_h1 * source atol = 1e-11 rtol = 1e-12
     mul!(destination, vee, source)
     @test destination ≈ dense_vee * source atol = 1e-11 rtol = 1e-12
+    # Vectors that are not numbered from 1 stop, because the loops do not check their places.
+    from_two(v) = view([0.0; v], Base.IdentityUnitRange(2:(n + 1)))
+    for operator in (h1, vee)
+        @test_throws ArgumentError sliced_row!(from_two(row), operator, mid)
+        @test_throws ArgumentError mul!(zeros(n), operator, from_two(source))
+        @test_throws ArgumentError mul!(from_two(row), operator, source)
+    end
     @test scalar_allocations(h1, mid, mid) == 0
     @test scalar_allocations(vee, mid, mid) == 0
     @test row_allocations(row, h1, mid) == 0

@@ -32,6 +32,8 @@ const CRD = GaussletBases.CartesianReferenceDensity
     @test potential.row.consistency_error ≈ -2.0689679947e-7 atol=1e-10
     @test_throws ArgumentError CRD.atomic_hf_reference_packet_spec(atom="H", nuclear_charge=1., electron_count=1, core_spacing=.3, fill_shell_convention="occupation one")
     @test_throws ArgumentError CRD.atomic_hf_reference_packet_spec(atom="C", nuclear_charge=6., electron_count=6, lmax=0, core_spacing=.05, fill_shell_convention="without p")
+    @test_throws TypeError CRD.be_core_reference_packet_spec(nuclear_charge = 4 + 0im)
+    @test CRD.be_core_reference_packet_spec(basisfile = :BasisSets).basisfile == "BasisSets"
     mktempdir() do folder
         other = joinpath(folder, "hamiltonian.jld2")
         jldsave(other; artifact_kind = :cartesian_ida_hamiltonian)
@@ -221,6 +223,45 @@ function _packet_roundtrip_smoke(spec, label)
         @test_throws ArgumentError CRD.write_atomic_hf_reference_packet(
             invalid_rank_path, invalid_rank)
         @test !isfile(invalid_rank_path)
+
+        # A list of the wrong length, or one number in its place, stops: in a file and in a packet. Other types of numbers are converted.
+        changed_path = joinpath(dirname(path), "changed_entry.jld2")
+        function read_with(key, value)
+            cp(path, changed_path; force = true)
+            JLD2.jldopen(changed_path, "r+") do file
+                delete!(file, key)
+                file[key] = value
+            end
+            return CRD.read_atomic_hf_reference_packet(changed_path)
+        end
+        for name in (:betas, :weights)
+            short = getproperty(packet.density_fit, name)[1:(end - 1)]
+            @test_throws DimensionMismatch read_with("density_fit/$(name)", short)
+            @test_throws MethodError read_with("density_fit/$(name)", 1.0)
+            for (value, stop) in ((short, DimensionMismatch), (1.0, MethodError))
+                changed = merge(readback, (; density_fit = merge(readback.density_fit, NamedTuple{(name,)}((value,)))))
+                @test_throws stop CRD.atomic_reference_packet_additive_density_energy([(; packet = changed, center = (0.0, 0.0, 0.0))])
+            end
+        end
+        @test read_with("system/nuclear_charge", 4.0f0).nuclear_charge === 4.0
+        @test read_with("system/electron_count", Int32(2)).electron_count === 2
+        three = read_with("system/electron_count", 3)
+        @test_throws ArgumentError CRD.atomic_reference_packet_additive_density_energy([(; packet = three, center = (0.0, 0.0, 0.0))])
+
+        # A packet that is moved keeps its own lattice, and a wrong one stops. A place has three numbers.
+        names = fieldnames(typeof(packet))
+        with(; changes...) = typeof(packet)((name === :spec ? typeof(packet.spec)(; (key => getfield(packet.spec, key)
+            for key in fieldnames(typeof(packet.spec)))..., changes...) : getfield(packet, name) for name in names)...)
+        energy(packet, center) = CRD.atomic_reference_packet_additive_density_energy([(; packet, center)]).total
+        @test energy(with(), (1.0, 0.0, 0.0)) ≈ energy(packet, (0.0, 0.0, 0.0)) rtol = 1.0e-12
+        for wrong in ((; ns = 0), (; core_spacing = 0.0), (; s_factor = 0.0))
+            @test_throws ArgumentError energy(with(; wrong...), (1.0, 0.0, 0.0))
+        end
+        for wrong in ([0.0, 0.0, 0.0, 1.0], "000")
+            @test_throws "three numbers" energy(packet, wrong)
+        end
+        two = [(; packet, center = (x, 0.0, 0.0)) for x in (-1.0, 1.0)]
+        @test CRD.atomic_reference_packet_additive_density_energy(permutedims(two)) == CRD.atomic_reference_packet_additive_density_energy(two)
     end
 
     altered_path = joinpath(dirname(path), "$(label)_altered_unconverged_packet.jld2")

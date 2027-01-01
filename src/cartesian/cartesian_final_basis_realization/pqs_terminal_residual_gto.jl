@@ -202,17 +202,9 @@ _r3a_qw_supplement(supplement) =
     (; orbitals = [_r3a_qw_orbital(orbital) for orbital in supplement.orbitals])
 
 function _r3a_qw_proxy_layers(bundles)
-    pgdg = (; x = _nested_axis_pgdg(bundles, :x),
-        y = _nested_axis_pgdg(bundles, :y),
-        z = _nested_axis_pgdg(bundles, :z))
-    proxy = getfield(_GB_PARENT, :_qwrg_diatomic_supplement_proxy_layer)
-    return (;
-        x = proxy(pgdg.x.basis, bundles.bundle_x, :x),
-        y = proxy(pgdg.y.basis, bundles.bundle_y, :y),
-        z = proxy(pgdg.z.basis, bundles.bundle_z, :z),
-        ncart = size(pgdg.x.overlap, 1) * size(pgdg.y.overlap, 1) *
-                size(pgdg.z.overlap, 1),
-    )
+    x, y, z = (_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
+    return (; x = x.auxiliary_layer, y = y.auxiliary_layer, z = z.auxiliary_layer,
+        ncart = size(x.overlap, 1) * size(y.overlap, 1) * size(z.overlap, 1))
 end
 
 function _r3a_project_parent_ga(basis, parent_ga)
@@ -529,7 +521,7 @@ function pqs_terminal_residual_gto_augmentation(
         getfield(_GB_PARENT, :_cartesian_supplement_cross_overlap)(supplement, supplement))
     below_cutoff in (:stop, :drop) || throw(ArgumentError("below_cutoff must be :stop or :drop"))
     below_cutoff === :stop && residual_injection_cutoff <= 0 &&
-        CRG.check_independence(X, S_AA, labels, owners, length(nuclei_value), already_out, Float64(residual_occupation_cutoff))
+        CRG.check_independence(X, S_AA, supplement.orbitals, owners, length(nuclei_value), already_out, Float64(residual_occupation_cutoff))
     return CRG._build_residual_gaussian_basis(
         _terminal_residual_finalizer(basis, bundles, supplement, memory_limit_gib), basis.final_dimension, X, S_AA,
         labels, centers, owners; residual_occupation_cutoff, tau_neg_abs,
