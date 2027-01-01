@@ -52,7 +52,7 @@ atomic_pair_energies
 ## Exact repulsion for chosen orbitals
 
 A few orbitals are chosen, for example those of the core. V is changed so that their products get the exact repulsion. This is called EGOI, for exact Gaussian
-orbital integrals. Then h is changed so that the chosen orbitals stay the Hartree–Fock solution. The functions must be orthonormal.
+orbital integrals. Then h is changed so that the chosen orbitals stay the Hartree–Fock solution, which holds for closed shells only. The functions must be orthonormal.
 
 For an older Qiu–White basis, `ordinary_cartesian_projected_gaussian_target` gives
 `projected_orbitals`, `exact_target` and `occupations`. Pass them after h and V to

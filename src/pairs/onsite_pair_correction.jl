@@ -34,6 +34,10 @@ end
 A number for each function, equal for functions that the symmetry of a linear molecule takes into each other: the rotations by 90° about the
 z axis and the reflections that keep it. `mirror = true` adds the reflection of z, for two equal atoms at −R/2 and R/2. `centers` has a row
 (x, y, z) for each function, as [`centers`](@ref) gives them. Coordinates count as equal if they differ by less than `tol`.
+
+Two kinds of functions get one number without being equal. Far out, the basis of two unlike atoms treats x and y differently, because the corners of its layers belong to the
+pieces at the x sides, and hardly any electrons are there. And in a Cartesian basis of one atom the added Gaussians have the place of the gausslet on the nucleus. In beryllium
+this changes the pair energies by about 0.1 µHa.
 """
 function symmetric_sites(centers::AbstractMatrix{<:Real}; mirror::Bool = false, tol::Real = 1.0e-6)
     size(centers, 2) == 3 || throw(DimensionMismatch("centers needs three columns: x, y and z"))
@@ -59,7 +63,7 @@ end
     group_fractions(occupations; sites = nothing)
 
 How much each group of electrons counts on each function, a matrix with a row for each function and a column for each group. Its rows add
-up to 1. `occupations` has the same shape: the number of electrons, both spins together, that a group has on a function. With `sites` it is first
+up to 1, or are 0 where no electron is. `occupations` has the same shape: the number of electrons, both spins together, that a group has on a function. With `sites` it is first
 averaged over the functions with the same number, as [`symmetric_sites`](@ref) gives them. For an atom take the number of the radial shell.
 
 The strength on function i is then `λ_i = Σ_a f[i, a] λ_a`, or `f * λ`.
@@ -241,7 +245,7 @@ function _pair(h, V, orbitals, (s, a), (t, c))
     two = s == t || same_orbitals ? one : leg(t)
     p, q = orbitals[s][:, a], orbitals[t][:, c]
     start = s == t ? (p * q' - q * p') / sqrt(2) : p * q'
-    pair = _Pair(s == t ? -1 : same_orbitals ? 1 : 0, (remaining[s], remaining[t]), (one[1], two[1]), (one[2], two[2]), (one[3], two[3]), start, 0.0)
+    pair = _Pair(s == t ? -1 : same_orbitals ? 1 : 0, (remaining[s], remaining[same_orbitals ? s : t]), (one[1], two[1]), (one[2], two[2]), (one[3], two[3]), start, 0.0)
     energy = dot(start, _apply(pair, V, start))
     return _Pair(pair.parity, pair.frozen, pair.fields, pair.levels, pair.states, start, energy)
 end
@@ -275,10 +279,11 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
         r = image - energy * x
         residual = norm(r)
         residual < tol && return (; energy, amplitude = x)
-        gaps = pair.levels[1] .+ pair.levels[2]' .- energy
-        gaps = ifelse.(abs.(gaps) .< 0.02, 0.02, gaps)
+        # Positive, so that the new direction never lies in the space. Without a cut-off that makes many of them equal, because then a special start
+        # can lead straight to a higher state. And only a function of the levels, so that the search keeps the symmetry of the start.
+        gaps = hypot.(pair.levels[1] .+ pair.levels[2]' .- energy, 0.05)
         U, W = pair.states
-        next = _keep_parity(pair, _project(pair, U * ((U' * r * W) ./ gaps) * W'))
+        next = U * ((U' * r * W) ./ gaps) * W'
         if length(space) == 16
             # Go on with the three lowest states, because the next ones can be close, and with the state of the step before, as the method of conjugate
             # gradients does. Without that one a loosely bound pair such as H⁻ can need many more steps.
@@ -286,8 +291,11 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
             space, images = [[sum(column .* set) for column in eachcol(kept)] for set in (space, images)]
             mix = kept' * mix
         end
-        for _ in 1:2, p in space
-            next -= dot(p, next) * p
+        for _ in 1:2                                # twice, because a small rest holds more of the rounding
+            next = _keep_parity(pair, _project(pair, next))
+            for p in space
+                next -= dot(p, next) * p
+            end
         end
         next /= norm(next)
         push!(space, next)
@@ -351,7 +359,7 @@ function _check_pair_input(h, V, up, down)
 end
 
 """
-    pair_energies(h, V, up, down; corrected = V, tol = 1e-8, maxiter = 200)
+    pair_energies(h, V, up, down; corrected = V, tol = 1e-8, maxiter = 1000)
 
 The energy that each pair of electrons gains when the two may move freely in all functions of the basis while the others stay in their orbitals
 (independent electron pairs, IEPA). h and V are real matrices in hartree. `up` and `down` hold the occupied Hartree–Fock orbitals of the two spins, one in each column. They may be localized, but all of them
@@ -364,13 +372,14 @@ nothing in common with this one, such as a state of another symmetry.
 `corrected` is the V of an [`onsite_pair_correction`](@ref), or another symmetric matrix for the same purpose. It acts between the two electrons of the pair only. The field of the others
 and the energy from which the gain is counted keep V.
 
-`tol` is the residual in hartree at which the search for a state stops. The energy is then closer than that to an exact one, usually by far. This can be a higher state if it
-lies less than about 1000 `tol` above the lowest one, or if the Hartree–Fock orbitals have hardly anything in common with the lowest one.
+`tol` is the residual in hartree at which the search for a state stops. The energy is then closer than that to an exact one, usually by far. This does not prove that the state is
+the lowest. It can be a higher one, above all if two states are close together, if the Hartree–Fock orbitals have little in common with the lowest state, or if the correction is so
+strong that it changes the whole state. A smaller `tol` is a first check.
 """
-function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-8, maxiter::Integer = 200)
+function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-8, maxiter::Integer = 1000)
     orbitals = _check_pair_input(h, V, up, down)
     size(corrected) == size(V) || throw(DimensionMismatch("corrected is $(size(corrected)) and V is $(size(V))"))
-    _check_symmetric("corrected", corrected)
+    corrected === V || _check_symmetric("corrected", corrected)
     energy(one, two) = (pair = _pair(h, V, orbitals, one, two); _solve(pair, corrected; tol, maxiter).energy - pair.start_energy)
     nup, ndn = size(up, 2), size(down, 2)
     mirror = nup == ndn && orbitals[1] ≈ orbitals[2]
@@ -446,7 +455,7 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
     fractions = group_fractions(reduce(hcat, vec.(occupation.(sets))); sites)
     problems = [[_pair(h, V, orbitals, (1, a), (2, c)) for group in set for a in group.up for c in group.down] for set in sets]
     accuracy = clamp(tol, 1.0e-9, 1.0e-6)           # the residual: an energy is never farther than that from an exact one, and rounding limits it
-    solve(pair, corrected, x) = _solve(pair, corrected; start = x, tol = accuracy, maxiter = 200)
+    solve(pair, corrected, x) = _solve(pair, corrected; start = x, tol = accuracy, maxiter = 1000)
     plain = [[solve(pair, V, pair.start).amplitude for pair in set] for set in problems]
     amplitudes = deepcopy(plain)
 

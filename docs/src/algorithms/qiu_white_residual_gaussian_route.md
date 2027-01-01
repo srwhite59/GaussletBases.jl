@@ -25,6 +25,10 @@ because comments in the code name the numbers.
    `a'_I = (1 - P_G) a_I`,
    then orthonormalize the surviving `{a'_I}` among themselves to obtain the
    residual-Gaussian set `R = {r_A}`.
+   Functions with the same eigenvalue, such as px, py and pz, could be mixed at
+   will, and V depends on the mixture. So the first function gets all of the
+   largest Gaussian among them, the second all of the largest that is left, and
+   so on. For an atom at the center of its lattice these are px, py and pz.
    Code: `src/ordinary/ordinary_qw_residuals.jl`
 
 5. Define the final orthonormal hybrid basis as `B = G ∪ R`.

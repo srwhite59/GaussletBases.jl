@@ -55,9 +55,11 @@ function _check_representation(representation)
     (; coefficient_matrix, support_indices, support_states, metadata) = lattice
     n, rows = metadata.final_dimension, prod(metadata.parent_axis_counts)
     fits = if lattice.contraction_kind == :identity
-        n == rows && (isnothing(coefficient_matrix) || size(coefficient_matrix) == (n, n) && isdiag(coefficient_matrix) && all(isone, diag(coefficient_matrix)))
+        n == rows && (isnothing(support_indices) || support_indices == 1:rows) &&
+            (isnothing(support_states) || support_states == _cartesian_product_states(metadata.parent_axis_counts)) &&
+            (isnothing(coefficient_matrix) || size(coefficient_matrix) == (n, n) && isdiag(coefficient_matrix) && all(isone, diag(coefficient_matrix)))
     else
-        size(coefficient_matrix) == (rows, n) && (isnothing(support_indices) || isnothing(support_states) || allunique(support_indices) &&
+        size(coefficient_matrix) == (rows, n) && isnothing(support_indices) == isnothing(support_states) && (isnothing(support_indices) || allunique(support_indices) &&
             support_states == _cartesian_product_states(metadata.parent_axis_counts)[support_indices] && iszero(coefficient_matrix[setdiff(1:rows, support_indices), :]))
     end
     fits && (map_all === LinearAlgebra.I || size(map_all) == (n + length(orbitals), representation.metadata.final_dimension)) || throw(ArgumentError("the coefficients of this basis do not fit its lattice, its number of functions, or the list of rows that are not zero"))
@@ -536,7 +538,7 @@ of its squares) is below `tolerance`, or below 1e-11 of the matrix if that is mo
 a nucleus. If U changes too fast, the call stops and says where.
 
 Two things can go wrong without a message. Where U jumps, the error can be ten times `tolerance` or more, so make the jump smooth.
-And a feature that is fifty times narrower than the distance between the lattice functions around it can be missed.
+And a feature that is ten times narrower than the distance between the lattice functions around it can be missed.
 
 The functions reach beyond the box in which their centers lie. So U must have a value there too, up to 16 lattice steps beyond
 the last centers, which can be 150 bohr or more from the nuclei.

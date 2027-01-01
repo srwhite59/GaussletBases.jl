@@ -335,7 +335,8 @@ if method === :both
             source_span = :ordinary, coulomb_accuracy = :high)
         workings = [@timed GB.cartesian_base_working_basis(h2_system;
             basis = basis_input(nesting), supplemented = true) for nesting in (:pqs, :wl)]
-        supplement_spec = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1, uncontracted = false, width_filtering = nothing)
+        supplement_spec = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1, uncontracted = false, width_filtering = nothing,
+            cutoff = 1.0e-6, below_cutoff = :drop)   # as in July 2026, when the numbers were made
         loaded = @timed GB.cartesian_residual_gto_supplement_basis(workings[1].value, supplement_spec)
         supplement, raw = loaded.value, loaded.value.basis; orbitals = raw.orbitals; candidate_count = length(orbitals)
         S_AA = Matrix{Float64}(GB._cartesian_supplement_cross_overlap(raw, raw))
@@ -405,7 +406,7 @@ if method === :both
             terminal_capture = capture_singulars(Aroot * transpose(X) * X * Aroot)
             owner_spectra = [eigvals(Symmetric(S_AA[owners .== owner, owners .== owner] -
                 transpose(X[:, owners .== owner]) * X[:, owners .== owner])) for owner in 1:2]
-            cutoff = residual.occupation_cutoff; cutoff == 1.0e-6 || error("residual occupation cutoff differs from production policy")
+            cutoff = residual.occupation_cutoff; cutoff == 1.0e-6 || error("the cutoff of the added Gaussians is not 1e-6")
             ranks = count.(Ref(>(cutoff)), owner_spectra)
             ranks == residual.owner_retained_counts || error("owner-local residual ranks differ")
             retained = vcat(([value for value in spectrum if value > cutoff] for spectrum in owner_spectra)...); discarded = vcat(([value for value in spectrum if value <= cutoff] for spectrum in owner_spectra)...)

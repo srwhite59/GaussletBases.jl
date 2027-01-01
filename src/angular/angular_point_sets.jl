@@ -67,6 +67,7 @@ end
 
 function SpherePointSet(points::AbstractMatrix{<:Real}; note::AbstractString = "")
     size(points, 2) == 3 || throw(ArgumentError("points needs three columns, x, y and z"))
+    points = Float64.(points)
     lengths = [norm(point) for point in eachrow(points)]
     all(length -> 0 < length < Inf, lengths) || throw(ArgumentError("a direction must be finite and not zero"))
     coordinates, count = points ./ lengths, length(lengths)

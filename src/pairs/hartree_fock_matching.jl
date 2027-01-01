@@ -125,7 +125,7 @@ end
 Base.show(io::IO, m::MatchedHamiltonian) = print(io, "MatchedHamiltonian(", size(m.one_body, 1), " functions, ", size(m.up, 2), " + ", size(m.down, 2),
     " electrons, Hartree-Fock energy ", m.energy, " Ha)")
 
-one_body_hamiltonian(m::MatchedHamiltonian) = m.one_body
+one_body_hamiltonian(m::MatchedHamiltonian) = copy(m.one_body)
 
 """
     match_hartree_fock(system, reference; atoms = nothing, energy = reference energy, center_weights = ones, shift = (0, 0, 0))

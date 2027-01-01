@@ -201,35 +201,35 @@ end
 _angular_small_argument_cutoff() = 1.0e-8
 
 # Normalize during recurrence; separate factorials and raw polynomials lose range at high m.
-function _normalized_associated_legendre(l::Int, m::Int, theta::Float64)
+# The normalized function at x = cos θ. Near the z axis x is 1 up to rounding and says little about θ. So the caller gives sin θ too, and for
+# |x| > 1/2 the sum uses t = 1 − |x|, which sin θ gives with all digits.
+function _normalized_associated_legendre(l::Int, m::Int, x::Float64, sintheta::Float64)
     0 <= m <= l || throw(ArgumentError("_normalized_associated_legendre requires 0 <= m <= l"))
-    x = cos(theta)
-    sintheta = sin(theta)
     pmm = 1 / sqrt(4 * pi)
     for k in 1:m
         pmm *= -sqrt((2k + 1) / (2k)) * sintheta
     end
     l == m && return pmm
+    near_axis, t = abs(x) > 0.5, sintheta^2 / (1 + abs(x))
     p_prev = pmm
-    p_curr = x * sqrt(2m + 3.0) * pmm
+    p_curr = sqrt(2m + 3.0) * (near_axis ? pmm - t * pmm : abs(x) * pmm)
     for ell in (m + 2):l
         a = sqrt((4.0 * ell^2 - 1) / (ell^2 - m^2))
         b = sqrt((4.0 * (ell - 1)^2 - 1) / ((ell - 1)^2 - m^2))
-        p_prev, p_curr = p_curr, a * (x * p_curr - p_prev / b)
+        p_prev, p_curr = p_curr, a * (near_axis ? p_curr - p_prev / b - t * p_curr : abs(x) * p_curr - p_prev / b)
     end
-    return p_curr
+    return x < 0 && isodd(l + m) ? -p_curr : p_curr
 end
 
 function _real_spherical_harmonic(channel::YlmChannel, direction::AbstractVector{<:Real})
     x = Float64(direction[1])
     y = Float64(direction[2])
     z = Float64(direction[3])
-    theta = acos(clamp(z, -1.0, 1.0))
     phi = atan(y, x)
     l = channel.l
     m = channel.m
     mm = abs(m)
-    plm = _normalized_associated_legendre(l, mm, theta)
+    plm = _normalized_associated_legendre(l, mm, z, hypot(x, y))
 
     if m == 0
         return plm
@@ -296,11 +296,11 @@ function _prototype_kinetic(coordinates::AbstractMatrix{<:Real}, kappa::Abstract
     radius_squared = (ki - kj)^2 + 2.0 * ki * kj * (1.0 + c)
     radius = sqrt(max(radius_squared, 0.0))
 
-    if radius < 1.0e-6
+    if radius < 0.1        # the series, because the differences below lose digits
         ecut = exp(-(ki + kj))
-        z0 = 4 * pi * ecut * (1 + radius_squared / 6 + (radius_squared^2) / 120)
-        z1 = 4 * pi * ecut * (1 / 3 + radius_squared / 30 + (radius_squared^2) / 840)
-        psi = 4 * pi * ecut / 15
+        z0 = 4 * pi * ecut * evalpoly(radius_squared, (1, 1 / 6, 1 / 120, 1 / 5040, 1 / 362880))
+        z1 = 4 * pi * ecut * evalpoly(radius_squared, (1 / 3, 1 / 30, 1 / 840, 1 / 45360))
+        psi = 4 * pi * ecut * evalpoly(radius_squared, (1 / 15, 1 / 210, 1 / 7560, 1 / 498960))
         ua = ki + kj * c
         va = kj + ki * c
         return 0.5 * (ki * kj * (c * (z0 - z1) - (ua * va) * psi))
@@ -636,6 +636,9 @@ function _build_shell_local_angular_profile_uncached(
             prototype_orthonormalizer,
             injected_channels,
         )
+    # If a combination of the harmonics vanishes at all points, the functions below would not be orthonormal.
+    minimum(svdvals(ylm_to_orthogonalized)) > 1.0e-3 || throw(ArgumentError(
+        "these $prototype_count points cannot tell the harmonics up to l = $(key.l_inject) apart. Take a smaller `l_inject` or other points"))
     raw_to_grand, complement_transform, complement_count =
         _grand_from_injected_coupling(ylm_to_orthogonalized; tau = key.tau, whiten = key.whiten)
 

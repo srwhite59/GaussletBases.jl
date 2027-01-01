@@ -56,7 +56,7 @@ charges and positions, returns a `CartesianIDAHamiltonian`, and ignores every ot
 *Order of the functions.* First the gausslets, region by region, then the residual Gaussians. For a residual Gaussian,
 V uses its matched-width Gaussian, divided by the integral of that Gaussian.
 
-`cartesian_base_hamiltonian(...; hamfile)` and `cartesian_residual_gto_mwg_hamiltonian(...; hamfile)`, which adds
+`cartesian_base_hamiltonian(...; hamfile)` and `cartesian_residual_gto_mwg_hamiltonian(...; hamfile)`\*, which adds
 residual Gaussians, write the same file and then add these groups. Read them with JLD2:
 
 - `recipe_provenance/`: nuclei, electrons, `nesting` (`:pqs` or `:wl`), `ns`, `q` (= ns for PQS, ns − 2 for White–Lindsey), `core_spacing`,
@@ -84,7 +84,7 @@ matrices describe all gausslets. `write_cartesian_ida_hamiltonian` writes the ma
 
 ## Hamiltonian with protected Gaussians
 
-Same source file, lines 457 to 811. A *protected* Gaussian is one that the basis contains exactly. After its insertion
+Same source file, from `_protected_localized_int` to the end. A *protected* Gaussian is one that the basis contains exactly. After its insertion
 the basis is rotated, so that each function again sits where one function of the previous basis sat.
 
 - `H1_L`: kinetic energy and all nuclei in one matrix. `Vee_L`: V of the previous basis, taken over without a rotation.
@@ -109,7 +109,8 @@ Run `python bin/export_pyscf_cartesian_gto.py --checkpoint in.chk --output name.
 
 - `[state]`: `kind` is `rhf`, `uhf`, `alpha_only` (no β electrons) or `restricted_open` (ROHF, or a density averaged over a shell), with charge,
   numbers of electrons and, since format version 2, the energy (`energy_hartree`).
-- `[[nuclei]]`: symbol, charge, position. `closest_external_gto_determinant` compares them with the Hamiltonian.
+- `[[nuclei]]`: symbol, charge, position. `closest_external_gto_determinant` compares them with the Hamiltonian and stops if they
+  differ. `import_external_gto_orbitals` warns if the basis has no such nucleus.
 - `[[aos]]`: one Cartesian Gaussian each, with its powers of x, y, z, center, exponents in bohr⁻², and contraction
   coefficients. The coefficients multiply normalized primitives. Within a shell the power of x falls first, then that
   of y: xx, xy, xz, yy, yz, zz.

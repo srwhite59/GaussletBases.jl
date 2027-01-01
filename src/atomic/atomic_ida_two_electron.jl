@@ -84,10 +84,6 @@ function lanczos_ground_state(
     v0::Union{Nothing,AbstractVector{<:Real}} = nothing,
 )
     n = size(problem.hamiltonian, 1)
-    n >= 1 || throw(ArgumentError("lanczos_ground_state requires a nonempty problem"))
-    krylovdim >= 2 || throw(ArgumentError("lanczos_ground_state requires krylovdim >= 2"))
-    maxiter >= 1 || throw(ArgumentError("lanczos_ground_state requires maxiter >= 1"))
-    tol > 0 || throw(ArgumentError("lanczos_ground_state requires tol > 0"))
     apply_hamiltonian!(output, coefficients) =
         mul!(output, problem.hamiltonian, coefficients)
     return _lanczos_ground_state_apply(

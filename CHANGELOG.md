@@ -5,11 +5,13 @@
 ### Removed
 
 - The two older nested bases for one atom (`one_center_atomic_full_parent_fixed_block` and
-  `one_center_atomic_legacy_profile_fixed_block`) and their shell counts and report are gone. Use
+  `one_center_atomic_legacy_profile_fixed_block`), their shell counts (`one_center_atomic_nested_structure_diagnostics`)
+  and their report (`one_center_atomic_nested_structure_report`) are gone. Use
   `cartesian_base_working_basis` for the functions and `cartesian_base_hamiltonian` for h and V.
   Choose `nesting = :wl` for White–Lindsey shells. The old shell report has no equivalent.
-- The full lattice for two like atoms (`bond_aligned_homonuclear_qw_basis`) and the older nested
-  diatomic source, block and geometry reports are gone. The full lattice for two atoms has no public replacement.
+- The full lattice for two like atoms (`bond_aligned_homonuclear_qw_basis`) and the older nested bases for two atoms are gone, with
+  `bond_aligned_diatomic_nested_fixed_source`, `bond_aligned_diatomic_nested_fixed_block`, `bond_aligned_diatomic_nested_geometry_diagnostics`,
+  `bond_aligned_diatomic_geometry_payload` and `bond_aligned_diatomic_source_geometry_payload`. The full lattice for two atoms has no public replacement.
   For two atoms on the z axis, `cartesian_base_working_basis` and `cartesian_base_hamiltonian`
   build nested bases with `nesting = :pqs` or `:wl`. For pictures use `centers` and `gausslet_range`.
   The old source boxes and end caps have no equivalent.
@@ -45,7 +47,11 @@ These calls now stop:
 - `atomic_contact_integrals` for weights on the sphere that do not add up to 4π, and all calls that take radial functions and an angular assembly made for other radii;
 - `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two;
 - `fit_asinh_mapping_for_strength` if the functions reach `xmax` only with a useless spacing at the nucleus. It gave a box of another size;
-- `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave coordinates that are infinite or no numbers.
+- `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave coordinates that are infinite or no numbers;
+- `shell_local_angular_profile`, and all that builds on it, for points at which a combination of the harmonics vanishes, as for two or three rings of points. The functions were then
+  not orthonormal, and the energies wrong. The sets of the library are not affected unless you choose a larger `l_inject`;
+- `HalfLineBasisSpec` and `RadialBasisSpec` for a map that moves the point 0. All functions then began at another point;
+- `mapped_cartesian_hydrogen_energy(operators, expansion)` if `expansion` is not the sum for 1/r that the operators were made with.
 
 These calls now warn:
 - `pair_energies` and `fit_onsite_pair_correction` if the orbitals miss a solution of restricted or unrestricted Hartree–Fock for h and V by 0.01 Ha or more, as when one of them has another order;
@@ -54,22 +60,42 @@ These calls now warn:
 - `match_hartree_fock` if the reference does not say for which nuclei it was made;
 - `screened_hartree_correction` if a fitted field gives the reference density a self-repulsion more than 10% from its own;
 - `cartesian_residual_gto_mwg_system` if a nucleus loses all its added Gaussians through `below_cutoff = :drop`;
-- `import_external_gto_orbitals` if the other program had a nucleus where the basis has none of this charge, as when its lengths were in Å;
+- `egoi_stationary_hamiltonian_correction` for occupations other than 0 and 2, because its condition holds for closed shells only. Orbitals with an occupation below 1e-8 now count as empty;
+- `atomic_hartree_fock` if an occupied orbital lies above 0, as in He⁻ and Be⁻. That electron is not bound, and the energy depends on `rmax`;
+- `import_external_gto_orbitals` if the other program had a nucleus where the basis has none of this charge, as when its lengths were in Å, and both know their nuclei;
 - `build_atomic_shell_local_angular_assembly` if harmonics up to l = 256 do not describe the angular functions, as for points crowded at the poles. The energies may then be inaccurate.
 
 ### Corrected
-- `lanczos_ground_state` could call an excited state converged. Without `v0` it began with a vector that stays the same when the two electrons change
+- `lanczos_ground_state` could easily call an excited state converged. Without `v0` it began with a vector that stays the same when the two electrons change
   places, so it could miss a lowest state that changes its sign, such as the triplet of two electrons in p functions. For other states a converged
   energy stays the same to about `tol`, but the method now needs more steps, and `krylovdim` and `maxiter` are 400 without a value of yours, not 200.
+  A small residual still does not prove that the state is the lowest one. The help says how to check it.
 - `build_atomic_injected_angular_hfdmrg_payload` and `build_atomic_injected_angular_hfdmrg_hf_adapter` gave five electrons for `nelec = 4, nup = 3`.
   The other spin now gets the rest, and numbers that do not fit each other stop the call.
-- A loosely bound pair, such as H⁻ in `atomic_pair_correction`, could need more than 100 steps, and then the call stopped. It now needs fewer, for H⁻ beside Li
-  with `padding = 20` 38 instead of 72, and up to 200 are allowed. If a pair still does not converge, the message names the atom. The strengths stay the same.
+- `ordinary_cartesian_qiu_white_operators` with p or d Gaussians mixed px, py and pz as rounding chose, and V depends on the mixture. So two machines, or
+  the two values of `gausslet_backend`, gave energies that differed by up to 0.02 mHa for Ne on a good lattice, and by some mHa on a coarse one. For an atom at the center of
+  its lattice the functions now stay px, py and pz, and elsewhere the mixture is always the same. This moves the energy of Ne by up to 0.04 mHa on a good lattice
+  (a spacing of 0.22 bohr at the nucleus) and by 25 mHa on a coarse one (0.63 bohr). Nothing changes for s functions alone.
+- `UniformBasisSpec` left out the last function for some lengths of the row, as from -24 to 24 in steps of 0.1.
+- `integral_weight` of a stretched function was wrong where the map stretches much, and by at most 4e-5 in the
+  finished radial functions. No energy uses these numbers of the radial functions.
+- `fit_radial_ylm_to_solid_harmonic_gto` left out the narrowest Gaussians for heavy atoms, so the fit was not the best one. The energy of a 3d orbital of
+  chromium or krypton came out 5 to 12 mHa too high. For atoms up to neon with the usual sets nothing changes. `fit.diagnostics` always gave the true error.
+- `SpherePointSet` for points in single precision (`Float32`), `real_spherical_harmonic` within 1e-6 of the z axis, and the field `final_kinetic` for two points
+  that are almost opposite had errors of 1e-8 to 1e-4.
+- `widths` and `gaussians` of `legacy_atomic_gaussian_supplement` did not belong to the contracted s functions, because they took the coefficients for Gaussians of
+  height 1. `basis_metadata` of a set that stands at another `center` gave its nucleus as (0, 0, 0). The library uses none of these for an energy.
+- For the results of `match_hartree_fock` and `atomic_gausslet_system` and for nuclei on a line, `one_body_hamiltonian`, `integral_weights` or `centers` gave the stored matrix itself, so a change of it
+  also changed the result. They now give a copy, as for molecules.
+- A loosely bound pair, such as H⁻ in `atomic_pair_correction`, could need more than 100 steps, and then the call stopped. It now needs fewer, for one H⁻ beside Li
+  (q = 3, `padding = 20`) about 20 instead of 72, and up to 1000 are allowed. If a pair still does not converge, the message names the atom. The strengths stay the same.
 - `pair_energies` stopped at a residual of 1e-6 Ha, where it could still mix two states less than a millihartree apart and then give the energy of the higher one. It now goes on to 1e-8 Ha,
-  as the fit of the strengths always did. Other pair energies change by less than 1e-9 Ha.
+  as the fit of the strengths always did. Otherwise the numbers change by far less than `tol`, in LiH by less than 1e-9 Ha. In small models with special sites the search also missed the lowest state,
+  because it treated all pairs of levels close to the energy alike.
+- `bin/pqs_paper_h2_driver.jl` with `system=:h2` stopped since version 0.3.0, because the library's cutoff for added Gaussians had changed. It now asks for the one of the paper, 1e-6.
 - `xofu` of an `AsinhMapping` returned infinity or a far too large distance some hundred bohr from the nucleus, where `sinh` is enormous.
 - `bin/export_pyscf_cartesian_gto.py` could leave one of its two files behind if it was interrupted. With the new option `--replace` it replaces the files of an earlier export, but only
-  when the new ones are complete. The example programs do so too. Before, they deleted the old files first.
+  when the new ones are complete. An interruption between the two brings the old files back. The example programs use this option. Before, they deleted the old files first.
 
 ### Faster
 - h and V of a molecule take about a third of the time they took. With two processor cores N₂ took 7 seconds in place of 21 at q = 3
@@ -190,7 +216,7 @@ These calls now warn:
 - If the gausslets already describe a combination of the added Gaussians (an eigenvalue of 10⁻⁸ or less), the call stops
   and says which function to leave out. Before, it left out the combination, which changed all other added functions of that atom, and the
   energy could jump by some millihartree along a curve. `below_cutoff = :drop` still does this. With the usual spacing this concerns
-  single atoms only from q = 6 on, with cc-pV5Z or cc-pV6Z for Li, C, O and Ne, and molecules with these atoms, such as LiH at q = 7.
+  single atoms only from q = 6 on with d functions and from q = 7 on without them, and molecules with these atoms, such as LiH at q = 7.
 - `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` stop if a chemical symbol and its nuclear charge do not belong together, for the elements up to uranium and whole charges.
 
 ## v0.3.0

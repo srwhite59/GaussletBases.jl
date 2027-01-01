@@ -805,6 +805,22 @@ end
     @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, l0_target, [-1.0]; l = 0, m = 0)
 end
 
+@testset "A fit with very narrow Gaussians is the best one" begin
+    # The 3d orbital of one electron around chromium, as exp(-Zr/3) r³, in the d functions of cc-pV5Z.
+    Z, l = 24, 2
+    grid = radial_quadrature(build_basis(RadialBasisSpec(:G10; rmax = 30.0, mapping = AsinhMapping(c = 0.1 / Z, s = 0.2))))
+    r, w = quadrature_points(grid), quadrature_weights(grid)
+    u = r .^ 3 .* exp.(-Z .* r ./ 3)
+    u ./= sqrt(sum(w .* u .^ 2))
+    set = legacy_atomic_gaussian_supplement("Cr", "cc-pV5Z"; lmax = l)
+    exponents = unique(reduce(vcat, [shell.exponents for shell in set.shells if shell.l == l]))
+    fit = fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l)
+    columns = sqrt.(w) .* [x^(l + 1) * exp(-a * x^2) for x in r, a in exponents]
+    norms = norm.(eachcol(columns))
+    best = norm(sqrt.(w) .* u - (columns ./ norms') * ((columns ./ norms') \ (sqrt.(w) .* u)))
+    @test best < 1.0e-3 && only(fit.diagnostics.relative_residual_norms) < 1.01 * best
+end
+
 @testset "Radial Ylm Cartesian GTO adapter" begin
     function synthetic_fit(l, m, exponents, coefficient_columns)
         coefficients_matrix =
