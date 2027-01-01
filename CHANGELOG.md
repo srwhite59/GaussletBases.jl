@@ -54,7 +54,7 @@ These calls now warn:
 - `match_hartree_fock` if the reference does not say for which nuclei it was made;
 - `screened_hartree_correction` if a fitted field gives the reference density a self-repulsion more than 10% from its own;
 - `cartesian_residual_gto_mwg_system` if a nucleus loses all its added Gaussians through `below_cutoff = :drop`;
-- `import_external_gto_orbitals` if the other program had a nucleus where the basis has none of this charge, as when its lengths were in Å;
+- `import_external_gto_orbitals` if the other program had a nucleus where the basis has none of this charge, as when its lengths were in Å, and both know their nuclei;
 - `build_atomic_shell_local_angular_assembly` if harmonics up to l = 256 do not describe the angular functions, as for points crowded at the poles. The energies may then be inaccurate.
 
 ### Corrected
