@@ -214,8 +214,11 @@ end
     gauss = eigen(SymTridiagonal(zeros(64), [k / sqrt(4k^2 - 1) for k in 1:63]))
     sphere = reduce(vcat, [[sqrt(1 - z^2) * cos(phi) sqrt(1 - z^2) * sin(phi) z] for z in gauss.values, phi in (0:127) .* (pi / 64)])
     areas = repeat(2 .* gauss.vectors[1, :] .^ 2, 128) .* (pi / 64)
-    @test overlap.overlap ≈ evaluate_angular_basis(profile, sphere)' * (areas .* evaluate_angular_basis(larger, sphere)) atol = 1.0e-9
+    exact = evaluate_angular_basis(profile, sphere)' * (areas .* evaluate_angular_basis(larger, sphere))
+    @test overlap.overlap ≈ exact atol = 1.0e-9
+    @test overlap.diagnostics.min_singular_value ≈ minimum(svdvals(exact)) atol = 1.0e-9
     @test overlap.source_labels == profile.labels && overlap.target_labels == larger.labels
+    @test (overlap.source_exact_count, overlap.target_exact_count) == (4, 16)           # l <= 1 and l <= 3
 end
 
 @testset "Atomic shell-local angular assembly" begin
@@ -247,6 +250,13 @@ end
         @test issubset(orders, sphere_point_set_orders()) && any(!in((15, 32, 51)), orders)
     end
     @test schedule(15, 51)[[1, end]] == [15, 15] && maximum(schedule(15, 51)) >= 32
+    # A list of numbers of the caller, in any order.
+    limited(available_orders) = assign_atomic_angular_shell_orders([0.1, 1.0, 9.0]; ord_min = 10, ord_max = 20, available_orders)
+    @test limited(Int32[20, 10]) == [10, 20, 10]
+    @test_throws ArgumentError limited([10, 18])
+    # One angular basis for two radii.
+    @test_throws ArgumentError build_atomic_shell_local_angular_assembly([0.3, 0.8]; shell_orders = [15])
+    @test_throws ArgumentError build_atomic_shell_local_angular_assembly([0.3, 0.8], assembly.profiles[1:1])
 end
 
 @testset "Estimated angular correlation allocation" begin
@@ -319,8 +329,12 @@ end
     # In the harmonics that all shells hold, it has the levels of a calculation with harmonics alone.
     atom = atomic_one_body_operators(radial_ops; lmax = benchmark.exact_common_lmax)
     levels(h, s) = eigen(Symmetric(h), Symmetric(s)).values
-    @test levels(benchmark.exact_hamiltonian, benchmark.exact_overlap) ≈ levels(atom.hamiltonian, atom.overlap) atol = 1.0e-10 rtol = 1.0e-10
-    @test levels(benchmark.hamiltonian, benchmark.overlap)[1] ≈ levels(atom.hamiltonian, atom.overlap)[1] atol = 1.0e-8
+    in_harmonics = levels(atom.hamiltonian, atom.overlap)
+    @test levels(benchmark.exact_hamiltonian, benchmark.exact_overlap) ≈ in_harmonics atol = 1.0e-10 rtol = 1.0e-10
+    @test levels(benchmark.hamiltonian, benchmark.overlap)[1] ≈ in_harmonics[1] atol = 1.0e-8
+    @test [diagnostics.benchmark_ground_state_energy, diagnostics.exact_ground_state_energy] ≈ in_harmonics[[1, 1]] atol = 1.0e-8
+    @test diagnostics.projected_exact_low_eigenvalues ≈ in_harmonics[1:4] atol = 1.0e-8
+    @test diagnostics.projected_exact_low_eigenvalue_count == 4
 
     @test diagnostics.overlap_symmetry_error ≤ 1.0e-10
     @test diagnostics.hamiltonian_symmetry_error ≤ 1.0e-10
@@ -332,22 +346,25 @@ end
 end
 
 @testset "x, y, z and their squares between s and p functions" begin
-    rb, grid, _ = _paper_style_angular_anchor_radial_fixture()
-    benchmark = _paper_style_angular_one_body_benchmark_fixture(15; Z = 2.0)
-    moments = build_atomic_injected_angular_cartesian_moments(benchmark)
+    rb, grid, radial_ops = _paper_style_angular_anchor_radial_fixture()
     r, chi = quadrature_points(grid), evaluate_basis(rb, quadrature_points(grid))
     radial(power) = chi' * (quadrature_weights(grid) .* r .^ power .* chi)
-    P = benchmark.exact_transform                       # the order of the harmonics is s, p_y, p_z, p_x, and p_x and p_y have a minus sign
-    @test [(c.l, c.m) for c in benchmark.exact_channels] == [(0, 0), (1, -1), (1, 0), (1, 1)]
-    for (first_power, square, place, sign) in ((moments.X, moments.X2, 4, -1), (moments.Y, moments.Y2, 2, -1), (moments.Z, moments.Z2, 3, 1))
-        between = zeros(4, 4)
-        between[1, place] = between[place, 1] = sign / sqrt(3)
-        @test P * first_power * P' ≈ kron(radial(1), between) atol = 1.0e-9
-        @test P * square * P' ≈ kron(radial(2), Diagonal([1 / 3; [k == place ? 3 / 5 : 1 / 5 for k in 2:4]])) atol = 1.0e-9
-        @test opnorm(first_power - first_power', Inf) ≤ 1.0e-8 && opnorm(square - square', Inf) ≤ 1.0e-8
+    # Fifteen functions on each sphere describe s and p functions exactly, and ten with `l_inject = 0` only s functions.
+    s_only = build_atomic_injected_angular_one_body_benchmark(radial_ops; shell_orders = fill(10, length(rb)), l_inject = 0)
+    for (benchmark, harmonics) in ((_paper_style_angular_one_body_benchmark_fixture(15; Z = 2.0), [(0, 0), (1, -1), (1, 0), (1, 1)]), (s_only, [(0, 0)]))
+        moments = build_atomic_injected_angular_cartesian_moments(benchmark)
+        P, exact = benchmark.exact_transform, 1:length(harmonics)   # the order is s, p_y, p_z, p_x, and p_x and p_y have a minus sign
+        @test [(c.l, c.m) for c in benchmark.exact_channels] == harmonics
+        for (first_power, square, place, sign) in ((moments.X, moments.X2, 4, -1), (moments.Y, moments.Y2, 2, -1), (moments.Z, moments.Z2, 3, 1))
+            between = zeros(4, 4)
+            between[1, place] = between[place, 1] = sign / sqrt(3)
+            @test P * first_power * P' ≈ kron(radial(1), between[exact, exact]) atol = 1.0e-9
+            @test P * square * P' ≈ kron(radial(2), Diagonal([1 / 3; [k == place ? 3 / 5 : 1 / 5 for k in 2:4]][exact])) atol = 1.0e-9
+            @test opnorm(first_power - first_power', Inf) ≤ 1.0e-8 && opnorm(square - square', Inf) ≤ 1.0e-8
+        end
+        @test moments.S ≈ benchmark.overlap atol = 1.0e-12
+        @test moments.R2 ≈ moments.X2 + moments.Y2 + moments.Z2 atol = 1.0e-8 rtol = 1.0e-8
     end
-    @test moments.S ≈ benchmark.overlap atol = 1.0e-12
-    @test moments.R2 ≈ moments.X2 + moments.Y2 + moments.Z2 atol = 1.0e-8 rtol = 1.0e-8
 end
 
 @testset "Atomic injected angular HF-style benchmark" begin
@@ -368,6 +385,8 @@ end
     stopped = @test_logs (:warn,) (:warn,) build_atomic_injected_angular_hf_style_benchmark(
         benchmark.one_body.radial_operators, benchmark.one_body; maxiter = 1)
     @test !stopped.scf_result.converged && !stopped.exact_scf_result.converged
+    reported = atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(build_atomic_injected_angular_hfdmrg_hf_adapter(stopped))
+    @test !reported.benchmark_full_converged && !reported.benchmark_exact_converged
     # Six electrons fill the p shell only partly, so the comparison means nothing. That is a third warning.
     @test_logs (:warn,) (:warn,) (:warn,) build_atomic_injected_angular_hf_style_benchmark(
         benchmark.one_body.radial_operators, benchmark.one_body; nelec = 6, maxiter = 1)
@@ -388,13 +407,19 @@ end
     build = build_atomic_injected_angular_hfdmrg_hf_adapter
     h = hf.one_body.hamiltonian
     levels = eigvals(Symmetric(h))
-    # The interaction of the two electrons stops at L = 4.
-    for (adapter, V, nup, ndn) in ((build(hf.one_body), hf.interaction, 1, 1), (build(hf), hf.interaction, 1, 1),
-            (build(small_ed), small_ed.hf_style.interaction, 1, 1), (build(hf; nup = 2, ndn = 1), hf.interaction, 2, 1))
+    report = atomic_injected_angular_hfdmrg_hf_adapter_diagnostics
+    # V of the exact calculation stops at L = 4. Without a Hartree-Fock calculation the energies to compare with are missing.
+    up_to_4 = atomic_interaction(small_ed.hf_style.one_body.radial_operators, small_ed.hf_style.one_body.angular_assembly; interaction_lmax = 4)
+    for (adapter, V, nup, ndn, reference) in ((build(hf.one_body), hf.interaction, 1, 1, nothing), (build(hf), hf.interaction, 1, 1, hf),
+            (build(small_ed), up_to_4, 1, 1, small_ed.hf_style), (build(hf; nup = 2, ndn = 1), hf.interaction, 2, 1, hf))
         @test adapter.hamiltonian ≈ h atol = 1.0e-12 rtol = 1.0e-12
         @test adapter.interaction ≈ V atol = 1.0e-12 rtol = 1.0e-12
         @test (adapter.nup, adapter.ndn) == (nup, ndn)
-        @test adapter.solver_mode == (nup == ndn ? :restricted_closed_shell : :unrestricted)
+        d = report(adapter)
+        @test adapter.solver_mode == d.solver_mode == (nup == ndn ? :restricted_closed_shell : :unrestricted)
+        @test isequal((d.benchmark_full_energy, d.benchmark_exact_energy, d.benchmark_full_converged, d.benchmark_exact_converged),
+            isnothing(reference) ? (missing, missing, missing, missing) : (reference.scf_result.energy, reference.exact_scf_result.energy, true, true))
+        @test d.psiup0_orthogonality_error ≤ 1.0e-12 && d.psidn0_orthogonality_error ≤ 1.0e-12
         # Without orbitals of the caller the lowest states of h.
         for (orbitals, count) in ((adapter.psiup0, nup), (adapter.psidn0, ndn))
             @test orbitals' * orbitals ≈ Matrix(1.0I, count, count) atol = 1.0e-12
@@ -409,11 +434,18 @@ end
         @test adapter.psiup0 ≈ up atol = 1.0e-12 rtol = 1.0e-12
         @test adapter.psidn0 ≈ get(given, :psidn0, seeds.psidn0) atol = 1.0e-12 rtol = 1.0e-12
     end
-    diagnostics = atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(build(hf))
+    # A norm that differs a little from 1 is reported. A larger error stops the call, and so do orbitals, V or h for another number of functions.
+    diagnostics = report(build(hf; nup = 2, ndn = 1, psiup0 = sqrt(1 + 4.0e-11) .* up, psidn0 = sqrt(1 + 2.0e-11) .* down))
+    @test [diagnostics.psiup0_orthogonality_error, diagnostics.psidn0_orthogonality_error] ≈ [4.0e-11, 2.0e-11] rtol = 1.0e-3
     @test diagnostics.overlap_identity_error ≤ 2.0e-6
     @test diagnostics.hamiltonian_symmetry_error ≤ 1.0e-8
     @test diagnostics.interaction_symmetry_error ≤ 1.0e-10
-    @test diagnostics.benchmark_full_energy == hf.scf_result.energy && diagnostics.benchmark_exact_energy == hf.exact_scf_result.energy
+    @test_throws ArgumentError build(hf; psiup0 = 1.001 .* down)
+    @test_throws DimensionMismatch build(hf; psiup0 = down[1:end-1, :])
+    @test_throws DimensionMismatch build(hf.one_body; interaction = hf.interaction[1:end-1, 1:end-1])
+    fewer = (; hamiltonian = h[1:end-1, 1:end-1], overlap = hf.one_body.overlap[1:end-1, 1:end-1])
+    damaged = typeof(hf.one_body)((get(fewer, name, getfield(hf.one_body, name)) for name in fieldnames(typeof(hf.one_body)))...)
+    @test_throws DimensionMismatch build(damaged)
 
     # The number of all electrons together with that of one spin, and three numbers that do not fit.
     radial_ops = hf.one_body.radial_operators
@@ -422,12 +454,17 @@ end
     @test [spins(nelec = 4, nup = 3), spins(nelec = 4, ndn = 1), spins(nup = 3), spins(nelec = 4, nup = 3, ndn = 1)] == fill((3, 1), 4)
     @test [spins(nelec = 3), spins()] == [(2, 1), (1, 1)]
     @test_throws "nelec = 4 does not fit 3 + 2" spins(nelec = 4, nup = 3, ndn = 2)
+    # Matrices of an atom with more radial functions.
+    more = _paper_style_angular_anchor_radial_fixture()[3]
+    @test_throws ArgumentError build_atomic_injected_angular_one_body_benchmark(more, hf.one_body.angular_assembly)
+    @test_throws ArgumentError build_atomic_injected_angular_hf_style_benchmark(more, hf.one_body)
+    @test_throws Union{BoundsError,DimensionMismatch} build_atomic_injected_angular_small_ed_benchmark(more, hf)
     @test_throws "for two electrons, but nelec = 4" build_atomic_injected_angular_small_ed_benchmark(radial_ops; nelec = 4)
-    @test_throws "GiB of memory" build_atomic_injected_angular_small_ed_benchmark(radial_ops; memory_limit_gib = 0)
+    @test_throws "GiB of memory" build_atomic_injected_angular_small_ed_benchmark(radial_ops; shell_orders, memory_limit_gib = 0)
 end
 
 @testset "Levels of one electron at Be and Ne" begin
-    for (Z, lmax, order) in ((4.0, 2, 15), (10.0, 6, 10))
+    for (Z, lmax, order) in ((4.0, 2, 10), (4.0, 2, 15), (10.0, 6, 10))
         benchmark = _paper_style_angular_one_body_benchmark_fixture(order; Z, lmax)
         levels = eigvals(Symmetric(benchmark.hamiltonian), Symmetric(benchmark.overlap))
         reference = eigvals(Symmetric(benchmark.exact_hamiltonian), Symmetric(benchmark.exact_overlap))
@@ -544,7 +581,13 @@ end
     end
 end
 
-@testset "Hartree-Fock energies of Ne" begin
+@testset "Hartree-Fock energies of He and Ne" begin
+    # The exact energy of He. Its density is round, so few functions on each sphere are enough.
+    radial_ops = _paper_style_angular_anchor_radial_fixture()[3]
+    for order in (10, 15)
+        helium = build_atomic_injected_angular_hf_style_benchmark(radial_ops, _paper_style_angular_one_body_benchmark_fixture(order; Z = 2.0))
+        @test helium.scf_result.energy ≈ -2.8616799956122 atol = 1.0e-7
+    end
     radial_ops = _paper_style_angular_anchor_radial_fixture(; Z = 10.0, lmax = 6)[3]
     benchmark = build_atomic_injected_angular_hf_style_benchmark(radial_ops; shell_orders = fill(10, length(radial_ops.shell_centers_r)), nelec = 10)
     # The energy with 10 functions on each sphere is from the separate program of test/published/angular_gausslets.jl, which also has
