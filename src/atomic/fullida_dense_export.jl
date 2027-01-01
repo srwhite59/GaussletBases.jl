@@ -172,7 +172,11 @@ function fullida_dense_payload(
         "orders" => orders,
         "basis_centers" => zeros(Float64, norb, 3),
     )
-    Vps !== nothing && (payload["Vps"] = Matrix{Float64}(Vps))
+    if Vps !== nothing
+        second = _hc_input("Vps", Vps)
+        size(second) == (norb, norb) || throw(DimensionMismatch("Vps must have size ($norb, $norb), got $(size(second))"))
+        payload["Vps"] = second[perm, perm]
+    end
 
     return (; payload, bridge_meta, meta_values)
 end
@@ -184,7 +188,7 @@ Saves an atom from [`atomic_ida_operators`](@ref) in a JLD2 file, with full matr
 
 - `H1`: h for one electron;
 - `Vee`: a V with two indices, [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions, and `Vps`
-  if you give one;
+  if you give one. Give it in the order of [`orbitals`](@ref), as h and V of the library are. The file gets it in the order of `Vee`;
 - `dims_per_shell`, the number of harmonics for each radial function, and `orders`, the numbers of the radial functions;
 - `bridge/…` and `meta/…`: how the file was made. `nelec` is the number of electrons, and `meta` can hold notes of your own.
 

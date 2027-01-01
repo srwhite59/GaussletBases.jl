@@ -126,8 +126,8 @@ end
     ordinary_cartesian_qiu_white_operators(
         basis::MappedUniformBasis,
         gaussian_data;
+        Z,
         expansion = coulomb_gaussian_expansion(),
-        Z = 2.0,
         interaction_treatment = :mwg,
         gausslet_backend = :auto,
         residual_keep_policy = :near_null_only,
@@ -151,8 +151,8 @@ The full lattice is large: with 15 functions along each axis it has 3,375. [`car
 function ordinary_cartesian_qiu_white_operators(
     basis::MappedUniformBasis,
     gaussian_data::LegacyAtomicGaussianSupplement;
+    Z::Real,
     expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
-    Z::Real = 2.0,
     interaction_treatment::Symbol = :mwg,
     gausslet_backend::Symbol = :auto,
     residual_keep_policy::Symbol = :near_null_only,

@@ -366,9 +366,7 @@ _atomic_injected_angular_interaction_lmax_required(assembly::AtomicShellLocalInj
 # - `:auto` (default): every L carried by the shell interaction moment tables, i.e.
 #   `maximum(shell_interaction_lcap)`. Radial multipoles beyond those stored in `radial_ops` are
 #   evaluated on demand from its retained quadrature samples.
-# - `:stored`: the pre-2026-10 behaviour, `L <= min(stored radial multipoles, moment tables)`.
-#   It reproduces the old cap (with `atomic_operators(...; lmax)` that is L <= 2 lmax). Values agree
-#   with pre-2026-10 payloads to ~1e-14 relative, not bitwise, because the radial kernel changed.
+# - `:stored`: `L <= min(stored radial multipoles, moment tables)`. With `atomic_operators(...; lmax)` that is L <= 2 lmax.
 # - an integer: an explicit cap, clipped to the moment tables.
 function _atomic_injected_angular_interaction_lmax_plan(
     radial_ops::RadialAtomicOperators,
@@ -724,6 +722,15 @@ The interaction `interaction` is [already divided by the integrals](@ref "Is V d
 `interaction_lmax` limits L in the repulsion, see [`atomic_interaction`](@ref). The further keywords are those of
 [`build_atomic_shell_local_angular_assembly`](@ref). It also says where the numbers of points come from if you give no `shell_orders`.
 """
+# A result made before is used with these radial operators. Both must belong to the same atom, radial functions and grid.
+function _check_same_atom(radial_ops::RadialAtomicOperators, one_body::AtomicInjectedAngularOneBodyBenchmark)
+    mine = one_body.radial_operators
+    same(a, b) = size(a) == size(b) && isapprox(a, b; rtol = 1.0e-12)
+    same(mine.overlap, radial_ops.overlap) && same(mine.kinetic, radial_ops.kinetic) && same(mine.nuclear, radial_ops.nuclear) &&
+        same(one_body.inverse_r2, centrifugal(radial_ops, 1)) || throw(ArgumentError(
+        "the radial operators are not those of the result made before: another nucleus, other radial functions or another grid"))
+end
+
 function build_atomic_injected_angular_hf_style_benchmark(
     radial_ops::RadialAtomicOperators;
     nelec::Int = 2,
@@ -746,11 +753,7 @@ function build_atomic_injected_angular_hf_style_benchmark(
     tol::Real = 1.0e-8,
     interaction_lmax::Union{Symbol,Integer} = :auto,
 )
-    mine = one_body.radial_operators
-    same(a, b) = size(a) == size(b) && isapprox(a, b; rtol = 1.0e-12)
-    same(mine.overlap, radial_ops.overlap) && same(mine.kinetic, radial_ops.kinetic) && same(mine.nuclear, radial_ops.nuclear) &&
-        same(one_body.inverse_r2, centrifugal(radial_ops, 1)) || throw(ArgumentError(
-        "the radial operators are not those of the one-body benchmark: another nucleus, other radial functions or another grid"))
+    _check_same_atom(radial_ops, one_body)
     interaction, interaction_lmax_plan = _assemble_atomic_injected_angular_interaction_with_plan(
         radial_ops,
         one_body.angular_assembly;
@@ -895,7 +898,7 @@ function build_atomic_injected_angular_hfdmrg_hf_adapter(
             interaction_lmax = something(interaction_lmax, :auto))
     else
         isnothing(interaction_lmax) || throw(ArgumentError("interaction_lmax cannot be enforced on an external interaction"))
-        V = Matrix{Float64}(interaction)
+        V = _hc_input("interaction", interaction)
         ours = hf_style !== nothing && hf_style.one_body === benchmark && hf_style.interaction === interaction
         plan = ours ? hf_style.interaction_lmax_plan : _EXTERNAL_INTERACTION_LMAX_PLAN
     end
@@ -1039,8 +1042,7 @@ function build_atomic_injected_angular_small_ed_benchmark(
 )
     size(hf_style.scf_result.occupied_coefficients, 2) == 1 ||
         throw(ArgumentError("this calculation is for two electrons, but the Hartree-Fock result has $(2 * size(hf_style.scf_result.occupied_coefficients, 2))"))
-    size(radial_ops.overlap) == size(hf_style.one_body.radial_operators.overlap) ||
-        throw(DimensionMismatch("the Hartree-Fock result was made with another number of radial functions"))
+    _check_same_atom(radial_ops, hf_style.one_body)
     # The orbitals of the reference in the order of the angular gausslets: all harmonics of the first radial function come first.
     reference = hf_style.exact_ida_reference
     exact_reference_problem = atomic_ida_two_electron_problem(reference; orbital_indices = _atomic_shell_major_permutation(reference), memory_limit_gib)

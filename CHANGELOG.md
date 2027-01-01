@@ -27,6 +27,8 @@
   `:near_null_only`, the default.
 - Some records in results that describe how a calculation ran are gone, because nothing read them: `exact_channel_ranges` of atoms in angular gausslets,
   `coulomb.transverse_terms` of the hydrogen chains, and 16 entries of `diagnostics` from `screened_hartree_correction`, such as `q0_min`.
+  The result of `ordinary_cartesian_qiu_white_operators` no longer has `nuclear_charges`, `residual_nucleus_indices`, `kinetic_one_body`, `nuclear_one_body_by_center`
+  and `nuclear_term_storage`, and its `orbitals` no longer have `owner_nucleus_index`. They were for two atoms.
 - A file format for imported orbitals in a basis with protected Gaussians is gone. It was never public, and we found no program that uses it.
 - Example 29 is gone, and with it the row that has Gaussians on each axis (`GaussletBases.hybrid_mapped_ordinary_basis`, which was not public).
 
@@ -52,7 +54,10 @@ These calls now stop:
 - `atomic_operators` for a grid on which the overlaps of the inner radial functions are wrong by 0.05 or more;
 - `nuclear_matrix` and `centrifugal_matrix` for a grid with points that are not numbers, and `direct_matrix` and `exchange_matrix` for an atom put together by hand from parts that do not fit;
 - `atomic_contact_integrals` for weights on the sphere that do not add up to 4π, and all calls that take radial functions and an angular assembly made for other radii;
-- `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two, and with a Hartree–Fock result made with another number of radial functions. The reference energy came out wrong there, without a word;
+- `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two, and with a Hartree–Fock result made for another nucleus, other radial functions or another grid. It gave the energy of that result, without a word;
+- `ordinary_cartesian_qiu_white_operators` without the nuclear charge `Z`. It took 2, also with the Gaussians of another atom;
+- `egoi_density_density_correction` and `egoi_stationary_hamiltonian_correction` for orbitals that are not normalized, such as columns of `gto_overlap_matrix`. V became too large, and the reported error was zero;
+- `build_atomic_injected_angular_hfdmrg_hf_adapter` for an `interaction` that is not symmetric;
 - `fit_asinh_mapping_for_strength` if the functions reach `xmax` only with a useless spacing at the nucleus. It gave a box of another size;
 - `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave coordinates that are infinite or no numbers;
 - `shell_local_angular_profile`, and all that builds on it, for points at which a combination of the harmonics vanishes, as for two or three rings of points. The functions were then
@@ -61,6 +66,7 @@ These calls now stop:
 - `mapped_cartesian_hydrogen_energy(operators, expansion)` if `expansion` is not the sum for 1/r that the operators were made with.
 
 These calls now warn:
+- `cartesian_collinear_working_basis` if the outermost nuclei are too far apart for the sum for 1/r: with its 45 terms from about 140 bohr on;
 - `pair_energies` and `fit_onsite_pair_correction` if the orbitals miss a solution of restricted or unrestricted Hartree–Fock for h and V by 0.01 Ha or more, as when one of them has another order;
 - `atomic_pair_correction` if a reference is the pair energy of another atom in the table, as when those of Li and H⁻ are exchanged;
 - `atomic_pair_correction` if the correction is so strong that `V_ii` became zero where the atoms have 0.02 electrons or more, as for LiH at 4.5 bohr with q = 3;
@@ -115,7 +121,7 @@ These calls now warn:
 - The example programs `diatomic.py` and `diatomic.jl` for the pair correction put the functions along the bond closer together (`angular_resolution_scale = 1.0`) if a nucleus is heavier than
   beryllium. LiH and H₂ stay the same. Errors with the correction at q = 3: in FH from 3.8 to 10.2 mHa between 1.5 and 2.3 bohr, before from 3.7 to 15.5 mHa; in N₂ from 2.7 to 11.8 mHa between
   1.9 and 2.4 bohr, before from 0.9 to 10.4 mHa. At q = 4 and the usual distances: FH 3.3 mHa, before 3.6; N₂ 0.5 mHa, before −0.6. N₂ needs 577 functions in place of 537 at q = 3 and 1,360 in place of 1,088 at q = 4.
-- `atomic_ida_two_electron_problem` estimates the memory that it needs and stops if that is more than `memory_limit_gib`, 16 GiB if you give nothing. With s, p and d functions of 23 radial functions it asked for 59 GB without a word.
+- `atomic_ida_two_electron_problem`, and `build_atomic_injected_angular_small_ed_benchmark` with it, estimates the memory that it needs and stops if that is more than `memory_limit_gib`, 16 GiB if you give nothing. With s, p and d functions of 23 radial functions it asked for 59 GB without a word.
 - `cartesian_residual_gto_mwg_system` for nuclei on a line and `gaussian_coulomb_pair_matrix` took the Gaussians of only some of the calls that read a named set
   (`legacy_atomic_gaussian_supplement` and the two for molecules). Now they take those of all three.
 - `bin/pqs_paper_h2_driver.jl` with `system=:h2` stopped since version 0.3.0, because the library's cutoff for added Gaussians had changed. It now asks for the one of the paper, 1e-6.

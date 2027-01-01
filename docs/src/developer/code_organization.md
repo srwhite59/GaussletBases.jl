@@ -25,12 +25,12 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 
 | Folder | Lines, in thousands | What it holds | Open first |
 | :--- | :--- | :--- | :--- |
-| `foundation` | 5 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
-| `radial` | 2 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
-| `atomic` | 2 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
-| `angular` | 5 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
-| `ordinary` | 5 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, the Qiu–White basis for one atom on a full lattice | `ordinary_mapped_backends.jl` |
-| `cartesian` | 15 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
+| `foundation` | 3 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
+| `radial` | 1 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
+| `atomic` | 1 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
+| `angular` | 3 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
+| `ordinary` | 2 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, the Qiu–White basis for one atom on a full lattice | `ordinary_mapped_backends.jl` |
+| `cartesian` | 14 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
 | `pairs` | 1 | the pair correction: matching a Hartree–Fock state, pair energies and the fit of the strengths, atoms with added orbitals | `onsite_pair_correction.jl` |
 
 Each folder inside `cartesian` is one module.
@@ -167,7 +167,19 @@ Rules 26 to 33 of `AGENTS.md` come first. These habits make the code easy to rea
 - Form the inverse square root of an overlap matrix as `inv(sqrt(Symmetric(S)))`, and look at its eigenvalues separately.
 - Give a function a small result with named fields. If three or more values always travel together, make them one object.
 
-## Parts that nothing uses at present
+## Parts that no public function reaches
 
-`represented_molecular_hartree.jl` has no caller in the library, but it stays: its test is the only independent check of the fitted
-field of an atom.
+About 4,400 lines in `src/cartesian` belong to constructions for Cr₂ and for reference atoms that programs outside the library tried in the
+second half of 2026. Those programs call them by their private names, and tests cover most of them. They stay until the work on Cr₂
+goes on. When you follow the path from the nuclei to the Hamiltonian, you can skip them:
+
+| File in `src/cartesian` | Lines | What no public function reaches |
+| :--- | :--- | :--- |
+| `cartesian_protected_ladder_bundle.jl` | all | a series of bases in which some Gaussians stay as they are ("protected"), with files |
+| `cartesian_ida_hamiltonian.jl` | 340 | the file for one such basis, from `_protected_localized_int` on |
+| `cartesian_reference_density/atomic_hf_reference_packets.jl` | 450 | the making and reading of a reference atom |
+| `cartesian_reference_density/represented_molecular_hartree.jl` | all | the field of a density without a fit. Its test is the only independent check of the fitted field of an atom |
+| `cartesian_gaussian_raw_blocks/mixed_hartree_blocks.jl` | 320 | integrals for the two files above |
+| `cartesian_final_basis_realization/pqs_terminal_*.jl` | 980 | "parent-backed" and "injected" bases: functions that take more of the parent lattice in chosen regions |
+| `cartesian_residual_gaussians/*.jl` | 610 | the same, and the protected Gaussians |
+| `cartesian_base_hamiltonian.jl` | 210 | the same (`cartesian_parent_backed_…`), four H atoms in a rectangle, and `_collinear_atomic_fit_screening` |

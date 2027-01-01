@@ -149,7 +149,7 @@ the folder in which Julia ran.
 - `H1`: kinetic, centrifugal and nuclear energy together. `Vee`: V, divided by the integrals of the radial functions.
 - `dims_per_shell`: the number of channels for each radial function. `bridge/order/shell_centers_r`: their radii.
 - `orders`: just 1, 2, 3, … It is not the number of points on the sphere. `basis_centers`: all zero.
-- `Vps`: a second interaction, only if the caller gives one. `bridge/nelec` is 0 if the caller gives no number.
+- `Vps`: a second interaction in the order of `Vee`, only if the caller gives one. `bridge/nelec` is 0 if the caller gives no number.
 - `meta/`: Z, the version of the library, and the radial basis with its map.
 
 *Order.* Radial function by radial function, from the nucleus outward. Within each, l rises, and m runs from −l to l.
