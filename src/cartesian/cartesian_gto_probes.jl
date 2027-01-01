@@ -16,17 +16,10 @@ function _gto_working_representation(working)
     return representation
 end
 
-function _gto_probe_representation(probes)
-    representation =
-        probes isa CartesianGaussianShellSupplementRepresentation3D ? probes :
-        basis_representation(probes)
-    representation isa CartesianGaussianShellSupplementRepresentation3D || throw(
-        ArgumentError(
-            "gto_overlap_matrix requires a legacy Gaussian probe family or CartesianGaussianShellSupplementRepresentation3D; got $(typeof(representation)) from $(typeof(probes))",
-        ),
-    )
-    return representation
-end
+_gto_probe_representation(probes::CartesianGaussianShellSupplementRepresentation3D) = probes
+_gto_probe_representation(probes::_NamedGaussianSet) = basis_representation(probes)
+_gto_probe_representation(probes) = throw(ArgumentError(
+    "the Gaussians must be a named set of the library or a CartesianGaussianShellSupplementRepresentation3D, not $(typeof(probes))"))
 
 
 function _gto_block_indices(
@@ -259,13 +252,7 @@ function _cartesian_empty_supplement_representation()
     )
 end
 
-function _cartesian_supplement_representation(
-    data::Union{
-        LegacyAtomicGaussianSupplement,
-        LegacyBondAlignedDiatomicGaussianSupplement,
-        LegacyBondAlignedHeteronuclearGaussianSupplement,
-    },
-)
+function _cartesian_supplement_representation(data::_NamedGaussianSet)
     supplement3d =
         data isa LegacyAtomicGaussianSupplement ? _atomic_cartesian_shell_supplement_3d(data) :
         _bond_aligned_diatomic_cartesian_shell_supplement_3d(data)
@@ -279,23 +266,11 @@ function _cartesian_supplement_representation(
     )
 end
 
-function basis_representation(
-    data::Union{
-        LegacyAtomicGaussianSupplement,
-        LegacyBondAlignedDiatomicGaussianSupplement,
-        LegacyBondAlignedHeteronuclearGaussianSupplement,
-    },
-)
+function basis_representation(data::_NamedGaussianSet)
     return _cartesian_supplement_representation(data)
 end
 
-function basis_metadata(
-    data::Union{
-        LegacyAtomicGaussianSupplement,
-        LegacyBondAlignedDiatomicGaussianSupplement,
-        LegacyBondAlignedHeteronuclearGaussianSupplement,
-    },
-)
+function basis_metadata(data::_NamedGaussianSet)
     return basis_representation(data).metadata
 end
 

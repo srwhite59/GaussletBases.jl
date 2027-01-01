@@ -211,17 +211,17 @@ function _ida_two_body_matrix(ops::AtomicIDAOperators, orbital_data::AbstractVec
 end
 
 """
-    atomic_ida_two_electron_problem(operators::AtomicIDAOperators; orbital_indices=nothing)
+    atomic_ida_two_electron_problem(operators::AtomicIDAOperators; orbital_indices=nothing, memory_limit_gib=16)
 
 The Hamiltonian of two electrons with opposite spins in an atom, in all products of two orbitals. [`ground_state_energy`](@ref) gives its
 lowest energy.
 
 The matrix `problem.hamiltonian` is stored in full, with n² rows for n orbitals. So are its parts `problem.one_body` and
-`problem.two_body`, and the overlaps `problem.overlap`. Together they take 80 MB for 40 orbitals and 3.2 GB for 100. `orbital_indices`
-picks some of the orbitals. In the products the orbital of the first electron varies slowest. The repulsion is
+`problem.two_body`, and the overlaps `problem.overlap`. Together they take 80 MB for 40 orbitals and 3.2 GB for 100. If the calculation needs
+more memory than `memory_limit_gib`, the call stops before it takes it. `orbital_indices` picks some of the orbitals. In the products the orbital of the first electron varies slowest. The repulsion is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 """
-function atomic_ida_two_electron_problem(ops::AtomicIDAOperators; orbital_indices = nothing)
+function atomic_ida_two_electron_problem(ops::AtomicIDAOperators; orbital_indices = nothing, memory_limit_gib::Real = 16.0)
     all_orbitals = orbitals(ops)
     if orbital_indices === nothing
         selected_indices = collect(eachindex(all_orbitals))
@@ -237,6 +237,9 @@ function atomic_ida_two_electron_problem(ops::AtomicIDAOperators; orbital_indice
     orbital_data = all_orbitals[selected_indices]
     norb = length(orbital_data)
     norb >= 1 || throw(ArgumentError("atomic_ida_two_electron_problem requires at least one orbital"))
+    needed = 5 * 8.0 * norb^4 / 2^30                # four matrices stay, and one more exists for a moment
+    needed <= memory_limit_gib || throw(ArgumentError("two electrons in $norb orbitals need about $(round(needed; sigdigits = 2)) GiB of memory, and the " *
+        "limit is $memory_limit_gib GiB. Take fewer orbitals with orbital_indices, or a larger memory_limit_gib if your computer has enough"))
 
     overlap_orbital = ops.one_body.overlap[selected_indices, selected_indices]
     one_body_orbital = ops.one_body.hamiltonian[selected_indices, selected_indices]

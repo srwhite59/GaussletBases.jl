@@ -62,6 +62,12 @@ struct LegacyBondAlignedHeteronuclearGaussianSupplement
     max_width::Union{Nothing, Float64}
 end
 
+const _NamedGaussianSet = Union{
+    LegacyAtomicGaussianSupplement,
+    LegacyBondAlignedDiatomicGaussianSupplement,
+    LegacyBondAlignedHeteronuclearGaussianSupplement,
+}
+
 struct _AtomicCartesianShellOrbital3D
     label::String
     lx::Int
