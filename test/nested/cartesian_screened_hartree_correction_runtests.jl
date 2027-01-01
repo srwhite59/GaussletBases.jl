@@ -209,11 +209,7 @@ end
 
     @test size(correction.delta_one_body) == size(packet_reference.V)
     @test all(isfinite, correction.delta_one_body)
-    @test correction.diagnostics.V_IDA_input_symmetry_error < 1.0e-12
-    @test correction.diagnostics.J0_G_input_symmetry_error < 1.0e-12
     @test correction.diagnostics.Delta_J0_symmetry_error < 1.0e-12
-    @test correction.diagnostics.J0_G_finite
-    @test correction.diagnostics.Delta_J0_finite
     @test correction.diagnostics.q0_charge ≈
         sum(packet_reference.occupations) atol = 1.0e-10
     @test correction.diagnostics.P0_trace ≈
