@@ -1,114 +1,3 @@
-function _nested_diatomic_projected_q_shell_retained_count(
-    raw_source_dims::NTuple{3,Int},
-)
-    all(dim -> dim >= 3, raw_source_dims) || throw(
-        ArgumentError("projected q-shell raw source dimensions must all be at least 3"),
-    )
-    inner_dims = ntuple(axis -> raw_source_dims[axis] - 2, 3)
-    return prod(raw_source_dims) - prod(inner_dims)
-end
-
-function _nested_diatomic_source_box_dimension_plan(
-    basis,
-    bundles::_CartesianNestedAxisBundles3D,
-    boundary_box::NTuple{3,UnitRange{Int}},
-    selector_box::NTuple{3,UnitRange{Int}},
-    retention::CartesianNestedCompleteShellRetentionContract;
-    bond_axis::Symbol,
-    nside::Int,
-    selected_q::Union{Nothing,Int} = nothing,
-    shared_shell_angular_resolution_scale::Float64,
-    source_mode_padding::Int = 2,
-    support_count::Union{Nothing,Int} = nothing,
-)
-    source_mode_padding >= 0 || throw(
-        ArgumentError("diatomic source-box dimension padding must be nonnegative"),
-    )
-    adaptive_retention = _nested_diatomic_adaptive_shell_retention(
-        basis,
-        bundles,
-        boundary_box,
-        selector_box,
-        retention;
-        nside = nside,
-        shared_shell_angular_resolution_scale = shared_shell_angular_resolution_scale,
-    )
-    axis_selector_retained_counts = (
-        adaptive_retention.chosen_x.retain,
-        adaptive_retention.chosen_y.retain,
-        adaptive_retention.chosen_z.retain,
-    )
-    source_mode_dims =
-        ntuple(axis -> axis_selector_retained_counts[axis] + source_mode_padding, 3)
-    physical_box_lengths = length.(boundary_box)
-    selector_box_lengths = length.(selector_box)
-    all(axis -> source_mode_dims[axis] <= physical_box_lengths[axis], 1:3) || throw(
-        ArgumentError("diatomic source-box dimensions must fit inside the physical box"),
-    )
-    bond_axis_index = _nested_axis_index(bond_axis)
-    transverse_source_dims =
-        Tuple(source_mode_dims[axis] for axis in 1:3 if axis != bond_axis_index)
-    transverse_source_dims_equal = transverse_source_dims[1] == transverse_source_dims[2]
-    raw_q = transverse_source_dims_equal ? transverse_source_dims[1] : nothing
-    raw_q_matches_selected_q =
-        !isnothing(selected_q) && transverse_source_dims_equal &&
-        transverse_source_dims[1] == selected_q
-    return (
-        dimension_policy = :diatomic_adaptive_angular_source_box,
-        source_mode_dims = source_mode_dims,
-        side_dimensions = source_mode_dims,
-        raw_source_dims = source_mode_dims,
-        source_mode_padding = source_mode_padding,
-        axis_selector_retained_counts = axis_selector_retained_counts,
-        axis_choices = (
-            x = adaptive_retention.chosen_x,
-            y = adaptive_retention.chosen_y,
-            z = adaptive_retention.chosen_z,
-        ),
-        angular_reference = adaptive_retention.reference,
-        adaptive_retention = adaptive_retention,
-        bond_axis = bond_axis,
-        bond_axis_index = bond_axis_index,
-        bond_axis_dimension = source_mode_dims[bond_axis_index],
-        raw_L = source_mode_dims[bond_axis_index],
-        selected_q = selected_q,
-        transverse_source_dims = transverse_source_dims,
-        transverse_source_dims_equal = transverse_source_dims_equal,
-        raw_q = raw_q,
-        raw_q_matches_selected_q = raw_q_matches_selected_q,
-        physical_box_lengths = physical_box_lengths,
-        selector_box_lengths = selector_box_lengths,
-        support_count = isnothing(support_count) ? prod(physical_box_lengths) : support_count,
-        total_source_dimensions_primary = true,
-        diagnostics = (
-            source = :_nested_diatomic_source_box_dimension_plan,
-            dimension_policy = :diatomic_adaptive_angular_source_box,
-            angular_spacing_policy = :shared_shell_reference_band,
-            source_mode_dims_are_total_lengths = true,
-            axis_selector_retained_counts_are_diagnostic = true,
-            source_mode_padding = source_mode_padding,
-            selected_q = selected_q,
-            transverse_source_dims_equal = transverse_source_dims_equal,
-            raw_q_matches_selected_q = raw_q_matches_selected_q,
-            public_api = false,
-        ),
-    )
-end
-
-function _nested_diatomic_axis_minimum_retain(
-    retention::CartesianNestedCompleteShellRetentionContract,
-    axis::Symbol,
-)
-    if axis == :x
-        return maximum((retention.retain_xy[1], retention.retain_xz[1], retention.retain_x_edge))
-    elseif axis == :y
-        return maximum((retention.retain_xy[2], retention.retain_yz[1], retention.retain_y_edge))
-    elseif axis == :z
-        return maximum((retention.retain_xz[2], retention.retain_yz[2], retention.retain_z_edge))
-    end
-    throw(ArgumentError("diatomic adaptive retain lookup requires axis = :x, :y, or :z"))
-end
-
 function _nested_diatomic_candidate_counts(
     length_value::Int,
     minimum_retained::Int,
@@ -117,7 +6,7 @@ function _nested_diatomic_candidate_counts(
         ArgumentError("diatomic adaptive retain-count generation requires a positive line length"),
     )
     lower = min(length_value, max(1, minimum_retained))
-    return collect(lower:length_value)
+    return lower:length_value
 end
 
 function _nested_diatomic_line_points_for_interval(
@@ -296,209 +185,58 @@ function _nested_diatomic_reference_fixed_coord_pairs(
     return _nested_diatomic_unique_fixed_coord_pairs(vec(pairs))
 end
 
-function _nested_diatomic_reference_band(
-    basis,
-    bundles::_CartesianNestedAxisBundles3D,
-    box::NTuple{3,UnitRange{Int}};
-    nside::Int,
-)
-    return @timeg "diatomic.source.reference_band" begin
-        reference_retain = min(nside, minimum(length.(box)))
-        reference_bounds = _nested_diatomic_reference_bounds(bundles, box)
-        axis_stats = Pair{Symbol,NamedTuple}[]
-        for axis in (:x, :y, :z)
-            bounds = axis == :x ? reference_bounds[1] : axis == :y ? reference_bounds[2] : reference_bounds[3]
-            points = _nested_diatomic_uniform_line_points(bounds[1], bounds[2], reference_retain)
-            stats = _nested_diatomic_aggregate_line_theta_stats(
-                points,
-                axis,
-                _nested_diatomic_reference_fixed_coord_pairs(reference_bounds, axis),
-                basis,
-            )
-            push!(axis_stats, axis => stats)
-        end
-        ideal_theta_min = minimum(last(pair).theta_min for pair in axis_stats)
-        ideal_theta_max = maximum(last(pair).theta_max for pair in axis_stats)
-        (
-            reference_bounds = reference_bounds,
-            reference_retain = reference_retain,
-            ideal_theta_min = ideal_theta_min,
-            ideal_theta_max = ideal_theta_max,
-        )
-    end
-end
-
 function _nested_diatomic_shared_shell_reference_band(
-    basis,
-    bundles::_CartesianNestedAxisBundles3D,
-    box::NTuple{3,UnitRange{Int}};
-    nside::Int,
-    angular_resolution_scale::Float64,
+    basis, bundles, box; nside::Int, angular_resolution_scale::Float64,
 )
     return @timeg "diatomic.source.reference_band" begin
-        angular_resolution_scale > 0.0 || throw(
-            ArgumentError(
-                "diatomic shared-shell angular-resolution scaling requires angular_resolution_scale > 0",
-            ),
-        )
-        reference = _nested_diatomic_reference_band(
-            basis,
-            bundles,
-            box;
-            nside = nside,
-        )
-        (
-            reference_bounds = reference.reference_bounds,
-            reference_retain = reference.reference_retain,
-            ideal_theta_min = reference.ideal_theta_min,
-            ideal_theta_max = reference.ideal_theta_max,
-            theta_min = angular_resolution_scale * reference.ideal_theta_min,
-            theta_max = angular_resolution_scale * reference.ideal_theta_max,
-            angular_resolution_scale = angular_resolution_scale,
-        )
+        angular_resolution_scale > 0.0 || throw(ArgumentError(
+            "diatomic shared-shell angular-resolution scaling requires angular_resolution_scale > 0"))
+        n = min(nside, minimum(length.(box)))
+        cube = _nested_diatomic_reference_bounds(bundles, box)
+        stats = ntuple(3) do i
+            axis = (:x, :y, :z)[i]
+            points = _nested_diatomic_uniform_line_points(cube[i]..., n)
+            _nested_diatomic_aggregate_line_theta_stats(points, axis,
+                _nested_diatomic_reference_fixed_coord_pairs(cube, axis), basis)
+        end
+        (; theta_min = angular_resolution_scale * minimum(s -> s.theta_min, stats),
+           theta_max = angular_resolution_scale * maximum(s -> s.theta_max, stats))
     end
-end
-
-function _nested_diatomic_choose_candidate_from_stats(
-    length_value::Int,
-    candidate_stats::AbstractVector,
-    reference_band,
-)
-    feasible = findall(
-        stat -> stat.theta_min >= reference_band.theta_min && stat.theta_max <= reference_band.theta_max,
-        candidate_stats,
-    )
-    if !isempty(feasible)
-        chosen = candidate_stats[first(feasible)]
-        return (
-            retain = chosen.retained_count,
-            mode = chosen.retained_count == length_value ? :direct : :doside,
-            theta_min = chosen.theta_min,
-            theta_max = chosen.theta_max,
-            parent_limited = false,
-            lower_band_limited = false,
-            candidates = candidate_stats,
-        )
-    end
-    upper_safe = findall(stat -> stat.theta_max <= reference_band.theta_max, candidate_stats)
-    if !isempty(upper_safe)
-        chosen = candidate_stats[first(upper_safe)]
-        return (
-            retain = chosen.retained_count,
-            mode = chosen.retained_count == length_value ? :direct : :doside,
-            theta_min = chosen.theta_min,
-            theta_max = chosen.theta_max,
-            parent_limited = false,
-            lower_band_limited = true,
-            candidates = candidate_stats,
-        )
-    end
-    chosen = candidate_stats[end]
-    return (
-        retain = chosen.retained_count,
-        mode = :direct,
-        theta_min = chosen.theta_min,
-        theta_max = chosen.theta_max,
-        parent_limited = chosen.theta_max > reference_band.theta_max,
-        lower_band_limited = false,
-        candidates = candidate_stats,
-    )
 end
 
 function _nested_diatomic_choose_shell_axis_retain_count(
-    basis,
-    bundles::_CartesianNestedAxisBundles3D,
-    line_axis::Symbol,
-    line_interval::UnitRange{Int},
-    boundary_box::NTuple{3,UnitRange{Int}},
-    reference_band;
-    minimum_retained::Int,
+    basis, bundles, axis, interval, box, band; minimum_retained::Int,
 )
-    candidate_stats = NamedTuple[]
-    for count in _nested_diatomic_candidate_counts(length(line_interval), minimum_retained)
-        points = _nested_diatomic_line_points_for_interval(
-            bundles,
-            line_axis,
-            line_interval;
-            retained_count = count,
-        )
-        stats = _nested_diatomic_aggregate_line_theta_stats(
-            points,
-            line_axis,
-            _nested_diatomic_boundary_fixed_coord_pairs(bundles, boundary_box, line_axis),
-            basis,
-        )
-        push!(
-            candidate_stats,
-            (
-                retained_count = count,
-                theta_min = stats.theta_min,
-                theta_max = stats.theta_max,
-            ),
-        )
+    edges = _nested_diatomic_boundary_fixed_coord_pairs(bundles, box, axis)
+    # Prefer the first count that meets both limits. If none does, take
+    # the first that meets the upper limit, or the whole interval.
+    fallback = nothing
+    for n in _nested_diatomic_candidate_counts(length(interval), minimum_retained)
+        points = _nested_diatomic_line_points_for_interval(bundles, axis, interval; retained_count = n)
+        stats = _nested_diatomic_aggregate_line_theta_stats(points, axis, edges, basis)
+        if stats.theta_max <= band.theta_max
+            stats.theta_min >= band.theta_min && return n
+            isnothing(fallback) && (fallback = n)
+        end
     end
-    return _nested_diatomic_choose_candidate_from_stats(
-        length(line_interval),
-        candidate_stats,
-        reference_band,
-    )
+    return something(fallback, length(interval))
 end
 
-function _nested_diatomic_adaptive_shell_retention(
-    basis,
-    bundles::_CartesianNestedAxisBundles3D,
-    boundary_box::NTuple{3,UnitRange{Int}},
-    inner_box::NTuple{3,UnitRange{Int}},
-    retention::CartesianNestedCompleteShellRetentionContract;
-    nside::Int,
-    shared_shell_angular_resolution_scale::Float64,
-)
+function _shell_source_dimensions(basis, bundles, box, inner, ns, scale)
+    ns >= 3 || throw(ArgumentError("nested complete-shell retention requires nside >= 3"))
     return @timeg "diatomic.source.adaptive_shell_retention" begin
-        reference = _nested_diatomic_shared_shell_reference_band(
-            basis,
-            bundles,
-            boundary_box;
-            nside = nside,
-            angular_resolution_scale = shared_shell_angular_resolution_scale,
-        )
-        chosen_x = @timeg "diatomic.source.axis_choice.x" begin
-            _nested_diatomic_choose_shell_axis_retain_count(
-                basis,
-                bundles,
-                :x,
-                inner_box[1],
-                boundary_box,
-                reference;
-                minimum_retained = _nested_diatomic_axis_minimum_retain(retention, :x),
-            )
+        band = _nested_diatomic_shared_shell_reference_band(basis, bundles, box;
+            nside = ns, angular_resolution_scale = scale)
+        # The two endpoints are outside the interval used to choose the count.
+        shape = ntuple(3) do i
+            axis = (:x, :y, :z)[i]
+            @timeg "diatomic.source.axis_choice.$axis" begin
+                _nested_diatomic_choose_shell_axis_retain_count(
+                    basis, bundles, axis, inner[i], box, band; minimum_retained = ns - 2) + 2
+            end
         end
-        chosen_y = @timeg "diatomic.source.axis_choice.y" begin
-            _nested_diatomic_choose_shell_axis_retain_count(
-                basis,
-                bundles,
-                :y,
-                inner_box[2],
-                boundary_box,
-                reference;
-                minimum_retained = _nested_diatomic_axis_minimum_retain(retention, :y),
-            )
-        end
-        chosen_z = @timeg "diatomic.source.axis_choice.z" begin
-            _nested_diatomic_choose_shell_axis_retain_count(
-                basis,
-                bundles,
-                :z,
-                inner_box[3],
-                boundary_box,
-                reference;
-                minimum_retained = _nested_diatomic_axis_minimum_retain(retention, :z),
-            )
-        end
-        (
-            reference = reference,
-            chosen_x = chosen_x,
-            chosen_y = chosen_y,
-            chosen_z = chosen_z,
-        )
+        all(shape .<= length.(box)) ||
+            throw(ArgumentError("diatomic source-box dimensions must fit inside the physical box"))
+        shape
     end
 end

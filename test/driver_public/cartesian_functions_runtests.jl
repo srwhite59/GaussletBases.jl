@@ -115,6 +115,42 @@ using Test
     @test_throws ArgumentError position_matrices((; a = 1))
 end
 
+@testset "Orbitals carried from one Cartesian basis to another" begin
+    hydrogen(z; basis, sets) = cartesian_residual_gto_mwg_system((; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
+        atom_locations = [(0.0, 0.0, place) for place in z], nup = 1, ndn = 1); basis = (; core_spacing = 0.5, xmax_parallel = 6.0,
+        xmax_transverse = 5.0, basis...), supplement = (; basis_by_center = sets, lmax = 1))
+    small = hydrogen([-0.7, 0.7]; basis = (; q = 3), sets = ["cc-pVTZ", "cc-pVDZ"])
+    large = hydrogen([-0.6, 1.0]; basis = (; ns = 5, nesting = :wl), sets = ["cc-pVDZ", "cc-pVTZ"])
+    row = cartesian_collinear_working_basis([-0.8, 0.8], [1.0, 1.0]; q = 3, padding_parallel = 4.0, padding_transverse = 4.0,
+        expansion = coulomb_gaussian_expansion())
+    bases = (small, large, row)
+    # A basis holds its own Gaussians exactly. So its overlaps with them, carried to another basis, are the overlaps there.
+    for source in (small, large), target in bases
+        S, own = cross_overlap(target, source), source.supplement
+        @test S * gto_overlap_matrix(source, own) ≈ gto_overlap_matrix(target, own) atol = 1.0e-9
+        @test opnorm(S) <= 1 + 1.0e-9
+        source === target && @test S ≈ I atol = 1.0e-9
+    end
+    @test cross_overlap(small, row) ≈ transpose(cross_overlap(row, small)) atol = 1.0e-9
+
+    # The lowest two orbitals of the small basis. The large one holds them nearly completely, so their values in space stay the same.
+    orbitals = eigvecs(Symmetric(one_body_hamiltonian(small.hamiltonian)))[:, 1:2]
+    points = [0.0 0.0 0.0; 0.3 -0.2 0.9; 0.1 0.4 -1.2; -1.0 0.5 2.0]
+    for materialize_projector in (true, false)
+        result = transfer_orbitals(orbitals, small, large; materialize_projector)
+        @test isnothing(result.projector) == !materialize_projector
+        @test 0.999 < result.diagnostics.kept_norm < 1
+        @test result.coefficients' * result.coefficients ≈ I atol = 1.0e-12
+        @test evaluate_basis(large, points) * result.coefficients ≈ evaluate_basis(small, points) * orbitals atol = 0.02
+        one = transfer_orbitals(orbitals[:, 1], small, large; materialize_projector)
+        @test one.coefficients ≈ cross_overlap(large, small) * orbitals[:, 1] atol = 1.0e-12
+        @test_throws DimensionMismatch transfer_orbitals(orbitals, large, small; materialize_projector)
+        @test size(transfer_orbitals(orbitals[:, 1:0], small, large; materialize_projector).coefficients) == (size(result.coefficients, 1), 0)
+        @test_throws "must be finite numbers" transfer_orbitals(1.7e308 .* ones(size(orbitals, 1)), small, large; materialize_projector)
+    end
+    @test_throws "Pass the basis" cross_overlap(small.hamiltonian, large)
+end
+
 @testset "Two unlike nuclei, and the settings of a molecule" begin
     molecule(symbols, charges, places) = (; atom_symbols = symbols, nuclear_charges = charges, nup = 1, ndn = 1,
         atom_locations = [(0.0, 0.0, z) for z in places])
@@ -160,6 +196,10 @@ end
     chromium_hydride = molecule(["Cr", "H"], [24.0, 1.0], [0.0, 3.13])
     @test cartesian_base_working_basis(chromium_hydride; basis = (; q = 3)).terminal_basis.final_dimension == 787
     @test_throws "a slab can have at most" cartesian_base_working_basis(hydrogen; basis = (; q = 3, xmax_parallel = 30.0, xmax_transverse = 10.0))
+    for distance in (0.0, 5.0e-13)
+        @test_throws "both atoms are at the same place" cartesian_base_working_basis(molecule(["H", "H"], [1.0, 1.0], [0.0, distance]);
+            basis = (; q = 3, core_spacing = 0.3, s_factor = 1.0e4))
+    end
 
     # The cut takes functions out at the end. So the others, and all that the basis says about them, stay the same.
     distance(r) = minimum(norm(r .- nucleus) for nucleus in hydride.atom_locations)

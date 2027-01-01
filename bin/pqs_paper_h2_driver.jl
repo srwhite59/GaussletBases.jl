@@ -123,30 +123,13 @@ function record_fixed!(result, state, capture, norm_error, h1, interaction;
 end
 function run_method(nesting)
     q = nesting === :pqs ? 5 : 3
-    built = @timed begin
-        system_stage = GB.cartesian_system((; atom_symbols = (:H, :H), nuclear_charges = (1.0, 1.0),
-            atom_locations = Tuple(nuclei), nup = 1, ndn = system === :h2 ? 1 : 0, bond_axis = :z, bond_length = R,
-            radius = R / 2 + padding, parent_axis_counts = nothing, map_backend = :pgdg_localized_experimental))
-        recipe = GB.cartesian_recipe(GB._cartesian_base_route(:h2, nesting))
-        spacing = (; q, n_s = 5, reference_spacing = 1.0, tail_spacing,
-            q_to_core_spacing_rule = :standard_pqs_ns_equals_q, core_spacing = 0.30, s_factor = 1.0,
-            xmax_parallel = R / 2 + padding, xmax_transverse = padding)
-        parent_inputs = (; parent_axis_bundle_backend = :pgdg_localized_experimental, parent_axis_family = :G10, coulomb_expansion = expansion)
-        parent = GB.cartesian_parent(system_stage, spacing, parent_inputs, recipe)
-        shells = GB.cartesian_shells(parent, spacing, recipe); units = GB.cartesian_units(parent, shells, recipe)
-        transforms = GB.cartesian_transforms(units, recipe)
-        setup = parent.standard_setup
-        due_input = (; kind = :h2, nesting, source_span = :ordinary, symbols = ["H", "H"],
-            charges = [1.0, 1.0], nup = 1, ndn = system === :h2 ? 1 : 0, locations = nuclei, radius = nothing,
-            xmax_parallel = setup.xmax_parallel, xmax_transverse = setup.xmax_transverse,
-            core_spacing = setup.core_spacing, reference_spacing = setup.reference_spacing, tail_spacing = setup.tail_spacing,
-            q = setup.q, ns = setup.n_s)
-        due = GB._cartesian_terminal_due_diligence_report(due_input, parent, transforms)
-        (; parent, transforms, due)
-    end
-    parent, transforms, due = built.value.parent, built.value.transforms, built.value.due
-    setup, basis = parent.standard_setup, transforms.terminal_basis_realization
-    isnothing(basis) && error("terminal basis was not realized")
+    molecule = (; atom_symbols = ["H", "H"], nuclear_charges = [1.0, 1.0],
+        atom_locations = nuclei, nup = 1, ndn = system === :h2 ? 1 : 0)
+    built = @timed GB.cartesian_base_working_basis(molecule; basis = (;
+        q, nesting, core_spacing = 0.30, tail_spacing, coulomb_accuracy = :high,
+        xmax_parallel = R / 2 + padding, xmax_transverse = padding))
+    parent, basis, due = built.value.parent, built.value.terminal_basis, built.value.terminal_due_diligence
+    setup = parent.standard_setup
     rows = due.terminal_rows; isempty(rows) && error("complete terminal due-diligence rows are unavailable")
     required = (:region_key, :region_kind, :lowering_kind, :retained_unit_kind, :realization_kind, :realization_class, :shell_index, :index_ranges, :physical_ranges, :support_rows, :final_cols, :terminal_order, :retained_count, :final_column_range, :slab_axis, :slab_side, :slab_thickness, :slab_stack_index, :slab_stack_count, :warning_flags, :warning_summary)
     all(row -> all(name -> hasproperty(row, name), required), rows) || error("terminal due-diligence row structure is incomplete")
@@ -155,7 +138,6 @@ function run_method(nesting)
     all(i -> rows[i].terminal_order == i, eachindex(rows)) || error("terminal due-diligence order is not native")
     all(row -> row.final_cols == row.retained_count == length(row.final_column_range), rows) || error("terminal row dimensions disagree")
     collect(Iterators.flatten(row.final_column_range for row in rows)) == collect(1:basis.final_dimension) || error("terminal columns do not partition the basis")
-    expected_family = nesting === :pqs ? :pqs_source_box : :white_lindsey_low_order; transforms.route_family === expected_family || error("staged route family differs")
     expected_realization = nesting === :pqs ? :pqs_source_modes_boundary_selection_shell_realization_contract : :white_lindsey_boundary_stratum_product_contract
     all(row -> row.region_kind !== :complete_shell || row.realization_kind === expected_realization, rows) || error("complete-shell realization differs from route")
     route = nesting === :pqs ? :pqs_source_box_first : :white_lindsey_product; setup.q == q || error("route-local q gate failed")

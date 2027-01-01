@@ -22,7 +22,7 @@ follows the code for one atom, two atoms and a row of atoms. For the method, rea
 
 In the code, *terminal* means final, *support* the sites of a block, *doside* a contraction, *source modes* the products
 in the full box of a shell, and *retained* kept. *Lowering* chooses a contraction for a region, and *realization* makes
-its matrix. A *stratum* is a face, an edge or a corner. A *CPB* (coordinate product box) is a box of sites.
+its matrix. A *stratum* is a face, an edge or a corner.
 
 ## Order of the steps
 
@@ -30,10 +30,10 @@ its matrix. A *stratum* is a face, an edge or a corner. A *CPB* (coordinate prod
 
 1. `cartesian_parent` (`pqs_source_box_route_driver_helpers.jl`) makes the three axes.
 2. `raw_terminal_geometry` (`terminal_geometry.jl`) divides the sites into regions (Sections 3 to 5).
-3. `lower_terminal_regions`, `retained_unit_plan` and `retained_unit_transform_contract_plan` choose the contraction of
-   each region. They write records, no matrices (`cartesian_terminal_lowering/selection.jl`,
-   `cartesian_retained_units/lower_contract_units.jl`, `cartesian_retained_unit_transform_contracts/unit_contracts.jl`).
-4. `pqs_terminal_basis_realization` or `white_lindsey_terminal_basis_realization` makes the matrices.
+3. `_shell_shapes` (`pqs_source_box_route_driver_helpers.jl`) chooses the three orders for each shell. A core keeps
+   every site. A slab has two orders, both n\_s, and keeps every layer.
+4. `_terminal_basis` (`pqs_terminal_basis_realization.jl`) builds the blocks in that order. It records which region
+   each block came from. The region table and the labels in the file follow this same order.
 
 `cartesian_base_hamiltonian` then adds the operators.
 
@@ -129,7 +129,7 @@ two atoms if its box is more than three times as long as wide (`long_and_thin`).
 heavier one, because the lattice across the bond is as fine as the heavy atom needs it. In BH with n\_s = 5 the 1s level of
 hydrogen, alone in the gausslets of the molecule, is 0.8 mHa too high with this rule and 10.8 mHa without it. In LiH the boxes stay
 below three times, so its shells have n\_s functions along each edge. The code chooses L by equal angles
-(`_nested_diatomic_source_box_dimension_plan`, `cartesian_nested_diatomic.jl`):
+(`_shell_source_dimensions`, `cartesian_nested_diatomic.jl`):
 
 - The *angle step* of two neighboring centers is their distance divided by the distance from their midpoint to the
   nearest nucleus. The code takes it along the four edges of the outer box that are parallel to the bond.
@@ -144,9 +144,10 @@ The same rule sets the numbers for x and y. They are normally n\_s, but the oute
 
 ## 8. A White–Lindsey shell
 
-White and Lindsey cut the same shell into 6 faces, 12 edges and 8 corners that share no sites. Each is its own block. A
-face gets (n\_s − 2)² products of two contractions, an edge n\_s − 2 functions, and a corner one. Along the bond of a
-shared shell, L − 2 replaces n\_s − 2. The pieces are orthonormal from the start. The regions, L and the numbers of
+White and Lindsey cut the same shell into 6 faces, 12 edges and 8 corners that share no sites. Each is its own block.
+The code lists them in this order (`_wl_shell_boxes`). A face gets (n\_s − 2)² products of two contractions, an edge
+n\_s − 2 functions, and a corner one. Along the bond of a shared shell, L − 2 replaces n\_s − 2. The pieces are
+orthonormal from the start. The regions, L and the numbers of
 functions are the same as for PQS (`_wl_boundary_stratum_block`, `white_lindsey_terminal_basis_realization.jl`).
 
 ## 9. The counts
@@ -168,8 +169,8 @@ from (n\_s + 1)³ products, so the formulas with n\_s do not give these numbers.
 
 Every site belongs to exactly one block, and the parent functions are orthonormal. So functions of different blocks are
 orthogonal from the start. Only the functions inside a PQS shell need the inverse square root. An overlap between blocks
-would mean a wrong list of sites, and a repair would hide the error. The code stops if a site appears twice, but it does
-not compute the overlaps: `max_cross_overlap` in the result is always 0.
+would mean a wrong list of sites, and a repair would hide the error. For one or two atoms the code counts the sites in each region
+and stops if a site appears twice or is missing. For rows and rectangles it does not check this. It never computes overlaps between blocks. `max_cross_overlap` in the result is always 0.
 
 ## 11. The final functions and the operators
 
@@ -219,7 +220,7 @@ Gaussians lack two of these numbers, see [Files](file_formats.md).
   far apart for this box (Section 4), or, with `xmax_parallel` and `xmax_transverse`, an outer slab would be thicker than n\_s,
   because the lattice is much longer in one direction than in the others. The message says which, and what to change.
 - d is not smaller than T, or a β\_A is not positive.
-- A site is covered twice or not at all, or a block is not orthonormal to 1e-8 (1e-10 for a row).
+- A site is covered twice or not at all (checked for one or two atoms only), or a block is not orthonormal to 1e-8 (1e-10 for a row).
 - An interval has fewer sites than functions, or an integral w\_f is 1e-12 or smaller.
 
 The code does not look at the eigenvalues of YᵀY themselves. A tiny one shows up as a block that is not orthonormal.
