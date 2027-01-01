@@ -785,21 +785,7 @@ exactly, and the functions are made orthonormal while they change as little as p
 
 For the most accurate interaction take [`coiflet_angular_profile`](@ref).
 """
-function shell_local_angular_profile(
-    order::Int;
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-)
-    return shell_local_angular_profile(
-        sphere_point_set(order);
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    )
-end
+shell_local_angular_profile(order::Int; kwargs...) = shell_local_angular_profile(sphere_point_set(order); kwargs...)
 
 function shell_local_angular_profile(
     point_set::SpherePointSet;
@@ -867,30 +853,8 @@ function adjacent_shell_local_angular_profile_overlap(
     end
 end
 
-function adjacent_shell_local_angular_profile_overlap(
-    source_order::Int,
-    target_order::Int;
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-)
-    source = shell_local_angular_profile(
-        source_order;
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    )
-    target = shell_local_angular_profile(
-        target_order;
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    )
-    return adjacent_shell_local_angular_profile_overlap(source, target)
-end
+adjacent_shell_local_angular_profile_overlap(source_order::Int, target_order::Int; kwargs...) = adjacent_shell_local_angular_profile_overlap(
+    shell_local_angular_profile(source_order; kwargs...), shell_local_angular_profile(target_order; kwargs...))
 
 """
     build_shell_local_injected_angular_basis(n; kwargs...)
@@ -898,37 +862,7 @@ end
 
 `shell_local_angular_profile(…).basis`. Use [`shell_local_angular_profile`](@ref): all calls take its result.
 """
-function build_shell_local_injected_angular_basis(
-    order::Int;
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-)
-    return build_shell_local_injected_angular_basis(
-        sphere_point_set(order);
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    )
-end
-
-function build_shell_local_injected_angular_basis(
-    point_set::SpherePointSet;
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-)
-    return shell_local_angular_profile(
-        point_set;
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-    ).basis
-end
+build_shell_local_injected_angular_basis(points::Union{Int,SpherePointSet}; kwargs...) = shell_local_angular_profile(points; kwargs...).basis
 
 """
     shell_local_injected_angular_diagnostics(profile.basis)

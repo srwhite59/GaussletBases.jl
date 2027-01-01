@@ -890,34 +890,8 @@ h for one electron in an atom, in radial functions times angular gausslets. `rad
 
 The result is an [`AtomicInjectedAngularOneBodyBenchmark`](@ref) with the matrix `hamiltonian`. V comes from [`atomic_interaction`](@ref).
 """
-function build_atomic_injected_angular_one_body_benchmark(
-    radial_ops::RadialAtomicOperators;
-    shell_orders::Union{Nothing,AbstractVector{<:Integer}} = nothing,
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-    ord_min::Int = minimum(sphere_point_set_orders()),
-    ord_max::Int = maximum(sphere_point_set_orders()),
-    r_lo::Real = 0.15,
-    r_hi::Real = 7.0,
-    w_lo::Real = 0.2,
-    w_hi::Real = 0.7,
-)
-    assembly = build_atomic_shell_local_angular_assembly(
-        radial_ops.shell_centers_r;
-        shell_orders = shell_orders,
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-        ord_min = ord_min,
-        ord_max = ord_max,
-        r_lo = r_lo,
-        r_hi = r_hi,
-        w_lo = w_lo,
-        w_hi = w_hi,
-    )
+function build_atomic_injected_angular_one_body_benchmark(radial_ops::RadialAtomicOperators; kwargs...)
+    assembly = build_atomic_shell_local_angular_assembly(radial_ops.shell_centers_r; kwargs...)
     return build_atomic_injected_angular_one_body_benchmark(radial_ops, assembly)
 end
 
@@ -1068,41 +1042,13 @@ The same with the library's point sets. The further keywords are `radial_basis`,
 """
 function build_atomic_injected_angular_cartesian_moments(
     radial_ops::RadialAtomicOperators;
-    shell_orders::Union{Nothing,AbstractVector{<:Integer}} = nothing,
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-    ord_min::Int = minimum(sphere_point_set_orders()),
-    ord_max::Int = maximum(sphere_point_set_orders()),
-    r_lo::Real = 0.15,
-    r_hi::Real = 7.0,
-    w_lo::Real = 0.2,
-    w_hi::Real = 0.7,
     radial_basis::Union{Nothing,RadialBasis} = nothing,
     radial_grid::Union{Nothing,RadialQuadratureGrid} = nothing,
     overlap_tol::Real = 1.0e-8,
+    kwargs...,
 )
-    benchmark = build_atomic_injected_angular_one_body_benchmark(
-        radial_ops;
-        shell_orders = shell_orders,
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-        ord_min = ord_min,
-        ord_max = ord_max,
-        r_lo = r_lo,
-        r_hi = r_hi,
-        w_lo = w_lo,
-        w_hi = w_hi,
-    )
-    return build_atomic_injected_angular_cartesian_moments(
-        benchmark;
-        radial_basis = radial_basis,
-        radial_grid = radial_grid,
-        overlap_tol = overlap_tol,
-    )
+    benchmark = build_atomic_injected_angular_one_body_benchmark(radial_ops; kwargs...)
+    return build_atomic_injected_angular_cartesian_moments(benchmark; radial_basis, radial_grid, overlap_tol)
 end
 
 """
@@ -1183,46 +1129,15 @@ The interaction `interaction` is [already divided by the integrals](@ref "Is V d
 """
 function build_atomic_injected_angular_hf_style_benchmark(
     radial_ops::RadialAtomicOperators;
-    shell_orders::Union{Nothing,AbstractVector{<:Integer}} = nothing,
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
     nelec::Int = 2,
     maxiter::Int = 50,
     damping::Real = 0.25,
     tol::Real = 1.0e-8,
-    ord_min::Int = minimum(sphere_point_set_orders()),
-    ord_max::Int = maximum(sphere_point_set_orders()),
-    r_lo::Real = 0.15,
-    r_hi::Real = 7.0,
-    w_lo::Real = 0.2,
-    w_hi::Real = 0.7,
     interaction_lmax::Union{Symbol,Integer} = :auto,
+    kwargs...,
 )
-    one_body = build_atomic_injected_angular_one_body_benchmark(
-        radial_ops;
-        shell_orders = shell_orders,
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-        ord_min = ord_min,
-        ord_max = ord_max,
-        r_lo = r_lo,
-        r_hi = r_hi,
-        w_lo = w_lo,
-        w_hi = w_hi,
-    )
-    return build_atomic_injected_angular_hf_style_benchmark(
-        radial_ops,
-        one_body;
-        nelec = nelec,
-        maxiter = maxiter,
-        damping = damping,
-        tol = tol,
-        interaction_lmax,
-    )
+    one_body = build_atomic_injected_angular_one_body_benchmark(radial_ops; kwargs...)
+    return build_atomic_injected_angular_hf_style_benchmark(radial_ops, one_body; nelec, maxiter, damping, tol, interaction_lmax)
 end
 
 function build_atomic_injected_angular_hf_style_benchmark(
@@ -1307,41 +1222,17 @@ The result is an [`AtomicInjectedAngularHFDMRGHFAdapter`](@ref), and [`run_atomi
 """
 function build_atomic_injected_angular_hfdmrg_hf_adapter(
     radial_ops::RadialAtomicOperators;
-    shell_orders::Union{Nothing,AbstractVector{<:Integer}} = nothing,
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
     nelec::Union{Nothing,Int} = nothing,
     maxiter = nothing,
     damping = nothing,
     tol = nothing,
-    ord_min::Int = minimum(sphere_point_set_orders()),
-    ord_max::Int = maximum(sphere_point_set_orders()),
-    r_lo::Real = 0.15,
-    r_hi::Real = 7.0,
-    w_lo::Real = 0.2,
-    w_hi::Real = 0.7,
     nup::Union{Nothing,Int} = nothing,
     ndn::Union{Nothing,Int} = nothing,
     psiup0::Union{Nothing,AbstractMatrix{<:Real}} = nothing,
     psidn0::Union{Nothing,AbstractMatrix{<:Real}} = nothing,
     interaction_lmax::Union{Symbol,Integer} = :auto,
+    kwargs...,
 )
-    one_body = build_atomic_injected_angular_one_body_benchmark(
-        radial_ops;
-        shell_orders = shell_orders,
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-        ord_min = ord_min,
-        ord_max = ord_max,
-        r_lo = r_lo,
-        r_hi = r_hi,
-        w_lo = w_lo,
-        w_hi = w_hi,
-    )
     all(isnothing, (maxiter, damping, tol)) ||
         @warn "maxiter, damping and tol have no effect here, because no Hartree-Fock iteration runs in this call"
     given_nup = isnothing(nup) && !isnothing(psiup0) ? size(psiup0, 2) : nup
@@ -1354,14 +1245,8 @@ function build_atomic_injected_angular_hfdmrg_hf_adapter(
     resolved_nup, resolved_ndn = something(given_nup, default_nup), something(given_ndn, default_ndn)
     isnothing(nelec) || resolved_nup + resolved_ndn == nelec && min(resolved_nup, resolved_ndn) >= 0 ||
         throw(ArgumentError("nelec = $nelec does not fit $resolved_nup + $resolved_ndn electrons of the two spins"))
-    return build_atomic_injected_angular_hfdmrg_hf_adapter(
-        one_body;
-        nup = resolved_nup,
-        ndn = resolved_ndn,
-        psiup0 = psiup0,
-        psidn0 = psidn0,
-        interaction_lmax,
-    )
+    one_body = build_atomic_injected_angular_one_body_benchmark(radial_ops; kwargs...)
+    return build_atomic_injected_angular_hfdmrg_hf_adapter(one_body; nup = resolved_nup, ndn = resolved_ndn, psiup0, psidn0, interaction_lmax)
 end
 
 """
@@ -1388,13 +1273,11 @@ function build_atomic_injected_angular_hfdmrg_hf_seeds(
     )
 end
 
-function build_atomic_injected_angular_hfdmrg_hf_seeds(
+build_atomic_injected_angular_hfdmrg_hf_seeds(
     benchmark::AtomicInjectedAngularHFStyleBenchmark;
     nup::Int = size(benchmark.scf_result.occupied_coefficients, 2),
     ndn::Int = nup,
-)
-    return build_atomic_injected_angular_hfdmrg_hf_seeds(benchmark.one_body; nup = nup, ndn = ndn)
-end
+) = build_atomic_injected_angular_hfdmrg_hf_seeds(benchmark.one_body; nup, ndn)
 
 """
     build_atomic_injected_angular_hfdmrg_hf_adapter(one_body; interaction = nothing, nup = 1, ndn = nup, psiup0, psidn0, interaction_lmax = :auto)
@@ -1485,35 +1368,22 @@ end
 
 The same with h and V from [`build_atomic_injected_angular_hf_style_benchmark`](@ref).
 """
-function build_atomic_injected_angular_hfdmrg_hf_adapter(
+build_atomic_injected_angular_hfdmrg_hf_adapter(
     benchmark::AtomicInjectedAngularHFStyleBenchmark;
     nup::Int = size(benchmark.scf_result.occupied_coefficients, 2),
     ndn::Int = nup,
     psiup0::Union{Nothing,AbstractMatrix{<:Real}} = nothing,
     psidn0::Union{Nothing,AbstractMatrix{<:Real}} = nothing,
-)
-    return build_atomic_injected_angular_hfdmrg_hf_adapter(
-        benchmark.one_body;
-        interaction = benchmark.interaction,
-        nup = nup,
-        ndn = ndn,
-        psiup0 = psiup0,
-        psidn0 = psidn0,
-        hf_style = benchmark,
-    )
-end
+) = build_atomic_injected_angular_hfdmrg_hf_adapter(
+    benchmark.one_body; interaction = benchmark.interaction, nup, ndn, psiup0, psidn0, hf_style = benchmark)
 
 """
     build_atomic_injected_angular_hfdmrg_hf_adapter(two_electrons; kwargs...)
 
 The same with h and V from [`build_atomic_injected_angular_small_ed_benchmark`](@ref).
 """
-function build_atomic_injected_angular_hfdmrg_hf_adapter(
-    benchmark::AtomicInjectedAngularSmallEDBenchmark;
-    kwargs...,
-)
-    return build_atomic_injected_angular_hfdmrg_hf_adapter(benchmark.hf_style; kwargs...)
-end
+build_atomic_injected_angular_hfdmrg_hf_adapter(benchmark::AtomicInjectedAngularSmallEDBenchmark; kwargs...) =
+    build_atomic_injected_angular_hfdmrg_hf_adapter(benchmark.hf_style; kwargs...)
 
 """
     build_atomic_injected_angular_hfdmrg_payload(args...; kwargs...)
@@ -1521,9 +1391,7 @@ end
 Another name of [`build_atomic_injected_angular_hfdmrg_hf_adapter`](@ref). V in the result is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
-function build_atomic_injected_angular_hfdmrg_payload(args...; kwargs...)
-    return build_atomic_injected_angular_hfdmrg_hf_adapter(args...; kwargs...)
-end
+build_atomic_injected_angular_hfdmrg_payload(args...; kwargs...) = build_atomic_injected_angular_hfdmrg_hf_adapter(args...; kwargs...)
 
 """
     atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(adapter)
@@ -1585,32 +1453,9 @@ function run_atomic_injected_angular_hfdmrg_hf(
 )
     hf = _resolve_hfdmrg_module(hfmod)
     resolved_blocksize = something(blocksize, _default_angular_hfdmrg_blocksize(size(adapter.hamiltonian, 1)))
-    if adapter.solver_mode == :restricted_closed_shell
-        psiup, psidn, energy = hf.solve_hfdmrg(
-            adapter.hamiltonian,
-            adapter.interaction,
-            adapter.psiup0;
-            nblockcenter = nblockcenter,
-            maxiter = maxiter,
-            blocksize = resolved_blocksize,
-            cutoff = cutoff,
-            scf_cutoff = scf_cutoff,
-            verbose = verbose,
-        )
-    else
-        psiup, psidn, energy = hf.solve_hfdmrg(
-            adapter.hamiltonian,
-            adapter.interaction,
-            adapter.psiup0,
-            adapter.psidn0;
-            nblockcenter = nblockcenter,
-            maxiter = maxiter,
-            blocksize = resolved_blocksize,
-            cutoff = cutoff,
-            scf_cutoff = scf_cutoff,
-            verbose = verbose,
-        )
-    end
+    seeds = adapter.solver_mode == :restricted_closed_shell ? (adapter.psiup0,) : (adapter.psiup0, adapter.psidn0)
+    psiup, psidn, energy = hf.solve_hfdmrg(adapter.hamiltonian, adapter.interaction, seeds...;
+        nblockcenter, maxiter, blocksize = resolved_blocksize, cutoff, scf_cutoff, verbose)
     return (
         psiup = psiup,
         psidn = psidn,
@@ -1625,26 +1470,14 @@ function run_atomic_injected_angular_hfdmrg_hf(
     )
 end
 
-function run_atomic_injected_angular_hfdmrg_hf(
-    benchmark::Union{
-        AtomicInjectedAngularHFStyleBenchmark,
-        AtomicInjectedAngularSmallEDBenchmark,
-    };
+run_atomic_injected_angular_hfdmrg_hf(
+    benchmark::Union{AtomicInjectedAngularHFStyleBenchmark,AtomicInjectedAngularSmallEDBenchmark};
     nup::Int = _default_angular_hfdmrg_spin_count(benchmark),
     ndn::Int = nup,
     psiup0::Union{Nothing,AbstractMatrix{<:Real}} = nothing,
     psidn0::Union{Nothing,AbstractMatrix{<:Real}} = nothing,
     kwargs...,
-)
-    adapter = build_atomic_injected_angular_hfdmrg_hf_adapter(
-        benchmark;
-        nup = nup,
-        ndn = ndn,
-        psiup0 = psiup0,
-        psidn0 = psidn0,
-    )
-    return run_atomic_injected_angular_hfdmrg_hf(adapter; kwargs...)
-end
+) = run_atomic_injected_angular_hfdmrg_hf(build_atomic_injected_angular_hfdmrg_hf_adapter(benchmark; nup, ndn, psiup0, psidn0); kwargs...)
 
 """
     build_atomic_injected_angular_small_ed_benchmark(radial_operators; shell_orders, kwargs...)
@@ -1656,46 +1489,10 @@ The exact ground state of two electrons in an atom, in radial functions times an
 For usual radial bases it does not converge in the 500 steps that it takes, and the call warns. The energy of He is then 0.01 mHa too high for a coarse radial basis
 (`c = 0.3, s = 1.0`) and some mHa for finer ones. The short iteration on the page [First steps](@ref) converges in about 15 steps.
 """
-function build_atomic_injected_angular_small_ed_benchmark(
-    radial_ops::RadialAtomicOperators;
-    shell_orders::Union{Nothing,AbstractVector{<:Integer}} = nothing,
-    beta::Real = 2.0,
-    l_inject::Union{Int,Symbol} = :auto,
-    tau::Real = 1.0e-12,
-    whiten::Symbol = :svd,
-    nelec::Int = 2,
-    maxiter::Int = 50,
-    damping::Real = 0.25,
-    tol::Real = 1.0e-8,
-    ord_min::Int = minimum(sphere_point_set_orders()),
-    ord_max::Int = maximum(sphere_point_set_orders()),
-    r_lo::Real = 0.15,
-    r_hi::Real = 7.0,
-    w_lo::Real = 0.2,
-    w_hi::Real = 0.7,
-    interaction_lmax::Union{Symbol,Integer} = :auto,
-)
+function build_atomic_injected_angular_small_ed_benchmark(radial_ops::RadialAtomicOperators; nelec::Int = 2, kwargs...)
     nelec == 2 || throw(ArgumentError("this calculation is for two electrons, but nelec = $nelec"))
-    hf_style = build_atomic_injected_angular_hf_style_benchmark(
-        radial_ops;
-        shell_orders = shell_orders,
-        beta = beta,
-        l_inject = l_inject,
-        tau = tau,
-        whiten = whiten,
-        nelec = nelec,
-        maxiter = maxiter,
-        damping = damping,
-        tol = tol,
-        ord_min = ord_min,
-        ord_max = ord_max,
-        r_lo = r_lo,
-        r_hi = r_hi,
-        w_lo = w_lo,
-        w_hi = w_hi,
-        interaction_lmax,
-    )
-    return build_atomic_injected_angular_small_ed_benchmark(radial_ops, hf_style)
+    return build_atomic_injected_angular_small_ed_benchmark(
+        radial_ops, build_atomic_injected_angular_hf_style_benchmark(radial_ops; nelec, kwargs...))
 end
 
 function build_atomic_injected_angular_small_ed_benchmark(
