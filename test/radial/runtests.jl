@@ -114,7 +114,7 @@ end
     @test analytic_diag.D ≈ prototype.diagnostics.D atol = 1.0e-12 rtol = 1.0e-8
 
     # The same functions from the usual construction in Float64, with the same grid in u.
-    usual(mapping) = build_basis(GaussletBases._paper_parity_runtime_spec(mapping); grid_h = 0.001, refine_grid_h = false)
+    usual(mapping) = build_basis(basis_spec(build_basis(prototype; mapping)); grid_h = 0.001, refine_grid_h = false)
     numerical_basis = usual(IdentityMapping())
     @test maximum(abs.(reference_centers(analytic_basis) .- reference_centers(numerical_basis))) <
           5.0e-10
