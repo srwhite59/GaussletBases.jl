@@ -45,13 +45,24 @@ end
     end
 end
 
+# A map of a user that is not defined below 0
+struct PositiveMap <: AbstractCoordinateMapping end
+GaussletBases.uofx(::PositiveMap, x::Real) = sqrt(x + 0.01) - 0.1
+GaussletBases.xofu(::PositiveMap, u::Real) = u * (u + 0.2)
+GaussletBases.dudx(::PositiveMap, x::Real) = x < 0 ? throw(DomainError(x)) : 0.5 / sqrt(x + 0.01)
+
 @testset "Integrals of stretched functions" begin
-    for s in (0.2, 1.0), primitive in (Gaussian(width = 1.0), XGaussian(alpha = 1.0))
-        map = AsinhMapping(c = 0.1, s = s)
-        u = (primitive isa Gaussian ? -12.0 : 0.0):0.002:12.0
+    function check(primitive, map, width; rtol)
+        u = (primitive isa Gaussian ? -12.0 : 0.0) * width:(0.002 * width):(12.0 * width)
         f = [value(primitive, v) / sqrt(dudx(map, xofu(map, v))) for v in u]
-        @test integral_weight(GaussletBases.Distorted(primitive, map)) ≈ 0.002 * (sum(f) - (f[1] + f[end]) / 2) rtol = 1.0e-5
+        @test integral_weight(GaussletBases.Distorted(primitive, map)) ≈ 0.002 * width * (sum(f) - (f[1] + f[end]) / 2) rtol = rtol
     end
+    for s in (0.2, 1.0), primitive in (Gaussian(width = 1.0), XGaussian(alpha = 1.0))
+        check(primitive, AsinhMapping(c = 0.1, s = s), 1.0; rtol = 1.0e-5)
+    end
+    check(XGaussian(alpha = 2.0), PositiveMap(), 2.0; rtol = 1.0e-5)
+    # Very narrow in u. Near 0 the map changes within a hundredth of the width, and Simpson's rule is then right to 3e-4.
+    check(Gaussian(width = 1.0e-8), CombinedInvsqrtMapping(centers = [0.0], core_ranges = [1.0], amplitudes = [1.0e-10], tail_spacing = 1.0e12), 1.0e-8; rtol = 1.0e-3)
 end
 
 @testset "Gausslet construction and evaluation" begin

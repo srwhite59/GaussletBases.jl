@@ -626,6 +626,9 @@ end
     for other in (one.ops, lithium)
         @test_throws "another nucleus, other radial functions" build_atomic_injected_angular_small_ed_benchmark(other, hf_style)
     end
+    # The same points without the rule for the repulsion give another V.
+    points_only = RadialQuadratureGrid(quadrature_points(two.grid), quadrature_weights(two.grid); mapping = mapping(two.basis))
+    @test_throws "repulsion integrals" build_atomic_injected_angular_small_ed_benchmark(atomic_operators(two.basis, points_only; Z = 2, lmax = 1), hf_style)
     # V of one's own must be symmetric: the solver takes any matrix.
     V = hf_style.interaction
     @test_throws "interaction must be symmetric" build_atomic_injected_angular_hfdmrg_hf_adapter(hf_style.one_body; interaction = triu(V))

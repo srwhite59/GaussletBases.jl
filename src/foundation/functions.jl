@@ -184,14 +184,7 @@ function integral_weight(f::Distorted)
     total = 0.0
     for i in 0:800
         u = i == 800 ? last_u : first_u + i * step
-        # `xofu` is slow, so x comes from its two neighbors and Newton's method
-        x, before = 2x - before, x
-        for iteration in 1:20
-            rest = u - uofx(map, x)
-            x += rest / dudx(map, x)
-            abs(rest) < 1.0e-8 && break
-            iteration == 20 && (x = xofu(map, u))
-        end
+        x, before = _xofu_near(map, u, 2x - before, 1.0e-6 * step), x
         total += (i in (0, 800) ? 1 : isodd(i) ? 4 : 2) * value(f.primitive, u) / sqrt(dudx(map, x))
     end
     return total * step / 3

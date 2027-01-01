@@ -264,6 +264,19 @@ function xofu(mapping::AsinhMapping, u::Real)
     end
 end
 
+# x at u for many points in a row, by Newton's method from a value nearby, because `xofu` is slow for the maps of the library.
+# A map of a user may not be defined for every x that the method tries.
+_xofu_near(mapping::AbstractCoordinateMapping, u, near, tolerance) = xofu(mapping, u)
+function _xofu_near(mapping::Union{AsinhMapping,CombinedInvsqrtMapping}, u, near, tolerance)
+    x = near
+    for _ in 1:20
+        rest = u - uofx(mapping, x)
+        x += rest / dudx(mapping, x)
+        abs(rest) < tolerance && return x
+    end
+    return xofu(mapping, u)
+end
+
 # Checks the input of the next two functions and returns u at `xmax`.
 function _fitted_edge(name, npoints, xmax, reference_spacing, tail_spacing)
     isodd(npoints) || throw(ArgumentError("$name requires an odd npoints"))

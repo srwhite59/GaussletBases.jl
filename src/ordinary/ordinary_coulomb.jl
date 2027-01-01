@@ -167,7 +167,7 @@ to the nucleus is too weak, by this much for each unit of charge:
 | 100,000 | 3.5e-7 Ha | 0.41 Ha |
 | 1,000,000 | 1.1e-5 Ha | |
 
-Far away the sum falls below 1/r, because it ends with a widest Gaussian. With 135 terms it is good to 1e-8 up to 500 bohr and 0.4% too small at 800.
+Far away the sum falls below 1/r, because it ends with a widest Gaussian. With 135 terms it is good to 2e-8 up to 500 bohr and 0.4% too small at 800.
 With 45 terms it is good to 2e-5 up to 100 bohr and 9% too small at 200. [`cartesian_collinear_working_basis`](@ref) warns if the nuclei are
 too far apart for the sum.
 

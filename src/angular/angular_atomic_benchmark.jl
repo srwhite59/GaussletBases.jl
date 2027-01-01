@@ -1043,6 +1043,8 @@ function build_atomic_injected_angular_small_ed_benchmark(
     size(hf_style.scf_result.occupied_coefficients, 2) == 1 ||
         throw(ArgumentError("this calculation is for two electrons, but the Hartree-Fock result has $(2 * size(hf_style.scf_result.occupied_coefficients, 2))"))
     _check_same_atom(radial_ops, hf_style.one_body)
+    isapprox(multipole(radial_ops, 0), multipole(hf_style.one_body.radial_operators, 0); rtol = 1.0e-12) ||
+        throw(ArgumentError("the repulsion integrals of the radial operators are not those of the Hartree-Fock result"))
     # The orbitals of the reference in the order of the angular gausslets: all harmonics of the first radial function come first.
     reference = hf_style.exact_ida_reference
     exact_reference_problem = atomic_ida_two_electron_problem(reference; orbital_indices = _atomic_shell_major_permutation(reference), memory_limit_gib)
