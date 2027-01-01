@@ -67,6 +67,9 @@ end
 
     prototype = radial_boundary_prototype()
     @test prototype.name == :paper_parity_g10_k6_x2
+    # A change in the arrays of a basis must not reach the stored functions.
+    @test !Base.mightalias(stencil_matrix(build_basis(prototype)), prototype.runtime_coefficients)
+    @test !Base.mightalias(reference_centers(build_basis(prototype)), prototype.reference_centers)
     @test prototype.family_value.name == :G10
     @test prototype.reference_spacing == 1.0
     @test prototype.odd_seed_half_width == 24
@@ -778,6 +781,8 @@ end
 
     @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, l0_target, exponents; l = 1, m = 2)
     @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, l0_target, [-1.0]; l = 0, m = 0)
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, l0_target, exponents; l = 1, m = typemin(Int8))
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, l0_target, [big"1e400"]; l = 0)
 end
 
 @testset "A fit with very narrow Gaussians is the best one" begin

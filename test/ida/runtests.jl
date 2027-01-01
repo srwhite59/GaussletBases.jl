@@ -618,6 +618,13 @@ end
         @test direct_matrix(ida, shell_density)[s_orbital, s_orbital] ≈ sum(direct_values) atol = 1.0e-12 rtol = 1.0e-12
         @test exchange_matrix(ida, shell_density)[s_orbital, s_orbital] ≈ sum(exchange_values) atol = 1.0e-12 rtol = 1.0e-12
     end
+
+    # Put together from two atoms: the angular part ends at L = 0, the Gaunt coefficients do not. A sum up to L = 0 would be a wrong number.
+    s_sectors = atomic_ida_operators(radial_ops; lmax = 0).angular_sectors
+    mixed = AtomicIDAOperators((name == :angular_sectors ? s_sectors : getfield(ida, name) for name in fieldnames(AtomicIDAOperators))...)
+    @test_throws BoundsError exchange_matrix(mixed, density)
+    # A list of Bool is not taken as a choice of orbitals.
+    @test_throws BoundsError atomic_ida_density_interaction_matrix(ida; ordering = [true; falses(norbitals - 1)])
 end
 
 @testset "Atomic IDA Fock matrix" begin
