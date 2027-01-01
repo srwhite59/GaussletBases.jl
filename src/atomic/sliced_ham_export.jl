@@ -25,7 +25,8 @@ end
 
 function _atomic_onebody_component_matrices(ops::AtomicIDAOperators)
     T, Vnuc = zero(ops.one_body.hamiltonian), zero(ops.one_body.hamiltonian)
-    for (range, channel) in zip(ops.one_body.channel_ranges, ops.one_body.channels.channel_data)
+    for (index, channel) in enumerate(ops.one_body.channels.channel_data)
+        range = channel_range(ops, index)
         T[range, range] = ops.radial_operators.kinetic + centrifugal(ops.radial_operators, channel.l)
         Vnuc[range, range] = ops.radial_operators.nuclear
     end

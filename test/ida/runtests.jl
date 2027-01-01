@@ -188,6 +188,11 @@ end
 
 @testset "Atomic sliced Hamiltonian export" begin
     _, _, _, channels, _, ida = _quick_radial_atomic_fixture()
+    # A harmonic without its place in the matrices must not become a block of zeros in the file.
+    broken = deepcopy(ida)
+    pop!(broken.one_body.channel_ranges)
+    @test_throws BoundsError sliced_ham_payload(broken)
+    @test_throws BoundsError atomic_hamv6_payload(broken)
     nchannels = length(channels)
     radial_dim = size(ida.radial_operators.overlap, 1)
     norbitals = length(orbitals(ida))
