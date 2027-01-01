@@ -240,7 +240,7 @@ function atomic_ida_two_electron_problem(ops::AtomicIDAOperators; orbital_indice
     needed = 6 * 8.0 * norb^4 / 2^30                # four matrices stay, and two more exist for a moment
     used = Base.gc_live_bytes() / 2^30
     needed + used <= memory_limit_gib || (GC.gc(); used = Base.gc_live_bytes() / 2^30)      # what nothing uses any more counts until Julia collects it
-    needed + used <= memory_limit_gib || throw(ArgumentError("two electrons in $norb orbitals need about $(round(needed; sigdigits = 2)) GiB of memory, and " *
+    needed + used <= memory_limit_gib || throw(ArgumentError("two electrons in $norb orbitals need about $(round(needed; sigdigits = 3)) GiB of memory, and " *
         "Julia holds $(round(used; digits = 1)) GiB already. The limit is $memory_limit_gib GiB. Take fewer orbitals with orbital_indices, or a larger " *
         "memory_limit_gib if your computer has enough"))
 
