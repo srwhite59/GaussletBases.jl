@@ -45,6 +45,9 @@ function _load_radial_boundary_prototype(path::AbstractString)
         xgaussians = [XGaussian(; alpha) for alpha in file["meta/xgaussian_alphas"]]
         width = file["runtime/primitive_width"]
         gaussians = [HalfLineGaussian(; center, width) for center in file["runtime/primitive_centers"]]
+        diagnostics = group("diagnostics")
+        diagnostics.retained_dimension == diagnostics.expected_final_dimension && diagnostics.mode_drop_count == 0 ||
+            throw(ArgumentError("the file $path does not hold all radial functions of the construction"))
         return RadialBoundaryPrototype(
             Symbol(file["meta/name"]),
             GaussletFamily(Symbol(file["meta/family"])),
@@ -60,7 +63,7 @@ function _load_radial_boundary_prototype(path::AbstractString)
             [gaussians; xgaussians],
             file["runtime/final_coefficients_f64"],
             group("stage_dimensions"),
-            group("diagnostics"),
+            diagnostics,
             group("checksums"),
             group("provenance"),
         )
@@ -99,14 +102,20 @@ function build_paper_parity_radial_basis(
     spec = RadialBasisSpec(family_value; rmax, mapping, reference_spacing, tails = prototype.even_tail_kmax,
         odd_even_kmax = prototype.even_tail_kmax, xgaussians, rmax_count_policy)
     nodd = _radial_rmax_target_odd_count(spec)
-    nstored = min(nodd + prototype.even_tail_kmax + length(xgaussians), length(reference_centers))
+    nothers = prototype.even_tail_kmax + length(xgaussians)
+    length(reference_centers) == prototype.odd_seed_half_width + nothers ||
+        throw(ArgumentError("there are $(length(reference_centers)) stored radial functions, but the counts of their parts give another number"))
+    nstored = min(nodd + nothers, length(reference_centers))
 
-    # Beyond the stored functions the gausslets of the row follow as they are.
+    # Beyond the stored functions the gausslets of the row follow as they are. Their Gaussians continue the stored ones.
     js = (prototype.odd_seed_half_width + 1):nodd
     places, tail = _row_of_gausslets(js, family_value, reference_spacing)
     width = reference_spacing / 3.0
     ngaussians = length(runtime_primitives) - length(xgaussians)
     first_place = round(Int, center(first(runtime_primitives)) / width)
+    follows(i) = runtime_primitives[i] isa HalfLineGaussian && abs(center(runtime_primitives[i]) - (first_place + i - 1) * width) <= 1.0e-12
+    isempty(js) || all(follows, 1:ngaussians) ||
+        throw(ArgumentError("the stored radial functions must begin with Gaussians on the half line, each $width from the one before"))
     new_places = (first_place + ngaussians):last(places)
     primitives_ref = [runtime_primitives[1:ngaussians]; [HalfLineGaussian(center = place * width, width = width) for place in new_places]; xgaussians]
 

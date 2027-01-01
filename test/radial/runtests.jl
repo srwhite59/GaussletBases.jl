@@ -191,6 +191,22 @@ end
             rmax_count_policy = :legacy_strict_trim,
         ),
     )
+    # Stored functions whose Gaussians the row cannot continue.
+    for primitive in (HalfLineGaussian(center = 0.51, width = 1 / 3), Gaussian(center = 0.0, width = 1 / 3))
+        broken = deepcopy(prototype)
+        broken.runtime_primitives[findfirst(f -> center(f) >= 0.0, broken.runtime_primitives)] = primitive
+        @test_throws ArgumentError build_basis(broken; rmax = 28.0)
+    end
+    mktempdir() do directory
+        path = joinpath(directory, "stored.jld2")
+        cp(joinpath(_PROJECT_ROOT, "data", "radial", "paper_parity_g10_k6_x2.jld2"), path)
+        jldopen(path, "r+") do file
+            delete!(file, "diagnostics/mode_drop_count")
+            file["diagnostics/mode_drop_count"] = 1
+        end
+        @test_throws ArgumentError GaussletBases._load_radial_boundary_prototype(path)
+    end
+
     @test length(he_extended) == 30
     @test length(he_extended) < length(build_basis(prototype; mapping = he_map))
     @test maximum(abs.(reference_centers(he_extended) .- reference_centers(he_reference))) < 5.0e-8
