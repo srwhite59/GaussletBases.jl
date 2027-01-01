@@ -97,9 +97,12 @@ function _cartesian_shell_orbitals(set::LegacyAtomicGaussianSupplement, center, 
     orbitals = _AtomicCartesianShellOrbital3D[]
     numbers = Dict{String,Int}()
     for shell in set.shells
+        allequal(length.((shell.exponents, shell.widths, shell.coefficients))) ||
+            throw(DimensionMismatch("a shell of the Gaussian set does not have one width and one coefficient for each exponent"))
+        labels = _atomic_cartesian_shell_labels(shell.l)        # stops above l = 6, even if `max_width` leaves out the shell
         keep = max_width === nothing ? eachindex(shell.widths) : findall(<=(max_width), shell.widths)
         isempty(keep) && continue
-        for coefficients in _legacy_contraction(shell.coefficients[keep], set.uncontracted), (kind, powers) in _atomic_cartesian_shell_labels(shell.l)
+        for coefficients in _legacy_contraction(shell.coefficients[keep], set.uncontracted), (kind, powers) in labels
             numbers[kind] = get(numbers, kind, 0) + 1
             push!(orbitals, _AtomicCartesianShellOrbital3D(string(prefix, kind, numbers[kind]), powers..., shell.exponents[keep], coefficients, center))
         end
@@ -111,7 +114,7 @@ end
 _legacy_contraction(coefficients, uncontracted) = uncontracted ? collect.(eachcol(Matrix(1.0I, length(coefficients), length(coefficients)))) : [normalize(coefficients)]
 
 function _atomic_cartesian_shell_supplement_3d(data::LegacyAtomicGaussianSupplement)
-    place = first(data.primitive_gaussians).center_value
+    place = isempty(data.primitive_gaussians) ? 0.0 : first(data.primitive_gaussians).center_value
     return _CartesianShellSupplement3D(_cartesian_shell_orbitals(data, (place, place, place)))
 end
 
@@ -119,6 +122,7 @@ _legacy_sources(data::LegacyBondAlignedDiatomicGaussianSupplement) = (data.atomi
 _legacy_sources(data::LegacyBondAlignedHeteronuclearGaussianSupplement) = data.atomic_sources
 
 function _bond_aligned_diatomic_cartesian_shell_supplement_3d(data)
+    length(data.nuclei) == 2 || throw(ArgumentError("a Gaussian set on two nuclei needs two positions, not $(length(data.nuclei))"))
     return _CartesianShellSupplement3D(reduce(vcat, map(_legacy_sources(data), data.nuclei, ("a_", "b_")) do source, center, prefix
         _cartesian_shell_orbitals(source, center, prefix, data.max_width)
     end))

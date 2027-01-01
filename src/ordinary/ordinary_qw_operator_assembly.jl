@@ -24,11 +24,11 @@ function ordinary_cartesian_vee_expectation(operators::OrdinaryCartesianOperator
         throw(ArgumentError("orbital length must match the Qiu-White ordinary Cartesian orbital dimension"))
     overlap_error = norm(operators.overlap - I, Inf)
     overlap_error <= overlap_tol || throw(ArgumentError("the basis must be orthonormal, but the error of its overlap is $overlap_error"))
-    density = abs2.(orbital)
+    density = Float64[abs2(coefficient) for coefficient in orbital]
     electrons = sum(density)
     electrons > 0.0 || throw(ArgumentError("orbital must have nonzero norm"))
     density ./= electrons
-    return dot(density, operators.interaction_matrix * density)
+    return Float64(dot(density, operators.interaction_matrix * density))
 end
 
 """
@@ -58,6 +58,8 @@ end
 
 # The sum of c_k t_k ⊗ t_k ⊗ t_k with the symmetric matrices t_k = terms[k, :, :].
 function _qwrg_sum_of_products(coefficients, terms::AbstractArray{Float64,3})
+    length(coefficients) == size(terms, 1) > 0 || throw(ArgumentError(
+        "the sum of Gaussians for 1/r has $(length(coefficients)) coefficients and $(size(terms, 1)) exponents"))
     n = size(terms, 2)
     states = _cartesian_product_states((n, n, n))
     matrix = zeros(length(states), length(states))
@@ -101,12 +103,19 @@ function _qwrg_centers_and_widths(row, blocks, overlap, coefficients, treatment:
     return centers, sqrt.(2.0 .* variances)
 end
 
+# The gausslet next to each added function. Around a center between the sites several are equally near. Then it is the first one, so that rounding does not choose.
+function _qwrg_nearest_gausslets(lattice, centers)
+    return map(eachrow(centers)) do c
+        distances = [(g.x - c[1])^2 + (g.y - c[2])^2 + (g.z - c[3])^2 for g in lattice]
+        findfirst(<=(minimum(distances) + 1.0e-8), distances)
+    end
+end
+
 # Alg QW-RG steps 7 and 8: V in the final basis. :ggt_nearest gives an added function the V of the gausslet next to it.
 function _qwrg_interaction_matrix(bundle, expansion, lattice, centers, widths, treatment::Symbol)
     V = _qwrg_sum_of_products(expansion.coefficients, bundle.pgdg_intermediate.pair_factor_terms)
     if treatment === :ggt_nearest
-        nearest = [argmin([(g.x - c[1])^2 + (g.y - c[2])^2 + (g.z - c[3])^2 for g in lattice]) for c in eachrow(centers)]
-        rows = [eachindex(lattice); nearest]
+        rows = [eachindex(lattice); _qwrg_nearest_gausslets(lattice, centers)]
         return V[rows, rows]
     end
     (; gausslet_residual, residual_residual) = _qwrg_mwg_interaction_components(bundle, expansion, centers, widths)

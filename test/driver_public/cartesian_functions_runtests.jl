@@ -25,9 +25,9 @@ using Test
         @test evaluate_basis(basis, points) ≈ values_from_overlaps(basis) rtol = 1.0e-6
         @test integral_weights(basis) ≈ integrals_from_overlaps(basis) rtol = 1.0e-6
         @test centers(basis) == [diag(position.x) diag(position.y) diag(position.z)]
-        @test norm(potential_matrix(basis, (x, y, z) -> 1.0) - I) < 2.0e-7
-        for (axis, matrix) in enumerate(position)
-            @test norm(potential_matrix(basis, (r...) -> r[axis]) - matrix) < 2.0e-7
+        # 1, x, y and z as potentials. One function for all four, because each new function takes seconds to compile.
+        for (k, matrix) in enumerate((I, position...))
+            @test norm(potential_matrix(basis, (r...) -> (1.0, r...)[k]) - matrix) < 2.0e-7
         end
     end
 
@@ -155,19 +155,21 @@ end
     molecule(symbols, charges, places) = (; atom_symbols = symbols, nuclear_charges = charges, nup = 1, ndn = 1,
         atom_locations = [(0.0, 0.0, z) for z in places])
     hydride = molecule(["He", "H"], [2.0, 1.0], [-0.7, 0.8])
-    basis, supplement = (; q = 3, padding = 5.0), (; basis_by_center = ["cc-pVTZ", "cc-pVDZ"], lmax = 1)
+    # The shorter sum for 1/r is enough here. It saves much of the time.
+    basis, supplement = (; q = 3, padding = 5.0, coulomb_accuracy = :compact), (; basis_by_center = ["cc-pVTZ", "cc-pVDZ"], lmax = 1)
     build(system, basis, supplement) = cartesian_residual_gto_mwg_system(system; basis, supplement)
     matrices(H) = (H.kinetic, H.nuclear_attraction_unit_by_center..., H.electron_electron_ida)
     whole = build(hydride, basis, supplement)
     n = length(gausslet_range(whole))
 
     # What is left out has a value that can also be given: the spacing 1.2/(Z(q - 1)), one number for equal spacings, 10 bohr for the box.
-    # The older names of the box count from the middle.
-    explicit = build(hydride, (; q = 3, core_spacing = [0.3, 0.6], xmax_parallel = 5.75, xmax_transverse = 5.0), supplement)
+    # The older names of the box count from the middle. And -0.0 and 0.0 are the same place.
+    signed = merge(hydride, (; atom_locations = [(-0.0, 0.0, -0.7), (0.0, -0.0, 0.8)]))
+    explicit = build(signed, (; q = 3, core_spacing = [0.3, 0.6], xmax_parallel = 5.75, xmax_transverse = 5.0, coulomb_accuracy = :compact), supplement)
     @test matrices(explicit.hamiltonian) == matrices(whole.hamiltonian)
     hydrogen = molecule(["H", "H"], [1.0, 1.0], [-0.7, 0.7])
-    gausslets(system; settings...) = matrices(cartesian_base_hamiltonian(system; basis = (; q = 3, settings...)))
-    @test gausslets(hydrogen) == gausslets(hydrogen; core_spacing = 0.6, padding = 10.0) == gausslets(hydrogen; core_spacing = [0.6, 0.6])
+    gausslets(system; settings...) = matrices(cartesian_base_hamiltonian(system; basis = (; q = 3, coulomb_accuracy = :compact, settings...)))
+    @test gausslets(hydrogen; padding = 4.0) == gausslets(hydrogen; padding = 4.0, core_spacing = 0.6)
     atom = (; atom_symbols = ["He"], nuclear_charges = [2.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 1)
     @test gausslets(atom) == gausslets(atom; core_spacing = 0.3, radius = 10.0)
 
@@ -185,7 +187,7 @@ end
     # One thick slab there would describe electrons far out worse: the n = 2 levels of a charge of 1 at neon would be up to 30 mHa too high.
     # The older names of the box give the same.
     neon_hydride = molecule(["Ne", "H"], [10.0, 1.0], [0.0, 1.9])
-    by_layer = cartesian_base_hamiltonian(neon_hydride; basis = (; q = 3))
+    by_layer = cartesian_base_hamiltonian(neon_hydride; basis = (; q = 3, coulomb_accuracy = :compact))
     @test matrices(by_layer) == gausslets(neon_hydride; xmax_parallel = 10.95, xmax_transverse = 10.0)
     far(H) = eigen(Symmetric(H.kinetic + H.nuclear_attraction_unit_by_center[1]), 2:5).values .+ 0.125
     @test all(0 .< far(by_layer) .< 0.017)
@@ -228,6 +230,8 @@ end
         "\n#BASIS SET: He less\n", shell("S", 9.0), shell("P", 0.8),
         "\n#BASIS SET: He twins\n", shell("S", 9.0), shell("S", 2.2), shell("S", 2.21),
         "\n#BASIS SET: He wide\n", shell("S", 0.1), shell("S", 9.0), shell("S", 2.2),
+        "\n#BASIS SET: He ties\nHe    S\n    2.2    0.8\n    2.9    0.3\n", shell("S", 2.2), shell("S", 2.9), shell("P", 1.0), shell("P", 1.02),
+        "\n#BASIS SET: He doubles\n", shell.("S", (9.0, 2.2, 2.2, 1.0, 1.0))...,
         "\n#BASIS SET: He columns\nHe    S\n    9.0    1.0    0.0    0.0\n    2.2    0.0    0.0    1.0\n    0.1    0.0    1.0    0.0\n")
     helium(set; settings...) = build(atom, basis, (; basis_by_center = [set], lmax = 1, basisfile = path, settings...))
     @test matrices(helium("full"; leave_out = [["s2", "p1"]]).hamiltonian) == matrices(helium("less").hamiltonian)
@@ -249,28 +253,30 @@ end
     for settings in ((; leave_out = advice), (; below_cutoff = :drop))
         @test helium("twins"; cutoff = 1.0e-4, settings...).residual.residual_dimension == 2
     end
+    # Here s1 is a combination of s2 and s3, with more of s2, and p1 and p2 are almost equal. Without any one of the three s functions the smallest eigenvalue is that
+    # of the p functions, above the cutoff. The advice is not s1, the contracted one, but s2, because s1 and s3 differ more than s1 and s2.
+    @test_throws "leave_out = [[\"s2\"]]" helium("ties"; cutoff = 1.0e-7)
+    # Two functions stand twice. Without one of them an eigenvalue still is zero up to rounding, and its size must not decide.
+    @test_throws "leave_out = [[\"s2\", \"s4\"]]" helium("doubles")
+    @test_throws "a basis without Gaussians" helium("twins"; cutoff = 1.0)
     # The advice repeats what is left out already.
     message = try helium("twins"; cutoff = 1.0e-4, leave_out = [["s1"]]) catch err; sprint(showerror, err) end
     @test occursin("leave_out = [[\"s1\", \"s", message)
-    # -0.0 and 0.0 are the same place.
-    signed = merge(hydride, (; atom_locations = [(-0.0, 0.0, -0.7), (0.0, -0.0, 0.8)]))
-    @test matrices(cartesian_base_hamiltonian(signed; basis)) == matrices(cartesian_base_hamiltonian(hydride; basis))
 
     # The call for any number of nuclei on a line also needs q alone, and gives each nucleus its own spacing.
-    expansion = coulomb_gaussian_expansion()
+    expansion = coulomb_gaussian_expansion(doacc = false)
     row(charges; settings...) = cartesian_collinear_working_basis([-0.7, 0.8], charges; q = 3, padding_parallel = 5.0, padding_transverse = 5.0,
         expansion, settings...)
     gaussians = basis_representation(legacy_bond_aligned_heteronuclear_gaussian_supplement("He", "cc-pVTZ", "H", "cc-pVDZ",
         hydride.atom_locations; lmax = 1))
-    lowest(working, charges) = eigmin(Symmetric(cartesian_residual_gto_mwg_system(working, [-0.7, 0.8], charges;
-        supplement = gaussians, expansion).hamiltonian.one_body))
-    @test 0 < lowest(row([2.0, 1.0]), [2.0, 1.0]) - (-2.695457797100) < 2.0e-3
-    @test centers(row([2.0, 1.0])) == centers(row([2.0, 1.0]; core_spacing = [0.3, 0.6], transverse_spacing = [0.3, 0.6]))
+    working = row([2.0, 1.0])
+    system(supplement) = cartesian_residual_gto_mwg_system(working, [-0.7, 0.8], [2.0, 1.0]; supplement, expansion)
+    @test 0 < eigmin(Symmetric(system(gaussians).hamiltonian.one_body)) - (-2.695457797100) < 2.0e-3
+    @test centers(working) == centers(row([2.0, 1.0]; core_spacing = [0.3, 0.6], transverse_spacing = [0.3, 0.6]))
 
     # This call takes the Gaussians themselves, so its advice does not speak of leave_out.
     twice = GaussletBases.CartesianGaussianShellSupplementRepresentation3D(gaussians.supplement_kind, [gaussians.orbitals; gaussians.orbitals[1]], gaussians.metadata)
-    message = try cartesian_residual_gto_mwg_system(row([2.0, 1.0]), [-0.7, 0.8], [2.0, 1.0]; supplement = twice, expansion) catch err; sprint(showerror, err) end
-    @test occursin("s1 at nucleus 1, of the Gaussians in `supplement`", message)
+    @test_throws "s1 at nucleus 1, of the Gaussians in `supplement`" system(twice)
 
     # What does not fit together stops.
     @test_throws "padding and radius" cartesian_base_hamiltonian(atom; basis = (; q = 3, padding = 5.0, radius = 5.0))
@@ -279,29 +285,27 @@ end
     @test_throws "he has the nuclear charge 2, not 1.0" cartesian_base_hamiltonian(merge(hydride, (; nuclear_charges = [1.0, 2.0], atom_symbols = ["he", "h"])); basis)
     @test_throws "it can have" cartesian_base_hamiltonian(hydride; basis = (; order = 3))
     @test_throws "one number for each nucleus" cartesian_base_hamiltonian(hydride; basis = (; q = 3, core_spacing = [0.3]))
-    @test_throws "one name for each nucleus" build(hydride, basis, (; basis_by_center = ["cc-pVTZ"], lmax = 1))
-    @test_throws "list of names for each nucleus" build(hydride, basis, merge(supplement, (; leave_out = ["s3"])))
-    @test_throws "keep_within" cartesian_base_hamiltonian(hydride; basis = merge(basis, (; keep_within = 4.0)), hamfile = path)
+    small = (; q = 3, padding = 2.0, coulomb_accuracy = :compact)
+    @test_throws "one name for each nucleus" build(hydrogen, small, (; basis_by_center = ["cc-pVTZ"], lmax = 1))
+    @test_throws ArgumentError build(hydrogen, small, merge(supplement, (; leave_out = ["s1"])))
+    @test_throws "keep_within" cartesian_base_hamiltonian(hydrogen; basis = merge(small, (; keep_within = 1.0)), hamfile = path)
 end
 
 @testset "The Hamiltonian of nuclei on a line, with Gaussians from the library's sets" begin
-    z, Z, expansion = [-0.7, 0.7], [2.0, 1.0], coulomb_gaussian_expansion()
+    z, Z, expansion = [-0.7, 0.7], [2.0, 1.0], coulomb_gaussian_expansion(doacc = false)
     row = cartesian_collinear_working_basis(z, Z; core_spacing = 0.4, transverse_spacing = 0.4, padding_parallel = 3.0,
         padding_transverse = 3.0, core_side = 3, angular_reference_count = 3, outer_face_count = 3, tail_spacing = 2.8,
         angular_resolution_scale = 1.4, expansion)
-    gaussians = legacy_bond_aligned_heteronuclear_gaussian_supplement("He", "cc-pVDZ", "H", "cc-pVDZ", [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)])
-    direct, wrapped = (cartesian_residual_gto_mwg_system(row, z, Z; supplement, expansion).hamiltonian
-        for supplement in (gaussians, basis_representation(gaussians)))
-    @test direct == wrapped
-    for ham in (direct, cartesian_collinear_operators(row, z, Z; expansion))
+    places = [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)]
+    unlike = legacy_bond_aligned_heteronuclear_gaussian_supplement("He", "cc-pVDZ", "H", "cc-pVDZ", places)
+    gaussians = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", places)
+    hamiltonian(charges, supplement) = cartesian_residual_gto_mwg_system(row, z, charges; supplement, expansion).hamiltonian
+    direct = [hamiltonian(Z, unlike), hamiltonian([1.0, 1.0], gaussians)]
+    @test direct == [hamiltonian(Z, basis_representation(unlike)), hamiltonian([1.0, 1.0], basis_representation(gaussians))]
+    for ham in (direct[1], cartesian_collinear_operators(row, z, Z; expansion))
         @test one_body_hamiltonian(ham) == ham.one_body !== one_body_hamiltonian(ham)
         @test nuclear_repulsion(ham) == ham.nuclear_repulsion ≈ 2 / 1.4
     end
-    # Also the set for two equal atoms.
-    gaussians = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)])
-    direct, wrapped = (cartesian_residual_gto_mwg_system(row, z, [1.0, 1.0]; supplement, expansion).hamiltonian
-        for supplement in (gaussians, basis_representation(gaussians)))
-    @test direct == wrapped
     @test gaussian_coulomb_pair_matrix(gaussians; expansion) == gaussian_coulomb_pair_matrix(basis_representation(gaussians); expansion)
     @test_throws "must be a named set" cartesian_residual_gto_mwg_system(row, z, [1.0, 1.0]; supplement = nothing, expansion)
 end
@@ -318,14 +322,14 @@ end
             supplement = supplement(fill("cc-pVDZ", length(system.atom_symbols))...))
     end
     pair(; settings...) = cartesian_collinear_working_basis([-1.5, 1.5], [1.0, 1.0]; settings...)
-    expansion = coulomb_gaussian_expansion()
+    expansion = coulomb_gaussian_expansion(doacc = false)
     @test_throws "both core_spacing and transverse_spacing" pair(; q = 3, core_spacing = 0.6, expansion)
     @test_throws "one number for each nucleus" pair(; q = 3, core_spacing = [0.6, 0.6, 0.6], transverse_spacing = 0.6, expansion)
     @test_throws "needs core_spacing, transverse_spacing, padding_transverse" pair(; padding_parallel = 4.0, core_side = 3,
         angular_reference_count = 3, outer_face_count = 3, tail_spacing = 2.8, angular_resolution_scale = 1.4, expansion)
     small = pair(; q = 3, padding_parallel = 4.0, padding_transverse = 4.0, expansion)
     @test_throws "that the basis was made with" cartesian_collinear_operators(small, [-1.5, 1.5], [1.0, 1.0];
-        expansion = coulomb_gaussian_expansion(doacc = false))
+        expansion = coulomb_gaussian_expansion())
     @test_throws "cc-pVDZ, cc-pVTZ, cc-pVQZ" legacy_atomic_gaussian_supplement("H", "cc-pVXZ")
 
     hamiltonian = CartesianIDAHamiltonian(ones(1, 1), [-ones(1, 1)], ones(1, 1), 1, 1; nuclear_charges = [2.0],

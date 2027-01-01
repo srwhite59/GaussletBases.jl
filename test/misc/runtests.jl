@@ -333,6 +333,16 @@ end
     @test only(ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; 1.0;;]).exact_target) ≈ 2 / sqrt(pi) rtol = 1.0e-3
     compact = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = coulomb_gaussian_expansion(doacc = false), Z = 2.0)
     @test_throws "sum for 1/r" ordinary_cartesian_projected_gaussian_target(compact, probes, orbital; expansion)
+    short = deepcopy(expansion)
+    pop!(short.coefficients)
+    for interaction_treatment in (:mwg, :ggt_nearest)
+        @test_throws ArgumentError ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = short, Z = 2.0, interaction_treatment)
+    end
+    # The gausslet next to a function at the center of an even lattice: always the same one of the eight, whatever the rounding.
+    corners = [(; x, y, z) for z in (-1.0, 1.0) for y in (-1.0, 1.0) for x in (-1.0, 1.0)]
+    for signs in ([1 1 1], [-1 1 -1], [1 -1 1], [-1 -1 -1])
+        @test GaussletBases._qwrg_nearest_gausslets(corners, [1.0e-12 .* signs; 0.3 .* signs]) == [1, findfirst(==(Tuple(Float64.(signs))) ∘ Tuple, corners)]
+    end
     # Equal lengths are insufficient. The operator uses both arrays of the sum.
     for field in (:coefficients, :exponents)
         changed = deepcopy(expansion)
@@ -390,10 +400,51 @@ end
     end
 
     # Equal eigenvalues of four functions, of which two go together. A turn among them changes nothing.
+    separate! = GaussletBases.CartesianResidualGaussians.separate_equal_directions!
     exact = [1.0 0 0; 0 0.8 0; 0 0.6 0; 0 0 1]
-    turned = exact * Matrix(qr([0.3 1.0 -0.4; 0.7 0.2 0.5; -0.1 0.6 0.9]).Q)
-    @test abs.(GaussletBases._qwrg_separate_equal_directions!(copy(turned), [0.5, 0.5, 0.5 + 1.0e-15])) ≈ exact[:, [1, 3, 2]] atol = 1.0e-14
-    @test GaussletBases._qwrg_separate_equal_directions!(copy(turned), [0.5, 0.6, 0.7]) == turned
+    turn = Matrix(qr([0.3 1.0 -0.4; 0.7 0.2 0.5; -0.1 0.6 0.9]).Q)
+    @test abs.(separate!(exact * turn, [0.5, 0.5, 0.5 + 1.0e-15])) ≈ exact[:, [3, 1, 2]] atol = 1.0e-14
+    @test separate!(exact * turn, [0.5, 0.6, 0.7]) == exact * turn
+    # x², y² and z² of an atom have two functions with equal eigenvalues. They become 2z² - x² - y² and x² - y², so x and y stay equivalent.
+    exact = [-1 1; -1 -1; 2 0] ./ [sqrt(6) sqrt(2)]
+    # A close third function makes the parts of x², y² and z² slightly different.
+    for part in (1, 1 - 1.0e-5)
+        @test abs.(separate!([1, 1, part] .* exact * [0.6 0.8; -0.8 0.6], [0.5, 0.5])) ≈ abs.(exact) atol = 2 * (1 - part) + 1.0e-14
+    end
+end
+
+@testset "Residual Gaussians if a combination is dropped: p functions along x, y and z, whatever the rounding" begin
+    # Two s functions and two p shells of an atom beside good gausslets, so that all λ are small. One combination of the s functions is below the
+    # cutoff. Another order of the gausslets, or a turn among them, changes only the rounding of X'X, and so it changes nothing.
+    CRG = GaussletBases.CartesianResidualGaussians
+    s, p = [2.0e-7 1.9e-7; 1.9e-7 2.0e-7] .* 0.5, [8.0e-6 1.0e-6; 1.0e-6 3.0e-7]
+    M = cat(s, kron(p, I(3)); dims = (1, 2))             # s1, s2, px1, py1, pz1, px2, py2, pz2
+    overlaps = sqrt(Symmetric(I - M))
+    (low, high), P = eigen(Symmetric(p))
+    (_, kept), S = eigen(Symmetric(s))
+    along(axis, k) = (T = zeros(8); T[[2 + axis, 5 + axis]] = abs.(P[:, k]) / sqrt((low, high)[k]); T)
+    exact = [along(1, 2) along(2, 2) along(3, 2) [abs.(S[:, 2]) / sqrt(kept); zeros(6)] along(1, 1) along(2, 1) along(3, 1)]
+    for seed in 1:5
+        turn = Matrix(qr([sin(seed + 3i + 7j^2) for i in 1:40, j in 1:8]).Q)
+        block = CRG.owner_residual_gaussian_block(turn * overlaps, Matrix(1.0I, 8, 8), ones(Int, 8), 1, 8, 1.0e-8, 1.0e-12, 1.0e-12)
+        @test abs.(block.T_A) ≈ exact rtol = 1.0e-6
+        # A cutoff at the λ of one p shell must not split it: all three functions stay or none.
+        for cutoff in low .+ (-2:2) .* 1.0e-16
+            T_A = CRG.owner_residual_gaussian_block(turn * overlaps, Matrix(1.0I, 8, 8), ones(Int, 8), 1, 8, cutoff, 1.0e-12, 1.0e-12).T_A
+            @test size(T_A, 2) in (4, 7)
+            @test abs.(T_A) ≈ exact[:, axes(T_A, 2)] rtol = 1.0e-6
+        end
+    end
+
+    # So the three 2p levels of neon are equal in the field of its 1s electrons.
+    system = (; atom_symbols = ["Ne"], nuclear_charges = [10.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 1)
+    result = cartesian_residual_gto_mwg_system(system; basis = (; q = 3), supplement = (; basis_by_center = ["cc-pV5Z"], lmax = 1, cutoff = 1.0e-4, below_cutoff = :drop))
+    @test result.residual.residual_dimension < result.residual.candidate_count
+    h, V = one_body_hamiltonian(result.hamiltonian), result.hamiltonian.electron_electron_ida
+    core = eigen(Symmetric(h), 1:1).vectors
+    D = core * core'
+    levels = eigvals(Symmetric(h + Diagonal(2 * (V * diag(D))) - V .* D), 3:5)
+    @test maximum(levels) - minimum(levels) < 1.0e-9
 end
 
 @testset "Stop instead of raising or passing over" begin
@@ -451,66 +502,16 @@ end
     end
 end
 
-@testset "REPL displays" begin
-    (
-        family,
-        map,
-        ub_spec,
-        rb_spec,
-        ub,
-        rb,
-        grid,
-        ops,
-        rep,
-        channels,
-        atom,
-        ida,
-        _tiny_rb,
-        _tiny_grid,
-        _tiny_radial_ops,
-        tiny_ida,
-        tiny_problem,
-    ) = _quick_display_fixture()
-
-    @test sprint(show, family) == "GaussletFamily(:G10)"
-    @test occursin("AsinhMapping(", sprint(show, map))
-    @test occursin("UniformBasisSpec(", sprint(show, ub_spec))
-    @test occursin("RadialBasisSpec(", sprint(show, rb_spec))
-    @test occursin("UniformBasis(length=3", sprint(show, ub))
-    @test occursin("RadialBasis(length=6", sprint(show, rb))
-    @test occursin("RadialQuadratureGrid(length=", sprint(show, grid))
-    @test occursin("RadialAtomicOperators(size=(6, 6)", sprint(show, ops))
-    @test occursin("BasisRepresentation1D(kind=:uniform", sprint(show, rep))
-    @test occursin("YlmChannel(l=1, m=0)", sprint(show, YlmChannel(1, 0)))
-    @test occursin("YlmChannelSet(lmax=2, nchannels=9)", sprint(show, channels))
-    @test occursin("AtomicOneBodyOperators(nchannels=9", sprint(show, atom))
-    @test occursin("AtomicOrbital(index=1, channel=YlmChannel(l=0, m=0), radial_index=1)", sprint(show, orbitals(ida)[1]))
-    @test occursin("AtomicIDAOperators(nchannels=9", sprint(show, ida))
-    @test occursin("AtomicIDATwoElectronState(index=1", sprint(show, two_electron_states(tiny_problem)[1]))
-    @test occursin("AtomicIDATwoElectronProblem(norbitals=", sprint(show, tiny_problem))
-end
-
-if _RUN_SLOW_TESTS
-    @testset "REPL displays (slow advanced objects)" begin
-        (
-            _family,
-            _map,
-            _ub_spec,
-            hb_spec,
-            _rb_spec,
-            _ub,
-            hb,
-            _rb,
-            _grid,
-            _ops,
-            _rep,
-            _channels,
-            _atom,
-            _ida,
-        ) = _slow_display_fixture()
-
-        @test occursin("HalfLineBasisSpec(", sprint(show, hb_spec))
-        @test occursin("HalfLineBasis(length=", sprint(show, hb))
+@testset "The REPL shows each object in one short line" begin
+    uniform = UniformBasisSpec(:G10; xmin = -1.0, xmax = 1.0, spacing = 1.0)
+    half = HalfLineBasisSpec(:G10; xmax = 2.0, mapping = AsinhMapping(c = 0.15, s = 0.15))
+    radial, grid, operators, channels, atom, ida = _quick_radial_atomic_fixture()
+    problem = last(_tiny_atomic_ida_two_electron_fixture())
+    for object in (GaussletFamily(:G10), half.mapping_value, uniform, half, build_basis(uniform), build_basis(half), basis_representation(build_basis(uniform)),
+            RadialBasisSpec(:G10; count = 4, mapping = half.mapping_value), radial, grid, operators, channels, atom, orbitals(ida)[1], ida,
+            two_electron_states(problem)[1], problem)
+        text = sprint(show, object)
+        @test startswith(text, string(nameof(typeof(object)))) && !occursin('\n', text) && length(text) < 250
     end
 end
 

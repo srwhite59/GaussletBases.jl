@@ -77,8 +77,17 @@ struct AtomicHFReferencePacket
     provenance::NamedTuple
 end
 
-function atomic_hf_reference_packet_spec(; basis_name = "cc-pV5Z", lmax = 1, center = (0.0, 0.0, 0.0), options...)
-    spec = AtomicHFReferencePacketSpec(; basis_name, lmax, center = Tuple(center), options...)
+# The place of an atom from any list of three numbers.
+function _atom_center(center)
+    length(center) == 3 || throw(ArgumentError("the center of an atom needs three numbers, not $(length(center))"))
+    return ntuple(axis -> Float64(center[axis]), 3)
+end
+
+function atomic_hf_reference_packet_spec(; nuclear_charge::Real, electron_count::Integer, basis_name = "cc-pV5Z", lmax::Integer = 1,
+    center = (0.0, 0.0, 0.0), ns::Integer = 5, core_spacing::Real, radius::Real = 5.0, reference_spacing::Real = 1.0, s_factor::Real = 1.0,
+    basisfile = nothing, options...)
+    spec = AtomicHFReferencePacketSpec(; nuclear_charge, electron_count, basis_name, lmax, center = _atom_center(center), ns, core_spacing,
+        radius, reference_spacing, s_factor, basisfile = isnothing(basisfile) ? nothing : String(basisfile), options...)
     electrons = spec.electron_count
     electrons > 0 || throw(ArgumentError("electron_count must be positive"))
     iseven(electrons) || throw(ArgumentError("initial atomic reference packets are closed-shell RHF only"))
@@ -227,7 +236,16 @@ end
 # A packet comes from `build_atomic_hf_reference_packet` or from a file. The two name their parts differently.
 _packet_spec(packet) = hasproperty(packet, :spec) ? packet.spec : packet
 _packet_orbitals(packet) = hasproperty(packet, :C_occ) ? packet.C_occ : packet.occupied_coefficients
-_packet_center(packet) = NTuple{3,Float64}(_packet_spec(packet).center)
+_packet_center(packet) = _atom_center(_packet_spec(packet).center)
+
+# The specification for a packet at `center`. A packet that is moved is checked again, as is one from a file, which holds only a part of it.
+function _packet_spec_at(packet, center)
+    spec, built = _packet_spec(packet), hasproperty(packet, :spec)
+    built && spec.center == center && return spec
+    names = built ? propertynames(spec) : (:atom, :nuclear_charge, :electron_count, :basis_name, :lmax, :fill_shell_convention)
+    return atomic_hf_reference_packet_spec(; core_spacing = 1.0, (name => getproperty(spec, name) for name in names)..., center)
+end
+
 _atomic_reference_converged(value) = (hasproperty(value, :rhf_diagnostics) ? value.rhf_diagnostics.converged :
     hasproperty(value, :rhf_converged) ? value.rhf_converged : value.converged) === true
 
@@ -244,19 +262,21 @@ end
 
 function _packet_potential_fit_consistency_error(packet, context::AbstractString)
     row = packet.potential_fit.row
-    hasproperty(row, :consistency_error) && isfinite(row.consistency_error) || throw(ArgumentError(
+    error = hasproperty(row, :consistency_error) ? Float64(row.consistency_error) : NaN
+    isfinite(error) || throw(ArgumentError(
         "$(context) requires a finite ordinary potential-fit consistency error; regenerate the packet"))
-    return Float64(row.consistency_error)
+    return error
 end
 
-# What a file says about the two fits besides their arrays, in the order of `read_atomic_hf_reference_packet`.
-const _DENSITY_FIT_ENTRIES = (:charge, :charge_error, :exact_self_energy, :fit_self_energy, :self_energy_relative_error,
-    :radial_relative_l2, :radial_relative_max, :enclosed_charge_relative_max, :potential_relative_l2, :potential_relative_max,
-    :term_count, :retained_rank, :negative_weight_count)
+# What a file says about the two fits besides their arrays, in the order of `read_atomic_hf_reference_packet`, with the types.
+const _DENSITY_FIT_ENTRIES = (; charge = Float64, charge_error = Float64, exact_self_energy = Float64, fit_self_energy = Float64,
+    self_energy_relative_error = Float64, radial_relative_l2 = Float64, radial_relative_max = Float64, enclosed_charge_relative_max = Float64,
+    potential_relative_l2 = Float64, potential_relative_max = Float64, term_count = Int, retained_rank = Int, negative_weight_count = Int)
 const _POTENTIAL_FIT_COUNTS = (:source_coulomb_terms, :total_terms, :fixed_broad_terms, :retained_rank, :drop_tight_terms)
 const _POTENTIAL_FIT_ERRORS = (:absmax, :relmax, :relrms, :core_relmax, :mid_relmax, :tail_relmax, :tail_charge_error)
 const _POTENTIAL_FIT_ENERGIES = (:determinant_field_expectation, :density_fit_self_energy, :consistency_error)
-const _POTENTIAL_FIT_ENTRIES = (:charge, _POTENTIAL_FIT_COUNTS..., :refit_after_trim, _POTENTIAL_FIT_ERRORS..., _POTENTIAL_FIT_ENERGIES...)
+const _POTENTIAL_FIT_ENTRIES = (; charge = Float64, (name => Int for name in _POTENTIAL_FIT_COUNTS)..., refit_after_trim = Bool,
+    (name => Float64 for name in (_POTENTIAL_FIT_ERRORS..., _POTENTIAL_FIT_ENERGIES...))...)
 
 # Checks the numbers of the fitted potential against each other, before a packet is written or its potential is used.
 function _validate_atomic_reference_ordinary_potential_fit(packet, context::AbstractString)
@@ -264,7 +284,7 @@ function _validate_atomic_reference_ordinary_potential_fit(packet, context::Abst
     fit, density = packet.potential_fit, packet.density_fit.row
     row = fit.row
     check(!hasproperty(row, :moment_polish), "the packet has retired potential_fit/moment_polish provenance")
-    missing = filter(name -> !hasproperty(row, name), _POTENTIAL_FIT_ENTRIES)
+    missing = filter(name -> !hasproperty(row, name), keys(_POTENTIAL_FIT_ENTRIES))
     check(isempty(missing), "the potential fit lacks $(join(missing, ", "))")
     terms, total, fixed, rank, drop = (getproperty(row, name) for name in _POTENTIAL_FIT_COUNTS)
     check(all(n -> n isa Integer && !(n isa Bool), (terms, total, fixed, rank, drop)) && row.refit_after_trim isa Bool,
@@ -272,14 +292,16 @@ function _validate_atomic_reference_ordinary_potential_fit(packet, context::Abst
     check(terms == length(_atomic_reference_coulomb_expansion(:compact)), "the potential fit does not start from the short sum for 1/r")
     check(0 < fixed < terms && 0 <= drop < terms - fixed && total == terms - drop, "the numbers of terms of the potential fit disagree")
     check(0 < rank <= (row.refit_after_trim ? total : terms) - fixed, "the rank of the potential fit does not fit its number of terms")
-    check(length(fit.coefficients) == length(fit.exponents) == total, "the potential fit does not have $(total) coefficients and exponents")
-    check(all(isfinite, fit.coefficients) && all(x -> isfinite(x) && x > 0, fit.exponents),
+    check(all(list -> list isa AbstractVector && length(list) == total, (fit.coefficients, fit.exponents)),
+        "the potential fit does not have $(total) coefficients and exponents")
+    finite(x) = x isa Real && isfinite(Float64(x))
+    check(all(finite, fit.coefficients) && all(x -> finite(x) && x > 0, fit.exponents),
         "the potential fit needs finite coefficients and finite positive exponents")
-    check(all(name -> isfinite(getproperty(row, name)) && getproperty(row, name) >= 0, _POTENTIAL_FIT_ERRORS),
+    check(all(name -> finite(getproperty(row, name)) && getproperty(row, name) >= 0, _POTENTIAL_FIT_ERRORS),
         "the errors of the potential fit must be finite and not negative")
     expectation, self_energy, consistency = (Float64(getproperty(row, name)) for name in _POTENTIAL_FIT_ENERGIES)
-    check(all(isfinite, (row.charge, expectation, self_energy, consistency)), "the charge and the energies of the potential fit must be finite")
-    same(a, b) = isapprox(a, b; atol = 1.0e-12, rtol = 1.0e-12)
+    check(all(finite, (row.charge, expectation, self_energy, consistency)), "the charge and the energies of the potential fit must be finite")
+    same(a, b) = isapprox(Float64(a), Float64(b); atol = 1.0e-12, rtol = 1.0e-12)
     check(same(expectation - self_energy, consistency), "the energies of the potential fit disagree")
     check(same(row.charge, density.charge) && same(self_energy, density.fit_self_energy),
         "the fits of the density and of the potential have different charges or self energies")
@@ -361,6 +383,14 @@ function _supplement_self_energy(supplement, density, expansion)
     return Float64(value)
 end
 
+# The exponents of a fitted density, and its weights, one for each.
+function _density_fit_gaussians(fit)
+    betas, weights = Vector{Float64}(fit.betas), Vector{Float64}(fit.weights)
+    length(betas) == length(weights) || throw(DimensionMismatch(
+        "the fit of the density of an atom has $(length(betas)) exponents and $(length(weights)) weights"))
+    return betas, weights
+end
+
 # The fitted density as s functions whose squares are its Gaussians. `spec` is `nothing` for the one electron of H.
 function _cloud_supplement(betas, spec; center = isnothing(spec) ? (0.0, 0.0, 0.0) : spec.center)
     orbitals = [_GB_PARENT.CartesianGaussianShellOrbitalRepresentation3D("fit_s$(i)", (0, 0, 0), center,
@@ -374,9 +404,9 @@ function _cloud_supplement(betas, spec; center = isnothing(spec) ? (0.0, 0.0, 0.
 end
 
 function _density_fit_cloud_terms(fit, spec, center)
-    cloud = _cloud_supplement(fit.betas, spec; center)
-    return [(Float64(weight), _GB_PARENT._gaussian_coulomb_pair_terms(orbital, orbital))
-        for (weight, orbital) in zip(fit.weights, cloud.orbitals)]
+    betas, weights = _density_fit_gaussians(fit)
+    return [(weight, _GB_PARENT._gaussian_coulomb_pair_terms(orbital, orbital))
+        for (weight, orbital) in zip(weights, _cloud_supplement(betas, spec; center).orbitals)]
 end
 
 _density_cloud_terms_energy(left, right, expansion) = Float64(sum(
@@ -742,6 +772,11 @@ function _packet_checks(converged, S, C, occupations, density, electron_count, d
         potential_fit_consistency_error = potential_row.consistency_error)
 end
 
+# What a file says about the Hartree-Fock calculation besides its arrays.
+const _HF_ENTRIES = (:method, :spin_convention, :rhf_energy, :converged, :iterations, :coulomb_expansion_doacc, :coulomb_expansion_terms,
+    :coulomb_expansion_maxu, :occupied_count, :overlap_eig_min, :overlap_eig_max, :density_eig_min, :density_eig_max, :density_trace,
+    :density_symmetry_error)
+
 function build_atomic_hf_reference_packet(
     spec::AtomicHFReferencePacketSpec;
     density_options::AtomicDensityFitOptions = AtomicDensityFitOptions(),
@@ -766,9 +801,7 @@ function build_atomic_hf_reference_packet(
         code_version = :HP_PQS_ATOMREF_PACKET_FN_01,
         density_fit_tolerances = density_options,
         potential_fit_tolerances = potential_options)
-    rhf_diagnostics = (; rhf.method, rhf.spin_convention, rhf_energy = rhf.energy, rhf.converged, rhf.iterations,
-        rhf.coulomb_expansion_doacc, rhf.coulomb_expansion_terms, rhf.coulomb_expansion_maxu, rhf.occupied_count,
-        rhf.overlap_eig_min, rhf.overlap_eig_max, rhf.density_eig_min, rhf.density_eig_max, rhf.density_trace, rhf.density_symmetry_error)
+    rhf_diagnostics = (; rhf..., rhf_energy = rhf.energy)[_HF_ENTRIES]
     return AtomicHFReferencePacket(spec, supplement, rhf.overlap, _matrix_fingerprint(rhf.overlap), rhf.occupied_orbitals,
         rhf.occupations, rhf.orbital_energies, rhf.density_total, rhf_diagnostics, density_fit, potential_fit, validation, provenance)
 end
@@ -786,10 +819,7 @@ function write_atomic_hf_reference_packet(path::AbstractString,
     basis = (; name = spec.basis_name, basisfile = something(spec.basisfile, ""), spec.lmax, supplement_count = length(packet.supplement.orbitals),
         orbital_labels = arrays.labels, angular_powers = arrays.powers, arrays.centers, arrays.exponents, arrays.coefficients,
         arrays.primitive_counts, packet.overlap, overlap_fingerprint_sha256 = packet.overlap_fingerprint)
-    fits = map((; density_fit = packet.density_fit, potential_fit = packet.potential_fit)) do fit
-        parts = NamedTuple(name => getfield(fit, name) for name in fieldnames(typeof(fit)))
-        merge(Base.structdiff(parts, (; row = 0)), fit.row)
-    end
+    density, potential = packet.density_fit, packet.potential_fit
     mkpath(dirname(path))
     jldopen(path, "w") do f
         group(name, values) = foreach(((key, value),) -> f["$name/$key"] = value, pairs(values))
@@ -804,11 +834,12 @@ function write_atomic_hf_reference_packet(path::AbstractString,
             _GB_PARENT._cartesian_write_coulomb_expansion_summary!(f, summary; prefix = "coulomb_expansion/$(role)")
         end
         group("hf", (; occupied_coefficients_AA = packet.occupied_coefficients, packet.occupations, packet.orbital_energies,
-            density_matrix_AA = packet.density_matrix, hf..., S_AA_orthogonality_error = packet.validation.occupied_orthogonality_error))
-        group("density_fit", fits.density_fit)
-        (; coefficients, exponents) = fits.potential_fit
-        group("potential_fit", (; total_coefficients = coefficients, total_exponents = exponents,
-            Base.structdiff(fits.potential_fit, (; coefficients, exponents))...))
+            density_matrix_AA = packet.density_matrix, hf[_HF_ENTRIES]..., S_AA_orthogonality_error = packet.validation.occupied_orthogonality_error))
+        group("density_fit", (; density.betas, density.widths, density.weights, density.radial_grid, density.radial_target, density.radial_fit))
+        group("density_fit", (; density.row.fit_kind, density.row...))
+        group("potential_fit", (; total_coefficients = potential.coefficients, total_exponents = potential.exponents,
+            potential.radial_grid, potential.radial_exact, potential.radial_fit, potential.radial_error))
+        group("potential_fit", (; potential.row.fit_kind, potential.row...))
         group("validation", packet.validation)
         group("provenance", map(value -> value isa Union{AtomicDensityFitOptions,AtomicPotentialFitOptions} ? repr(value) : value, packet.provenance))
         group("provenance", (; input_ns = spec.ns, input_core_spacing = spec.core_spacing, input_s_factor = spec.s_factor,
@@ -823,46 +854,50 @@ function read_atomic_hf_reference_packet(path::AbstractString)
             throw(ArgumentError("$path does not hold the reference density of an atom"))
         haskey(f, "potential_fit/moment_polish") && throw(ArgumentError(
             "atomic reference packet contains retired potential_fit/moment_polish provenance; regenerate it"))
-        missing = filter(name -> !haskey(f, "potential_fit/$(name)"), _POTENTIAL_FIT_ENTRIES)
+        missing = filter(name -> !haskey(f, "potential_fit/$(name)"), keys(_POTENTIAL_FIT_ENTRIES))
         isempty(missing) || throw(ArgumentError(
             "atomic reference packet lacks ordinary potential-fit fields $(join(missing, ", ")); regenerate it"))
-        entries(group, names) = NamedTuple{names}(map(name -> f["$group/$name"], names))
+        # Every entry is converted to its type here, and one that is something else stops.
+        entry(T, name) = T(f[name])
+        entries(group, types) = NamedTuple(name => entry(T, "$group/$name") for (name, T) in pairs(types))
+        gaussians = entries("density_fit", (; betas = Vector{Float64}, widths = Vector{Float64}, weights = Vector{Float64}))
+        allequal(map(length, values(gaussians))) ||
+            throw(DimensionMismatch("$path: the fit of the density has different numbers of exponents, widths and weights"))
         coulomb_expansions = map((; rhf = "rhf", density_self_energy = "density_self_energy", potential_tail_scaffold = "potential_tail_scaffold")) do role
             _GB_PARENT._cartesian_read_coulomb_expansion_summary(f; prefix = "coulomb_expansion/$(role)")
         end
         # A file without the number of Gaussians for 1/r in `hf` may have them in `coulomb_expansion`.
         rhf = coulomb_expansions.rhf
-        expansion(key, name) = haskey(f, "hf/$key") ? f["hf/$key"] : isnothing(rhf) ? nothing : getproperty(rhf, name)
+        expansion(T, key, name) = haskey(f, "hf/$key") ? entry(T, "hf/$key") : isnothing(rhf) ? nothing : getproperty(rhf, name)
         return (;
             path = String(path),
             artifact_kind = f["artifact_kind"],
             convention_id = f["convention_id"],
-            atom = f["system/atom"]::String,
-            nuclear_charge = f["system/nuclear_charge"]::Float64,
-            electron_count = f["system/electron_count"]::Int,
-            fill_shell_convention = f["system/fill_shell_convention"]::String,
-            center = Tuple(Float64.(f["system/center"])),
-            basis_name = f["supplement_basis/name"]::String,
-            basisfile = f["supplement_basis/basisfile"]::String,
-            lmax = f["supplement_basis/lmax"]::Int,
-            labels = f["supplement_basis/orbital_labels"]::Vector{String},
-            angular_powers = f["supplement_basis/angular_powers"]::Matrix{Int},
-            overlap = f["supplement_basis/overlap"]::Matrix{Float64},
-            overlap_fingerprint = f["supplement_basis/overlap_fingerprint_sha256"]::String,
-            C_occ = f["hf/occupied_coefficients_AA"]::Matrix{Float64},
-            occupations = f["hf/occupations"]::Vector{Float64},
-            density_AA = f["hf/density_matrix_AA"]::Matrix{Float64},
-            rhf_energy = f["hf/rhf_energy"]::Float64,
-            rhf_converged = f["hf/converged"]::Bool,
-            rhf_iterations = f["hf/iterations"]::Int,
-            rhf_coulomb_expansion_doacc = expansion("coulomb_expansion_doacc", :doacc),
-            rhf_coulomb_expansion_terms = expansion("coulomb_expansion_terms", :term_count),
-            rhf_coulomb_expansion_maxu = expansion("coulomb_expansion_maxu", :maxu),
+            atom = entry(String, "system/atom"),
+            nuclear_charge = entry(Float64, "system/nuclear_charge"),
+            electron_count = entry(Int, "system/electron_count"),
+            fill_shell_convention = entry(String, "system/fill_shell_convention"),
+            center = _atom_center(f["system/center"]),
+            basis_name = entry(String, "supplement_basis/name"),
+            basisfile = entry(String, "supplement_basis/basisfile"),
+            lmax = entry(Int, "supplement_basis/lmax"),
+            labels = entry(Vector{String}, "supplement_basis/orbital_labels"),
+            angular_powers = entry(Matrix{Int}, "supplement_basis/angular_powers"),
+            overlap = entry(Matrix{Float64}, "supplement_basis/overlap"),
+            overlap_fingerprint = entry(String, "supplement_basis/overlap_fingerprint_sha256"),
+            C_occ = entry(Matrix{Float64}, "hf/occupied_coefficients_AA"),
+            occupations = entry(Vector{Float64}, "hf/occupations"),
+            density_AA = entry(Matrix{Float64}, "hf/density_matrix_AA"),
+            rhf_energy = entry(Float64, "hf/rhf_energy"),
+            rhf_converged = entry(Bool, "hf/converged"),
+            rhf_iterations = entry(Int, "hf/iterations"),
+            rhf_coulomb_expansion_doacc = expansion(Bool, "coulomb_expansion_doacc", :doacc),
+            rhf_coulomb_expansion_terms = expansion(Int, "coulomb_expansion_terms", :term_count),
+            rhf_coulomb_expansion_maxu = expansion(Float64, "coulomb_expansion_maxu", :maxu),
             coulomb_expansions,
-            density_fit = (; entries("density_fit", (:betas, :widths, :weights))..., row = entries("density_fit", _DENSITY_FIT_ENTRIES)),
-            potential_fit = (; coefficients = f["potential_fit/total_coefficients"]::Vector{Float64},
-                exponents = f["potential_fit/total_exponents"]::Vector{Float64},
-                row = entries("potential_fit", _POTENTIAL_FIT_ENTRIES)))
+            density_fit = (; gaussians..., row = entries("density_fit", _DENSITY_FIT_ENTRIES)),
+            potential_fit = (; coefficients = entry(Vector{Float64}, "potential_fit/total_coefficients"),
+                exponents = entry(Vector{Float64}, "potential_fit/total_exponents"), row = entries("potential_fit", _POTENTIAL_FIT_ENTRIES)))
     end
 end
 
@@ -885,8 +920,10 @@ function atomic_reference_packet_p0_q0(packet)
     return (; P_AA = P, q_AA = diag(P), trace = tr(P * packet.overlap))
 end
 
-_packet_cloud_from_readback(packet; center = _packet_center(packet)) =
-    _cloud_supplement(packet.density_fit.betas, _packet_spec(packet); center), Diagonal(packet.density_fit.weights)
+function _packet_cloud_from_readback(packet; center = _packet_center(packet))
+    betas, weights = _density_fit_gaussians(packet.density_fit)
+    return _cloud_supplement(betas, _packet_spec_at(packet, center)), Diagonal(weights)
+end
 
 function atomic_reference_packet_occupied_embedding(packet, supplement, S_AA, owner_indices;
     owner_index::Integer, center, supplement_indices, overlap_atol::Real = 1.0e-10)
@@ -906,11 +943,11 @@ function atomic_reference_packet_occupied_embedding(packet, supplement, S_AA, ow
         throw(DimensionMismatch("packet and owner-local supplement counts differ"))
     all(index -> owner_indices[index] == Int(owner_index), indices) ||
         throw(ArgumentError("packet supplement indices cross owner boundaries"))
-    placement = ntuple(axis -> Float64(center[axis]), 3)
+    placement = _atom_center(center)
     all(index -> maximum(abs(supplement.orbitals[index].center[axis] - placement[axis])
         for axis in 1:3) <= tolerance, indices) ||
         throw(ArgumentError("packet supplement indices do not match placement center"))
-    spec, metadata = _packet_spec(packet), supplement.metadata
+    spec, metadata = _packet_spec_at(packet, placement), supplement.metadata
     !isnothing(metadata.atom) && String(metadata.atom) == spec.atom &&
         !isnothing(metadata.basis_name) && String(metadata.basis_name) == spec.basis_name ||
         throw(ArgumentError("packet atom/basis does not match supplement metadata"))
@@ -934,7 +971,7 @@ function atomic_reference_packet_occupied_embedding(packet, supplement, S_AA, ow
     inf_error = norm(overlap_delta, Inf)
     inf_error <= tolerance || throw(ArgumentError(
         "packet owner-local overlap mismatch $(inf_error) exceeds $(tolerance)"))
-    C = _packet_orbitals(packet)
+    C = Matrix{Float64}(_packet_orbitals(packet))
     occupations = Vector{Float64}(packet.occupations)
     abs(sum(occupations) - spec.electron_count) <= tolerance ||
         throw(ArgumentError("packet occupations do not recover its electron count"))
@@ -953,13 +990,14 @@ end
 
 function _packet_density_cloud_terms(packet, center)
     _require_usable_packet(packet, "atomic reference density-cloud evaluation")
-    return _density_fit_cloud_terms(packet.density_fit, _packet_spec(packet), NTuple{3,Float64}(center))
+    spec = _packet_spec_at(packet, center)
+    return _density_fit_cloud_terms(packet.density_fit, spec, spec.center)
 end
 
 function atomic_reference_packet_additive_density_energy(placements)
     isempty(placements) && throw(ArgumentError("additive reference requires at least one packet"))
     expansion = _atomic_reference_coulomb_expansion(:compact)
-    terms = [_packet_density_cloud_terms(packet, center) for (; packet, center) in placements]
+    terms = vec([_packet_density_cloud_terms(packet, center) for (; packet, center) in placements])
     energies = [_density_cloud_terms_energy(a, b, expansion) for a in terms, b in terms]
     oracle = _density_cloud_terms_energy(reduce(vcat, terms), reduce(vcat, terms), expansion)
     return (; pair_energies = energies, total = sum(energies),
@@ -981,14 +1019,14 @@ function atomic_reference_packet_fitted_potential_raw_blocks(base, supplement, p
     realizer, bundles = _GB_PARENT.CartesianFinalBasisRealization, base.parent.parent_axis_bundle_object
     raw = _GB_PARENT.CartesianGaussianRawBlocks.placed_spherical_gaussian_potential_raw_blocks(
         base.terminal_basis, bundles, realizer._r3a_qw_proxy_layers(bundles), realizer._r3a_qw_supplement(supplement),
-        _packet_potential_expansion(packet), center)
+        _packet_potential_expansion(packet), _atom_center(center))
     return (; raw.GG, GA = realizer._r3a_project_parent_ga(base.terminal_basis, raw.GA), raw.AA)
 end
 
 function atomic_reference_packet_terminal_hartree_gg(base, packet; source::Symbol, center = _packet_center(packet))
     source in (:density_fit, :potential_fit) || throw(ArgumentError("source must be :density_fit or :potential_fit"))
     _require_usable_packet(packet, "atomic reference terminal Hartree consumption")
-    raw, placement = _GB_PARENT.CartesianGaussianRawBlocks, NTuple{3,Float64}(center)
+    raw, placement = _GB_PARENT.CartesianGaussianRawBlocks, _atom_center(center)
     lattice = (base.terminal_basis, base.parent.parent_axis_bundle_object)
     source === :potential_fit &&
         return raw.placed_spherical_gaussian_potential_gg_block(lattice..., _packet_potential_expansion(packet), placement)

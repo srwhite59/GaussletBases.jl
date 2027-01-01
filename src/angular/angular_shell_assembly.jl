@@ -3,7 +3,8 @@
 
 An angular basis for every radial function of an atom, made by [`build_atomic_shell_local_angular_assembly`](@ref). The functions of radial
 function a are the `shell_dimensions[a]` functions from number `shell_offsets[a]` on. `overlap` and `kinetic` are the matrices of 1 and of
-L²/2 between all angular functions. The other fields can change.
+L²/2 between all angular functions. The other fields can change. Change none of the matrices: radial functions with the same angular basis
+share theirs.
 """
 struct AtomicShellLocalInjectedAngularAssembly
     shell_radii::Vector{Float64}
@@ -214,7 +215,7 @@ end
 # The number of points wanted at this radius: a smooth step up at `r_lo` and down at `r_hi`, with the widths `w_lo` and `w_hi`
 function _smooth_shell_order_of_radius(radius, ord_min, ord_max, r_lo, r_hi, w_lo, w_hi)
     (radius <= r_lo || radius >= r_hi) && return ord_min
-    step(x, width) = width <= 0 ? 1.0 : inv(1 + exp(-x / width))
+    step(x, width) = width <= 0 ? Float64(x >= 0) : inv(1 + exp(-x / width))
     window = clamp(step(radius - r_lo, w_lo) * step(r_hi - radius, w_hi), 0.0, 1.0)
     return ord_min + round(Int, window^2.5 * (ord_max - ord_min))
 end
@@ -224,7 +225,7 @@ end
 
 A number of points on the sphere for each radius: up to `ord_max` between `r_lo` and `r_hi` (in bohr), and down to `ord_min` closer to the
 nucleus and further out. `w_lo` and `w_hi` are the widths of the two transitions. Each number is the next larger one of which the library has a set,
-so 105 gives 110. The result is meant for the keyword `shell_orders`.
+so 105 gives 110. `available_orders` can name other numbers to choose from. The result is meant for the keyword `shell_orders`.
 """
 function assign_atomic_angular_shell_orders(
     shell_radii::AbstractVector{<:Real};
@@ -234,12 +235,14 @@ function assign_atomic_angular_shell_orders(
     r_hi::Real = 7.0,
     w_lo::Real = 0.2,
     w_hi::Real = 0.7,
+    available_orders::AbstractVector{<:Integer} = sphere_point_set_orders(),
 )
-    available = sphere_point_set_orders()
+    available = sort(Vector{Int}(available_orders))
+    isempty(available) && throw(ArgumentError("available_orders must not be empty"))
     ord_min >= available[1] || throw(ArgumentError("ord_min must be within the vendored order range"))
     ord_max <= available[end] || throw(ArgumentError("ord_max must be within the vendored order range"))
-    ord_min <= ord_max || throw(ArgumentError("ord_min must be <= ord_max"))
-    wanted = [_smooth_shell_order_of_radius(Float64(radius), ord_min, ord_max, r_lo, r_hi, w_lo, w_hi) for radius in shell_radii]
+    ord_min <= ord_max || isempty(shell_radii) || throw(ArgumentError("ord_min must be <= ord_max"))
+    wanted = [_smooth_shell_order_of_radius(radius, ord_min, ord_max, r_lo, r_hi, w_lo, w_hi) for radius in Float64[shell_radii...]]
     return [available[searchsortedfirst(available, order)] for order in wanted]
 end
 
@@ -423,7 +426,7 @@ function build_atomic_shell_local_angular_assembly(
     w_hi::Real = 0.7,
 )
     assigned_orders = shell_orders === nothing ? assign_atomic_angular_shell_orders(shell_radii; ord_min, ord_max, r_lo, r_hi, w_lo, w_hi) :
-        Vector{Int}(shell_orders)
+        Int[shell_orders...]
     length(assigned_orders) == length(shell_radii) ||
         throw(ArgumentError("shell_orders length must match the number of shell radii"))
     profiles = @timeg "angular profile preparation" [shell_local_angular_profile(order; beta, l_inject, tau, whiten) for order in assigned_orders]
@@ -444,13 +447,13 @@ shells = build_atomic_shell_local_angular_assembly(centers(basis), fill(sphere, 
 ```
 """
 build_atomic_shell_local_angular_assembly(shell_radii::AbstractVector{<:Real}, profiles::AbstractVector{ShellLocalAngularProfile}) =
-    _assemble_shell_local_angular_profiles(shell_radii, collect(profiles))
+    _assemble_shell_local_angular_profiles(shell_radii, ShellLocalAngularProfile[profiles...])
 
 function _assemble_shell_local_angular_profiles(
     shell_radii::AbstractVector{<:Real}, profiles::Vector{ShellLocalAngularProfile};
     assigned_orders::Vector{Int}=Int[p.basis.final_count for p in profiles],
 )
-    radii = Vector{Float64}(shell_radii)
+    radii = Float64[shell_radii...]
     nshells = length(radii)
     nshells >= 1 || throw(ArgumentError("angular assembly requires at least one shell radius"))
     length(profiles) == length(assigned_orders) == nshells ||

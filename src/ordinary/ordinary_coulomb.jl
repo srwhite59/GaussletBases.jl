@@ -268,7 +268,8 @@ function _primitive_gaussian_factor_matrices(
         throw(ArgumentError("gaussian factor exponents must be nonnegative"))
     extents = _primitive_extents(set)
     lower, upper = minimum(first, extents), maximum(extent -> extent[2], extents)
-    return map(exponents) do exponent
+    return map(exponents) do given
+        exponent = first(promote(given, 0.0))       # a number that is larger than any Float64 stays as it is
         factor = _gaussian_extent(exponent, center)
         bounds = (max(lower, factor[1]), min(upper, factor[2]))
         bounds[1] < bounds[2] || return zeros(length(set), length(set))
@@ -285,7 +286,7 @@ end
 For each exponent ζ the matrix `∫ φ_i exp(−ζ (x − center)²) φ_j dx`. `basis` is a one-dimensional basis or a list of simple functions.
 """
 function gaussian_factor_matrices(set::PrimitiveSet1D; exponents::AbstractVector{<:Real}, center::Real = 0.0)
-    return _primitive_gaussian_factor_matrices(set, _select_primitive_matrix_backend(set); exponents, center = Float64(center))
+    return _primitive_gaussian_factor_matrices(set, _select_primitive_matrix_backend(set); exponents = collect(exponents), center = Float64(center))
 end
 
 function gaussian_factor_matrices(basis; exponents::AbstractVector{<:Real}, center::Real = 0.0)
@@ -303,7 +304,7 @@ function gaussian_factor_matrix(
     exponent::Real,
     center::Real = 0.0,
 )
-    return only(gaussian_factor_matrices(set; exponents = [exponent], center))
+    return only(gaussian_factor_matrices(set; exponents = [Float64(exponent)], center))
 end
 
 function gaussian_factor_matrix(

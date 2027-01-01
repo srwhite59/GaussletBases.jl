@@ -30,33 +30,15 @@ function _qwrg_residual_space(overlap_gg::AbstractMatrix{<:Real}, overlap_ga::Ab
     # What the gausslets leave of each Gaussian, and the combinations of these remainders that are not nearly zero.
     remainders = [-(cholesky(Symmetric(overlap_gg)) \ overlap_ga); Matrix(1.0I, nA, nA)]
     values, vectors = eigen(Symmetric(transpose(remainders) * raw_overlap * remainders))
-    _qwrg_separate_equal_directions!(vectors, values)
     keep = findall(>(_QWRG_ATOMIC_RESIDUAL_KEEP_ABS_TOL), values)
     isempty(keep) && throw(ArgumentError("the Gaussians add nothing to the gausslets"))
-    added = _qwrg_stabilize_residual_coefficients(raw_overlap, remainders * vectors[:, keep] * Diagonal(1.0 ./ sqrt.(values[keep])))
+    values, vectors = values[keep], vectors[:, keep]
+    separated = CartesianResidualGaussians.separate_equal_directions!(vectors, values)
+    added = _qwrg_stabilize_residual_coefficients(raw_overlap, remainders * separated * Diagonal(1.0 ./ sqrt.(values)))
     raw_to_final = [[Matrix(1.0I, nG, nG); zeros(nA, nG)] added]
     final_overlap = transpose(raw_to_final) * raw_overlap * raw_to_final
     final_overlap = 0.5 .* (final_overlap .+ transpose(final_overlap))
     error = norm(final_overlap - I, Inf)
     error <= _QWRG_ATOMIC_RESIDUAL_ACCEPT_TOL || throw(ArgumentError("the final basis is not orthonormal: its overlap has an error of $error"))
     return (; raw_overlap, raw_to_final, final_overlap)
-end
-
-# p functions along x, y and z have equal eigenvalues, and so have some d functions. Their eigenvectors are any mixture of them, which rounding decides,
-# and V is different for each mixture. So for equal eigenvalues the first function gets all of the largest Gaussian, the second all of the largest
-# that is left, and so on. For p functions these are px, py and pz.
-function _qwrg_separate_equal_directions!(vectors, values)
-    tolerance = 1.0e-10 * maximum(abs, values)
-    first_one = 1
-    for k in eachindex(values)
-        k < length(values) && values[k + 1] - values[k] <= tolerance && continue
-        for j in first_one:(k - 1)
-            rest = view(vectors, :, j:k)
-            sizes = vec(sum(abs2, rest; dims = 2))
-            row = findfirst(>=((1 - 1.0e-6) * maximum(sizes)), sizes)
-            rest .= rest * qr(reshape(rest[row, :], :, 1)).Q
-        end
-        first_one = k + 1
-    end
-    return vectors
 end

@@ -320,7 +320,7 @@ keywords are the limits of the checks.
 """
 function screened_hartree_correction(V_IDA, field::Union{ExactRepresentedHartreeField,FittedReferenceHartreeField}, reference_coefficients, occupations;
     representation_atol::Real = 1.0e-8, density_nonnegativity_atol::Real = 1.0e-12, symmetry_atol::Real = 1.0e-10, closure_atol::Real = 1.0e-8)
-    all(atol -> isfinite(atol) && atol >= 0, (representation_atol, density_nonnegativity_atol, symmetry_atol, closure_atol)) ||
+    all(atol -> isfinite(Float64(atol)) && atol >= 0, (representation_atol, density_nonnegativity_atol, symmetry_atol, closure_atol)) ||
         throw(ArgumentError("screened-Hartree tolerances must be finite and nonnegative"))
     # NaN: the right consistency error of a fit is not known here, so it is only reported.
     self_repulsion, expected_fit_consistency, source = field isa ExactRepresentedHartreeField ?
@@ -464,7 +464,8 @@ end
 
 function build_atomic_packet_screened_hartree_correction(base, ham_or_V_IDA, packet;
     reference_coefficients::AbstractMatrix{<:Real}, occupations::AbstractVector{<:Real} = packet.occupations,
-    source::Symbol = :potential_fit, check_density_fit_matrix::Bool = false, center = _packet_center(packet), kwargs...)
+    source::Symbol = :potential_fit, check_density_fit_matrix::Bool = false, center = nothing, kwargs...)
+    center = something(center, _packet_center(packet))
     J0 = atomic_reference_packet_terminal_hartree_gg(base, packet; source, center)
     J0_G_exact = check_density_fit_matrix && source == :potential_fit ?
         atomic_reference_packet_terminal_hartree_gg(base, packet; source = :density_fit, center) : nothing

@@ -816,11 +816,12 @@ Writes row i of `sliced_h1(chain)` or `sliced_vee(chain)` into the vector `desti
 [already divided by the integrals](@ref "Is V divided by the integrals?") along the chain, see [`sliced_vee`](@ref).
 """
 function sliced_row!(destination::AbstractVector, view::_SlicedView, row::Integer)
+    Base.require_one_based_indexing(destination)
     length(destination) == size(view, 2) ||
         throw(DimensionMismatch("sliced row destination has wrong length"))
     row_index = Int(row)
     checkbounds(view, row_index, 1)
-    fill!(destination, zero(eltype(destination)))
+    view isa _SlicedH1View && fill!(destination, zero(eltype(destination)))
     @inbounds for column in _sliced_columns(view, row_index)
         destination[column] = view[row_index, column]
     end
@@ -828,6 +829,7 @@ function sliced_row!(destination::AbstractVector, view::_SlicedView, row::Intege
 end
 
 function LinearAlgebra.mul!(destination::AbstractVector, view::_SlicedView, source::AbstractVector)
+    Base.require_one_based_indexing(destination, source)
     length(source) == size(view, 2) && length(destination) == size(view, 1) ||
         throw(DimensionMismatch("the vectors do not fit the matrix of the sliced chain"))
     @inbounds for row in eachindex(destination)
