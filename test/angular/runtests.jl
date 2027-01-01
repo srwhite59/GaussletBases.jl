@@ -944,7 +944,7 @@ end
             previous = nothing
             for entry in entries
                 counted += 1
-                @test GaussletBases.gaunt_legal_ms(l1, entry.m1, l2, entry.m2, L, entry.M)
+                @test abs(entry.m1) <= l1 && abs(entry.m2) <= l2 && abs(entry.M) <= L
                 @test entry.M == entry.m1 - entry.m2
                 current = (entry.M, entry.m1, entry.m2)
                 previous === nothing || @test previous <= current
