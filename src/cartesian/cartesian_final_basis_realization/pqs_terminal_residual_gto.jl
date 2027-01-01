@@ -529,7 +529,7 @@ function pqs_terminal_residual_gto_augmentation(
         getfield(_GB_PARENT, :_cartesian_supplement_cross_overlap)(supplement, supplement))
     below_cutoff in (:stop, :drop) || throw(ArgumentError("below_cutoff must be :stop or :drop"))
     below_cutoff === :stop && residual_injection_cutoff <= 0 &&
-        CRG.check_independence(X, S_AA, labels, owners, length(nuclei_value), already_out, Float64(residual_occupation_cutoff))
+        CRG.check_independence(X, S_AA, supplement.orbitals, owners, length(nuclei_value), already_out, Float64(residual_occupation_cutoff))
     return CRG._build_residual_gaussian_basis(
         _terminal_residual_finalizer(basis, bundles, supplement, memory_limit_gib), basis.final_dimension, X, S_AA,
         labels, centers, owners; residual_occupation_cutoff, tau_neg_abs,
