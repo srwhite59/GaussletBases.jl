@@ -114,6 +114,10 @@ These calls now warn:
   (537 functions with `padding = 20`) and 23 in place of 66 at q = 4 (1,088 functions). The numbers are the same to rounding. In a dozen molecules and
   atoms the largest change was 4e-9 Ha in h, for an added Gaussian, and 2e-11 Ha in V.
 - `build_basis` of a `HalfLineBasisSpec` is three to seven times as fast, with the same bits.
+- For a molecule with added Gaussians `potential_matrix` takes a third to a half of the time it took. With two processor cores a
+  quadratic potential took 15 seconds in place of 40 for LiH with 1,521 functions, and −1/r 13 in place of 40 for FH with 2,293.
+  The boxes are the same, and so is the matrix to rounding. Rounding errors between added Gaussians had reached 6e-9 Ha. Where they were largest, they are
+  now a thousand times smaller.
 
 ## v0.5.0
 
