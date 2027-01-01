@@ -1552,8 +1552,7 @@ describes them. [`position_matrices`](@ref), [`potential_matrix`](@ref) and [`ce
 function cartesian_residual_gto_mwg_system(working::_CartesianCollinearWorkingBasis,
     z, Z; supplement, expansion::CoulombGaussianExpansion,
     residual_occupation_cutoff::Real = 1.0e-8, below_cutoff::Symbol = :stop, memory_limit_gib::Real = 16.0)
-    supplement isa LegacyBondAlignedHeteronuclearGaussianSupplement && (supplement = basis_representation(supplement))
-    supplement::CartesianGaussianShellSupplementRepresentation3D
+    supplement = _gto_probe_representation(supplement)
     cutoff = Float64(residual_occupation_cutoff)
     isfinite(cutoff) && cutoff >= 0 || throw(ArgumentError(
         "residual_occupation_cutoff must be finite and nonnegative as Float64"))

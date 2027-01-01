@@ -92,6 +92,9 @@ These calls now warn:
 - `pair_energies` stopped at a residual of 1e-6 Ha, where it could still mix two states less than a millihartree apart and then give the energy of the higher one. It now goes on to 1e-8 Ha,
   as the fit of the strengths always did. Otherwise the numbers change by far less than `tol`, in LiH by less than 1e-9 Ha. In small models with special sites the search also missed the lowest state,
   because it treated all pairs of levels close to the energy alike.
+- `examples/pair_correction/diatomic.py` takes functions that stand closer together along the bond (`angular_resolution_scale = 1.0`) if a nucleus is heavier than beryllium. In FH at q = 3 the
+  error with the correction now runs from 3.8 to 10.2 mHa between 1.5 and 2.3 bohr, and no longer from 3.7 to 15.5 mHa. LiH and H₂ stay the same.
+- `cartesian_residual_gto_mwg_system` for nuclei on a line and `gaussian_coulomb_pair_matrix` refused the Gaussians of `legacy_bond_aligned_diatomic_gaussian_supplement`. Now they take every named set.
 - `bin/pqs_paper_h2_driver.jl` with `system=:h2` stopped since version 0.3.0, because the library's cutoff for added Gaussians had changed. It now asks for the one of the paper, 1e-6.
 - `xofu` of an `AsinhMapping` returned infinity or a far too large distance some hundred bohr from the nucleus, where `sinh` is enormous.
 - `bin/export_pyscf_cartesian_gto.py` could leave one of its two files behind if it was interrupted. With the new option `--replace` it replaces the files of an earlier export, but only
@@ -101,6 +104,7 @@ These calls now warn:
 - h and V of a molecule take about a third of the time they took. With two processor cores N₂ took 7 seconds in place of 21 at q = 3
   (537 functions) and 23 in place of 66 at q = 4 (1,088 functions). The numbers are the same to rounding. In a dozen molecules and
   atoms the largest change was 4e-9 Ha in h, for an added Gaussian, and 2e-11 Ha in V.
+- `build_basis` of a `HalfLineBasisSpec` is four to eight times as fast, with the same bits.
 
 ## v0.5.0
 

@@ -293,6 +293,13 @@ end
         @test one_body_hamiltonian(ham) == ham.one_body !== one_body_hamiltonian(ham)
         @test nuclear_repulsion(ham) == ham.nuclear_repulsion ≈ 2 / 1.4
     end
+    # Also the set for two equal atoms.
+    gaussians = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)])
+    direct, wrapped = (cartesian_residual_gto_mwg_system(row, z, [1.0, 1.0]; supplement, expansion).hamiltonian
+        for supplement in (gaussians, basis_representation(gaussians)))
+    @test direct == wrapped
+    @test gaussian_coulomb_pair_matrix(gaussians; expansion) == gaussian_coulomb_pair_matrix(basis_representation(gaussians); expansion)
+    @test_throws "must be a named set" cartesian_residual_gto_mwg_system(row, z, [1.0, 1.0]; supplement = nothing, expansion)
 end
 
 @testset "A call that cannot serve a molecule names the one that can" begin
