@@ -539,7 +539,12 @@ function ground_state_energy end
 
 The lowest energy and its state for two electrons, from the Lanczos method. The result has the fields `value`, `vector`, `residual`,
 `iterations` and `converged`. **Look at `converged`:** in stretched bases h has very large eigenvalues, and then the method often needs more
-steps than it gets. The smaller of `krylovdim` and `maxiter` limits them, so raise both. [`ground_state_energy`](@ref) has no such problem.
+steps than it gets. The smaller of `krylovdim` and `maxiter` limits them, so raise both.
+
+A small residual shows that `value` is an energy of the problem, but not that it is the lowest one. If the start `v0` has almost no part of the
+lowest state, a higher one can come out. The default start has no symmetry, which makes this rare. To check, repeat with
+`v0 = randn(length(two_electron_states(problem)))`.
+[`ground_state_energy`](@ref) has neither problem.
 """
 function lanczos_ground_state end
 function atomic_operators end
@@ -653,7 +658,6 @@ include("cartesian/cartesian_shellification/CartesianShellification.jl")
 include("cartesian/cartesian_gaussian_axis_integrals.jl")
 include("cartesian/cartesian_ida_hamiltonian.jl")
 include("ordinary/ordinary_qw_types_and_bases.jl")
-include("cartesian/CartesianParentGaussletBases.jl")
 include("cartesian/pqs_source_box_route_driver_helpers.jl")
 include("cartesian/pqs_source_box_low_order_materialization.jl")
 include("cartesian/cartesian_base_hamiltonian.jl")

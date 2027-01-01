@@ -68,7 +68,7 @@ stands in row `gaussian_coulomb_pair_index(p, q, n)`. These are the integrals th
 the sum of Gaussians for 1/r.
 
 `orbitals` is a list of `CartesianGaussianShellOrbitalRepresentation3D` or a set of Gaussians. The contracted functions of a named set are not
-normalized: the first one of cc-pVDZ for He has the norm 1.43. The table has N⁴ numbers, so it is for small sets. Above `max_orbitals` the call stops.
+normalized: the first one of cc-pVDZ for He has the norm 1.20. The table has N⁴ numbers, so it is for small sets. Above `max_orbitals` the call stops.
 """
 function gaussian_coulomb_pair_matrix(
     orbitals::AbstractVector{<:CartesianGaussianShellOrbitalRepresentation3D};
@@ -98,7 +98,7 @@ function gaussian_coulomb_pair_matrix(
 end
 
 function gaussian_coulomb_pair_matrix(
-    supplement::LegacyAtomicGaussianSupplement;
+    supplement::_NamedGaussianSet;
     expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     max_orbitals = 64,
 )

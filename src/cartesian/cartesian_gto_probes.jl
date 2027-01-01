@@ -16,17 +16,10 @@ function _gto_working_representation(working)
     return representation
 end
 
-function _gto_probe_representation(probes)
-    representation =
-        probes isa CartesianGaussianShellSupplementRepresentation3D ? probes :
-        basis_representation(probes)
-    representation isa CartesianGaussianShellSupplementRepresentation3D || throw(
-        ArgumentError(
-            "gto_overlap_matrix requires a legacy Gaussian probe family or CartesianGaussianShellSupplementRepresentation3D; got $(typeof(representation)) from $(typeof(probes))",
-        ),
-    )
-    return representation
-end
+_gto_probe_representation(probes::CartesianGaussianShellSupplementRepresentation3D) = probes
+_gto_probe_representation(probes::_NamedGaussianSet) = basis_representation(probes)
+_gto_probe_representation(probes) = throw(ArgumentError(
+    "the Gaussians must be a named set of the library or a CartesianGaussianShellSupplementRepresentation3D, not $(typeof(probes))"))
 
 
 function _gto_block_indices(
@@ -140,22 +133,8 @@ function gto_overlap_matrix(
     return gto_overlap_matrix(working, probes; block_indices = block_indices)
 end
 
-function _cartesian_empty_centers()
-    return zeros(Float64, 0, 3)
-end
-
-function _cartesian_supplement_center_matrix(
-    supplement::CartesianGaussianShellSupplementRepresentation3D,
-)
-    isempty(supplement.orbitals) && return _cartesian_empty_centers()
-    matrix = Matrix{Float64}(undef, length(supplement.orbitals), 3)
-    for (row, orbital) in pairs(supplement.orbitals)
-        matrix[row, 1] = orbital.center[1]
-        matrix[row, 2] = orbital.center[2]
-        matrix[row, 3] = orbital.center[3]
-    end
-    return matrix
-end
+_cartesian_supplement_center_matrix(supplement::CartesianGaussianShellSupplementRepresentation3D) =
+    Float64[orbital.center[axis] for orbital in supplement.orbitals, axis in 1:3]
 
 function _cartesian_supplement_orbital_representation(
     orbital::_AtomicCartesianShellOrbital3D,
@@ -259,13 +238,7 @@ function _cartesian_empty_supplement_representation()
     )
 end
 
-function _cartesian_supplement_representation(
-    data::Union{
-        LegacyAtomicGaussianSupplement,
-        LegacyBondAlignedDiatomicGaussianSupplement,
-        LegacyBondAlignedHeteronuclearGaussianSupplement,
-    },
-)
+function _cartesian_supplement_representation(data::_NamedGaussianSet)
     supplement3d =
         data isa LegacyAtomicGaussianSupplement ? _atomic_cartesian_shell_supplement_3d(data) :
         _bond_aligned_diatomic_cartesian_shell_supplement_3d(data)
@@ -279,23 +252,11 @@ function _cartesian_supplement_representation(
     )
 end
 
-function basis_representation(
-    data::Union{
-        LegacyAtomicGaussianSupplement,
-        LegacyBondAlignedDiatomicGaussianSupplement,
-        LegacyBondAlignedHeteronuclearGaussianSupplement,
-    },
-)
+function basis_representation(data::_NamedGaussianSet)
     return _cartesian_supplement_representation(data)
 end
 
-function basis_metadata(
-    data::Union{
-        LegacyAtomicGaussianSupplement,
-        LegacyBondAlignedDiatomicGaussianSupplement,
-        LegacyBondAlignedHeteronuclearGaussianSupplement,
-    },
-)
+function basis_metadata(data::_NamedGaussianSet)
     return basis_representation(data).metadata
 end
 

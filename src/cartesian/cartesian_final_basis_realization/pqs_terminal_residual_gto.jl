@@ -252,17 +252,14 @@ function _r3a_qw_blocks(representation, bundles, supplement, atom_locations, exp
     non_nuclear = CGRB.gaussian_non_nuclear_raw_blocks(proxy, donor, expansion)
     nuclear = CGRB.gaussian_nuclear_raw_blocks_by_center(proxy, donor, expansion,
         CRG.residual_gaussian_float_centers(atom_locations))
+    project(matrix) = _r3a_project_parent_ga(representation, matrix)
     return (;
         mixed = (;
-            overlap = _r3a_project_parent_ga(representation, non_nuclear.ga.overlap),
-            kinetic = _r3a_project_parent_ga(representation, non_nuclear.ga.kinetic),
-            position = (x = _r3a_project_parent_ga(representation, non_nuclear.ga.position.x),
-                y = _r3a_project_parent_ga(representation, non_nuclear.ga.position.y),
-                z = _r3a_project_parent_ga(representation, non_nuclear.ga.position.z)),
-            x2 = (x = _r3a_project_parent_ga(representation, non_nuclear.ga.x2.x),
-                y = _r3a_project_parent_ga(representation, non_nuclear.ga.x2.y),
-                z = _r3a_project_parent_ga(representation, non_nuclear.ga.x2.z)),
-            nuclear = [_r3a_project_parent_ga(representation, matrix) for matrix in nuclear.ga],
+            overlap = project(non_nuclear.ga.overlap),
+            kinetic = project(non_nuclear.ga.kinetic),
+            position = map(project, non_nuclear.ga.position),
+            x2 = map(project, non_nuclear.ga.x2),
+            nuclear = [project(matrix) for matrix in nuclear.ga],
         ),
         self = (;
             overlap = non_nuclear.aa.overlap,
@@ -374,26 +371,12 @@ function parent_backed_injected_residual_gto_augmented_operators(
     length(one_body.nuclear_attraction_unit_by_center) == center_count ||
         throw(DimensionMismatch(
             "parent-backed one-body unit-nuclear count differs from atom count"))
-    kinetic = CRG.transform_augmented_operator(one_body.kinetic,
-        blocks.mixed.kinetic, blocks.self.kinetic, residual)
-    unit_nuclear = Matrix{Float64}[CRG.transform_augmented_operator(
-        one_body.nuclear_attraction_unit_by_center[index],
-        blocks.mixed.nuclear[index], blocks.self.nuclear[index], residual)
-        for index in 1:center_count]
-    position = (;
-        x = CRG.transform_augmented_operator(one_body.position.x,
-            blocks.mixed.position.x, blocks.self.position.x, residual),
-        y = CRG.transform_augmented_operator(one_body.position.y,
-            blocks.mixed.position.y, blocks.self.position.y, residual),
-        z = CRG.transform_augmented_operator(one_body.position.z,
-            blocks.mixed.position.z, blocks.self.position.z, residual))
-    x2 = (;
-        x = CRG.transform_augmented_operator(one_body.x2.x,
-            blocks.mixed.x2.x, blocks.self.x2.x, residual),
-        y = CRG.transform_augmented_operator(one_body.x2.y,
-            blocks.mixed.x2.y, blocks.self.x2.y, residual),
-        z = CRG.transform_augmented_operator(one_body.x2.z,
-            blocks.mixed.x2.z, blocks.self.x2.z, residual))
+    augmented(GG, mixed, self) = CRG.transform_augmented_operator(GG, mixed, self, residual)
+    kinetic = augmented(one_body.kinetic, blocks.mixed.kinetic, blocks.self.kinetic)
+    unit_nuclear = Matrix{Float64}[augmented(matrices...) for matrices in
+        zip(one_body.nuclear_attraction_unit_by_center, blocks.mixed.nuclear, blocks.self.nuclear)]
+    position = map(augmented, one_body.position, blocks.mixed.position, blocks.self.position)
+    x2 = map(augmented, one_body.x2, blocks.mixed.x2, blocks.self.x2)
     H1 = copy(kinetic)
     for index in eachindex(charges)
         H1 .+= charges[index] .* unit_nuclear[index]
@@ -507,10 +490,8 @@ function parent_backed_injected_gaussian_potential_raw_blocks(
     pgdg = Tuple(_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
     factors = ntuple(axis -> _r3a_centered_factor_terms(
         pgdg[axis], potential_expansion, placement[axis]), 3)
-    ranges = composition.parent_residual_column_ranges
-    prf = _parent_residual_gaussian_sum_blocks(composition.terminal_basis,
-        composition.parent_residual_blocks, ranges, potential_expansion.coefficients,
-        factors...; scale = 1.0)
+    prf = _parent_residual_gaussian_sum_blocks(composition.terminal_basis, composition.parent_residual_blocks,
+        composition.parent_residual_column_ranges, potential_expansion.coefficients, factors; scale = 1.0)
     GG = _parent_backed_operator_matrix(raw.GG, prf, composition)
     GA = _r3a_project_parent_ga(composition, raw.GA)
     nB = composition.parent_backed_dimension
@@ -725,87 +706,37 @@ end
 function pqs_terminal_residual_gto_augmented_products(basis::CartesianTerminalBasisRealization, bundles, parent_basis_object, supplement, residual::CartesianTerminalResidualGTOAugmentation, atom_locations, nuclear_charges; expansion, supplement_blocks = nothing, base_kinetic = nothing)
     length(atom_locations) == length(nuclear_charges) || throw(DimensionMismatch("atom location count must match nuclear charges"))
     _r3_validate_residual_contract(basis, supplement, residual, atom_locations)
-    _r3_validate_pgdg_expansion(bundles, expansion)
-    supplement_blocks_value = isnothing(supplement_blocks) ?
-        _r3a_qw_blocks(basis, bundles, supplement, atom_locations, expansion) :
-        supplement_blocks
-    pgdg = Tuple(_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
-    S = Tuple(axis.overlap for axis in pgdg)
-    scratch_GG = zeros(Float64, basis.final_dimension, basis.final_dimension)
-    product!(ax, ay, az) = assemble_terminal_product_operator!(scratch_GG, basis, ax, ay, az)
-    kinetic_GG = if isnothing(base_kinetic)
-        product!(pgdg[1].kinetic, S[2], S[3])
-        product!(S[1], pgdg[2].kinetic, S[3])
-        product!(S[1], S[2], pgdg[3].kinetic)
-        scratch_GG
-    else
-        _r3_require_size(base_kinetic, (basis.final_dimension, basis.final_dimension),
-            "trusted base kinetic dimension mismatch")
-        base_kinetic
+    pgdg = _r3_validate_pgdg_expansion(bundles, expansion)
+    n = basis.final_dimension
+    isnothing(base_kinetic) || _r3_require_size(base_kinetic, (n, n), "trusted base kinetic dimension mismatch")
+    blocks = isnothing(supplement_blocks) ?
+        _r3a_qw_blocks(basis, bundles, supplement, atom_locations, expansion) : supplement_blocks
+    augmented(GG, mixed, self) = CRG.transform_augmented_operator(GG, mixed, self, residual)
+    kinetic = augmented(isnothing(base_kinetic) ? _terminal_kinetic(basis, pgdg) : base_kinetic,
+        blocks.mixed.kinetic, blocks.self.kinetic)
+    GG = zeros(Float64, n, n)           # used again for each moment
+    moments(field) = _xyz() do axis
+        fill!(GG, 0.0)
+        assemble_terminal_product_operator!(GG, basis, _on_axis(pgdg, field, axis)...)
+        augmented(GG, blocks.mixed[field][axis], blocks.self[field][axis])
     end
-    kinetic = CRG.transform_augmented_operator(kinetic_GG,
-        supplement_blocks_value.mixed.kinetic, supplement_blocks_value.self.kinetic, residual)
-    fill!(scratch_GG, 0.0)
-    product!(pgdg[1].position, S[2], S[3])
-    pos_x = CRG.transform_augmented_operator(scratch_GG,
-        supplement_blocks_value.mixed.position.x, supplement_blocks_value.self.position.x, residual)
-    fill!(scratch_GG, 0.0)
-    product!(S[1], pgdg[2].position, S[3])
-    pos_y = CRG.transform_augmented_operator(scratch_GG,
-        supplement_blocks_value.mixed.position.y, supplement_blocks_value.self.position.y, residual)
-    fill!(scratch_GG, 0.0)
-    product!(S[1], S[2], pgdg[3].position)
-    pos_z = CRG.transform_augmented_operator(scratch_GG,
-        supplement_blocks_value.mixed.position.z, supplement_blocks_value.self.position.z, residual)
-    fill!(scratch_GG, 0.0)
-    product!(pgdg[1].x2, S[2], S[3])
-    x2_x = CRG.transform_augmented_operator(scratch_GG,
-        supplement_blocks_value.mixed.x2.x, supplement_blocks_value.self.x2.x, residual)
-    fill!(scratch_GG, 0.0)
-    product!(S[1], pgdg[2].x2, S[3])
-    x2_y = CRG.transform_augmented_operator(scratch_GG,
-        supplement_blocks_value.mixed.x2.y, supplement_blocks_value.self.x2.y, residual)
-    fill!(scratch_GG, 0.0)
-    product!(S[1], S[2], pgdg[3].x2)
-    x2_z = CRG.transform_augmented_operator(scratch_GG,
-        supplement_blocks_value.mixed.x2.z, supplement_blocks_value.self.x2.z, residual)
-    pos = (x = pos_x, y = pos_y, z = pos_z)
-    x2 = (x = x2_x, y = x2_y, z = x2_z)
-    return (; kinetic, position = pos, x2, supplement_blocks = supplement_blocks_value)
+    return (; kinetic, position = moments(:position), x2 = moments(:x2), supplement_blocks = blocks)
 end
 
 function pqs_terminal_residual_gto_augmented_unit_nuclear(basis::CartesianTerminalBasisRealization, bundles, residual::CartesianTerminalResidualGTOAugmentation, atom_locations, nuclear_charges, augmented_products; expansion, base_unit_nuclear = nothing)
     length(atom_locations) == length(nuclear_charges) || throw(DimensionMismatch("atom location count must match nuclear charges"))
     _r3_validate_residual_contract(basis, nothing, residual, atom_locations)
-    recompute_unit_GG = isnothing(base_unit_nuclear)
-    if !recompute_unit_GG
-        length(base_unit_nuclear) == length(atom_locations) ||
-            throw(DimensionMismatch("trusted base unit nuclear center count mismatch"))
-    end
     pgdg = _r3_validate_pgdg_expansion(bundles, expansion)
-    supplement_blocks_value = augmented_products.supplement_blocks
+    isnothing(base_unit_nuclear) || length(base_unit_nuclear) == length(atom_locations) ||
+        throw(DimensionMismatch("trusted base unit nuclear center count mismatch"))
+    n, blocks = basis.final_dimension, augmented_products.supplement_blocks
+    buffers = isnothing(base_unit_nuclear) ? _terminal_operator_buffers(basis) : ()
     U = Matrix{Float64}[]
-    gaussian_sum_action_buffer = recompute_unit_GG ? Ref(Matrix{Float64}(undef, 0, 0)) : nothing
-    gaussian_sum_tile_buffer = recompute_unit_GG ? Ref(Matrix{Float64}(undef, 0, 0)) : nothing
-    gaussian_sum_block_buffer = recompute_unit_GG ? Ref(Matrix{Float64}(undef, 0, 0)) : nothing
-    for (center_index, center) in enumerate(CRG.residual_gaussian_float_centers(atom_locations))
-        U_GG = if recompute_unit_GG
-            matrix = zeros(Float64, basis.final_dimension, basis.final_dimension)
-            factors = ntuple(axis -> _r3a_centered_factor_terms(pgdg[axis], expansion,
-                center[axis]), 3)
-            _accumulate_terminal_gaussian_sum!(
-                matrix, basis, expansion.coefficients, factors[1], factors[2], factors[3],
-                gaussian_sum_action_buffer, gaussian_sum_tile_buffer, gaussian_sum_block_buffer)
-            matrix
-        else
-            matrix = base_unit_nuclear[center_index]
-            _r3_require_size(matrix, (basis.final_dimension, basis.final_dimension),
-                "trusted base unit nuclear dimension mismatch")
-            matrix
-        end
-        U_GA = supplement_blocks_value.mixed.nuclear[center_index]
-        U_AA = supplement_blocks_value.self.nuclear[center_index]
-        push!(U, CRG.transform_augmented_operator(U_GG, U_GA, U_AA, residual))
+    for (index, center) in enumerate(CRG.residual_gaussian_float_centers(atom_locations))
+        U_GG = isnothing(base_unit_nuclear) ?
+            _terminal_unit_nuclear(basis, pgdg, expansion, center, buffers...) : base_unit_nuclear[index]
+        _r3_require_size(U_GG, (n, n), "trusted base unit nuclear dimension mismatch")
+        push!(U, CRG.transform_augmented_operator(U_GG, blocks.mixed.nuclear[index], blocks.self.nuclear[index], residual))
     end
     return U
 end

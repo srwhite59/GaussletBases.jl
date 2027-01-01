@@ -228,7 +228,8 @@ end
         "\n#BASIS SET: He less\n", shell("S", 9.0), shell("P", 0.8),
         "\n#BASIS SET: He twins\n", shell("S", 9.0), shell("S", 2.2), shell("S", 2.21),
         "\n#BASIS SET: He wide\n", shell("S", 0.1), shell("S", 9.0), shell("S", 2.2),
-        "\n#BASIS SET: He ties\nHe    S\n    2.2    0.8\n    2.9    0.3\n", shell("S", 2.2), shell("S", 2.9), shell("P", 1.0), shell("P", 1.02), "\n")
+        "\n#BASIS SET: He ties\nHe    S\n    2.2    0.8\n    2.9    0.3\n", shell("S", 2.2), shell("S", 2.9), shell("P", 1.0), shell("P", 1.02),
+        "\n#BASIS SET: He columns\nHe    S\n    9.0    1.0    0.0    0.0\n    2.2    0.0    0.0    1.0\n    0.1    0.0    1.0    0.0\n")
     helium(set; settings...) = build(atom, basis, (; basis_by_center = [set], lmax = 1, basisfile = path, settings...))
     @test matrices(helium("full"; leave_out = [["s2", "p1"]]).hamiltonian) == matrices(helium("less").hamiltonian)
     @test_throws "names s3 at nucleus 1, but the set there has s1, s2, p1, p2" helium("full"; leave_out = [["s3", "p1"]])
@@ -237,6 +238,9 @@ end
     # With a limit for the width the numbers count the shells that are left.
     @test matrices(helium("wide"; width_filtering = (; max_width = 1.0), leave_out = [["s1", ]]).hamiltonian) ==
         matrices(helium("wide"; leave_out = [["s1", "s2"]]).hamiltonian)
+    # A file may list all exponents for each function, with zeros. The limit then leaves out the whole function that has only zeros left.
+    @test matrices(helium("columns"; width_filtering = (; max_width = 1.0)).hamiltonian) ==
+        matrices(helium("wide"; leave_out = [["s1"]]).hamiltonian)
 
     # Two almost equal functions. With a higher cutoff the call stops, and its advice can be used as it is. Or it leaves out one combination.
     @test helium("twins").residual.residual_dimension == 3
@@ -294,9 +298,16 @@ end
         for supplement in (gaussians, basis_representation(gaussians)))
     @test direct == wrapped
     for ham in (direct, cartesian_collinear_operators(row, z, Z; expansion))
-        @test one_body_hamiltonian(ham) === ham.one_body
+        @test one_body_hamiltonian(ham) == ham.one_body !== one_body_hamiltonian(ham)
         @test nuclear_repulsion(ham) == ham.nuclear_repulsion ≈ 2 / 1.4
     end
+    # Also the set for two equal atoms.
+    gaussians = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)])
+    direct, wrapped = (cartesian_residual_gto_mwg_system(row, z, [1.0, 1.0]; supplement, expansion).hamiltonian
+        for supplement in (gaussians, basis_representation(gaussians)))
+    @test direct == wrapped
+    @test gaussian_coulomb_pair_matrix(gaussians; expansion) == gaussian_coulomb_pair_matrix(basis_representation(gaussians); expansion)
+    @test_throws "must be a named set" cartesian_residual_gto_mwg_system(row, z, [1.0, 1.0]; supplement = nothing, expansion)
 end
 
 @testset "A call that cannot serve a molecule names the one that can" begin

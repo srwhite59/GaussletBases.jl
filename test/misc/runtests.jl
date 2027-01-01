@@ -231,6 +231,7 @@ end
     states = GaussletBases._cartesian_product_states((7, 7, 7))
     @test cross_overlap(changed(few; support_indices = [1, 2], support_states = states[1:2]), gausslets) ≈ Matrix(1.0I, 2, n) atol = 1.0e-12
     @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 3], support_states = states[[1, 3]]), gausslets)
+    @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 2], support_states = nothing), gausslets)
     @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 2], support_states = states[2:3]), gausslets)
     @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 1, 2], support_states = states[[1, 1, 2]]), gausslets)
     @test_throws "do not fit" cross_overlap(changed(bases[1]; coefficient_matrix = bases[1].coefficient_matrix[:, 1:(end - 1)]), gausslets)
@@ -350,6 +351,11 @@ end
     fock = density_density_restricted_fock(corrected.one_body_hamiltonian, corrected.interaction_matrix, 2 .* q .* q')
     @test norm(fock * q - dot(q, fock, q) .* q) < 1.0e-10
     # With one electron in the orbital the averaged Fock matrix is not that of Hartree–Fock.
+    # A rest of 1e-12 electrons in a second orbital is no reason to leave out the mixing of the two.
+    two = Matrix(qr([target.projected_orbitals ones(size(he.one_body_hamiltonian, 1))]).Q)[:, 1:2]
+    changes = map(rest -> egoi_stationary_hamiltonian_correction(he.one_body_hamiltonian, he.interaction_matrix, two, zeros(4, 4), [2.0, rest];
+        include_egoi = false).one_body_hamiltonian, (0.0, 1.0e-12))
+    @test changes[1] ≈ changes[2] atol = 1.0e-9
     @test_logs (:warn, r"closed shells") egoi_stationary_hamiltonian_correction(he.one_body_hamiltonian, he.interaction_matrix, target.projected_orbitals, target.exact_target, [1.0])
     @test_logs egoi_stationary_hamiltonian_correction(he.one_body_hamiltonian, he.interaction_matrix, target.projected_orbitals, target.exact_target, [1.0]; include_stationary = false)
     # A column of populations and a density with one filled triangle are no density matrix.
@@ -364,6 +370,7 @@ end
     turned = turn[:, 1:2]' * (large * turn[:, 1:2])
     @test 1.0e-6 < abs(turned[1, 2] - turned[2, 1]) && GaussletBases._hc_input("h", turned) ≈ turned
     @test_throws "must be symmetric" GaussletBases._hc_input("h", triu(turned + [0 1; 1 0]))
+    @test_throws "must be symmetric" GaussletBases._hc_input("h", [1000.0 0.001 0.001; 0.001 -1.0 -0.09; 0.001 0.0 -1.0])   # one missing entry
     @test GaussletBases._hc_input("h", [1.0 0.0; 1.0e-17 1.0]) ≈ I
     @test GaussletBases._hc_input("h", Float32[6.0e5 -0.0107; 0 3.0e5]) ≈ Diagonal([6.0e5, 3.0e5])
     @test corrected.one_body_hamiltonian != he.one_body_hamiltonian

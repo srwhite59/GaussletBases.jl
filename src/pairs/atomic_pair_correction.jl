@@ -88,7 +88,7 @@ A reference that belongs to another atom of [`atomic_pair_energies`](@ref) gives
 electrons or more of the neutral atoms, because the correction is then too strong for this basis.
 
 The ion H⁻ needs many s functions down to very small exponents. With an ordinary set its strength comes out far too large. It also needs a large box for the gausslets,
-`padding = 20` in `basis`: with the usual box the strength is 0.5% larger in LiH and 9% larger in FH at 1.5 bohr (q = 3).
+`padding = 20` in `basis`: with the usual box the strength is less than 1% larger in LiH. In FH at 1.5 bohr (q = 3) it is 9% larger, and 31% with `angular_resolution_scale = 1.0`.
 
 For LiH these are
 

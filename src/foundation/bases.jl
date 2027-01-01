@@ -266,34 +266,14 @@ function _interval_sample_matrix(samples::Vector{_IntervalSampledSetupVector}, n
     return matrix
 end
 
-function _assemble_halfline_seed(
-    phi::Function,
-    js::Vector{Int},
-    x::Vector{Float64},
-    weights::Vector{Float64};
-    scale::Union{Nothing, Vector{Float64}} = nothing,
-)
-    nseed = length(js)
+function _assemble_halfline_seed(samples::Matrix{Float64}, x::Vector{Float64}, weights::Vector{Float64})
+    nseed = size(samples, 2)
     overlap = zeros(Float64, nseed, nseed)
     position = zeros(Float64, nseed, nseed)
-    for a in 1:nseed
-        va = [phi(js[a], xi) for xi in x]
-        if scale !== nothing
-            va .*= scale[a]
-        end
-        for b in a:nseed
-            vb = [phi(js[b], xi) for xi in x]
-            if scale !== nothing
-                vb .*= scale[b]
-            end
-            product = va .* vb
-            s_ab = _integrate(product, weights)
-            x_ab = _integrate_x(product, x, weights)
-            overlap[a, b] = s_ab
-            overlap[b, a] = s_ab
-            position[a, b] = x_ab
-            position[b, a] = x_ab
-        end
+    for a in 1:nseed, b in a:nseed
+        product = samples[:, a] .* samples[:, b]
+        overlap[a, b] = overlap[b, a] = _integrate(product, weights)
+        position[a, b] = position[b, a] = _integrate_x(product, x, weights)
     end
     return overlap, position
 end
@@ -464,7 +444,7 @@ function _build_halfline_coefficients(spec; grid_h::Float64)
     norms, _, sampled_values = _seed_scalar_integrals(phi, js, xgrid, weights)
     scale = 1.0 ./ sqrt.(norms)
     projection = _pivot_projection_transform(seed, js, scale, spacing)
-    overlap_seed, position_seed = _assemble_halfline_seed(phi, js, xgrid, weights; scale = scale)
+    overlap_seed, position_seed = _assemble_halfline_seed(sampled_values .* scale', xgrid, weights)
 
     reduced_overlap = Matrix(Symmetric(projection' * overlap_seed * projection))
     reduced_position = Matrix(Symmetric(projection' * position_seed * projection))

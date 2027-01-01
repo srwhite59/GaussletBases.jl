@@ -3,6 +3,8 @@
 The descriptions of the public functions and types. In Julia, type `?` and the name to read one there. A keyword without a value in the
 first line of a description is usually one that you must give.
 
+Each page has short examples for its groups of functions. They run whenever the website is built, so they work with this version.
+
 | Page | Content |
 | :--- | :--- |
 | [Atoms in spherical harmonics](atoms.md) | radial functions, their matrices, Hartree–Fock, two electrons |
@@ -11,7 +13,7 @@ first line of a description is usually one that you must give.
 | [The repulsion V](interaction.md) | what V is divided by, V between new functions, 1/r as a sum of Gaussians |
 | [Gausslets and rows of gausslets](one_dimension.md) | the functions of one variable, maps, and the Gaussians inside |
 | [Orbitals from elsewhere](orbitals.md) | overlaps with Gaussians, PySCF, from one basis to another |
-| [Corrections](corrections.md) | Hartree screening, exact repulsion for chosen orbitals |
+| [Corrections](corrections.md) | the pair correction, Hartree screening, exact repulsion for chosen orbitals |
 | [Files and timing](files.md) | what the library writes and reads |
 | [Older constructions](older.md) | functions that older programs use |
 

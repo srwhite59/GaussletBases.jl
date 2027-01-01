@@ -634,10 +634,9 @@ The full lattice is large: with 15 functions along each axis it has 3,375. [`car
 - `interaction_treatment`: how V treats an added function. `:mwg` takes a Gaussian with the same center and with its own width along each of x, y and z.
   For an atom at the center of its lattice the functions that come from p shells stay px, py and pz.
   `:ggt_nearest` takes the V of the nearest gausslet.
-- `gausslet_backend`: `:auto`, or `:numerical_reference`, which does two steps in another order and gives the same matrices to rounding. Both take a plain Gaussian for each
-  stretched one of the gausslets.
-- `residual_keep_policy`: `:near_null_only` leaves out a combination of the Gaussians if the overlap matrix of what they add to the lattice has an eigenvalue of 1e-7 or less for it.
-  `:legacy_profile` means the same.
+- `gausslet_backend`: `:auto`, or `:numerical_reference`, which does two steps in another order. Both take a plain Gaussian for each stretched one of the gausslets, and the energies agree to
+  rounding. The sign of an added function can differ, so orbitals of one run do not fit the other.
+- `residual_keep_policy`: only `:near_null_only`, which leaves out a combination of the Gaussians if the overlap matrix of what they add to the lattice has an eigenvalue of 1e-7 or less for it.
 - `timing = true` prints a table of the times of all steps at the end.
 """
 function ordinary_cartesian_qiu_white_operators(
@@ -658,7 +657,8 @@ function ordinary_cartesian_qiu_white_operators(
     interaction_treatment in (:ggt_nearest, :mwg) || throw(
         ArgumentError("Qiu-White interaction_treatment must be :ggt_nearest or :mwg"),
     )
-    _qwrg_atomic_residual_keep_policy(residual_keep_policy)
+    residual_keep_policy === :near_null_only ||
+        throw(ArgumentError("residual_keep_policy can only be :near_null_only, got :$residual_keep_policy"))
 
     return _qwrg_capture_timeg_report("qwrg.atomic_shell.total", timing) do
         gausslet_bundle = @timeg "qwrg.atomic_shell.shared_bundle" begin

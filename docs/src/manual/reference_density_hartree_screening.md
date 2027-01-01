@@ -122,14 +122,14 @@ println("without: ", hartree_fock(h, V, 2, 2).energy, " Ha")
 println("with screening: ", hartree_fock(h_screened, V, 2, 2).energy + constant, " Ha")
 ```
 
-This gives −14.58618 and −14.56530 Ha. The exact value is −14.57302 Ha. J takes about half a minute, because the potential is evaluated
+This gives −14.58618 and −14.56530 Ha. The exact value is −14.57302 Ha. J takes about 15 seconds, because the potential is evaluated
 at tens of millions of points, with 78 terms at each.
 
 ## What the call checks
 
 `screened_hartree_correction` stops if the orbitals are not orthonormal in your basis (`representation_atol`, 1e-8), if V or J is not
-symmetric (`symmetry_atol`, 1e-10), or if Tr(P₀ J) is not equal to (ρ₀|ρ₀) (`closure_atol`, 1e-8). The last check fails if J and the
-orbitals belong to different densities.
+symmetric (`symmetry_atol`, 1e-10), or, for a computed potential, if Tr(P₀ J) is not equal to (ρ₀|ρ₀) (`closure_atol`, 1e-8). The last
+check fails if J and the orbitals belong to different densities.
 
 It warns if the self-repulsion that V gives to ρ₀ differs from the exact one by more than 10 percent. At the usual spacing the two agree
 to about half a percent. A larger difference mostly means that V has its functions in another order, or is [not divided by their
@@ -137,7 +137,7 @@ integrals](@ref "Is V divided by the integrals?"). A mistake in a few functions 
 
 If you fit the potential instead of computing it, use [`FittedReferenceHartreeField`](@ref). Then Tr(P₀ J) and (ρ₀|ρ₀) differ a little,
 and `screened_hartree_consistency_error` tells you by how much. This is not the error of the energy: for Be₂ it was −1.5 mHa, while the
-energy was wrong by 0.011 mHa.
+energy was wrong by 0.011 mHa. The call warns if the two differ by more than 10 percent.
 
 ## What is missing
 

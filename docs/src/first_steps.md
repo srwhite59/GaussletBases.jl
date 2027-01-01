@@ -92,7 +92,7 @@ up, is the family of gausslets that the papers use.
   [Molecules and chains](manual/molecules.md) says how to choose others.
 - `lmax = 1` takes the s and p functions of the basis set.
 - `nup` and `ndn` are the numbers of electrons with spin up and down. h and V do not depend on them. They are kept with the Hamiltonian
-  for the programs that read it from a file, and for the calls that take orbitals from another program, which must have the same numbers.
+  for the programs that read it from a file, and for [`closest_external_gto_determinant`](@ref), which takes orbitals of another program only with the same numbers.
 
 Now h and V are two matrices, 945 by 945, and every method that you know can start from them. Hartree–Fock for two electrons is a
 short loop. Both electrons are in one orbital c, and each one feels the density of the other, `c .^ 2`:
@@ -213,12 +213,12 @@ With Gaussians, the s and p functions of cc-pVTZ or the s, p and d functions of 
 | 6 | 2,023 | 0.3 | 0.3 | 2,055 | 0.1 | 0.1 |
 | 7 | 2,593 | 0.3 | 0.3 | 2,625 | 0.1 | 0.1 |
 
-At q = 5 the matrices take about 5 seconds, at q = 7 about 25 seconds and 4 GB of memory.
+At q = 5 the matrices take about 5 seconds, at q = 7 about 15 seconds and 3 GB of memory.
 
 - **The Gaussians matter most at small q.** Without them the sharp peak at a nucleus is missed.
 - **For a curve take q = 5.** With cc-pVTZ the two-electron error at distances from 1 to 6 bohr then lies between 0.2 and 0.7 mHa. At
-  q = 4 it lies between −0.5 and 1 mHa, and at q = 3 between −4.9 and 1.4 mHa. It can jump from one distance to the next, because the
-  shells change: at q = 3 it is −0.3 mHa at 1.8 bohr and −4.9 mHa at 1.9 bohr.
+  q = 4 it lies between −0.5 and 1 mHa, and at q = 3 between −5.3 and 1.4 mHa. It can jump from one distance to the next, because the
+  shells change: at q = 3 it is −0.3 mHa at 1.86 bohr and −5.3 mHa at 1.87 bohr.
 - **An energy can lie below the exact one,** because V is an approximation. So do not choose settings by the lowest energy. Look at how
   the energy settles as q grows.
 - **The spacing.** Twice the spacing at q = 5 needs 569 functions instead of 945 with cc-pVTZ, and the two-electron error is 0.8
