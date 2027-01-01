@@ -46,7 +46,7 @@ energy of He changes by 0.4 µHa.
 
 `centers(radial)` gives the positions, `integral_weights(radial)` the integrals, and `evaluate_basis(radial, r)` the values of all
 functions at the points r. To check a basis, look at `basis_diagnostics(radial)`. `overlap_error` says how far the functions are from
-orthonormal, and `D` how well each one acts like a point. For the bases of this page both are 1e-7 or less.
+orthonormal, and `D` how well each one acts like a point. For the bases of this page both are about 1e-7 or less.
 
 ## The matrices
 

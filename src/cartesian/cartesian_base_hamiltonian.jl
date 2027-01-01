@@ -833,7 +833,7 @@ bohr, and the page [Molecules and chains](@ref) says more about them:
 - `nesting = :pqs`, or `:wl` for the older White–Lindsey shells. For these q is smaller by 2 at the same size. `ns` names the size for both:
   it is q for `:pqs` and q + 2 for `:wl`;
 - `s_factor = 1.0`: smaller values make the distances grow more slowly away from the nucleus;
-- `coulomb_accuracy = :high`, a sum of 135 Gaussians for 1/r. `:compact` takes the 45 terms that were the default until version 0.2.1. They
+- `coulomb_accuracy = :high`, a sum of 135 Gaussians for 1/r. `:compact` takes 45 terms. They
   raise the energy of a 1s² pair by 0.16 mHa in Ne and by 5.4 mHa in Cr;
 - `parent_axis_family = :G10`, `reference_spacing = 1.0` and `source_span = :ordinary`, which have no other useful value.
 
@@ -1213,7 +1213,7 @@ result = cartesian_residual_gto_mwg_system(hydride; basis = (; q = 3),
 **When the gausslets already describe a Gaussian.** What the Gaussians of a nucleus add to the gausslets is made orthonormal with the inverse
 square root of its overlap matrix. With large q and a large set, one combination of them may add almost nothing. If an eigenvalue of
 the overlap matrix is not above `cutoff`, the call stops and says which function to leave out. On a curve leave it out at every distance.
-`below_cutoff = :drop` leaves out only that combination, as all versions until 0.3.0 did. This changes the other functions, and the energy
+`below_cutoff = :drop` leaves out only that combination. This changes the other functions, and the energy
 can jump by some millihartree between two distances.
 
 You can ask the result for the functions themselves and for your own matrices, as [`cartesian_base_working_basis`](@ref) says, and read
@@ -1475,12 +1475,12 @@ The same for nuclei on the z axis, in the basis `working` of [`cartesian_colline
 `result.hamiltonian` has the fields `one_body`, `electron_electron_ida` and `nuclear_repulsion`, as [`cartesian_collinear_operators`](@ref)
 describes them. [`position_matrices`](@ref), [`potential_matrix`](@ref) and [`centers`](@ref) take this result too.
 
-- `supplement` holds the Gaussians, each centered at one of the nuclei `z`. [`legacy_bond_aligned_heteronuclear_gaussian_supplement`](@ref)
-  makes them for two nuclei, and the section [Three and more nuclei on a line](@ref) shows how to make them for any number.
+- `supplement` holds the Gaussians, each centered at one of the nuclei `z`. [`legacy_bond_aligned_diatomic_gaussian_supplement`](@ref) makes them for two like atoms,
+  [`legacy_bond_aligned_heteronuclear_gaussian_supplement`](@ref) for two different ones, and the section [Three and more nuclei on a line](@ref) shows how to make them for any number.
 - `z` and `Z` need not be the nuclei for which the basis was made. A charge of 1e-12 removes a nucleus and keeps its Gaussians.
 - What the gausslets cannot describe of the Gaussians is added to the basis. If the square of the norm of this rest is below
   `residual_occupation_cutoff` for a combination of the Gaussians of one nucleus, the call stops and names the functions that should be
-  left out. `below_cutoff = :drop` leaves out only that combination, as all versions until 0.3.0 did. Then the energy can jump by some
+  left out. `below_cutoff = :drop` leaves out only that combination. Then the energy can jump by some
   mHa along a curve.
 - `expansion` must be the one with which `working` was made.
 - `memory_limit_gib` is explained above.
@@ -1488,8 +1488,7 @@ describes them. [`position_matrices`](@ref), [`potential_matrix`](@ref) and [`ce
 function cartesian_residual_gto_mwg_system(working::_CartesianCollinearWorkingBasis,
     z, Z; supplement, expansion::CoulombGaussianExpansion,
     residual_occupation_cutoff::Real = 1.0e-8, below_cutoff::Symbol = :stop, memory_limit_gib::Real = 16.0)
-    supplement isa LegacyBondAlignedHeteronuclearGaussianSupplement && (supplement = basis_representation(supplement))
-    supplement::CartesianGaussianShellSupplementRepresentation3D
+    supplement = _gto_probe_representation(supplement)
     cutoff = Float64(residual_occupation_cutoff)
     isfinite(cutoff) && cutoff >= 0 || throw(ArgumentError(
         "residual_occupation_cutoff must be finite and nonnegative as Float64"))

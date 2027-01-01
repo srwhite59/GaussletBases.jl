@@ -225,6 +225,7 @@ end
         "Delta_J0 + C is accounted as screened direct electron-electron/Hartree interaction, not as a physical kinetic/nuclear one-body change."
     @test correction.packet_summary.atom == "Be"
     @test correction.packet_summary.density_fit_self_energy_relative_error < 1.0e-8
+    @test fixture.packet.density_fit.row.potential_relative_max < 1.0e-4
     @test packet_reference.E0 ≈
         fixture.packet.density_fit.row.exact_self_energy atol = 1.0e-8
 
