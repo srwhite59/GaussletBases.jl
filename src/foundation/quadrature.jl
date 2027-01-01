@@ -25,7 +25,7 @@ _primitive_physical_bounds(primitive::Distorted) = xofu.(Ref(primitive.mapping),
 
 function _basis_support_bounds(basis)
     bounds = _primitive_physical_bounds.(primitives(basis))
-    return minimum(first, bounds), maximum(last, bounds)
+    return Float64(minimum(first, bounds)), Float64(maximum(last, bounds))
 end
 
 _radial_quadrature_tail_bound(basis::RadialBasis) = xofu(mapping(basis), _radial_quadrature_umax(basis))
@@ -44,8 +44,8 @@ function _make_physical_erf_grid(
     h = reference_spacing / refine
     reference_points, reference_weights = _make_erf_grid(; h = h, rmax = uofx(mapping_value, cutoff), sigma = sigma, s0 = s0)
 
-    points = Float64[xofu(mapping_value, u) for u in reference_points]
-    return points, Float64[weight / dudx(mapping_value, x) for (x, weight) in zip(points, reference_weights)]
+    points = [xofu(mapping_value, u) for u in reference_points]        # a map may return another type
+    return Vector{Float64}(points), Float64[weight / dudx(mapping_value, x) for (x, weight) in zip(points, reference_weights)]
 end
 
 struct _RadialPanelRule

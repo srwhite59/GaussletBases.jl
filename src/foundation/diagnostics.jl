@@ -20,6 +20,7 @@ end
 
 function basis_diagnostics(basis::UniformBasis)
     lower, upper = _basis_support_bounds(basis)
+    upper > lower || throw(ArgumentError("grid upper bound must exceed lower bound"))
     step = basis.spec.spacing / 8.0
     edges = [lower]
     while last(edges) + step < upper

@@ -238,6 +238,19 @@ end
     @test basis_diagnostics(basis).overlap_error < 1.0e-6
 end
 
+struct SinglePrecisionMap <: AbstractCoordinateMapping end
+GaussletBases.uofx(::SinglePrecisionMap, x::Real) = Float64(x)
+GaussletBases.xofu(::SinglePrecisionMap, u::Real) = Float32(u)
+GaussletBases.dudx(::SinglePrecisionMap, x::Real) = 1.0
+GaussletBases.du2dx2(::SinglePrecisionMap, x::Real) = 0.0
+
+@testset "Ends of the grid for the check of a basis" begin
+    basis = build_basis(HalfLineBasisSpec(:G6; xmax = 4.0, tails = 2, mapping = SinglePrecisionMap()))
+    @test basis_diagnostics(basis).overlap_error < 1.0e-6
+    # So far from 0 the numbers are more than one function apart.
+    @test_throws ArgumentError basis_diagnostics(build_basis(UniformBasisSpec(:G4; xmin = 1.0e20, xmax = 1.0e20)))
+end
+
 if _RUN_SLOW_TESTS
     @testset "Half-line basis" begin
         spec = HalfLineBasisSpec(:G10;
