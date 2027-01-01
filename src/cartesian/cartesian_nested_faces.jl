@@ -153,6 +153,7 @@ end
 
 # The spacing of the lattice at a site, and the end of the cell of the site on the side `:low` or `:high`, half a spacing away.
 _site_spacing(centers, i) =
+    length(centers) < 2 ? throw(ArgumentError("one site has no spacing")) :
     i == 1 ? centers[2] - centers[1] :
     i == length(centers) ? centers[i] - centers[i-1] :
     ((centers[i] - centers[i-1]) + (centers[i+1] - centers[i])) / 2

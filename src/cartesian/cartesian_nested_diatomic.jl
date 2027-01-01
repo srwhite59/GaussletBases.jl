@@ -35,7 +35,7 @@ function _functions_along_edge(nuclei, bundles, axis, interval, box, limits, few
     pgdg = _nested_axis_pgdg(bundles, (:x, :y, :z)[axis])
     ends = _box_ends(bundles, box)
     fallback = nothing
-    for n in max(2, fewest):length(interval)
+    for n in max(2, fewest):length(interval)      # one point has no step
         points = n == length(interval) ? pgdg.centers[interval] : _nested_doside_1d(pgdg, interval, n).localized_centers
         steps = _angle_steps(points, axis, ends, nuclei)
         steps.high <= limits.high || continue
@@ -47,6 +47,8 @@ end
 
 function _shell_source_dimensions(nuclei, bundles, box, inner, ns, scale)
     ns >= 3 || throw(ArgumentError("a shell needs at least 3 functions along each edge"))
+    scale > 0 || throw(ArgumentError("angular_resolution_scale must be positive"))
+    any(isempty, inner) && throw(ArgumentError("a shell needs at least one site inside it along each axis"))
     return @timeg "diatomic.source.adaptive_shell_retention" begin
         limits = _angle_limits(nuclei, bundles, box, ns, scale)
         # The functions at the two ends of an edge come on top of those in between.

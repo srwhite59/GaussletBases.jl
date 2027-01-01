@@ -121,7 +121,8 @@ end
 """
     sliced_ham_payload(ops; nelec = nothing, meta = nothing, threshold = 0.0)
 
-What [`write_sliced_ham_jld2`](@ref) writes, without a file. The interaction in it is
+What [`write_sliced_ham_jld2`](@ref) writes, without a file. Each group of the file is a dictionary: `layout_values`, `basis_values`, `ordering_values`,
+`onebody_values`, `twobody_values` and `meta_values`. The interaction is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 """
 function sliced_ham_payload(
@@ -150,7 +151,7 @@ end
 """
     atomic_hamv6_payload(ops; nelec = nothing, meta = nothing, threshold = 0.0)
 
-What [`write_atomic_hamv6_jld2`](@ref) writes, without a file. The interaction is
+What [`write_atomic_hamv6_jld2`](@ref) writes, without a file, with the fields of [`sliced_ham_payload`](@ref). The interaction is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 """
 function atomic_hamv6_payload(

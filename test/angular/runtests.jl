@@ -545,6 +545,7 @@ end
     @test [spins(nelec = 3), spins()] == [(2, 1), (1, 1)]
     @test_throws "nelec = 4 does not fit 3 + 2" spins(nelec = 4, nup = 3, ndn = 2)
     @test_throws "for two electrons, but nelec = 4" build_atomic_injected_angular_small_ed_benchmark(radial_ops; nelec = 4)
+    @test_throws "GiB of memory" build_atomic_injected_angular_small_ed_benchmark(radial_ops; memory_limit_gib = 0)
     mixed_seed_adapter = build_atomic_injected_angular_hfdmrg_hf_adapter(
         benchmark;
         nup = 2,

@@ -148,7 +148,8 @@ end
     current_timing_report()
 
 The times measured so far, for [`timing_report`](@ref). `roots` lists the parts with `label`, `elapsed_seconds`, `self_seconds`,
-`call_count` and `children`. All measured parts must have ended.
+`call_count` and `children`. A part that ran several times stands there once for each time, and only the table adds them up. All measured
+parts must have ended.
 """
 function current_timing_report()
     state = _timing_state()

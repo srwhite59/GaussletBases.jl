@@ -7,6 +7,7 @@ _spacing_at_each(nuclei, core_spacing) = length(core_spacing) == length(nuclei) 
 # Nuclei at the same place on the axis count as one, with the smallest spacing and the narrowest core.
 function _axis_for_nuclei(positions, charges, low, high; core_spacing, tail_spacing, s_factor = 1.0, reference_spacing = 1.0)
     centers = sort(unique(positions))
+    # The origin lies in the middle of the nuclei, so that the lattice moves with them.
     spacings = _spacing_at_each(positions, core_spacing)
     smallest(values) = [minimum(values[isequal.(positions, center)]) for center in centers]
     mapping = fit_combined_invsqrt_mapping(; centers, core_ranges = smallest(sqrt.(spacings ./ charges) ./ s_factor),
@@ -48,6 +49,7 @@ function _pqs_source_box_route_driver_source_mode_overrides(overrides, q)
         Tuple{Symbol,Int,Symbol,Int}}[]
     (overrides isa Tuple || overrides isa AbstractVector) ||
         throw(ArgumentError("source_mode_overrides must be a tuple or vector of records"))
+    q isa Integer && q > 0 || throw(ArgumentError("q must be a positive integer"))
     isempty(overrides) && return normalized
     selectors = Set{Tuple{Symbol,Int,Symbol}}()
     expected = Set((:role, :shell_index, :owner, :source_q))
