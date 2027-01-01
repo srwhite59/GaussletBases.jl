@@ -333,6 +333,11 @@ end
     @test only(ordinary_cartesian_projected_gaussian_target(he, close_pair, [1.0; 1.0;;]).exact_target) ≈ 2 / sqrt(pi) rtol = 1.0e-3
     compact = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = coulomb_gaussian_expansion(doacc = false), Z = 2.0)
     @test_throws "sum for 1/r" ordinary_cartesian_projected_gaussian_target(compact, probes, orbital; expansion)
+    short = deepcopy(expansion)
+    pop!(short.coefficients)
+    for interaction_treatment in (:mwg, :ggt_nearest)
+        @test_throws ArgumentError ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = short, Z = 2.0, interaction_treatment)
+    end
     # Equal lengths are insufficient. The operator uses both arrays of the sum.
     for field in (:coefficients, :exponents)
         changed = deepcopy(expansion)

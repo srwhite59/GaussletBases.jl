@@ -170,6 +170,8 @@ end
 function mapped_cartesian_hydrogen_energy(operators::MappedOrdinaryOneBody1D, expansion::CoulombGaussianExpansion; Z::Real = 1.0)
     _check_coulomb_exponents(operators.exponents, expansion,
         "expansion is not the sum for 1/r that the operators were made with. Use the same one in both calls"; check_count = true)
+    length(operators.gaussian_factors) == length(expansion) ||
+        throw(DimensionMismatch("the operators have $(length(operators.gaussian_factors)) matrices for the $(length(expansion)) Gaussians for 1/r"))
     values, vectors = eigen(Symmetric(operators.overlap))
     invhalf = vectors * Diagonal(1.0 ./ sqrt.(values)) * transpose(vectors)
     kinetic = invhalf * operators.kinetic * invhalf

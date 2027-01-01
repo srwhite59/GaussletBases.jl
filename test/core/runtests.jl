@@ -195,6 +195,8 @@ end
         @test_throws message cartesian_collinear_operators(row, z, Z; expansion = wrong)
         @test_throws message cartesian_residual_gto_mwg_system(row, z, Z; supplement = basis_representation(supplement), expansion = wrong)
     end
+    push!(supplement.nuclei, (0.0, 0.0, 2.1))
+    @test_throws "needs two positions" basis_representation(supplement)
 end
 
 @testset "Combined inverse-square-root maps with equal and unequal spacings" begin
@@ -902,6 +904,9 @@ end
         @test getfield(intermediate, field) ≈ getfield(localized_bundle.pgdg_intermediate, field) atol = 1.0e-10
     end
     @test_throws ArgumentError GaussletBases._mapped_ordinary_gausslet_1d_bundle(basis; backend = :other)
+    operators = mapped_ordinary_one_body_operators(basis; exponents = expansion.exponents)
+    pop!(operators.gaussian_factors)
+    @test_throws DimensionMismatch mapped_cartesian_hydrogen_energy(operators, expansion)
 end
 
 @testset "Basis representation" begin

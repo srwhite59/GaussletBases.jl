@@ -255,7 +255,7 @@ function _primitive_gaussian_factor_matrices(
     center::Float64,
 )
     all(exponent -> exponent >= 0.0, exponents) || throw(ArgumentError("gaussian factor exponents must be nonnegative"))
-    return [_symmetric_integrals((a, b) -> GaussianAnalyticIntegrals.gaussian_factor(a, b, Float64(exponent), center), set) for exponent in exponents]
+    return [_symmetric_integrals((a, b) -> GaussianAnalyticIntegrals.gaussian_factor(a, b, exponent, center), set) for exponent in exponents]
 end
 
 function _primitive_gaussian_factor_matrices(
@@ -285,7 +285,7 @@ end
 For each exponent ζ the matrix `∫ φ_i exp(−ζ (x − center)²) φ_j dx`. `basis` is a one-dimensional basis or a list of simple functions.
 """
 function gaussian_factor_matrices(set::PrimitiveSet1D; exponents::AbstractVector{<:Real}, center::Real = 0.0)
-    return _primitive_gaussian_factor_matrices(set, _select_primitive_matrix_backend(set); exponents, center = Float64(center))
+    return _primitive_gaussian_factor_matrices(set, _select_primitive_matrix_backend(set); exponents = Float64.(exponents), center = Float64(center))
 end
 
 function gaussian_factor_matrices(basis; exponents::AbstractVector{<:Real}, center::Real = 0.0)

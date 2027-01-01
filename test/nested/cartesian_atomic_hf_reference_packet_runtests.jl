@@ -221,6 +221,30 @@ function _packet_roundtrip_smoke(spec, label)
         @test_throws ArgumentError CRD.write_atomic_hf_reference_packet(
             invalid_rank_path, invalid_rank)
         @test !isfile(invalid_rank_path)
+
+        # A list of the wrong length, or one number in its place, stops: in a file and in a packet. Other types of numbers are converted.
+        changed_path = joinpath(dirname(path), "changed_entry.jld2")
+        function read_with(key, value)
+            cp(path, changed_path; force = true)
+            JLD2.jldopen(changed_path, "r+") do file
+                delete!(file, key)
+                file[key] = value
+            end
+            return CRD.read_atomic_hf_reference_packet(changed_path)
+        end
+        for name in (:betas, :weights)
+            short = getproperty(packet.density_fit, name)[1:(end - 1)]
+            @test_throws DimensionMismatch read_with("density_fit/$(name)", short)
+            @test_throws MethodError read_with("density_fit/$(name)", 1.0)
+            for (value, stop) in ((short, DimensionMismatch), (1.0, MethodError))
+                changed = merge(readback, (; density_fit = merge(readback.density_fit, NamedTuple{(name,)}((value,)))))
+                @test_throws stop CRD.atomic_reference_packet_additive_density_energy([(; packet = changed, center = (0.0, 0.0, 0.0))])
+            end
+        end
+        @test read_with("system/nuclear_charge", 4.0f0).nuclear_charge === 4.0
+        @test read_with("system/electron_count", Int32(2)).electron_count === 2
+        three = read_with("system/electron_count", 3)
+        @test_throws ArgumentError CRD.atomic_reference_packet_additive_density_energy([(; packet = three, center = (0.0, 0.0, 0.0))])
     end
 
     altered_path = joinpath(dirname(path), "$(label)_altered_unconverged_packet.jld2")

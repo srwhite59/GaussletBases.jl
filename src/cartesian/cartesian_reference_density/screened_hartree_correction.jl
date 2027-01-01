@@ -320,7 +320,7 @@ keywords are the limits of the checks.
 """
 function screened_hartree_correction(V_IDA, field::Union{ExactRepresentedHartreeField,FittedReferenceHartreeField}, reference_coefficients, occupations;
     representation_atol::Real = 1.0e-8, density_nonnegativity_atol::Real = 1.0e-12, symmetry_atol::Real = 1.0e-10, closure_atol::Real = 1.0e-8)
-    all(atol -> isfinite(atol) && atol >= 0, (representation_atol, density_nonnegativity_atol, symmetry_atol, closure_atol)) ||
+    all(atol -> isfinite(Float64(atol)) && atol >= 0, (representation_atol, density_nonnegativity_atol, symmetry_atol, closure_atol)) ||
         throw(ArgumentError("screened-Hartree tolerances must be finite and nonnegative"))
     # NaN: the right consistency error of a fit is not known here, so it is only reported.
     self_repulsion, expected_fit_consistency, source = field isa ExactRepresentedHartreeField ?

@@ -1068,6 +1068,7 @@ end
     @test row == dense_h1[mid, :]
     sliced_row!(row, vee, mid)
     @test row == dense_vee[mid, :]
+    @test sliced_row!(Vector{Any}(undef, n), vee, mid) == dense_vee[mid, :]
     mul!(destination, h1, source)
     @test destination ≈ dense_h1 * source atol = 1e-11 rtol = 1e-12
     mul!(destination, vee, source)

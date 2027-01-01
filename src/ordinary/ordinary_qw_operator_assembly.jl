@@ -24,11 +24,11 @@ function ordinary_cartesian_vee_expectation(operators::OrdinaryCartesianOperator
         throw(ArgumentError("orbital length must match the Qiu-White ordinary Cartesian orbital dimension"))
     overlap_error = norm(operators.overlap - I, Inf)
     overlap_error <= overlap_tol || throw(ArgumentError("the basis must be orthonormal, but the error of its overlap is $overlap_error"))
-    density = abs2.(orbital)
+    density = Float64[abs2(coefficient) for coefficient in orbital]
     electrons = sum(density)
     electrons > 0.0 || throw(ArgumentError("orbital must have nonzero norm"))
     density ./= electrons
-    return dot(density, operators.interaction_matrix * density)
+    return Float64(dot(density, operators.interaction_matrix * density))
 end
 
 """
@@ -58,6 +58,8 @@ end
 
 # The sum of c_k t_k ⊗ t_k ⊗ t_k with the symmetric matrices t_k = terms[k, :, :].
 function _qwrg_sum_of_products(coefficients, terms::AbstractArray{Float64,3})
+    length(coefficients) == size(terms, 1) > 0 || throw(ArgumentError(
+        "the sum of Gaussians for 1/r has $(length(coefficients)) coefficients and $(size(terms, 1)) exponents"))
     n = size(terms, 2)
     states = _cartesian_product_states((n, n, n))
     matrix = zeros(length(states), length(states))

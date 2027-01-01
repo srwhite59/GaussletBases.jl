@@ -820,7 +820,7 @@ function sliced_row!(destination::AbstractVector, view::_SlicedView, row::Intege
         throw(DimensionMismatch("sliced row destination has wrong length"))
     row_index = Int(row)
     checkbounds(view, row_index, 1)
-    fill!(destination, zero(eltype(destination)))
+    view isa _SlicedH1View && fill!(destination, zero(eltype(destination)))
     @inbounds for column in _sliced_columns(view, row_index)
         destination[column] = view[row_index, column]
     end
