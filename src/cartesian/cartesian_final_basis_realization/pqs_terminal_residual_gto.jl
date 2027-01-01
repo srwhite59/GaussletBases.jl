@@ -202,17 +202,9 @@ _r3a_qw_supplement(supplement) =
     (; orbitals = [_r3a_qw_orbital(orbital) for orbital in supplement.orbitals])
 
 function _r3a_qw_proxy_layers(bundles)
-    pgdg = (; x = _nested_axis_pgdg(bundles, :x),
-        y = _nested_axis_pgdg(bundles, :y),
-        z = _nested_axis_pgdg(bundles, :z))
-    proxy = getfield(_GB_PARENT, :_qwrg_diatomic_supplement_proxy_layer)
-    return (;
-        x = proxy(pgdg.x.basis, bundles.bundle_x, :x),
-        y = proxy(pgdg.y.basis, bundles.bundle_y, :y),
-        z = proxy(pgdg.z.basis, bundles.bundle_z, :z),
-        ncart = size(pgdg.x.overlap, 1) * size(pgdg.y.overlap, 1) *
-                size(pgdg.z.overlap, 1),
-    )
+    x, y, z = (_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
+    return (; x = x.auxiliary_layer, y = y.auxiliary_layer, z = z.auxiliary_layer,
+        ncart = size(x.overlap, 1) * size(y.overlap, 1) * size(z.overlap, 1))
 end
 
 function _r3a_project_parent_ga(basis, parent_ga)

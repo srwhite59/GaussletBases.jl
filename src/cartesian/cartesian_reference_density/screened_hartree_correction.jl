@@ -20,71 +20,42 @@ struct ScreenedHartreeCorrection
     packet_summary::NamedTuple
 end
 
-function represented_reference_p0_q0(
-    coefficients::AbstractMatrix{<:Real},
-    occupations::AbstractVector{<:Real},
-)
-    C = Matrix{Float64}(coefficients)
-    occ = Vector{Float64}(occupations)
-    size(C, 2) == length(occ) || throw(
-        DimensionMismatch(
-            "represented reference has $(size(C, 2)) orbitals but $(length(occ)) occupations",
-        ),
-    )
-    all(isfinite, C) ||
-        throw(ArgumentError("represented reference coefficients must be finite"))
-    all(isfinite, occ) ||
-        throw(ArgumentError("represented reference occupations must be finite"))
-    all(>=(0.0), occ) ||
-        throw(ArgumentError("represented reference occupations must be nonnegative"))
-    P = _sym(C * Diagonal(occ) * transpose(C))
-    q = Vector{Float64}(diag(P))
+# Checks the orbitals of a reference density, and returns them with their numbers of electrons and the error of their overlaps.
+function _checked_reference_orbitals(coefficients::AbstractMatrix{<:Real}, occupations::AbstractVector{<:Real})
+    C, occ = Matrix{Float64}(coefficients), Vector{Float64}(occupations)
+    size(C, 2) == length(occ) || throw(DimensionMismatch(
+        "represented reference has $(size(C, 2)) orbitals but $(length(occ)) occupations"))
+    all(isfinite, C) || throw(ArgumentError("represented reference coefficients must be finite"))
+    all(isfinite, occ) || throw(ArgumentError("represented reference occupations must be finite"))
+    all(>=(0.0), occ) || throw(ArgumentError("represented reference occupations must be nonnegative"))
     gram = transpose(C) * C
-    return (;
-        P0 = P,
-        q0 = q,
-        trace = tr(P),
-        occupation_sum = sum(occ),
-        trace_loss = sum(occ) - tr(P),
-        occupied_orthogonality_error =
-            size(gram, 1) == 0 ? 0.0 :
-            norm(gram - Matrix{Float64}(I, size(gram, 1), size(gram, 2)), Inf),
-        coefficient_count = size(C, 2),
-        dimension = size(C, 1),
-    )
+    return (; C, occ, electrons = dot(occ, diag(gram)), error = norm(gram - I, Inf))
 end
+
+# The density matrix P₀ of orbitals in an orthonormal basis, and its diagonal q₀.
+function represented_reference_p0_q0(coefficients::AbstractMatrix{<:Real}, occupations::AbstractVector{<:Real})
+    (; C, occ, error) = _checked_reference_orbitals(coefficients, occupations)
+    P = _sym(C * Diagonal(occ) * transpose(C))
+    return (; P0 = P, q0 = diag(P), trace = tr(P), occupation_sum = sum(occ), trace_loss = sum(occ) - tr(P),
+        occupied_orthogonality_error = error, coefficient_count = size(C, 2), dimension = size(C, 1))
+end
+
+# The same for the sum of several densities. Only the orbitals of one density must be orthonormal among themselves.
 function represented_additive_reference_p0_q0(coefficient_blocks, occupation_blocks)
     length(coefficient_blocks) == length(occupation_blocks) &&
         !isempty(coefficient_blocks) || throw(ArgumentError(
             "additive represented reference needs matching nonempty blocks"))
-    references = map(coefficient_blocks, occupation_blocks) do coefficients::AbstractMatrix{<:Real}, occupations::AbstractVector{<:Real}
-        C = Matrix{Float64}(coefficients)
-        occ = Vector{Float64}(occupations)
-        size(C, 2) == length(occ) || throw(DimensionMismatch(
-            "represented reference has $(size(C, 2)) orbitals but $(length(occ)) occupations"))
-        all(isfinite, C) || throw(ArgumentError("represented reference coefficients must be finite"))
-        all(isfinite, occ) || throw(ArgumentError("represented reference occupations must be finite"))
-        all(>=(0.0), occ) || throw(ArgumentError("represented reference occupations must be nonnegative"))
-        gram = transpose(C) * C
-        trace = dot(occ, diag(gram))
-        (; dimension = size(C, 1), trace, trace_loss = sum(occ) - trace,
-            occupied_orthogonality_error = size(gram, 1) == 0 ? 0.0 :
-                norm(gram - Matrix{Float64}(I, size(gram, 1), size(gram, 2)), Inf))
-    end
-    all(reference -> reference.dimension == first(references).dimension, references) ||
+    references = map(_checked_reference_orbitals, coefficient_blocks, occupation_blocks)
+    allequal(size(reference.C, 1) for reference in references) ||
         throw(DimensionMismatch("additive represented reference dimensions differ"))
-    combined = represented_reference_p0_q0(
-        hcat(coefficient_blocks...), vcat(occupation_blocks...))
-    cross_overlap_max = maximum((maximum(abs, transpose(Matrix{Float64}(coefficient_blocks[a])) *
-        Matrix{Float64}(coefficient_blocks[b]))
-        for a in eachindex(coefficient_blocks) for b in (a + 1):length(coefficient_blocks));
-        init = 0.0)
+    combined = represented_reference_p0_q0(hcat(coefficient_blocks...), vcat(occupation_blocks...))
+    cross_overlap_max = maximum((maximum(abs, transpose(references[a].C) * references[b].C)
+        for a in eachindex(references) for b in (a + 1):length(references)); init = 0.0)
     return merge(combined, (;
-        trace_loss = sum(reference.trace_loss for reference in references),
-        occupied_orthogonality_error =
-            maximum(reference.occupied_orthogonality_error for reference in references),
+        trace_loss = sum(sum(reference.occ) - reference.electrons for reference in references),
+        occupied_orthogonality_error = maximum(reference.error for reference in references),
         cross_overlap_max,
-        block_traces = [reference.trace for reference in references]))
+        block_traces = [reference.electrons for reference in references]))
 end
 
 function _screened_hartree_matrix(name, matrix)
@@ -93,6 +64,12 @@ function _screened_hartree_matrix(name, matrix)
         throw(DimensionMismatch("$(name) must be square"))
     all(isfinite, M) || throw(ArgumentError("$(name) must be finite"))
     return _sym(M), norm(M - transpose(M), Inf)
+end
+
+function _symmetric_screened_hartree_matrix(name, matrix, atol)
+    M, error = _screened_hartree_matrix(name, matrix)
+    error <= atol || throw(ArgumentError("screened-Hartree $(name) input symmetry error $(error) exceeds $(atol)"))
+    return M
 end
 
 function _public_hartree_field(name, matrix, self_integral, provenance)
@@ -182,60 +159,26 @@ function _screened_hartree_validate_reference(
     return nothing
 end
 
-function _packet_self_energy_nohalf(packet)
-    hasproperty(packet, :density_fit) ||
-        throw(ArgumentError("packet does not expose density_fit self-energy data"))
-    return Float64(packet.density_fit.row.fit_self_energy)
-end
-
 function _packet_summary(packet, reference, source)
-    packet === nothing && return (;
-        source,
-        represented_dimension = reference.dimension,
-        reference_orbital_count = reference.coefficient_count,
-        represented_trace = reference.trace,
-        represented_trace_loss = reference.trace_loss,
-        represented_orthogonality_error = reference.occupied_orthogonality_error,
-    )
-    atom = hasproperty(packet, :atom) ? packet.atom :
-        hasproperty(packet, :spec) ? packet.spec.atom : "unknown"
-    electron_count = hasproperty(packet, :electron_count) ? packet.electron_count :
-        hasproperty(packet, :spec) ? packet.spec.electron_count : NaN
-    basis_name = hasproperty(packet, :basis_name) ? packet.basis_name :
-        hasproperty(packet, :spec) ? packet.spec.basis_name : "unknown"
-    lmax = hasproperty(packet, :lmax) ? packet.lmax :
-        hasproperty(packet, :spec) ? packet.spec.lmax : -1
-    fill = hasproperty(packet, :fill_shell_convention) ? packet.fill_shell_convention :
-        hasproperty(packet, :spec) ? packet.spec.fill_shell_convention : "unknown"
-    path = hasproperty(packet, :path) ? packet.path : ""
-    density_row = packet.density_fit.row
-    potential_row = packet.potential_fit.row
-    return (;
-        source,
-        packet_path = path,
-        atom,
-        electron_count,
-        basis_name,
-        lmax,
-        fill_shell_convention = fill,
-        represented_dimension = reference.dimension,
-        reference_orbital_count = reference.coefficient_count,
-        represented_trace = reference.trace,
-        represented_trace_loss = reference.trace_loss,
-        represented_orthogonality_error = reference.occupied_orthogonality_error,
-        density_fit_charge = density_row.charge,
-        density_fit_charge_error = density_row.charge_error,
-        density_fit_self_energy_nohalf = density_row.fit_self_energy,
-        density_fit_exact_self_energy_nohalf = density_row.exact_self_energy,
-        density_fit_self_energy_relative_error =
-            density_row.self_energy_relative_error,
+    represented = (; source, represented_dimension = reference.dimension, reference_orbital_count = reference.coefficient_count,
+        represented_trace = reference.trace, represented_trace_loss = reference.trace_loss,
+        represented_orthogonality_error = reference.occupied_orthogonality_error)
+    isnothing(packet) && return represented
+    spec, density, potential = _packet_spec(packet), packet.density_fit.row, packet.potential_fit.row
+    return (; represented...,
+        packet_path = hasproperty(packet, :path) ? packet.path : "",
+        spec.atom, spec.electron_count, spec.basis_name, spec.lmax, spec.fill_shell_convention,
+        density_fit_charge = density.charge,
+        density_fit_charge_error = density.charge_error,
+        density_fit_self_energy_nohalf = density.fit_self_energy,
+        density_fit_exact_self_energy_nohalf = density.exact_self_energy,
+        density_fit_self_energy_relative_error = density.self_energy_relative_error,
         potential_fit_term_count = length(packet.potential_fit.coefficients),
-        potential_fit_source_coulomb_terms = potential_row.source_coulomb_terms,
-        potential_fit_retained_rank = potential_row.retained_rank,
-        potential_fit_radial_relmax = potential_row.relmax,
-        potential_fit_tail_charge_error = potential_row.tail_charge_error,
-        potential_fit_consistency_error = potential_row.consistency_error,
-    )
+        potential_fit_source_coulomb_terms = potential.source_coulomb_terms,
+        potential_fit_retained_rank = potential.retained_rank,
+        potential_fit_radial_relmax = potential.relmax,
+        potential_fit_tail_charge_error = potential.tail_charge_error,
+        potential_fit_consistency_error = potential.consistency_error)
 end
 
 function _build_screened_hartree_correction(
@@ -254,18 +197,12 @@ function _build_screened_hartree_correction(
     anchor_atol::Real = 1.0e-8,
 )
     if packet !== nothing
-        _require_atomic_reference_converged(packet, "screened-Hartree packet consumption")
-        _reject_retired_potential_moment_polish(packet,
-            "screened-Hartree packet consumption")
+        _require_usable_packet(packet, "screened-Hartree packet consumption")
         _packet_potential_fit_consistency_error(
             packet, "screened-Hartree packet consumption")
     end
-    V, V_input_symmetry_error = _screened_hartree_matrix("V_IDA", V_IDA)
-    J, J_input_symmetry_error = _screened_hartree_matrix("J0_G", J0_G)
-    V_input_symmetry_error <= input_symmetry_atol || throw(ArgumentError(
-        "screened-Hartree V_IDA input symmetry error $(V_input_symmetry_error) exceeds $(input_symmetry_atol)"))
-    J_input_symmetry_error <= input_symmetry_atol || throw(ArgumentError(
-        "screened-Hartree J0_G input symmetry error $(J_input_symmetry_error) exceeds $(input_symmetry_atol)"))
+    V = _symmetric_screened_hartree_matrix("V_IDA", V_IDA, input_symmetry_atol)
+    J = _symmetric_screened_hartree_matrix("J0_G", J0_G, input_symmetry_atol)
     size(V) == size(J) ||
         throw(DimensionMismatch("V_IDA and J0_G dimensions differ"))
     isfinite(E0_G) || throw(ArgumentError("E0_G must be finite"))
@@ -281,8 +218,6 @@ function _build_screened_hartree_correction(
     q0 = reference.q0
     Vq0 = Vector{Float64}(V * q0)
     f_app_direct = Matrix{Float64}(Diagonal(Vq0))
-    delta_raw = Matrix{Float64}(J0_G) - f_app_direct
-    delta_input_symmetry_error = norm(delta_raw - transpose(delta_raw), Inf)
     delta = _sym(J - f_app_direct)
     q0Vq0 = Float64(dot(q0, Vq0))
     constant = Float64(0.5 * q0Vq0 - 0.5 * Float64(E0_G))
@@ -290,20 +225,11 @@ function _build_screened_hartree_correction(
     delta_expectation = _screened_hartree_trace_product(reference.P0, delta)
     corrected_direct = current_direct + delta_expectation + constant
     exact_direct = Float64(0.5 * Float64(E0_G))
-    exact_diff = nothing
-    exact_relative_fro = NaN
-    exact_max_abs = NaN
     exact_energy_identity_error = NaN
     if J0_G_exact !== nothing
-        exact, exact_input_symmetry_error = _screened_hartree_matrix(
-            "J0_G_exact", J0_G_exact)
-        exact_input_symmetry_error <= input_symmetry_atol || throw(ArgumentError(
-            "screened-Hartree J0_G_exact input symmetry error $(exact_input_symmetry_error) exceeds $(input_symmetry_atol)"))
+        exact = _symmetric_screened_hartree_matrix("J0_G_exact", J0_G_exact, input_symmetry_atol)
         size(exact) == size(J) ||
             throw(DimensionMismatch("J0_G_exact dimension differs from J0_G"))
-        exact_diff = _sym(J - exact)
-        exact_relative_fro = norm(exact_diff) / max(norm(exact), eps(Float64))
-        exact_max_abs = maximum(abs, exact_diff)
         exact_energy_identity_error =
             _screened_hartree_trace_product(reference.P0, exact) - E0_G
         abs(exact_energy_identity_error) <= anchor_atol || throw(ArgumentError(
@@ -333,24 +259,13 @@ function _build_screened_hartree_correction(
         accounting =
             :screened_direct_electron_electron_interaction_not_physical_h1,
         q0_charge = sum(q0),
-        q0_min = minimum(q0),
-        q0_max = maximum(q0),
         P0_trace = reference.trace,
-        P0_trace_loss = reference.trace_loss,
         P0_occupation_sum = reference.occupation_sum,
         represented_orthogonality_error = reference.occupied_orthogonality_error,
-        J0_G_finite = all(isfinite, J),
-        J0_G_input_symmetry_error = J_input_symmetry_error,
         J0_G_symmetry_error = norm(J - transpose(J), Inf),
-        Delta_J0_finite = all(isfinite, delta),
-        Delta_J0_input_symmetry_error = delta_input_symmetry_error,
         Delta_J0_symmetry_error = norm(delta - transpose(delta), Inf),
         E0_G_nohalf = Float64(E0_G),
-        E_exact_direct = exact_direct,
-        E_current_direct = current_direct,
-        E_delta_expectation = delta_expectation,
         energy_constant = constant,
-        E_corrected_direct_at_P0 = corrected_direct,
         direct_hartree_energy_anchor_error =
             expected_fit_consistency === nothing ? consistency_error : NaN,
         potential_fit_consistency_error =
@@ -359,11 +274,6 @@ function _build_screened_hartree_correction(
             expected_fit_consistency === nothing ? NaN : Float64(expected_fit_consistency),
         potential_fit_consistency_validation_error = fit_validation_error,
         exact_reference_energy_identity_error = exact_energy_identity_error,
-        potential_fit_exact_relative_fro = exact_relative_fro,
-        potential_fit_exact_max_abs = exact_max_abs,
-        V_IDA_input_symmetry_error = V_input_symmetry_error,
-        V_IDA_symmetry_error = norm(V - transpose(V), Inf),
-        V_IDA_finite = all(isfinite, V),
     ))
     return ScreenedHartreeCorrection(
         delta,
@@ -389,15 +299,6 @@ function build_screened_hartree_correction(
         kwargs...)
 end
 
-function _public_screened_hartree_tolerances(representation_atol,
-    density_nonnegativity_atol, symmetry_atol, closure_atol)
-    values = Float64[representation_atol, density_nonnegativity_atol,
-        symmetry_atol, closure_atol]
-    all(isfinite, values) && all(>=(0.0), values) ||
-        throw(ArgumentError("screened-Hartree tolerances must be finite and nonnegative"))
-    return values
-end
-
 """
     screened_hartree_correction(V, field, orbitals, occupations; representation_atol = 1e-8, density_nonnegativity_atol = 1e-12, symmetry_atol = 1e-10,
         closure_atol = 1e-8)
@@ -417,49 +318,16 @@ or a fitted field gives the density a self-repulsion that is far from its own.
 Add [`screened_hartree_delta_one_body`](@ref) to h and [`screened_hartree_energy_constant`](@ref) to the energy, and keep V as it is. The
 keywords are the limits of the checks.
 """
-function screened_hartree_correction(
-    V_IDA,
-    field::ExactRepresentedHartreeField,
-    reference_coefficients,
-    occupations;
-    representation_atol::Real = 1.0e-8,
-    density_nonnegativity_atol::Real = 1.0e-12,
-    symmetry_atol::Real = 1.0e-10,
-    closure_atol::Real = 1.0e-8,
-)
-    _public_screened_hartree_tolerances(representation_atol,
-        density_nonnegativity_atol, symmetry_atol, closure_atol)
-    reference = represented_reference_p0_q0(reference_coefficients, occupations)
-    return _build_screened_hartree_correction(V_IDA, field.matrix,
-        field.reference_coulomb_self_integral, reference, nothing, nothing;
-        source = :exact_represented,
-        representation_atol,
-        q0_atol = density_nonnegativity_atol,
-        input_symmetry_atol = symmetry_atol,
-        anchor_atol = closure_atol)
-end
-
-function screened_hartree_correction(
-    V_IDA,
-    field::FittedReferenceHartreeField,
-    reference_coefficients,
-    occupations;
-    representation_atol::Real = 1.0e-8,
-    density_nonnegativity_atol::Real = 1.0e-12,
-    symmetry_atol::Real = 1.0e-10,
-    closure_atol::Real = 1.0e-8,
-)
-    _public_screened_hartree_tolerances(representation_atol,
-        density_nonnegativity_atol, symmetry_atol, closure_atol)
-    reference = represented_reference_p0_q0(reference_coefficients, occupations)
-    # NaN: the right consistency error of this fit is not known here, so it is only reported.
-    return _build_screened_hartree_correction(V_IDA, field.matrix,
-        field.density_coulomb_self_integral, reference, nothing, NaN;
-        source = :fitted_reference,
-        representation_atol,
-        q0_atol = density_nonnegativity_atol,
-        input_symmetry_atol = symmetry_atol,
-        anchor_atol = closure_atol)
+function screened_hartree_correction(V_IDA, field::Union{ExactRepresentedHartreeField,FittedReferenceHartreeField}, reference_coefficients, occupations;
+    representation_atol::Real = 1.0e-8, density_nonnegativity_atol::Real = 1.0e-12, symmetry_atol::Real = 1.0e-10, closure_atol::Real = 1.0e-8)
+    all(atol -> isfinite(Float64(atol)) && atol >= 0, (representation_atol, density_nonnegativity_atol, symmetry_atol, closure_atol)) ||
+        throw(ArgumentError("screened-Hartree tolerances must be finite and nonnegative"))
+    # NaN: the right consistency error of a fit is not known here, so it is only reported.
+    self_repulsion, expected_fit_consistency, source = field isa ExactRepresentedHartreeField ?
+        (field.reference_coulomb_self_integral, nothing, :exact_represented) : (field.density_coulomb_self_integral, NaN, :fitted_reference)
+    return _build_screened_hartree_correction(V_IDA, field.matrix, self_repulsion, represented_reference_p0_q0(reference_coefficients, occupations),
+        nothing, expected_fit_consistency; source, representation_atol, q0_atol = density_nonnegativity_atol,
+        input_symmetry_atol = symmetry_atol, anchor_atol = closure_atol)
 end
 
 """
@@ -525,10 +393,7 @@ function build_additive_screened_hartree_correction(
             "additive fitted-potential component diagnostics require validated packets"))
     end
     foreach(something(packets, ())) do packet
-        _require_atomic_reference_converged(packet,
-            "additive screened-Hartree packet consumption")
-        _reject_retired_potential_moment_polish(packet,
-            "additive screened-Hartree packet consumption")
+        _require_usable_packet(packet, "additive screened-Hartree packet consumption")
     end
     reference = represented_additive_reference_p0_q0(
         coefficient_blocks, occupation_blocks)
@@ -585,66 +450,26 @@ function build_additive_screened_hartree_correction(
         kwargs...)
 end
 
-function _screened_hartree_vee(ham_or_matrix)
-    if hasproperty(ham_or_matrix, :electron_electron_ida)
-        return ham_or_matrix.electron_electron_ida
-    end
-    return ham_or_matrix
-end
-
 function _build_validated_atomic_packet_screened_hartree_correction(
     V_IDA, J0_G, E0_G, reference_coefficients, occupations, packet;
-    source::Symbol, J0_G_exact = nothing, kwargs...)
-    _require_atomic_reference_converged(
-        packet, "screened-Hartree atomic packet consumption")
-    _reject_retired_potential_moment_polish(packet,
-        "screened-Hartree atomic packet consumption")
+    source::Symbol, kwargs...)
     source in (:potential_fit, :density_fit) ||
         throw(ArgumentError("source must be :potential_fit or :density_fit"))
     expected = source == :potential_fit ?
-        _packet_potential_fit_consistency_error(
-            packet, "screened-Hartree atomic packet consumption") : nothing
+        _packet_potential_fit_consistency_error(packet, "screened-Hartree atomic packet consumption") : nothing
     return _build_screened_hartree_correction(V_IDA, J0_G, E0_G,
         represented_reference_p0_q0(reference_coefficients, occupations), nothing,
-        expected; packet, J0_G_exact, source, kwargs...)
+        expected; packet, source, kwargs...)
 end
 
-function build_atomic_packet_screened_hartree_correction(
-    base,
-    ham_or_V_IDA,
-    packet;
-    reference_coefficients::AbstractMatrix{<:Real},
-    occupations::AbstractVector{<:Real} =
-        hasproperty(packet, :occupations) ? packet.occupations :
-        hasproperty(packet, :C_occ) ? fill(2.0, size(packet.C_occ, 2)) :
-        throw(ArgumentError("packet occupations are required")),
-    source::Symbol = :potential_fit,
-    check_density_fit_matrix::Bool = false,
-    center = nothing,
-    kwargs...,
-)
-    _require_atomic_reference_converged(
-        packet, "screened-Hartree atomic packet consumption")
-    source in (:potential_fit, :density_fit) ||
-        throw(ArgumentError("source must be :potential_fit or :density_fit"))
-    J0 = isnothing(center) ?
-        atomic_reference_packet_terminal_hartree_gg(base, packet; source) :
-        atomic_reference_packet_terminal_hartree_gg(base, packet; source, center)
-    J0_exact =
-        check_density_fit_matrix && source == :potential_fit ?
-        isnothing(center) ?
-        atomic_reference_packet_terminal_hartree_gg(base, packet; source = :density_fit) :
-        atomic_reference_packet_terminal_hartree_gg(base, packet; source = :density_fit, center) :
-        nothing
-    return _build_validated_atomic_packet_screened_hartree_correction(
-        _screened_hartree_vee(ham_or_V_IDA),
-        J0,
-        _packet_self_energy_nohalf(packet),
-        reference_coefficients,
-        occupations,
-        packet;
-        J0_G_exact = J0_exact,
-        source,
-        kwargs...,
-    )
+function build_atomic_packet_screened_hartree_correction(base, ham_or_V_IDA, packet;
+    reference_coefficients::AbstractMatrix{<:Real}, occupations::AbstractVector{<:Real} = packet.occupations,
+    source::Symbol = :potential_fit, check_density_fit_matrix::Bool = false, center = nothing, kwargs...)
+    center = something(center, _packet_center(packet))
+    J0 = atomic_reference_packet_terminal_hartree_gg(base, packet; source, center)
+    J0_G_exact = check_density_fit_matrix && source == :potential_fit ?
+        atomic_reference_packet_terminal_hartree_gg(base, packet; source = :density_fit, center) : nothing
+    V = hasproperty(ham_or_V_IDA, :electron_electron_ida) ? ham_or_V_IDA.electron_electron_ida : ham_or_V_IDA
+    return _build_validated_atomic_packet_screened_hartree_correction(V, J0, Float64(packet.density_fit.row.fit_self_energy),
+        reference_coefficients, occupations, packet; J0_G_exact, source, kwargs...)
 end

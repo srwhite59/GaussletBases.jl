@@ -143,24 +143,19 @@ end
             raw_reference = [4pi * GaussletBases._scaled_spherical_besseli(l, shell.kappa[j]) *
                              reference_harmonic(l, m, view(shell.point_set.coordinates, j, :))
                              for m in -l:l, j in 1:shell.prototype_count]
-            raw, coupling = GaussletBases._ylm_prototype_coupling(shell.point_set.coordinates,
-                shell.kappa, shell.prototype_orthonormalizer, channels)
+            raw = GaussletBases._ylm_prototype_overlap(shell.point_set.coordinates, shell.kappa, channels)
             reference = raw_reference * shell.prototype_coefficients
             if l <= shell.l_inject
                 reference .+= shell.ylm_coefficients[GaussletBases._ylm_rows_for_l(shell.injected_channels, l), :]
             end
             moments = GaussletBases._shell_local_ylm_moment_block(shell, l)
-            coupling_reference = raw_reference * shell.prototype_orthonormalizer
             moment_scale = abs.(raw_reference) * abs.(shell.prototype_coefficients)
-            coupling_scale = abs.(raw_reference) * abs.(shell.prototype_orthonormalizer)
             for row in axes(raw, 1)
                 @test maximum(abs, raw[row, :] - raw_reference[row, :]) <= 1e-12 * maximum(abs, raw_reference[row, :])
-                @test maximum(abs, coupling[row, :] - coupling_reference[row, :]) <= 1e-12 * maximum(coupling_scale[row, :])
                 @test maximum(abs, moments[row, :] - reference[row, :]) <= 1e-12 * max(maximum(abs, reference[row, :]), maximum(moment_scale[row, :]))
             end
         end
-        @test_throws ArgumentError GaussletBases._ylm_prototype_coupling([0.0 0.0 NaN],
-            [1.0], ones(1, 1), ylm_channels(1))
+        @test_throws ArgumentError GaussletBases._ylm_prototype_overlap([0.0 0.0 NaN], [1.0], ylm_channels(1))
     end
 end
 
@@ -198,7 +193,7 @@ end
     # The same call returns the same object, and a new calculation the same functions, names and numbers.
     profile, larger = shell_local_angular_profile(15), shell_local_angular_profile(32)
     @test profile === shell_local_angular_profile(15) && build_shell_local_injected_angular_basis(15) === profile.basis
-    again = GaussletBases._build_shell_local_angular_profile_uncached(sphere_point_set(15))
+    again = GaussletBases._build_shell_local_angular_profile(sphere_point_set(15), GaussletBases._shell_local_profile_key(sphere_point_set(15)))
     @test (again.profile_id, again.labels, again.block_kinds) == (profile.profile_id, profile.labels, profile.block_kinds)
     @test again.diagnostics.grand_coefficients_checksum == profile.diagnostics.grand_coefficients_checksum
     # The harmonics with l <= 1 come first, then the other functions. Each has a sign that does not depend on rounding.
@@ -219,6 +214,8 @@ end
     @test overlap.diagnostics.min_singular_value ≈ minimum(svdvals(exact)) atol = 1.0e-9
     @test overlap.source_labels == profile.labels && overlap.target_labels == larger.labels
     @test (overlap.source_exact_count, overlap.target_exact_count) == (4, 16)           # l <= 1 and l <= 3
+    # A call that could name the gauge would put these functions into the table under the name of the aligned ones.
+    @test_throws MethodError shell_local_angular_profile(15; gauge_version = :other)
 end
 
 @testset "Atomic shell-local angular assembly" begin
@@ -254,6 +251,11 @@ end
     limited(available_orders) = assign_atomic_angular_shell_orders([0.1, 1.0, 9.0]; ord_min = 10, ord_max = 20, available_orders)
     @test limited(Int32[20, 10]) == [10, 20, 10]
     @test_throws ArgumentError limited([10, 18])
+    @test_throws ArgumentError limited(Int[])
+    # Radii that are not numbered from 1
+    from_two = view([0.0, 0.1, 1.0], Base.IdentityUnitRange(2:3))
+    @test assign_atomic_angular_shell_orders(from_two; ord_min = 10, ord_max = 20) == [10, 20]
+    @test build_atomic_shell_local_angular_assembly(from_two; shell_orders = [10, 15]).shell_radii == [0.1, 1.0]
     # One angular basis for two radii.
     @test_throws ArgumentError build_atomic_shell_local_angular_assembly([0.3, 0.8]; shell_orders = [15])
     @test_throws ArgumentError build_atomic_shell_local_angular_assembly([0.3, 0.8], assembly.profiles[1:1])
@@ -574,16 +576,6 @@ end
     other = _paper_style_angular_one_body_benchmark_fixture(10; Z = 2.0, lmax = 2)
     @test ismissing(build_atomic_injected_angular_hfdmrg_payload(other;
         interaction = zeros(size(other.hamiltonian)), hf_style).interaction_lmax_plan.interaction_lmax)
-    hf_args = ntuple(i -> getfield(hf_style, i), 5)
-    for legacy in (GaussletBases.AtomicInjectedAngularHFStyleBenchmark(hf_args...), typeof(hf_style)(hf_args...))
-        @test ismissing(legacy.interaction_lmax_plan.interaction_truncated)
-        @test build_atomic_injected_angular_hfdmrg_payload(legacy).interaction_lmax_plan.interaction_lmax_mode == :unknown
-    end
-    adapter_args = ntuple(i -> getfield(payload, i), 13)
-    for legacy in (AtomicInjectedAngularHFDMRGHFAdapter(adapter_args...), typeof(payload)(adapter_args...))
-        @test ismissing(legacy.interaction_lmax_plan.interaction_lmax)
-        @test ismissing(atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(legacy).interaction_truncated)
-    end
 end
 
 @testset "Hartree-Fock energies of He and Ne" begin
@@ -622,6 +614,14 @@ end
     @test diagnostics.exact_reference_energy ≈ 12.982325201968 atol = 1.0e-9
     @test diagnostics.full_energy ≈ 12.976438248657 atol = 1.0e-9
     @test diagnostics.energy_difference_to_exact_reference < -1.0e-3
+
+    # A Hartree-Fock result belongs to its radial functions.
+    one, two = map(1:2) do count
+        basis = build_basis(RadialBasisSpec(:G10; count, odd_even_kmax = count - 1, xgaussian_count = 0, mapping = AsinhMapping(c = 0.3, s = 1.0)))
+        atomic_operators(basis, radial_quadrature(basis); Z = 2, lmax = 1)
+    end
+    hf_style = GaussletBases.build_atomic_injected_angular_hf_style_benchmark(two; shell_orders = [10, 10], l_inject = 0)
+    @test_throws "another number of radial functions" GaussletBases.build_atomic_injected_angular_small_ed_benchmark(one, hf_style)
 end
 
 @testset "Atomic Ylm one-body layer" begin

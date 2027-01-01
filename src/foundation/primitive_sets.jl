@@ -410,90 +410,27 @@ function _primitive_position_matrix(
     end)
 end
 
-_gaussian_overlap(a::Gaussian, b::Gaussian) =
-    GaussianAnalyticIntegrals.gaussian_overlap(a, b)
-
-_gaussian_kinetic(a::Gaussian, b::Gaussian) =
-    GaussianAnalyticIntegrals.gaussian_kinetic(a, b)
-
-_gaussian_position(a::Gaussian, b::Gaussian) =
-    GaussianAnalyticIntegrals.gaussian_position(a, b)
-
-_gaussian_x2(a::Gaussian, b::Gaussian) =
-    GaussianAnalyticIntegrals.gaussian_x2(a, b)
-
-function _primitive_overlap_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend)
+# The symmetric matrix integral(p_a, p_b) between the plain Gaussians of a set.
+function _symmetric_integrals(integral, set::PrimitiveSet1D)
     matrix = zeros(Float64, length(set), length(set))
-    for a in 1:length(set)
-        pa = primitives(set)[a]
-        for b in a:length(set)
-            pb = primitives(set)[b]
-            value_ab = _gaussian_overlap(pa, pb)
-            matrix[a, b] = value_ab
-            matrix[b, a] = value_ab
-        end
+    for (b, pb) in pairs(primitives(set)), a in 1:b
+        matrix[a, b] = matrix[b, a] = integral(primitives(set)[a], pb)
     end
     return matrix
 end
 
-function _primitive_cross_overlap_matrix(
-    left::PrimitiveSet1D,
-    right::PrimitiveSet1D,
-    ::_AnalyticPrimitiveMatrixBackend,
-)
-    matrix = zeros(Float64, length(left), length(right))
-    for a in 1:length(left)
-        pa = primitives(left)[a]
-        for b in 1:length(right)
-            pb = primitives(right)[b]
-            matrix[a, b] = _gaussian_overlap(pa, pb)
-        end
-    end
-    return matrix
+_primitive_overlap_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _symmetric_integrals(GaussianAnalyticIntegrals.gaussian_overlap, set)
+
+function _primitive_cross_overlap_matrix(left::PrimitiveSet1D, right::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend)
+    return Float64[GaussianAnalyticIntegrals.gaussian_overlap(a, b) for a in primitives(left), b in primitives(right)]
 end
 
-function _primitive_position_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend)
-    matrix = zeros(Float64, length(set), length(set))
-    for a in 1:length(set)
-        pa = primitives(set)[a]
-        for b in a:length(set)
-            pb = primitives(set)[b]
-            value_ab = _gaussian_position(pa, pb)
-            matrix[a, b] = value_ab
-            matrix[b, a] = value_ab
-        end
-    end
-    return matrix
-end
+_primitive_position_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _symmetric_integrals(GaussianAnalyticIntegrals.gaussian_position, set)
 
-function _primitive_kinetic_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend)
-    matrix = zeros(Float64, length(set), length(set))
-    for a in 1:length(set)
-        pa = primitives(set)[a]
-        for b in a:length(set)
-            pb = primitives(set)[b]
-            value_ab = _gaussian_kinetic(pa, pb)
-            matrix[a, b] = value_ab
-            matrix[b, a] = value_ab
-        end
-    end
-    return matrix
-end
+_primitive_kinetic_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _symmetric_integrals(GaussianAnalyticIntegrals.gaussian_kinetic, set)
 
 function _supports_analytic_gaussian_backend(set::PrimitiveSet1D)
     return all(primitive -> primitive isa Gaussian, primitives(set))
-end
-
-function _require_analytic_primitive_backend(
-    set::PrimitiveSet1D,
-    context_label::AbstractString,
-)
-    _supports_analytic_gaussian_backend(set) || throw(
-        ArgumentError(
-            "$(context_label) requires a plain-Gaussian primitive layer; numerical primitive quadrature fallback is outside the PGDG production contract",
-        ),
-    )
-    return _AnalyticPrimitiveMatrixBackend()
 end
 
 function _select_primitive_matrix_backend(set::PrimitiveSet1D)
@@ -549,19 +486,7 @@ function _primitive_x2_matrix(
     end)
 end
 
-function _primitive_x2_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend)
-    matrix = zeros(Float64, length(set), length(set))
-    for a in 1:length(set)
-        pa = primitives(set)[a]
-        for b in a:length(set)
-            pb = primitives(set)[b]
-            value_ab = _gaussian_x2(pa, pb)
-            matrix[a, b] = value_ab
-            matrix[b, a] = value_ab
-        end
-    end
-    return matrix
-end
+_primitive_x2_matrix(set::PrimitiveSet1D, ::_AnalyticPrimitiveMatrixBackend) = _symmetric_integrals(GaussianAnalyticIntegrals.gaussian_x2, set)
 
 function _x2_matrix(set::PrimitiveSet1D)
     return _primitive_x2_matrix(set, _select_primitive_matrix_backend(set))

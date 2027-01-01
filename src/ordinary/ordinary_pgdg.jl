@@ -8,8 +8,6 @@ struct MappedPGDGPrototype1D
     source_basis::MappedUniformBasis
     primitive_layer::PrimitiveSet1D
     coefficient_matrix::Matrix{Float64}
-    primitive_width_data::Vector{Float64}
-    primitive_amplitude_data::Vector{Float64}
 end
 
 """
@@ -25,132 +23,40 @@ struct MappedPGDGLocalized1D
     integral_weight_data::Vector{Float64}
 end
 
-"""
-    MappedPGDGLogFitPrototype1D
+const _PlainGaussianRow = Union{MappedPGDGPrototype1D,MappedPGDGLocalized1D}
 
-Internal diagnostic proxy for `MappedUniformBasis`, using a sampled short-window
-weighted log-quadratic Gaussian fit for each distorted primitive. Public PGDG
-production backends do not call this helper.
-"""
-struct MappedPGDGLogFitPrototype1D
-    source_basis::MappedUniformBasis
-    primitive_layer::PrimitiveSet1D
-    coefficient_matrix::Matrix{Float64}
-    primitive_width_data::Vector{Float64}
-    primitive_amplitude_data::Vector{Float64}
-    primitive_center_data::Vector{Float64}
-end
+Base.show(io::IO, row::_PlainGaussianRow) = print(io, nameof(typeof(row)), "(experimental, nbasis=", length(row),
+    ", nprimitive=", length(primitive_set(row)), ", family=:", family(row).name, ")")
 
-function Base.show(io::IO, prototype::MappedPGDGPrototype1D)
-    print(
-        io,
-        "MappedPGDGPrototype1D(experimental, nbasis=",
-        length(prototype),
-        ", nprimitive=",
-        length(prototype.primitive_layer),
-        ", family=:",
-        family(prototype.source_basis).name,
-        ")",
-    )
-end
+primitive_set(row::_PlainGaussianRow) = row.primitive_layer
+primitive_set(localized::MappedPGDGLocalized1D) = localized.source_prototype.primitive_layer
+primitives(row::_PlainGaussianRow) = primitives(primitive_set(row))
+stencil_matrix(row::_PlainGaussianRow) = row.coefficient_matrix
+Base.length(row::_PlainGaussianRow) = size(row.coefficient_matrix, 2)
 
-function Base.show(io::IO, localized::MappedPGDGLocalized1D)
-    print(
-        io,
-        "MappedPGDGLocalized1D(experimental, nbasis=",
-        length(localized),
-        ", nprimitive=",
-        length(primitive_set(localized)),
-        ", family=:",
-        family(localized.source_prototype.source_basis).name,
-        ")",
-    )
-end
-
-function Base.show(io::IO, prototype::MappedPGDGLogFitPrototype1D)
-    print(
-        io,
-        "MappedPGDGLogFitPrototype1D(experimental, nbasis=",
-        length(prototype),
-        ", nprimitive=",
-        length(prototype.primitive_layer),
-        ", family=:",
-        family(prototype.source_basis).name,
-        ")",
-    )
-end
-
-Base.length(prototype::MappedPGDGPrototype1D) = size(prototype.coefficient_matrix, 2)
-Base.length(localized::MappedPGDGLocalized1D) = size(localized.coefficient_matrix, 2)
-Base.length(prototype::MappedPGDGLogFitPrototype1D) = size(prototype.coefficient_matrix, 2)
-
-primitive_set(prototype::MappedPGDGPrototype1D) = prototype.primitive_layer
-primitives(prototype::MappedPGDGPrototype1D) = primitives(prototype.primitive_layer)
-stencil_matrix(prototype::MappedPGDGPrototype1D) = prototype.coefficient_matrix
-primitive_set(localized::MappedPGDGLocalized1D) = primitive_set(localized.source_prototype)
-primitives(localized::MappedPGDGLocalized1D) = primitives(primitive_set(localized))
-stencil_matrix(localized::MappedPGDGLocalized1D) = localized.coefficient_matrix
-primitive_set(prototype::MappedPGDGLogFitPrototype1D) = prototype.primitive_layer
-primitives(prototype::MappedPGDGLogFitPrototype1D) = primitives(prototype.primitive_layer)
-stencil_matrix(prototype::MappedPGDGLogFitPrototype1D) = prototype.coefficient_matrix
-
-basis_spec(prototype::MappedPGDGPrototype1D) = basis_spec(prototype.source_basis)
-family(prototype::MappedPGDGPrototype1D) = family(prototype.source_basis)
-mapping(prototype::MappedPGDGPrototype1D) = mapping(prototype.source_basis)
-centers(prototype::MappedPGDGPrototype1D) = centers(prototype.source_basis)
-reference_centers(prototype::MappedPGDGPrototype1D) = reference_centers(prototype.source_basis)
-basis_spec(localized::MappedPGDGLocalized1D) = basis_spec(localized.source_prototype.source_basis)
-family(localized::MappedPGDGLocalized1D) = family(localized.source_prototype.source_basis)
-mapping(localized::MappedPGDGLocalized1D) = mapping(localized.source_prototype.source_basis)
+_source_basis(row::_PlainGaussianRow) = row.source_basis
+_source_basis(localized::MappedPGDGLocalized1D) = localized.source_prototype.source_basis
+basis_spec(row::_PlainGaussianRow) = basis_spec(_source_basis(row))
+family(row::_PlainGaussianRow) = family(_source_basis(row))
+mapping(row::_PlainGaussianRow) = mapping(_source_basis(row))
+centers(row::_PlainGaussianRow) = centers(row.source_basis)
 centers(localized::MappedPGDGLocalized1D) = localized.center_data
+reference_centers(row::_PlainGaussianRow) = reference_centers(row.source_basis)
 reference_centers(localized::MappedPGDGLocalized1D) = localized.center_data
-basis_spec(prototype::MappedPGDGLogFitPrototype1D) = basis_spec(prototype.source_basis)
-family(prototype::MappedPGDGLogFitPrototype1D) = family(prototype.source_basis)
-mapping(prototype::MappedPGDGLogFitPrototype1D) = mapping(prototype.source_basis)
-centers(prototype::MappedPGDGLogFitPrototype1D) = centers(prototype.source_basis)
-reference_centers(prototype::MappedPGDGLogFitPrototype1D) = reference_centers(prototype.source_basis)
 
-function integral_weights(prototype::MappedPGDGPrototype1D)
-    primitive_weights = Float64[integral_weight(primitive) for primitive in primitives(prototype)]
-    return vec(transpose(stencil_matrix(prototype)) * primitive_weights)
-end
-
+_pgdg_integral_weights(primitives, coefficient_matrix) = vec(transpose(coefficient_matrix) * Float64[integral_weight(primitive) for primitive in primitives])
+integral_weights(row::_PlainGaussianRow) = _pgdg_integral_weights(primitives(row), stencil_matrix(row))
 integral_weights(localized::MappedPGDGLocalized1D) = localized.integral_weight_data
 
-function integral_weights(prototype::MappedPGDGLogFitPrototype1D)
-    primitive_weights = Float64[integral_weight(primitive) for primitive in primitives(prototype)]
-    return vec(transpose(stencil_matrix(prototype)) * primitive_weights)
+# The plain Gaussian that takes the place of a simple function, and its factor. The map stretches a Gaussian as it does at its center.
+_plain_gaussian(primitive::Gaussian) = primitive, 1.0
+function _plain_gaussian(primitive::Distorted{<:Gaussian})
+    x = center(primitive)
+    density = dudx(primitive.mapping, x)
+    density > 0.0 || throw(ArgumentError("the derivative of the map must be positive at the center of every Gaussian"))
+    return Gaussian(center = x, width = primitive.primitive.width / density), sqrt(density)
 end
-
-function _mapped_pgdg_primitive_data(basis::MappedUniformBasis)
-    gaussian_primitives = Gaussian[]
-    primitive_widths = Float64[]
-    primitive_amplitudes = Float64[]
-
-    for primitive in primitives(basis)
-        if primitive isa Distorted
-            primitive.primitive isa Gaussian || throw(ArgumentError("the stretched functions of this basis must be sums of Gaussians on the whole line"))
-
-            mapped_center = center(primitive)
-            local_density = dudx(primitive.mapping, mapped_center)
-            local_density > 0.0 || throw(ArgumentError("the derivative of the map must be positive at the center of every Gaussian"))
-
-            width_value = primitive.primitive.width / local_density
-            amplitude_value = sqrt(local_density)
-            push!(gaussian_primitives, Gaussian(center = mapped_center, width = width_value))
-            push!(primitive_widths, width_value)
-            push!(primitive_amplitudes, amplitude_value)
-        elseif primitive isa Gaussian
-            push!(gaussian_primitives, primitive)
-            push!(primitive_widths, primitive.width)
-            push!(primitive_amplitudes, 1.0)
-        else
-            throw(ArgumentError("the functions of this basis must be sums of Gaussians on the whole line"))
-        end
-    end
-
-    return gaussian_primitives, primitive_widths, primitive_amplitudes
-end
+_plain_gaussian(primitive) = throw(ArgumentError("the functions of this basis must be sums of Gaussians on the whole line"))
 
 """
     mapped_pgdg_prototype(basis::MappedUniformBasis)
@@ -159,110 +65,9 @@ The row `basis` with a plain Gaussian in place of each stretched one: the map en
 center of the Gaussian. So all integrals have a closed form. The functions are not orthonormal, see `mapped_pgdg_localized`.
 """
 function mapped_pgdg_prototype(basis::MappedUniformBasis)
-    gaussian_primitives, primitive_widths, primitive_amplitudes = _mapped_pgdg_primitive_data(basis)
-    primitive_layer = PrimitiveSet1D(
-        AbstractPrimitiveFunction1D[primitive for primitive in gaussian_primitives];
-        name = :mapped_pgdg_primitives,
-    )
-    amplitude_matrix = Diagonal(primitive_amplitudes)
-    coefficient_matrix = amplitude_matrix * Matrix{Float64}(stencil_matrix(basis))
-    return MappedPGDGPrototype1D(
-        basis,
-        primitive_layer,
-        coefficient_matrix,
-        primitive_widths,
-        primitive_amplitudes,
-    )
-end
-
-function _logfit_gaussian_proxy(primitive::Gaussian)
-    return primitive, primitive.center_value, primitive.width, 1.0
-end
-
-function _logfit_gaussian_proxy(primitive::Distorted{<:Gaussian})
-    x_center = center(primitive)
-    local_density = dudx(primitive.mapping, x_center)
-    local_density > 0.0 || throw(ArgumentError("mapped PGDG log-fit prototype requires a positive local mapping density"))
-
-    sigma_linear = primitive.primitive.width / local_density
-    ulo, uhi = _reference_bounds(primitive.primitive)
-    xlo = xofu(primitive.mapping, ulo)
-    xhi = xofu(primitive.mapping, uhi)
-    window_sigma = 2.0
-    left = max(xlo, x_center - window_sigma * sigma_linear)
-    right = min(xhi, x_center + window_sigma * sigma_linear)
-    right > left || return Gaussian(center = x_center, width = sigma_linear), x_center, sigma_linear, sqrt(local_density)
-
-    sample_count = 121
-    xs = collect(range(left, right; length = sample_count))
-    values = Float64[value(primitive, x) for x in xs]
-    weights = values .^ 2
-    all(iszero, weights) && return Gaussian(center = x_center, width = sigma_linear), x_center, sigma_linear, sqrt(local_density)
-
-    deltas = xs .- x_center
-    design = hcat(ones(length(xs)), deltas, deltas .^ 2)
-    logs = log.(max.(values, 1.0e-300))
-    scaled_design = design .* sqrt.(weights)
-    scaled_logs = logs .* sqrt.(weights)
-    coefficients = scaled_design \ scaled_logs
-    _, linear_term, quadratic_term = coefficients
-
-    quadratic_term < 0.0 || return Gaussian(center = x_center, width = sigma_linear), x_center, sigma_linear, sqrt(local_density)
-
-    width_value = sqrt(-1.0 / (2.0 * quadratic_term))
-    shift_value = linear_term * width_value^2
-    center_value = x_center + shift_value
-    amplitude_value = exp(coefficients[1] + shift_value^2 / (2.0 * width_value^2))
-    gaussian = Gaussian(center = center_value, width = width_value)
-    return gaussian, center_value, width_value, amplitude_value
-end
-
-function _mapped_pgdg_logfit_primitive_data(basis::MappedUniformBasis)
-    gaussian_primitives = Gaussian[]
-    primitive_centers = Float64[]
-    primitive_widths = Float64[]
-    primitive_amplitudes = Float64[]
-
-    for primitive in primitives(basis)
-        if primitive isa Distorted
-            primitive.primitive isa Gaussian || throw(ArgumentError("mapped_pgdg_logfit_prototype currently requires distorted full-line Gaussian primitives"))
-        elseif !(primitive isa Gaussian)
-            throw(ArgumentError("mapped_pgdg_logfit_prototype currently requires full-line Gaussian primitives"))
-        end
-
-        gaussian, center_value, width_value, amplitude_value = _logfit_gaussian_proxy(primitive)
-        push!(gaussian_primitives, gaussian)
-        push!(primitive_centers, center_value)
-        push!(primitive_widths, width_value)
-        push!(primitive_amplitudes, amplitude_value)
-    end
-
-    return gaussian_primitives, primitive_centers, primitive_widths, primitive_amplitudes
-end
-
-"""
-    mapped_pgdg_logfit_prototype(basis::MappedUniformBasis)
-
-Internal diagnostic proxy for `basis`, using sampled short-window weighted
-log-quadratic Gaussian replacements for the distorted primitives.
-"""
-function mapped_pgdg_logfit_prototype(basis::MappedUniformBasis)
-    gaussian_primitives, primitive_centers, primitive_widths, primitive_amplitudes =
-        _mapped_pgdg_logfit_primitive_data(basis)
-    primitive_layer = PrimitiveSet1D(
-        AbstractPrimitiveFunction1D[primitive for primitive in gaussian_primitives];
-        name = :mapped_pgdg_logfit_primitives,
-    )
-    amplitude_matrix = Diagonal(primitive_amplitudes)
-    coefficient_matrix = amplitude_matrix * Matrix{Float64}(stencil_matrix(basis))
-    return MappedPGDGLogFitPrototype1D(
-        basis,
-        primitive_layer,
-        coefficient_matrix,
-        primitive_widths,
-        primitive_amplitudes,
-        primitive_centers,
-    )
+    gaussians = _plain_gaussian.(primitives(basis))
+    primitive_layer = PrimitiveSet1D(AbstractPrimitiveFunction1D[gaussian for (gaussian, _) in gaussians]; name = :mapped_pgdg_primitives)
+    return MappedPGDGPrototype1D(basis, primitive_layer, Diagonal(last.(gaussians)) * stencil_matrix(basis))
 end
 
 function _sign_fix_transform_columns!(transform::Matrix{Float64}, sign_vector::AbstractVector{<:Real})
@@ -295,6 +100,9 @@ function _cleanup_comx_transform(
     return transform, centers_ordered
 end
 
+# The combinations of the functions that are orthonormal and have definite places, and these places.
+_pgdg_localizing_transform(prototype) = _cleanup_comx_transform(overlap_matrix(prototype), position_matrix(prototype), integral_weights(prototype))
+
 """
     mapped_pgdg_localized(basis::MappedUniformBasis)
     mapped_pgdg_localized(prototype::MappedPGDGPrototype1D)
@@ -303,153 +111,14 @@ The functions of `mapped_pgdg_prototype`, made orthonormal and then turned so th
 is localized around one eigenvalue of x.
 """
 function mapped_pgdg_localized(prototype::MappedPGDGPrototype1D)
-    overlap = overlap_matrix(prototype)
-    position = position_matrix(prototype)
-    transform, center_values = _cleanup_comx_transform(overlap, position, integral_weights(prototype))
+    transform, center_values = _pgdg_localizing_transform(prototype)
     coefficient_matrix = stencil_matrix(prototype) * transform
-    primitive_weights = Float64[integral_weight(primitive) for primitive in primitives(prototype)]
-    integral_weight_data = vec(transpose(coefficient_matrix) * primitive_weights)
-    return MappedPGDGLocalized1D(
-        prototype,
-        coefficient_matrix,
-        center_values,
-        integral_weight_data,
-    )
+    return MappedPGDGLocalized1D(prototype, coefficient_matrix, center_values, _pgdg_integral_weights(primitives(prototype), coefficient_matrix))
 end
 
 mapped_pgdg_localized(basis::MappedUniformBasis) = mapped_pgdg_localized(mapped_pgdg_prototype(basis))
 
-function mapped_pgdg_localized(prototype::MappedPGDGLogFitPrototype1D)
-    overlap = overlap_matrix(prototype)
-    position = position_matrix(prototype)
-    transform, center_values = _cleanup_comx_transform(overlap, position, integral_weights(prototype))
-    coefficient_matrix = stencil_matrix(prototype) * transform
-    primitive_weights = Float64[integral_weight(primitive) for primitive in primitives(prototype)]
-    integral_weight_data = vec(transpose(coefficient_matrix) * primitive_weights)
-    return MappedPGDGLocalized1D(
-        MappedPGDGPrototype1D(
-            prototype.source_basis,
-            prototype.primitive_layer,
-            prototype.coefficient_matrix,
-            prototype.primitive_width_data,
-            prototype.primitive_amplitude_data,
-        ),
-        coefficient_matrix,
-        center_values,
-        integral_weight_data,
-    )
-end
-
-function overlap_matrix(prototype::MappedPGDGPrototype1D)
-    return contract_primitive_matrix(prototype, overlap_matrix(primitive_set(prototype)))
-end
-
-function overlap_matrix(localized::MappedPGDGLocalized1D)
-    return contract_primitive_matrix(localized, overlap_matrix(primitive_set(localized)))
-end
-
-function overlap_matrix(prototype::MappedPGDGLogFitPrototype1D)
-    return contract_primitive_matrix(prototype, overlap_matrix(primitive_set(prototype)))
-end
-
-function position_matrix(prototype::MappedPGDGPrototype1D)
-    return contract_primitive_matrix(prototype, position_matrix(primitive_set(prototype)))
-end
-
-function position_matrix(localized::MappedPGDGLocalized1D)
-    return contract_primitive_matrix(localized, position_matrix(primitive_set(localized)))
-end
-
-function position_matrix(prototype::MappedPGDGLogFitPrototype1D)
-    return contract_primitive_matrix(prototype, position_matrix(primitive_set(prototype)))
-end
-
-function kinetic_matrix(prototype::MappedPGDGPrototype1D)
-    return contract_primitive_matrix(prototype, kinetic_matrix(primitive_set(prototype)))
-end
-
-function kinetic_matrix(localized::MappedPGDGLocalized1D)
-    return contract_primitive_matrix(localized, kinetic_matrix(primitive_set(localized)))
-end
-
-function kinetic_matrix(prototype::MappedPGDGLogFitPrototype1D)
-    return contract_primitive_matrix(prototype, kinetic_matrix(primitive_set(prototype)))
-end
-
-function gaussian_factor_matrix(
-    prototype::MappedPGDGPrototype1D;
-    exponent::Real,
-    center::Real = 0.0,
-)
-    primitive_matrix = gaussian_factor_matrix(
-        primitive_set(prototype);
-        exponent = exponent,
-        center = center,
-    )
-    return contract_primitive_matrix(prototype, primitive_matrix)
-end
-
-function gaussian_factor_matrix(
-    localized::MappedPGDGLocalized1D;
-    exponent::Real,
-    center::Real = 0.0,
-)
-    primitive_matrix = gaussian_factor_matrix(
-        primitive_set(localized);
-        exponent = exponent,
-        center = center,
-    )
-    return contract_primitive_matrix(localized, primitive_matrix)
-end
-
-function gaussian_factor_matrix(
-    prototype::MappedPGDGLogFitPrototype1D;
-    exponent::Real,
-    center::Real = 0.0,
-)
-    primitive_matrix = gaussian_factor_matrix(
-        primitive_set(prototype);
-        exponent = exponent,
-        center = center,
-    )
-    return contract_primitive_matrix(prototype, primitive_matrix)
-end
-
-function gaussian_factor_matrices(
-    prototype::MappedPGDGPrototype1D;
-    exponents::AbstractVector{<:Real},
-    center::Real = 0.0,
-)
-    primitive_matrices = gaussian_factor_matrices(
-        primitive_set(prototype);
-        exponents = exponents,
-        center = center,
-    )
-    return [contract_primitive_matrix(prototype, matrix) for matrix in primitive_matrices]
-end
-
-function gaussian_factor_matrices(
-    localized::MappedPGDGLocalized1D;
-    exponents::AbstractVector{<:Real},
-    center::Real = 0.0,
-)
-    primitive_matrices = gaussian_factor_matrices(
-        primitive_set(localized);
-        exponents = exponents,
-        center = center,
-    )
-    return [contract_primitive_matrix(localized, matrix) for matrix in primitive_matrices]
-end
-
-function gaussian_factor_matrices(
-    prototype::MappedPGDGLogFitPrototype1D;
-    exponents::AbstractVector{<:Real},
-    center::Real = 0.0,
-)
-    primitive_matrices = gaussian_factor_matrices(
-        primitive_set(prototype);
-        exponents = exponents,
-        center = center,
-    )
-    return [contract_primitive_matrix(prototype, matrix) for matrix in primitive_matrices]
-end
+# The other integrals come from the methods for any one-dimensional basis.
+overlap_matrix(row::_PlainGaussianRow) = contract_primitive_matrix(row, overlap_matrix(primitive_set(row)))
+position_matrix(row::_PlainGaussianRow) = contract_primitive_matrix(row, position_matrix(primitive_set(row)))
+kinetic_matrix(row::_PlainGaussianRow) = contract_primitive_matrix(row, kinetic_matrix(primitive_set(row)))

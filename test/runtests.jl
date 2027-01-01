@@ -120,44 +120,6 @@ end
 
 const _basis_sample_matrix = GaussletBases._basis_sample_matrix
 
-function _projection_error(basis_like, target::Function; xmin = -10.0, xmax = 10.0, h = 0.05)
-    points = collect((xmin + 0.5 * h):h:(xmax - 0.5 * h))
-    weights = fill(h, length(points))
-    values = _basis_sample_matrix(basis_like, points)
-    target_values = Float64[target(point) for point in points]
-    gram = transpose(values) * (weights .* values)
-    rhs = transpose(values) * (weights .* target_values)
-    coefficients = gram \ rhs
-    residual = target_values - values * coefficients
-    residual_norm = sqrt(sum(weights .* (residual .^ 2)))
-    target_norm = sqrt(sum(weights .* (target_values .^ 2)))
-    return residual_norm / target_norm
-end
-
-function _subspace_overlap_metric(basis_a, basis_b; xmin = -10.0, xmax = 10.0, h = 0.05)
-    points = collect((xmin + 0.5 * h):h:(xmax - 0.5 * h))
-    weights_sqrt = sqrt.(fill(h, length(points)))
-    values_a = _basis_sample_matrix(basis_a, points) .* weights_sqrt
-    values_b = _basis_sample_matrix(basis_b, points) .* weights_sqrt
-    qa = Matrix(qr(values_a).Q[:, 1:size(values_a, 2)])
-    qb = Matrix(qr(values_b).Q[:, 1:size(values_b, 2)])
-    singular_values = svdvals(transpose(qa) * qb)
-    min_sv = minimum(singular_values)
-    return (min_sv = min_sv, max_angle = acos(clamp(min_sv, -1.0, 1.0)))
-end
-
-function _projector_difference_metric(basis_a, basis_b; xmin = -10.0, xmax = 10.0, h = 0.05)
-    points = collect((xmin + 0.5 * h):h:(xmax - 0.5 * h))
-    weights_sqrt = sqrt.(fill(h, length(points)))
-    values_a = _basis_sample_matrix(basis_a, points) .* weights_sqrt
-    values_b = _basis_sample_matrix(basis_b, points) .* weights_sqrt
-    qa = Matrix(qr(values_a).Q[:, 1:size(values_a, 2)])
-    qb = Matrix(qr(values_b).Q[:, 1:size(values_b, 2)])
-    pa = qa * transpose(qa)
-    pb = qb * transpose(qb)
-    return (frob = norm(pa - pb), op = opnorm(pa - pb))
-end
-
 # A small radial basis, and helium with all harmonics up to l = 2 in it
 _quick_radial_operator_fixture() = _cached_fixture(:quick_radial_operator) do
     rb = build_basis(RadialBasisSpec(:G10; count = 6, mapping = AsinhMapping(c = 0.15, s = 0.15), reference_spacing = 1.0, tails = 3,

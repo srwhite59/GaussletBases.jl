@@ -162,6 +162,8 @@ end
         @test_throws message cartesian_collinear_operators(row, z, Z; expansion = wrong)
         @test_throws message cartesian_residual_gto_mwg_system(row, z, Z; supplement = basis_representation(supplement), expansion = wrong)
     end
+    push!(supplement.nuclei, (0.0, 0.0, 2.1))
+    @test_throws "needs two positions" basis_representation(supplement)
 end
 
 @testset "Combined inverse-square-root maps with equal and unequal spacings" begin
@@ -639,6 +641,14 @@ end
     distorted_matrix = gaussian_factor_matrix(distorted_set; exponent = 0.7, center = 0.25)
     @test distorted_matrix ≈ transpose(distorted_matrix) atol = 1.0e-10 rtol = 1.0e-10
     @test all(isfinite, distorted_matrix)
+    # This function is so narrow that a factor as narrow needs an exponent above all Float64. Their product is exp(-2t²) with x = 1e-155 t.
+    narrow = PrimitiveSet1D([Distorted(Gaussian(width = 1.0), AsinhMapping(c = 1.0e-155, s = 1.0e-155))])
+    @test only(only(gaussian_factor_matrices(narrow; exponents = [big"1e310"]))) ≈ sqrt(pi / 2) rtol = 1.0e-12
+    @test_throws ArgumentError gaussian_factor_matrices(distorted_set; exponents = [-big"1e-500"])
+    @test gaussian_factor_matrices(distorted_set; exponents = [-0.0]) == gaussian_factor_matrices(distorted_set; exponents = [0.0])
+    # Exponents that are not numbered from 1
+    plain = PrimitiveSet1D([Gaussian(width = 1.0)])
+    @test gaussian_factor_matrices(plain; exponents = Base.IdentityUnitRange(2:3)) == gaussian_factor_matrices(plain; exponents = [2.0, 3.0])
 
     compact = coulomb_gaussian_expansion(doacc = false)
     high = coulomb_gaussian_expansion(doacc = true)
@@ -739,6 +749,7 @@ end
     @test length(mapped) == 5
     expansion = coulomb_gaussian_expansion()
     row = mapped_ordinary_one_body_operators(mapped; exponents = expansion.exponents)
+    @test mapped_ordinary_one_body_operators(mapped; exponents = sparse(expansion.exponents)).gaussian_factors == row.gaussian_factors
     @test -0.5 < mapped_cartesian_hydrogen_energy(mapped) == mapped_cartesian_hydrogen_energy(row, expansion) < 0.0
     # Another sum for 1/r with the same number of terms.
     @test_throws "not the sum for 1/r" mapped_cartesian_hydrogen_energy(row, coulomb_gaussian_expansion(c = 0.02))
@@ -755,52 +766,40 @@ end
 @testset "Mapped gausslets as sums of undistorted Gaussians" begin
     # Without a map they are the gausslets themselves.
     uniform = basis_representation(build_basis(UniformBasisSpec(:G10; xmin = -2.0, xmax = 2.0, spacing = 1.0)); operators = (:overlap, :kinetic)).basis_matrices
-    plain = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = IdentityMapping(), reference_spacing = 1.0))
-    for prototype in (GaussletBases.mapped_pgdg_prototype(plain), GaussletBases.mapped_pgdg_logfit_prototype(plain))
-        @test overlap_matrix(prototype) ≈ uniform.overlap atol = 1.0e-12 rtol = 1.0e-12
-        @test kinetic_matrix(prototype) ≈ uniform.kinetic atol = 1.0e-12 rtol = 1.0e-12
-    end
+    plain = GaussletBases.mapped_pgdg_prototype(build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = IdentityMapping(), reference_spacing = 1.0)))
+    @test overlap_matrix(plain) ≈ uniform.overlap atol = 1.0e-12 rtol = 1.0e-12
+    @test kinetic_matrix(plain) ≈ uniform.kinetic atol = 1.0e-12 rtol = 1.0e-12
 
-    # With a map they come close, and the refined ones closer.
+    # With a map they come close.
     basis = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = fit_asinh_mapping_for_extent(npoints = 5, xmax = 6.0), reference_spacing = 1.0))
-    prototype, refined = GaussletBases.mapped_pgdg_prototype(basis), GaussletBases.mapped_pgdg_logfit_prototype(basis)
+    prototype = GaussletBases.mapped_pgdg_prototype(basis)
     exact = basis_representation(basis; operators = (:overlap, :kinetic)).basis_matrices
     @test norm(exact.overlap - overlap_matrix(prototype), Inf) < 0.06
     @test norm(exact.kinetic - kinetic_matrix(prototype), Inf) < 0.06
     factor(functions) = gaussian_factor_matrix(functions; exponent = 0.35, center = 0.0)
     @test norm(factor(basis) - factor(prototype), Inf) < 0.07
-    @test _subspace_overlap_metric(basis, refined).min_sv > _subspace_overlap_metric(basis, prototype).min_sv
-    before, after = _projector_difference_metric(basis, prototype), _projector_difference_metric(basis, refined)
-    @test after.frob < before.frob && after.op < before.op
-    for (f, allowed) in ((x -> exp(-0.5 * ((x - 0.4) / 0.7)^2), 0.01), (x -> exp(-0.5 * ((x + 1.3) / 0.5)^2), 0.01), (x -> x * exp(-0.5 * (x / 0.8)^2), 0.02))
-        @test _projection_error(refined, f) ≤ _projection_error(prototype, f) + allowed
-    end
-    for functions in GaussletBases.mapped_pgdg_localized.((prototype, refined))
-        @test overlap_matrix(functions) ≈ I atol = 1.0e-10 rtol = 1.0e-10
-        @test position_matrix(functions) ≈ Diagonal(centers(functions)) atol = 1.0e-10 rtol = 1.0e-10
-    end
+    localized = GaussletBases.mapped_pgdg_localized(prototype)
+    @test overlap_matrix(localized) ≈ I atol = 1.0e-10 rtol = 1.0e-10
+    @test position_matrix(localized) ≈ Diagonal(centers(localized)) atol = 1.0e-10 rtol = 1.0e-10
     # A Gaussian factor beside the middle, against a sum over points
     points = -20.0:0.01:20.0
-    for functions in (prototype, refined, GaussletBases.mapped_pgdg_localized.((prototype, refined))...)
+    for functions in (prototype, localized)
         values = _basis_sample_matrix(functions, points)
         @test gaussian_factor_matrix(functions; exponent = 0.35, center = 0.8) ≈ values' * (0.01 .* exp.(-0.35 .* (points .- 0.8) .^ 2) .* values) atol = 1.0e-10
     end
-    # Settings that the library does not have.
-    for settings in ((; backend = :numerical_reference, refinement_levels = 1), (; backend = :pgdg_experimental, working_layer = basis),
-            (; backend = :pgdg_localized_experimental, working_layer = basis))
-        @test_throws ArgumentError GaussletBases._mapped_ordinary_pgdg_intermediate_1d(basis; exponents = [0.5], settings...)
-    end
-end
 
-@testset "A Gaussian as a sum of three times narrower ones" begin
-    mask = GaussletBases._default_ternary_gaussian_refinement_mask()
-    @test mask.coefficients == reverse(mask.coefficients) && all(>(0), mask.coefficients)
-    # Gaussians of width 1.2 at the integers, from those of width 0.4 at the thirds
-    for x in (-1.3, 0.0, 0.1, 2.0)
-        @test sum(c * exp(-((x - k / 3) / 0.4)^2 / 2) for (c, k) in zip(mask.coefficients, -24:24)) ≈ exp(-(x / 1.2)^2 / 2) atol = 1.0e-10
+    # The matrices of an axis, by integration on a grid and by formulas
+    expansion = coulomb_gaussian_expansion(doacc = false)
+    axis(backend) = GaussletBases._mapped_ordinary_gausslet_1d_bundle(basis; exponents = expansion.exponents[1:3], backend).pgdg_intermediate
+    numerical, formulas = axis(:numerical_reference), axis(:pgdg_localized_experimental)
+    @test norm(numerical.overlap - I, Inf) < 1.0e-10
+    for field in (:overlap, :position, :kinetic, :x2, :gaussian_factor_terms, :pair_factor_terms)
+        @test getfield(numerical, field) ≈ getfield(formulas, field) atol = 1.0e-10
     end
-    # The sum of all Gaussians of a row stays constant only if each of the three shifts has the same share.
-    @test [sum(mask.coefficients[k:3:end]) for k in 1:3] ≈ ones(3) atol = 3.0e-11
+    @test_throws ArgumentError axis(:other)
+    operators = mapped_ordinary_one_body_operators(basis; exponents = expansion.exponents)
+    pop!(operators.gaussian_factors)
+    @test_throws DimensionMismatch mapped_cartesian_hydrogen_energy(operators, expansion)
 end
 
 @testset "Basis representation" begin

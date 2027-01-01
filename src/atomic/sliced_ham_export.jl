@@ -341,16 +341,7 @@ function write_atomic_hamv6_jld2(
     meta = nothing,
     threshold::Real = 0.0,
 )
-    data = atomic_hamv6_payload(ops; nelec = nelec, meta = meta, threshold = threshold)
-    jldopen(path, "w") do file
-        _write_prefixed_values!(file, "layout", data.layout_values)
-        _write_prefixed_values!(file, "basis", data.basis_values)
-        _write_prefixed_values!(file, "ordering", data.ordering_values)
-        _write_prefixed_values!(file, "onebody", data.onebody_values)
-        _write_prefixed_values!(file, "twobody", data.twobody_values)
-        _write_prefixed_values!(file, "meta", data.meta_values)
-    end
-    return path
+    return _write_sliced_payload(path, atomic_hamv6_payload(ops; nelec, meta, threshold))
 end
 
 """
@@ -371,7 +362,10 @@ function write_sliced_ham_jld2(
     meta = nothing,
     threshold::Real = 0.0,
 )
-    data = sliced_ham_payload(ops; nelec = nelec, meta = meta, threshold = threshold)
+    return _write_sliced_payload(path, sliced_ham_payload(ops; nelec, meta, threshold))
+end
+
+function _write_sliced_payload(path::AbstractString, data)
     jldopen(path, "w") do file
         _write_prefixed_values!(file, "layout", data.layout_values)
         _write_prefixed_values!(file, "basis", data.basis_values)
