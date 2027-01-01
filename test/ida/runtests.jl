@@ -78,7 +78,7 @@ end
     notes = Dict("Z" => 2.0, "note" => "a test", "nchannels" => 9, "nradial" => nr, "manifest/interaction/complete" => false,
         "manifest/interaction/harmonics" => "complex", "manifest/interaction/divided_by_integrals" => true,
         "manifest/producer/version" => string(Base.pkgversion(GaussletBases)))
-    basis = Dict("radial_dimension" => nr, "basis_family" => "G10", "reference_spacing" => 1.0, "tails" => 3, "odd_even_kmax" => 2,
+    basis = Dict("atomic_charge" => 2.0, "supplement_count" => 1, "radial_dimension" => nr, "basis_family" => "G10", "reference_spacing" => 1.0, "tails" => 3, "odd_even_kmax" => 2,
         "supplement/xgaussian_alphas" => [0.2], "mapping/type" => "AsinhMapping", "mapping/a" => 1.0, "mapping/c" => 0.15, "mapping/s" => 0.15,
         "mapping/tail_spacing" => 10.0, "channel_count" => 9, "channel_lmax" => 2, "channel_l" => first.(by_l), "channel_m" => last.(by_l))
     options = (; nelec = 2, meta = (note = "a test",))

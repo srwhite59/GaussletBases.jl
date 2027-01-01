@@ -779,6 +779,12 @@ end
         @test overlap_matrix(functions) ≈ I atol = 1.0e-10 rtol = 1.0e-10
         @test position_matrix(functions) ≈ Diagonal(centers(functions)) atol = 1.0e-10 rtol = 1.0e-10
     end
+    # A Gaussian factor beside the middle, against a sum over points
+    points = -20.0:0.01:20.0
+    for functions in (prototype, refined, GaussletBases.mapped_pgdg_localized.((prototype, refined))...)
+        values = _basis_sample_matrix(functions, points)
+        @test gaussian_factor_matrix(functions; exponent = 0.35, center = 0.8) ≈ values' * (0.01 .* exp.(-0.35 .* (points .- 0.8) .^ 2) .* values) atol = 1.0e-10
+    end
     # Settings that the library does not have.
     for settings in ((; backend = :numerical_reference, refinement_levels = 1), (; backend = :pgdg_experimental, working_layer = basis),
             (; backend = :pgdg_localized_experimental, working_layer = basis))
