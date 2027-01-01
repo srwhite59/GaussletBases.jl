@@ -131,77 +131,13 @@ Base.show(io::IO, b::AtomicInjectedAngularCartesianMomentBundle) = print(io, "At
     length(b.angular_assembly.shells), ", total_dim=", size(b.S, 1), ", exact_common_lmax=", b.exact_common_lmax,
     ", radial_moment_source=", b.radial_moment_source, ")")
 
-function _validated_hfdmrg_seed(
-    seed::AbstractMatrix{<:Real},
-    norb::Int,
-    nspin::Int,
-    name::AbstractString;
-    tol::Real = 1.0e-10,
-)
-    size(seed) == (norb, nspin) ||
-        throw(
-            DimensionMismatch(
-                "$name must have size ($norb, $nspin), got $(size(seed))",
-            ),
-        )
+function _validated_hfdmrg_seed(seed::AbstractMatrix{<:Real}, norb::Int, nspin::Int, name::AbstractString)
+    size(seed) == (norb, nspin) || throw(DimensionMismatch("$name must have size ($norb, $nspin), got $(size(seed))"))
     matrix = Matrix{Float64}(seed)
-    nspin == 0 && return matrix
-    orthogonality_error =
-        opnorm(transpose(matrix) * matrix - Matrix{Float64}(I, nspin, nspin), Inf)
-    orthogonality_error <= tol ||
-        throw(
-            ArgumentError(
-                "$name must have orthonormal columns for HFDMRG; got orthogonality error $orthogonality_error",
-            ),
-        )
+    orthogonality_error = opnorm(transpose(matrix) * matrix - I, Inf)
+    orthogonality_error <= 1.0e-10 || throw(ArgumentError(
+        "$name must have orthonormal columns for HFDMRG; got orthogonality error $orthogonality_error"))
     return matrix
-end
-
-function _validate_hfdmrg_spin_count(nspin::Int, norb::Int, name::AbstractString)
-    0 <= nspin <= norb ||
-        throw(ArgumentError("$name must satisfy 0 <= $name <= $norb"))
-    return nspin
-end
-
-function _resolve_hfdmrg_module(hfmod)
-    hfmod !== nothing && return hfmod
-    if isdefined(Main, :HFDMRG)
-        return getfield(Main, :HFDMRG)
-    end
-    error(
-        "HFDMRG module not loaded. Add it to LOAD_PATH and run `using HFDMRG` before calling `run_atomic_injected_angular_hfdmrg_hf`.",
-    )
-end
-
-_default_angular_hfdmrg_spin_count(benchmark::AtomicInjectedAngularHFStyleBenchmark) =
-    size(benchmark.scf_result.occupied_coefficients, 2)
-
-_default_angular_hfdmrg_spin_count(benchmark::AtomicInjectedAngularSmallEDBenchmark) =
-    _default_angular_hfdmrg_spin_count(benchmark.hf_style)
-
-function _default_angular_hfdmrg_spin_counts_from_nelec(nelec::Int)
-    nelec ≥ 0 || throw(ArgumentError("nelec must be nonnegative"))
-    return (cld(nelec, 2), fld(nelec, 2))
-end
-
-function _default_angular_hfdmrg_blocksize(norb::Int)
-    norb >= 1 || throw(ArgumentError("HFDMRG blocksize default requires a nonempty basis"))
-    return min(norb, 64)
-end
-
-function _angular_hfdmrg_solver_mode(
-    nup::Int,
-    ndn::Int,
-    psiup0::AbstractMatrix{<:Real},
-    psidn0::AbstractMatrix{<:Real};
-    tol::Real = 1.0e-12,
-)
-    if nup == ndn &&
-       size(psiup0) == size(psidn0) &&
-       opnorm(Matrix{Float64}(psiup0) - Matrix{Float64}(psidn0), Inf) <= tol
-        return :restricted_closed_shell
-    end
-    return :unrestricted
 end
 
 function _matrix_ranges(offsets::Vector{Int}, dims::Vector{Int})
@@ -211,17 +147,6 @@ end
 function _generalized_spectrum(hamiltonian::AbstractMatrix{<:Real}, overlap::AbstractMatrix{<:Real})
     transform = _symmetric_inverse_square_root(overlap)
     return eigvals(Symmetric(transform * hamiltonian * transform))
-end
-
-function _shell_major_orbital_permutation(radial_dim::Int, channels::YlmChannelSet)
-    nchannels = length(channels)
-    perm = Int[]
-    for radial_index in 1:radial_dim
-        for channel_index in 1:nchannels
-            push!(perm, (channel_index - 1) * radial_dim + radial_index)
-        end
-    end
-    return perm
 end
 
 # The functions of `assembly` between the harmonics: one row for each radial function and harmonic
@@ -485,12 +410,13 @@ function _atomic_injected_angular_interaction_lmax_plan(
     )
 end
 
-_external_interaction_lmax_plan(mode::Symbol = :external) = (
+# The same entries for an interaction that the user gives
+const _EXTERNAL_INTERACTION_LMAX_PLAN = (
     interaction_lmax = missing,
     interaction_lmax_required = missing,
     multipole_lmax_stored = missing,
     interaction_truncated = missing,
-    interaction_lmax_mode = mode,
+    interaction_lmax_mode = :external,
 )
 
 function _assemble_atomic_injected_angular_interaction_with_plan(
@@ -786,23 +712,6 @@ function atomic_injected_angular_one_body_diagnostics(
     )
 end
 
-function _apply_density_density_two_electron_hamiltonian!(
-    out::AbstractVector{Float64},
-    coefficients::AbstractVector{<:Real},
-    one_body_orbital::AbstractMatrix{<:Real},
-    interaction::AbstractMatrix{<:Real},
-)
-    norb = size(one_body_orbital, 1)
-    length(coefficients) == norb^2 ||
-        throw(DimensionMismatch("coefficient vector length must match the product-space dimension"))
-    X = reshape(Vector{Float64}(coefficients), norb, norb)
-    H = Matrix{Float64}(one_body_orbital)
-    V = transpose(Matrix{Float64}(interaction))
-    Y = H * X + X * transpose(H) + V .* X
-    out .= vec(Y)
-    return out
-end
-
 """
     build_atomic_injected_angular_hf_style_benchmark(radial_operators; nelec = 2, shell_orders, maxiter = 50, damping = 0.25, tol = 1e-8, kwargs...)
 
@@ -925,12 +834,9 @@ function build_atomic_injected_angular_hfdmrg_hf_adapter(
         @warn "maxiter, damping and tol have no effect here, because no Hartree-Fock iteration runs in this call"
     given_nup = isnothing(nup) && !isnothing(psiup0) ? size(psiup0, 2) : nup
     given_ndn = isnothing(ndn) && !isnothing(psidn0) ? size(psidn0, 2) : ndn
-    default_nup, default_ndn = _default_angular_hfdmrg_spin_counts_from_nelec(something(nelec, 2))
-    if !isnothing(nelec)
-        isnothing(given_ndn) || (default_nup = nelec - given_ndn)
-        isnothing(given_nup) || (default_ndn = nelec - given_nup)
-    end
-    resolved_nup, resolved_ndn = something(given_nup, default_nup), something(given_ndn, default_ndn)
+    rest(given, other, half) = something(given, isnothing(nelec) ? 1 : isnothing(other) ? half : nelec - other)
+    resolved_nup = rest(given_nup, given_ndn, cld(something(nelec, 2), 2))
+    resolved_ndn = rest(given_ndn, given_nup, fld(something(nelec, 2), 2))
     isnothing(nelec) || resolved_nup + resolved_ndn == nelec && min(resolved_nup, resolved_ndn) >= 0 ||
         throw(ArgumentError("nelec = $nelec does not fit $resolved_nup + $resolved_ndn electrons of the two spins"))
     one_body = build_atomic_injected_angular_one_body_benchmark(radial_ops; kwargs...)
@@ -947,15 +853,14 @@ function build_atomic_injected_angular_hfdmrg_hf_seeds(
     nup::Int = 1,
     ndn::Int = nup,
 )
-    coefficients = Matrix{Float64}(eigen(Symmetric(Matrix{Float64}(benchmark.hamiltonian))).vectors)
-    norb = size(coefficients, 1)
-    _validate_hfdmrg_spin_count(nup, norb, "nup")
-    _validate_hfdmrg_spin_count(ndn, norb, "ndn")
-    psiup0 = nup == 0 ? zeros(Float64, norb, 0) : Matrix{Float64}(coefficients[:, 1:nup])
-    psidn0 = ndn == 0 ? zeros(Float64, norb, 0) : Matrix{Float64}(coefficients[:, 1:ndn])
+    norb = size(benchmark.hamiltonian, 1)
+    for (count, name) in ((nup, "nup"), (ndn, "ndn"))
+        0 <= count <= norb || throw(ArgumentError("$name must satisfy 0 <= $name <= $norb"))
+    end
+    coefficients = eigen(Symmetric(benchmark.hamiltonian)).vectors
     return (
-        psiup0 = psiup0,
-        psidn0 = psidn0,
+        psiup0 = coefficients[:, 1:nup],
+        psidn0 = coefficients[:, 1:ndn],
         psiup0_source = :default_one_body_orbitals,
         psidn0_source = :default_one_body_orbitals,
     )
@@ -984,71 +889,25 @@ function build_atomic_injected_angular_hfdmrg_hf_adapter(
     interaction_lmax::Union{Nothing,Symbol,Integer} = nothing,
 )
     norb = size(benchmark.hamiltonian, 1)
-    _validate_hfdmrg_spin_count(nup, norb, "nup")
-    _validate_hfdmrg_spin_count(ndn, norb, "ndn")
+    lowest = isnothing(psiup0) || isnothing(psidn0) ? build_atomic_injected_angular_hfdmrg_hf_seeds(benchmark; nup, ndn) : nothing
+    up, up_source = isnothing(psiup0) ? (lowest.psiup0, lowest.psiup0_source) :
+        (_validated_hfdmrg_seed(psiup0, norb, nup, "psiup0"), :explicit_seed)
+    down, down_source = isnothing(psidn0) ? (lowest.psidn0, lowest.psidn0_source) :
+        (_validated_hfdmrg_seed(psidn0, norb, ndn, "psidn0"), :explicit_seed)
+    solver_mode = nup == ndn && opnorm(up - down, Inf) <= 1.0e-12 ? :restricted_closed_shell : :unrestricted
 
-    resolved_interaction, interaction_lmax_plan =
-        if interaction === nothing
-            _assemble_atomic_injected_angular_interaction_with_plan(
-                benchmark.radial_operators,
-                benchmark.angular_assembly;
-                interaction_lmax = isnothing(interaction_lmax) ? :auto : interaction_lmax,
-            )
-        else
-            isnothing(interaction_lmax) ||
-                throw(ArgumentError("interaction_lmax cannot be enforced on an external interaction"))
-            forwarded = hf_style !== nothing && hf_style.one_body === benchmark &&
-                        hf_style.interaction === interaction
-            (
-                Matrix{Float64}(interaction),
-                forwarded ? hf_style.interaction_lmax_plan : _external_interaction_lmax_plan(),
-            )
-        end
-    size(resolved_interaction) == (norb, norb) ||
-        throw(DimensionMismatch("interaction must have size ($norb, $norb)"))
-
-    default_seeds =
-        psiup0 === nothing || psidn0 === nothing ?
-        build_atomic_injected_angular_hfdmrg_hf_seeds(benchmark; nup = nup, ndn = ndn) :
-        nothing
-
-    overlap = benchmark.overlap
-    overlap_identity_error =
-        opnorm(overlap - Matrix{Float64}(I, size(overlap, 1), size(overlap, 2)), Inf)
-    resolved_psiup0 =
-        psiup0 === nothing ?
-        default_seeds.psiup0 :
-        _validated_hfdmrg_seed(psiup0, norb, nup, "psiup0")
-    resolved_psidn0 =
-        psidn0 === nothing ?
-        default_seeds.psidn0 :
-        _validated_hfdmrg_seed(psidn0, norb, ndn, "psidn0")
-    psiup0_source = psiup0 === nothing ? default_seeds.psiup0_source : :explicit_seed
-    psidn0_source = psidn0 === nothing ? default_seeds.psidn0_source : :explicit_seed
-    solver_mode =
-        _angular_hfdmrg_solver_mode(
-            nup,
-            ndn,
-            resolved_psiup0,
-            resolved_psidn0,
-        )
-
-    return AtomicInjectedAngularHFDMRGHFAdapter(
-        benchmark,
-        hf_style,
-        :dense_density_density,
-        solver_mode,
-        Matrix{Float64}(benchmark.hamiltonian),
-        resolved_interaction,
-        resolved_psiup0,
-        resolved_psidn0,
-        psiup0_source,
-        psidn0_source,
-        nup,
-        ndn,
-        overlap_identity_error,
-        interaction_lmax_plan,
-    )
+    if interaction === nothing
+        V, plan = _assemble_atomic_injected_angular_interaction_with_plan(benchmark.radial_operators, benchmark.angular_assembly;
+            interaction_lmax = something(interaction_lmax, :auto))
+    else
+        isnothing(interaction_lmax) || throw(ArgumentError("interaction_lmax cannot be enforced on an external interaction"))
+        size(interaction) == (norb, norb) || throw(DimensionMismatch("interaction must have size ($norb, $norb)"))
+        V = Matrix{Float64}(interaction)
+        ours = hf_style !== nothing && hf_style.one_body === benchmark && hf_style.interaction === interaction
+        plan = ours ? hf_style.interaction_lmax_plan : _EXTERNAL_INTERACTION_LMAX_PLAN
+    end
+    return AtomicInjectedAngularHFDMRGHFAdapter(benchmark, hf_style, :dense_density_density, solver_mode, copy(benchmark.hamiltonian), V,
+        up, down, up_source, down_source, nup, ndn, opnorm(benchmark.overlap - I, Inf), plan)
 end
 
 """
@@ -1090,6 +949,7 @@ orthonormal, and up to which l the interaction goes.
 function atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(
     adapter::AtomicInjectedAngularHFDMRGHFAdapter,
 )
+    hf = adapter.hf_style
     return (
         route = adapter.route,
         solver_mode = adapter.solver_mode,
@@ -1102,23 +962,15 @@ function atomic_injected_angular_hfdmrg_hf_adapter_diagnostics(
         exact_common_lmax = adapter.one_body.exact_common_lmax,
         adapter.interaction_lmax_plan...,
         overlap_identity_error = adapter.overlap_identity_error,
-        hamiltonian_symmetry_error =
-            opnorm(adapter.hamiltonian - transpose(adapter.hamiltonian), Inf),
-        interaction_symmetry_error =
-            opnorm(adapter.interaction - transpose(adapter.interaction), Inf),
-        psiup0_orthogonality_error =
-            opnorm(transpose(adapter.psiup0) * adapter.psiup0 - Matrix{Float64}(I, adapter.nup, adapter.nup), Inf),
-        psidn0_orthogonality_error =
-            opnorm(transpose(adapter.psidn0) * adapter.psidn0 - Matrix{Float64}(I, adapter.ndn, adapter.ndn), Inf),
-        has_benchmark_reference = adapter.hf_style !== nothing,
-        benchmark_full_energy =
-            adapter.hf_style === nothing ? missing : adapter.hf_style.scf_result.energy,
-        benchmark_full_converged =
-            adapter.hf_style === nothing ? missing : adapter.hf_style.scf_result.converged,
-        benchmark_exact_energy =
-            adapter.hf_style === nothing ? missing : adapter.hf_style.exact_scf_result.energy,
-        benchmark_exact_converged =
-            adapter.hf_style === nothing ? missing : adapter.hf_style.exact_scf_result.converged,
+        hamiltonian_symmetry_error = opnorm(adapter.hamiltonian - transpose(adapter.hamiltonian), Inf),
+        interaction_symmetry_error = opnorm(adapter.interaction - transpose(adapter.interaction), Inf),
+        psiup0_orthogonality_error = opnorm(transpose(adapter.psiup0) * adapter.psiup0 - I, Inf),
+        psidn0_orthogonality_error = opnorm(transpose(adapter.psidn0) * adapter.psidn0 - I, Inf),
+        has_benchmark_reference = hf !== nothing,
+        benchmark_full_energy = hf === nothing ? missing : hf.scf_result.energy,
+        benchmark_full_converged = hf === nothing ? missing : hf.scf_result.converged,
+        benchmark_exact_energy = hf === nothing ? missing : hf.exact_scf_result.energy,
+        benchmark_exact_converged = hf === nothing ? missing : hf.exact_scf_result.converged,
     )
 end
 
@@ -1139,33 +991,26 @@ function run_atomic_injected_angular_hfdmrg_hf(
     scf_cutoff::Real = cutoff / 10,
     verbose::Bool = false,
 )
-    hf = _resolve_hfdmrg_module(hfmod)
-    resolved_blocksize = something(blocksize, _default_angular_hfdmrg_blocksize(size(adapter.hamiltonian, 1)))
+    hf = !isnothing(hfmod) ? hfmod : isdefined(Main, :HFDMRG) ? getfield(Main, :HFDMRG) : error("HFDMRG module not loaded. " *
+        "Add it to LOAD_PATH and run `using HFDMRG` before calling `run_atomic_injected_angular_hfdmrg_hf`.")
+    blocksize = something(blocksize, min(size(adapter.hamiltonian, 1), 64))
     seeds = adapter.solver_mode == :restricted_closed_shell ? (adapter.psiup0,) : (adapter.psiup0, adapter.psidn0)
     psiup, psidn, energy = hf.solve_hfdmrg(adapter.hamiltonian, adapter.interaction, seeds...;
-        nblockcenter, maxiter, blocksize = resolved_blocksize, cutoff, scf_cutoff, verbose)
-    return (
-        psiup = psiup,
-        psidn = psidn,
-        energy = energy,
-        route = adapter.route,
-        solver_mode = adapter.solver_mode,
-        nblockcenter = nblockcenter,
-        maxiter = maxiter,
-        blocksize = resolved_blocksize,
-        cutoff = cutoff,
-        scf_cutoff = scf_cutoff,
-    )
+        nblockcenter, maxiter, blocksize, cutoff, scf_cutoff, verbose)
+    return (; psiup, psidn, energy, adapter.route, adapter.solver_mode, nblockcenter, maxiter, blocksize, cutoff, scf_cutoff)
 end
 
 run_atomic_injected_angular_hfdmrg_hf(
-    benchmark::Union{AtomicInjectedAngularHFStyleBenchmark,AtomicInjectedAngularSmallEDBenchmark};
-    nup::Int = _default_angular_hfdmrg_spin_count(benchmark),
+    benchmark::AtomicInjectedAngularHFStyleBenchmark;
+    nup::Int = size(benchmark.scf_result.occupied_coefficients, 2),
     ndn::Int = nup,
     psiup0::Union{Nothing,AbstractMatrix{<:Real}} = nothing,
     psidn0::Union{Nothing,AbstractMatrix{<:Real}} = nothing,
     kwargs...,
 ) = run_atomic_injected_angular_hfdmrg_hf(build_atomic_injected_angular_hfdmrg_hf_adapter(benchmark; nup, ndn, psiup0, psidn0); kwargs...)
+
+run_atomic_injected_angular_hfdmrg_hf(benchmark::AtomicInjectedAngularSmallEDBenchmark; kwargs...) =
+    run_atomic_injected_angular_hfdmrg_hf(benchmark.hf_style; kwargs...)
 
 """
     build_atomic_injected_angular_small_ed_benchmark(radial_operators; shell_orders, kwargs...)
@@ -1189,43 +1034,22 @@ function build_atomic_injected_angular_small_ed_benchmark(
 )
     size(hf_style.scf_result.occupied_coefficients, 2) == 1 ||
         throw(ArgumentError("this calculation is for two electrons, but the Hartree-Fock result has $(2 * size(hf_style.scf_result.occupied_coefficients, 2))"))
-    one_body = hf_style.one_body
-    exact_perm = _shell_major_orbital_permutation(
-        size(radial_ops.overlap, 1),
-        hf_style.exact_ida_reference.one_body.channels,
-    )
-    exact_reference_problem = atomic_ida_two_electron_problem(
-        hf_style.exact_ida_reference;
-        orbital_indices = exact_perm,
-    )
-    initial_orbital = hf_style.scf_result.occupied_coefficients[:, 1]
-    initial_product = vec(initial_orbital * transpose(initial_orbital))
-    lanczos = _lanczos_ground_state_apply(
-        (out, v) -> _apply_density_density_two_electron_hamiltonian!(
-            out,
-            v,
-            one_body.hamiltonian,
-            hf_style.interaction,
-        ),
-        size(one_body.overlap, 1)^2;
-        krylovdim = 500,
-        maxiter = 500,
-        tol = 1.0e-8,
-        v0 = initial_product,
-    )
-    lanczos.converged || @warn "The energy of the two electrons is not converged." energy = lanczos.value lanczos.residual
+    # The reference problem gets its orbitals in the order of the angular gausslets: all harmonics of the first radial function first.
+    reference = hf_style.exact_ida_reference
+    order = permutedims(reshape(1:length(orbitals(reference)), size(radial_ops.overlap, 1), :))
+    exact_reference_problem = atomic_ida_two_electron_problem(reference; orbital_indices = vec(order))
 
-    norb = size(one_body.overlap, 1)
-    return AtomicInjectedAngularSmallEDBenchmark(
-        hf_style,
-        norb,
-        norb^2,
-        Matrix{Float64}(one_body.overlap),
-        Matrix{Float64}(one_body.hamiltonian),
-        Matrix{Float64}(hf_style.interaction),
-        exact_reference_problem,
-        lanczos,
-    )
+    h, V = hf_style.one_body.hamiltonian, hf_style.interaction
+    norb = size(h, 1)
+    function apply!(out, coefficients)
+        X = reshape(Vector{Float64}(coefficients), norb, norb)
+        out .= vec(h * X + X * transpose(h) + transpose(V) .* X)
+        return out
+    end
+    orbital = hf_style.scf_result.occupied_coefficients[:, 1]
+    lanczos = _lanczos_ground_state_apply(apply!, norb^2; krylovdim = 500, maxiter = 500, tol = 1.0e-8, v0 = vec(orbital * transpose(orbital)))
+    lanczos.converged || @warn "The energy of the two electrons is not converged." energy = lanczos.value lanczos.residual
+    return AtomicInjectedAngularSmallEDBenchmark(hf_style, norb, norb^2, copy(hf_style.one_body.overlap), copy(h), copy(V), exact_reference_problem, lanczos)
 end
 
 """
