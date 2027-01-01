@@ -83,7 +83,8 @@ These calls now warn:
   Elsewhere the mixture is always the same. This moves the energy of Ne by up to 0.04 mHa on a good lattice
   (a spacing of 0.22 bohr at the nucleus) and by 25 mHa on a coarse one (0.63 bohr). Nothing changes for s functions alone.
 - `ordinary_cartesian_qiu_white_operators` with `interaction_treatment = :ggt_nearest` takes V from the nearest gausslet. If several are equally near, as for an atom at the center of a
-  lattice with an even number of functions along each axis, rounding chose one. Now it is always the first. In a test with Ne on such a lattice the repulsion of two electrons moved by 0.05 Ha.
+  lattice with an even number of functions along each axis, rounding chose one. Now it is always the first. In a test with Ne on such a lattice the repulsion
+  of two electrons was 3.64 or 3.67 Ha, as rounding chose, and is 3.81 Ha now. The default, `:mwg`, does not change.
 - `cartesian_residual_gto_mwg_system` with `below_cutoff = :drop` mixed px, py and pz of an atom, and px and py of atoms on the z axis, in the same way where it left out a
   combination of the Gaussians. Another processor, or another last digit of a spacing, then gave another energy. The functions now stay px, py and pz.
   With the usual cutoff and cc-pV5Z or cc-pV6Z up to f functions something is left out only from q = 7 on, and for Li with d functions from q = 6 on, with
