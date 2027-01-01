@@ -370,7 +370,7 @@ using TOML
     for (zv,Zv) in ((reverse(z),Z),(z,[-1.,1.,1.]),(z,[1.,NaN,1.]),([0.,0.,1.],Z))
         @test_throws ArgumentError call(zv,Zv)
     end
-    @test_throws TypeError call(z,Z,nothing)
+    @test_throws "must be a named set" call(z,Z,nothing)
     @test_throws ArgumentError call(z2,Z)
     @test_throws ArgumentError call(z,Z,A,coulomb_gaussian_expansion(doacc=true))
     orb=A.orbitals[1]
