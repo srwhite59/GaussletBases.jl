@@ -145,6 +145,8 @@ end
         one = transfer_orbitals(orbitals[:, 1], small, large; materialize_projector)
         @test one.coefficients ≈ cross_overlap(large, small) * orbitals[:, 1] atol = 1.0e-12
         @test_throws DimensionMismatch transfer_orbitals(orbitals, large, small; materialize_projector)
+        @test size(transfer_orbitals(orbitals[:, 1:0], small, large; materialize_projector).coefficients) == (size(result.coefficients, 1), 0)
+        @test_throws "must be finite numbers" transfer_orbitals(1.7e308 .* ones(size(orbitals, 1)), small, large; materialize_projector)
     end
     @test_throws "Pass the basis" cross_overlap(small.hamiltonian, large)
 end

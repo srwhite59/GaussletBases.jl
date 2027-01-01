@@ -58,9 +58,14 @@ function _cartesian_functions(basis)
             mapping = mapping_value, centers = center_data, step = _lattice_step(mapping_value, center_data))
     end
     parent = _cartesian_parent_state_basis(raw.gausslets)
-    n = raw.gausslets.metadata.final_dimension
-    residual = raw.raw_to_final === LinearAlgebra.I ? zeros(n, 0) : raw.raw_to_final[:, (n + 1):end]
-    return _CartesianFunctions(axes, [_function_block(parent.states, parent.coefficients)], raw.gaussians.orbitals, residual, 1:n)
+    # A full lattice in small blocks, one for each row along z, because each block gets a full table of its products.
+    blocks = isnothing(parent.coefficients) ? [_function_block(row, nothing) for row in Iterators.partition(parent.states, length(axes[3].centers))] :
+        [_function_block(parent.states, parent.coefficients)]
+    n, map_all = raw.gausslets.metadata.final_dimension, raw.raw_to_final
+    map_all === LinearAlgebra.I && return _CartesianFunctions(axes, blocks, raw.gaussians.orbitals, zeros(n, 0), 1:n)
+    size(map_all, 2) >= n && view(map_all, :, 1:n) == view(1.0LinearAlgebra.I(size(map_all, 1)), :, 1:n) && all(isfinite, map_all) || throw(ArgumentError(
+        "the first $n functions of this basis must be those of its lattice, without a change of sign, and its coefficients finite numbers"))
+    return _CartesianFunctions(axes, blocks, raw.gaussians.orbitals, map_all[:, (n + 1):end], 1:n)
 end
 
 # The factors of all functions along axis a at some points: of the lattice functions, and of the primitives of each Gaussian.
@@ -286,9 +291,9 @@ end
 """
     cross_overlap(left, right)
 
-The overlaps `<left|right>` between the functions of two Cartesian bases, with a row for each function of `left`. The two may differ in
-everything: the lattice, the shells, the places of the nuclei and the added Gaussians. [`evaluate_basis`](@ref) says what a basis is here.
-[`transfer_orbitals`](@ref) uses these overlaps to carry orbitals from one basis to the other.
+The overlaps `<left|right>` between the functions of two Cartesian bases, with a row for each function of `left` and a column for each of `right`.
+The two may differ in everything: the lattice, the shells, the places of the nuclei and the added Gaussians. [`evaluate_basis`](@ref) says what a
+basis is here, but a one-dimensional one is not taken. [`transfer_orbitals`](@ref) uses these overlaps to carry orbitals from one basis to the other.
 """
 function cross_overlap(left::_CartesianBasis, right::_CartesianBasis)
     a, b = _cartesian_functions(left), _cartesian_functions(right)
@@ -303,6 +308,7 @@ function _orbital_transfer(left, right)
     return function (orbitals)
         size(orbitals, 1) == gausslets + size(b.residual, 2) || throw(DimensionMismatch(
             "the orbitals have $(size(orbitals, 1)) coefficients, the basis has $(gausslets + size(b.residual, 2)) functions"))
+        isempty(orbitals) && return zeros(sum(size(set.products, 4) for set in sets), 0)
         raw = b.residual * orbitals[(gausslets + 1):end, :]
         raw[b.kept, :] += orbitals[1:gausslets, :]
         return _product_matrix(a, sets, b, [_combined_set(b, raw)], tables)

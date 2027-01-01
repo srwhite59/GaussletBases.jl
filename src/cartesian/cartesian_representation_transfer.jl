@@ -182,14 +182,16 @@ end
     transfer_orbitals(coefficients, projector)
 
 Takes orbitals from one Cartesian basis to another: C′ = S C, with the overlaps S between the two bases ([`cross_overlap`](@ref)). The orbitals
-are the columns of `coefficients`, and `source` and `target` are bases as [`evaluate_basis`](@ref) takes them. The second form takes the
-result of [`basis_projector`](@ref). The orbitals in the new basis are in `result.coefficients`.
+are the columns of `coefficients`, `source` is the basis that they are in, and `target` the new one. Both are bases as `cross_overlap` takes them.
+Nothing notices if you exchange two bases of the same size. The second form takes the result of [`basis_projector`](@ref). The orbitals in the new
+basis are in `result.coefficients`.
 
 If there are two or more source orbitals and they are orthonormal, the returned ones are made orthonormal again, and the call stops if one
 of them is lost completely. A single orbital, or orbitals that are not orthonormal, are returned as they come out. In both cases
 `result.diagnostics.kept_norm` says how much of them the target basis holds: 1 is everything.
 
-With `materialize_projector = false` the matrix S is not made. This is faster and saves memory in large bases, and `result.projector` is `nothing`.
+With `materialize_projector = false` the matrix S is not made. For a few orbitals in large bases this is faster and saves memory. `result.projector`
+is then `nothing`.
 
 ```julia
 nuclei = (; atom_symbols = ["He"], nuclear_charges = [2.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 1)
@@ -207,7 +209,7 @@ function transfer_orbitals(source_coefficients::AbstractVecOrMat{<:Real}, source
     materialize_projector && return transfer_orbitals(source_coefficients, basis_projector(source, target))
     orbitals = _cartesian_coefficients_matrix(source_coefficients)
     apply = _orbital_transfer(target, source)
-    transferred = apply(orbitals)
+    transferred = _cartesian_coefficients_matrix(apply(orbitals))
     coefficients = _cartesian_finalize_transferred_coefficients(source_coefficients, transferred)
     return CartesianOrbitalTransferResult(coefficients, nothing, CartesianBasisTransferDiagnostics(
         size(orbitals, 1), size(transferred, 1), _cartesian_kept_norm(source_coefficients, apply)))
