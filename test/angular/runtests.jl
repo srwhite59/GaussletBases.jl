@@ -102,9 +102,10 @@ end
 @testset "Normalized high-L real harmonics and shell moments" begin
     # Independent raw polynomial recurrence and exact factorials, not the normalized kernel.
     function reference_harmonic(l, m, direction)
-        z = clamp(BigFloat(direction[3]), -1, 1)
-        phi, mm = atan(BigFloat(direction[2]), BigFloat(direction[1])), abs(m)
-        p0 = (-1)^mm * prod((BigFloat(2k - 1) for k in 1:mm); init = BigFloat(1)) * sqrt(1 - z^2)^mm
+        # sin θ from x and y, because 1 - z² has lost its digits near the z axis.
+        x, y, z = BigFloat.(direction) ./ norm(BigFloat.(direction))
+        phi, mm = atan(y, x), abs(m)
+        p0 = (-1)^mm * prod((BigFloat(2k - 1) for k in 1:mm); init = BigFloat(1)) * hypot(x, y)^mm
         p = p0
         if l > mm
             p1 = z * (2mm + 1) * p0
