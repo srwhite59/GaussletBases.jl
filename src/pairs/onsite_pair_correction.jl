@@ -281,7 +281,7 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
         residual < tol && return (; energy, amplitude = x)
         # Positive, so that the new direction never lies in the space. Without a cut-off that makes many of them equal, because then a special start
         # can lead straight to a higher state. And only a function of the levels, so that the search keeps the symmetry of the start.
-        gaps = hypot.(pair.levels[1] .+ pair.levels[2]' .- energy, 0.02)
+        gaps = hypot.(pair.levels[1] .+ pair.levels[2]' .- energy, 0.05)
         U, W = pair.states
         next = U * ((U' * r * W) ./ gaps) * W'
         if length(space) == 16
