@@ -66,7 +66,7 @@ function _hc_input(name, A::AbstractMatrix{<:Real})
     largest = _hc_max_abs(A)
     missing = any(iszero(A[i, j]) && abs(A[j, i]) > 1.0e-5 + 5.0e-7 * largest for j in axes(A, 2), i in axes(A, 1))
     if missing || _hc_max_abs(A - transpose(A)) > 1.0e-4 * largest
-        throw(ArgumentError("$name must be symmetric. If only its upper triangle is filled, pass `Symmetric($name, :U)`, and `:L` for the lower one"))
+        throw(ArgumentError("$name must be symmetric. If only its upper triangle is filled, pass `Symmetric($name, :U)`, and `:L` for the lower one. If only rounding did it, pass the mean of $name and its transpose"))
     end
     return _hc_symmetrize(A)
 end
@@ -382,7 +382,7 @@ orthonormal basis, and `occupations` are their numbers of electrons, both spins 
 
 The change of h is made for closed shells. If an occupation is not 0 or 2, the call warns: the averaged Fock matrix h + J − K/2 of
 [`density_density_restricted_fock`](@ref) then no longer mixes the orbitals with the empty ones, but it can still mix orbitals with different occupations, and
-unrestricted Hartree–Fock leaves them. The change of V holds for all occupations. An occupation below 1e-8 counts as 0.
+unrestricted Hartree–Fock leaves them. The change of V holds for all occupations. Orbitals with an occupation below 1e-8 count as empty.
 
 V must be [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. `exact` holds the integrals of the
 orbitals themselves. The result is a [`HamiltonianCorrectionResult`](@ref).

@@ -55,7 +55,9 @@ function _check_representation(representation)
     (; coefficient_matrix, support_indices, support_states, metadata) = lattice
     n, rows = metadata.final_dimension, prod(metadata.parent_axis_counts)
     fits = if lattice.contraction_kind == :identity
-        n == rows && (isnothing(coefficient_matrix) || size(coefficient_matrix) == (n, n) && isdiag(coefficient_matrix) && all(isone, diag(coefficient_matrix)))
+        n == rows && (isnothing(support_indices) || support_indices == 1:rows) &&
+            (isnothing(support_states) || support_states == _cartesian_product_states(metadata.parent_axis_counts)) &&
+            (isnothing(coefficient_matrix) || size(coefficient_matrix) == (n, n) && isdiag(coefficient_matrix) && all(isone, diag(coefficient_matrix)))
     else
         size(coefficient_matrix) == (rows, n) && isnothing(support_indices) == isnothing(support_states) && (isnothing(support_indices) || allunique(support_indices) &&
             support_states == _cartesian_product_states(metadata.parent_axis_counts)[support_indices] && iszero(coefficient_matrix[setdiff(1:rows, support_indices), :]))

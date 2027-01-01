@@ -245,7 +245,7 @@ function _pair(h, V, orbitals, (s, a), (t, c))
     two = s == t || same_orbitals ? one : leg(t)
     p, q = orbitals[s][:, a], orbitals[t][:, c]
     start = s == t ? (p * q' - q * p') / sqrt(2) : p * q'
-    pair = _Pair(s == t ? -1 : same_orbitals ? 1 : 0, (remaining[s], remaining[t]), (one[1], two[1]), (one[2], two[2]), (one[3], two[3]), start, 0.0)
+    pair = _Pair(s == t ? -1 : same_orbitals ? 1 : 0, (remaining[s], remaining[same_orbitals ? s : t]), (one[1], two[1]), (one[2], two[2]), (one[3], two[3]), start, 0.0)
     energy = dot(start, _apply(pair, V, start))
     return _Pair(pair.parity, pair.frozen, pair.fields, pair.levels, pair.states, start, energy)
 end
@@ -279,10 +279,11 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
         r = image - energy * x
         residual = norm(r)
         residual < tol && return (; energy, amplitude = x)
-        gaps = pair.levels[1] .+ pair.levels[2]' .- energy
-        gaps = ifelse.(abs.(gaps) .< 0.02, 0.02, gaps)
+        # Positive, so that the new direction never lies in the space. Different for each sum of levels, because with equal gaps a special start can
+        # lead straight to a higher state. And only a function of the levels, so that the search keeps the symmetry of the start.
+        gaps = hypot.(pair.levels[1] .+ pair.levels[2]' .- energy, 0.02)
         U, W = pair.states
-        divided = U * ((U' * r * W) ./ gaps) * W'
+        next = U * ((U' * r * W) ./ gaps) * W'
         if length(space) == 16
             # Go on with the three lowest states, because the next ones can be close, and with the state of the step before, as the method of conjugate
             # gradients does. Without that one a loosely bound pair such as H⁻ can need many more steps.
@@ -290,23 +291,15 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
             space, images = [[sum(column .* set) for column in eachcol(kept)] for set in (space, images)]
             mix = kept' * mix
         end
-        # The first step also takes the residual itself. For a special start the division by the gaps can keep two parts of the start in the same ratio, and then
-        # a lower state that holds them in another one would stay hidden. Later the residual is used if its division by the gaps gives nothing new.
-        known = length(space)
-        for next in (divided, r)
-            1 < known < length(space) && break
-            size_before = norm(next)
-            for _ in 1:2                            # twice, because a small rest holds more of the rounding
-                next = _keep_parity(pair, _project(pair, next))
-                for p in space
-                    next -= dot(p, next) * p
-                end
+        for _ in 1:2                                # twice, because a small rest holds more of the rounding
+            next = _keep_parity(pair, _project(pair, next))
+            for p in space
+                next -= dot(p, next) * p
             end
-            norm(next) > 1.0e-10 * size_before || continue
-            next /= norm(next)
-            push!(space, next)
-            push!(images, _apply(pair, V, next))
         end
+        next /= norm(next)
+        push!(space, next)
+        push!(images, _apply(pair, V, next))
     end
     throw(ErrorException("a pair of electrons is not converged after $maxiter steps: the residual is $residual, and tol = $tol"))
 end
@@ -386,7 +379,7 @@ strong that it changes the whole state. A smaller `tol` is a first check.
 function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-8, maxiter::Integer = 200)
     orbitals = _check_pair_input(h, V, up, down)
     size(corrected) == size(V) || throw(DimensionMismatch("corrected is $(size(corrected)) and V is $(size(V))"))
-    _check_symmetric("corrected", corrected)
+    corrected === V || _check_symmetric("corrected", corrected)
     energy(one, two) = (pair = _pair(h, V, orbitals, one, two); _solve(pair, corrected; tol, maxiter).energy - pair.start_energy)
     nup, ndn = size(up, 2), size(down, 2)
     mirror = nup == ndn && orbitals[1] ≈ orbitals[2]

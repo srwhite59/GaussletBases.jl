@@ -231,6 +231,7 @@ end
     states = GaussletBases._cartesian_product_states((7, 7, 7))
     @test cross_overlap(changed(few; support_indices = [1, 2], support_states = states[1:2]), gausslets) ≈ Matrix(1.0I, 2, n) atol = 1.0e-12
     @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 3], support_states = states[[1, 3]]), gausslets)
+    @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 2], support_states = nothing), gausslets)
     @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 2], support_states = states[2:3]), gausslets)
     @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 1, 2], support_states = states[[1, 1, 2]]), gausslets)
     @test_throws "do not fit" cross_overlap(changed(bases[1]; coefficient_matrix = bases[1].coefficient_matrix[:, 1:(end - 1)]), gausslets)
