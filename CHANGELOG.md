@@ -82,7 +82,7 @@ These calls now warn:
   (a spacing of 0.22 bohr at the nucleus) and by 25 mHa on a coarse one (0.63 bohr). Nothing changes for s functions alone.
 - `cartesian_residual_gto_mwg_system` with `below_cutoff = :drop` mixed px, py and pz of an atom, and px and py of atoms on the z axis, in the same way where it left out a
   combination of the Gaussians. Another processor, or another last digit of a spacing, then gave another energy. The functions now stay px, py and pz.
-  With the usual cutoff and cc-pV5Z or cc-pV6Z something is left out only from q = 7 on, and for Li with d functions from q = 6 on, with White–Lindsey shells two steps earlier. There the Hartree–Fock energy moved by at
+  With the usual cutoff and cc-pV5Z or cc-pV6Z something is left out only from q = 7 on, and for Li with d functions from q = 6 on, with White–Lindsey shells up to two steps earlier. There the Hartree–Fock energy moved by at
   most 0.003 mHa in our tests, but empty levels can move by some mHa. With a higher cutoff the energy moves more: by 0.007 mHa for C₂ at n_s = 5 with 1e-6, by 1.4 mHa for N₂
   at q = 4 with 1e-5, and by 6 mHa for neon at q = 4 with 1e-4, where the three 2p levels also differed by 0.3 mHa. Where nothing is left out, all numbers stay the same bit for bit.
 - If a call stops because the gausslets already describe a combination of the added Gaussians, its advice for `leave_out` depended on rounding when several functions do

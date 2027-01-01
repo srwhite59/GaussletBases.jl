@@ -418,9 +418,12 @@ end
         turn = Matrix(qr([sin(seed + 3i + 7j^2) for i in 1:40, j in 1:8]).Q)
         block = CRG.owner_residual_gaussian_block(turn * overlaps, Matrix(1.0I, 8, 8), ones(Int, 8), 1, 8, 1.0e-8, 1.0e-12, 1.0e-12)
         @test abs.(block.T_A) ≈ exact rtol = 1.0e-6
-        # A cutoff at the λ of one p shell must not split it.
-        block = CRG.owner_residual_gaussian_block(turn * overlaps, Matrix(1.0I, 8, 8), ones(Int, 8), 1, 8, low, 1.0e-12, 1.0e-12)
-        @test abs.(block.T_A) ≈ exact[:, 1:4] rtol = 1.0e-6
+        # A cutoff at the λ of one p shell must not split it: all three functions stay or none.
+        for cutoff in low .+ (-2:2) .* 1.0e-16
+            T_A = CRG.owner_residual_gaussian_block(turn * overlaps, Matrix(1.0I, 8, 8), ones(Int, 8), 1, 8, cutoff, 1.0e-12, 1.0e-12).T_A
+            @test size(T_A, 2) in (4, 7)
+            @test abs.(T_A) ≈ exact[:, axes(T_A, 2)] rtol = 1.0e-6
+        end
     end
 
     # So the three 2p levels of neon are equal in the field of its 1s electrons.

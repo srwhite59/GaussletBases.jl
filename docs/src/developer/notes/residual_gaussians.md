@@ -58,9 +58,11 @@ other rule drops a function.
 
 If a λ fails, the call stops (`check_independence`, same file). It takes away one shell after the other, always the one without
 which the fewest λ fail and the smallest becomes largest, until all λ pass, and names these shells for `leave_out`. Several shells often do equally well.
-Among those that reach half of the best λ it takes a single Gaussian before a contracted function, and the one that helps its own angular momentum most. For a single atom with a usual set and the usual
+Among those that reach half of the best λ it takes a single Gaussian before a contracted function, a small shell before a large one, and the one that
+helps its own angular momentum most. For a single atom with a usual set up to d functions and the usual
 spacing it is always one s function, and this happens only at large q: with s and p functions for Li with cc-pV5Z from q = 7 on, for C, N, O and Ne with cc-pV6Z and for N, O, F and Ne
 with cc-pV5Z from q = 8 on. With `lmax = 2` or more it begins one q earlier for Li and for cc-pV6Z, and also concerns B and C with cc-pV5Z at q = 8.
+With f functions Li with cc-pV5Z needs s6 and p5 left out at q = 8.
 `below_cutoff = :drop` goes on without the combination, as all versions before 0.4.0 did. If no λ of an atom passes, that atom then gets no
 residual Gaussians, and the call warns. If no atom has any left, the call stops.
 

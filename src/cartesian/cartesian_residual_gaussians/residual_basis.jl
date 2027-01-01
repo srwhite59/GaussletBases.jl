@@ -147,8 +147,8 @@ end
 # The shells to leave out at a nucleus so that the overlap matrix of what the others add has all eigenvalues above the cutoff.
 # Each time it is the shell without which the fewest eigenvalues fail and, if none does, the smallest is largest. Several often do equally well, because that
 # eigenvalue then belongs to functions of another angular momentum. Rounding must not decide, so an eigenvalue below the cutoff has no size, and above it
-# all shells count that reach half of the best value: a single Gaussian goes before a contracted function, next the one counts that helps its own angular
-# momentum most, and at last the order of the set.
+# all shells count that reach half of the best value: a single Gaussian goes before a contracted function, a small shell before a large one, next the one
+# counts that helps its own angular momentum most, and at last the order of the set.
 function shells_below_cutoff(overlap, orbitals, cutoff)
     shells = [gaussian_shell(orbital.label) for orbital in orbitals]
     momenta = [sum(orbital.angular_powers) for orbital in orbitals]
@@ -170,7 +170,9 @@ function shells_below_cutoff(overlap, orbitals, cutoff)
         among_its_own(shell) = quality(without(shell) .& (momenta .== momenta[findfirst(==(shell), shells)]))
         equal = best(quality ∘ without, unique(shells[kept]), 0.5)
         single = setdiff(equal, contracted)
-        push!(left_out, first(best(among_its_own, isempty(single) ? equal : single, 1.0e-3)))
+        isempty(single) || (equal = single)
+        sizes = [count(==(shell), shells) for shell in equal]
+        push!(left_out, first(best(among_its_own, equal[sizes .== minimum(sizes)], 1.0e-3)))
         kept = without(last(left_out))
     end
     return left_out
