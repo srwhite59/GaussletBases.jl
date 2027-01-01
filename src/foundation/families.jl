@@ -379,15 +379,3 @@ function stencil(g::Gausslet)
     coefficients_scaled, primitive_list = _gausslet_stencil_data(g)
     return FunctionStencil(coefficients_scaled, primitive_list)
 end
-
-function derivative(g::Gausslet, x::Real; order::Int = 1)
-    derivative_order = _check_nonnegative_order(order)
-    derivative_order == 0 && return value(g, x)
-
-    st = stencil(g)
-    total = 0.0
-    for i in eachindex(coefficients(st))
-        total += coefficients(st)[i] * derivative(primitives(st)[i], x; order = derivative_order)
-    end
-    return total
-end
