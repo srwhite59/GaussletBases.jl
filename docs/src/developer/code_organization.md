@@ -25,12 +25,13 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 
 | Folder | Lines, in thousands | What it holds | Open first |
 | :--- | :--- | :--- | :--- |
-| `foundation` | 5 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
+| `foundation` | 4 | coordinate maps, the gausslet families G4 to G10, one-dimensional bases, the radial grid, integrals of Gaussians, timing | `bases.jl` |
 | `radial` | 2 | matrices of radial gausslets, the stored boundary functions of the radial paper, fits of radial functions by Gaussians | `operators.jl` |
 | `atomic` | 2 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
 | `angular` | 5 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
-| `ordinary` | 6 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, the Qiu–White basis for one atom on a full lattice | `ordinary_mapped_backends.jl` |
+| `ordinary` | 5 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, the Qiu–White basis for one atom on a full lattice | `ordinary_mapped_backends.jl` |
 | `cartesian` | 18 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
+| `pairs` | 1 | the pair correction: matching a Hartree–Fock state, pair energies and the fit of the strengths, atoms with added orbitals | `onsite_pair_correction.jl` |
 
 Each folder inside `cartesian` is one module.
 
@@ -123,6 +124,7 @@ their Hamiltonians.
 | A file format | `cartesian_ida_hamiltonian.jl`, `atomic/fullida_dense_export.jl`, `atomic/sliced_ham_export.jl`; `angular/angular_sequence_export.jl` | `ida`; `angular_public` |
 | Orbitals from another program | `cartesian_external_gto_interchange.jl` | `cartesian` |
 | Hartree screening | `cartesian_reference_density/screened_hartree_correction.jl` | `screening_release` |
+| The pair correction | `pairs/onsite_pair_correction.jl` | `misc` |
 | A public name | the list in `GaussletBases.jl`, and a docstring | `core`, `docs` |
 
 The page [For developers](index.md) says how to run a group of tests.

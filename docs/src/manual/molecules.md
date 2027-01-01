@@ -48,7 +48,7 @@ A single atom sits at (0, 0, 0). These are the settings of the gausslets. All le
 
 | Setting | Meaning | If not given | Advice |
 | :--- | :--- | :--- | :--- |
-| `q` | functions along each edge of a shell, and across the cube at a nucleus (one more for even q) | | 5 to start with. 3 is enough only up to beryllium, see [Atoms with p electrons](@ref). Then compare with q + 1. |
+| `q` | functions along each edge of a shell, and across the cube at a nucleus (one more for even q) | | 5 to start with, then compare with q + 1. Smaller q is for hydrogen, or for use with [a matched Hartree–Fock state](pair_correction.md): at q = 3 and 4 the Hartree–Fock error is already 3 to 4 mHa in He and 13 to 15 mHa in Be, see [Atoms with p electrons](@ref). |
 | `core_spacing` | distance between neighbors at a nucleus: a number, or a list with one for each nucleus | 1.2/(Z(q − 1)) for odd q, 1.2/(Zq) for even q | leave it. White–Lindsey shells take `ns` in place of q |
 | `padding` | how far the lattice reaches beyond the nuclei | 10 | 6 is enough for small atoms. Take more for negative ions and excited states. |
 | `keep_within` | gausslets farther than this from all nuclei are left out | all are kept | only to save functions in a large box |
@@ -170,7 +170,7 @@ For LiH at q = 3 it is 0.0148 of four electrons. These are errors of the Hartree
 | System | q = 3 | q = 4 | q = 5 |
 | :--- | :--- | :--- | :--- |
 | Be | 14.5 (0.007) | −12.8 (0.011) | 0.4 (0.0001) |
-| FH, 1.733 bohr | −402 (0.194) | −171 (0.050) | −11.0 (0.006) |
+| FH, 1.733 bohr | −402 (0.194) | −150 (0.048) | −11.0 (0.006) |
 | C₂, 2.348 bohr | −88 (0.081) | −94 (0.046) | −3.4 (0.004) |
 | N₂, 2.074 bohr | −773 (0.433) | −225 (0.075) | −4.7 (0.006) |
 | CO, 2.132 bohr | −485 (0.280) | −172 (0.061) | −9.8 (0.008) |

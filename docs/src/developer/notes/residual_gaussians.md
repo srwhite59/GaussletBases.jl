@@ -58,9 +58,9 @@ other rule drops a function.
 
 If a λ fails, the call stops (`check_independence`, same file). It takes away one shell after the other, always the one without
 which the smallest λ becomes largest, until all λ pass, and names these shells for `leave_out`. For a single atom with a usual set and the usual
-spacing this happens only from q = 6 on, and it is always one s function (Li, C, O and Ne with cc-pV5Z or cc-pV6Z).
-`below_cutoff = :drop` goes on without the combination, as version 0.2.1 did. If no λ of an atom passes, that atom then gets no
-residual Gaussians, and the code does not say so.
+spacing this happens only from q = 7 on, and it is always one s function: for Li with cc-pV5Z from q = 7, for C, O and Ne with cc-pV6Z from q = 8.
+`below_cutoff = :drop` goes on without the combination, as all versions before 0.4.0 did. If no λ of an atom passes, that atom then gets no
+residual Gaussians, and the call warns. If no atom has any left, the call stops.
 
 ## Step 3. Two ways to make the functions of an atom orthonormal
 

@@ -192,7 +192,7 @@ These calls now warn:
 - If the gausslets already describe a combination of the added Gaussians (an eigenvalue of 10⁻⁸ or less), the call stops
   and says which function to leave out. Before, it left out the combination, which changed all other added functions of that atom, and the
   energy could jump by some millihartree along a curve. `below_cutoff = :drop` still does this. With the usual spacing this concerns
-  single atoms only from q = 6 on, with cc-pV5Z or cc-pV6Z for Li, C, O and Ne, and molecules with these atoms, such as LiH at q = 7.
+  single atoms only from q = 7 on (Li with cc-pV5Z from q = 7; C, O and Ne with cc-pV6Z from q = 8), and molecules with these atoms, such as LiH at q = 7.
 - `cartesian_residual_gto_mwg_system` and `cartesian_base_hamiltonian` stop if a chemical symbol and its nuclear charge do not belong together, for the elements up to uranium and whole charges.
 
 ## v0.3.0
