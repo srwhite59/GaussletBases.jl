@@ -127,7 +127,7 @@ function _cartesian_coefficients_matrix(source_coefficients::AbstractVector{<:Re
 end
 
 function _cartesian_coefficients_matrix(source_coefficients::AbstractMatrix{<:Real})
-    all(isfinite, source_coefficients) || throw(ArgumentError("the coefficients of the orbitals must be finite numbers"))
+    all(isfinite, source_coefficients) || throw(ArgumentError("the coefficients of the orbitals must be finite numbers, also in the new basis"))
     return Matrix{Float64}(source_coefficients)
 end
 

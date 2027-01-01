@@ -49,8 +49,29 @@ end
 _cartesian_functions(::CartesianIDAHamiltonian) = throw(ArgumentError("a Hamiltonian does not know its functions. Pass the " *
     "basis, the result of cartesian_base_working_basis, cartesian_residual_gto_mwg_system or cartesian_collinear_working_basis"))
 
+# A representation that was put together or changed by hand can contradict itself. Each part is used once, so the rest would be ignored in silence.
+function _check_representation(lattice, gaussians, map_all)
+    (; coefficient_matrix, support_indices, support_states, metadata) = lattice
+    n, rows = metadata.final_dimension, prod(metadata.parent_axis_counts)
+    fits = if lattice.contraction_kind == :identity
+        n == rows && (isnothing(coefficient_matrix) || size(coefficient_matrix) == (n, n) && isdiag(coefficient_matrix) && all(isone, diag(coefficient_matrix)))
+    else
+        size(coefficient_matrix) == (rows, n) && (isnothing(support_indices) || isnothing(support_states) ||
+            support_states == _cartesian_product_states(metadata.parent_axis_counts)[support_indices] && iszero(coefficient_matrix[setdiff(1:rows, support_indices), :]))
+    end
+    fits || throw(ArgumentError("the coefficients of this basis do not fit its lattice, its number of functions, or the list of rows that are not zero"))
+    map_all === LinearAlgebra.I || size(map_all, 2) >= n && view(map_all, :, 1:n) == view(1.0LinearAlgebra.I(size(map_all, 1)), :, 1:n) || throw(ArgumentError(
+        "the first $n functions of this basis must be those of its lattice, without a change of sign"))
+    numbers = Any[axis.coefficient_matrix for axis in values(lattice.axis_representations)]
+    isnothing(coefficient_matrix) || push!(numbers, coefficient_matrix)
+    map_all === LinearAlgebra.I || push!(numbers, map_all)
+    all(values -> all(isfinite, values), numbers) && all(g -> all(isfinite, g.coefficients) && all(isfinite, g.exponents) && all(isfinite, g.center), gaussians) ||
+        throw(ArgumentError("the coefficients of this basis must be finite numbers"))
+end
+
 function _cartesian_functions(basis)
     raw = _cartesian_raw_components(_gto_working_representation(basis))
+    _check_representation(raw.gausslets, raw.gaussians.orbitals, raw.raw_to_final)
     axes = map([:x, :y, :z]) do axis
         lattice = raw.gausslets.axis_representations[axis]
         (; mapping_value, center_data) = lattice.metadata
@@ -63,8 +84,6 @@ function _cartesian_functions(basis)
         [_function_block(parent.states, parent.coefficients)]
     n, map_all = raw.gausslets.metadata.final_dimension, raw.raw_to_final
     map_all === LinearAlgebra.I && return _CartesianFunctions(axes, blocks, raw.gaussians.orbitals, zeros(n, 0), 1:n)
-    size(map_all, 2) >= n && view(map_all, :, 1:n) == view(1.0LinearAlgebra.I(size(map_all, 1)), :, 1:n) && all(isfinite, map_all) || throw(ArgumentError(
-        "the first $n functions of this basis must be those of its lattice, without a change of sign, and its coefficients finite numbers"))
     return _CartesianFunctions(axes, blocks, raw.gaussians.orbitals, map_all[:, (n + 1):end], 1:n)
 end
 

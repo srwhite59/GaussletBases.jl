@@ -27,8 +27,9 @@
 
 - `transfer_orbitals`, `basis_projector` and `cross_overlap` take any two Cartesian bases, also those with shells made by
   `cartesian_base_working_basis`, `cartesian_residual_gto_mwg_system` and `cartesian_collinear_working_basis`. Before, they took only
-  full lattices. The numbers for these stay the same to about 1e-11, and to 7e-10 for an added Gaussian that the lattice almost describes. `materialize_projector = false` now works for every basis. The field
-  `transfer_path` of the diagnostics is gone, because there is only one way now.
+  full lattices. The numbers for these stay the same to about 1e-11. For an added Gaussian that the lattice almost describes, large numbers cancel, and the old and
+  the new number can differ by up to 1e-8. `materialize_projector = false` now works for every basis. A representation that contradicts itself after a change by hand stops the
+  call. The field `transfer_path` of the diagnostics is gone, because there is only one way now.
 - Example 43 computes LiH from h and V alone: Hartree–Fock, then the correlation energy to second order (MP2). It needs no other program.
 
 ### Mistakes that no longer give a wrong number without a message

@@ -198,6 +198,23 @@ end
     for materialize_projector in (true, false)
         @test transfer_orbitals(orbital, bases...; materialize_projector).coefficients ≈ X' * orbital atol = 1.0e-12
     end
+    # A basis that was changed by hand and contradicts itself: another sign, no number, or a list of rows that misses one.
+    changed(object; new...) = Base.typename(typeof(object)).wrapper([get(new, name, getfield(object, name)) for name in fieldnames(typeof(object))]...)
+    for (value, message) in ((-1.0, "without a change of sign"), (NaN, "without a change of sign"), (0.5, "without a change of sign"))
+        coefficient_matrix = copy(bases[1].coefficient_matrix)
+        coefficient_matrix[1, 1] = value
+        @test_throws message cross_overlap(changed(bases[1]; coefficient_matrix), gausslets)
+        @test_throws message transfer_orbitals(orbital, changed(bases[1]; coefficient_matrix), gausslets; materialize_projector = false)
+    end
+    coefficient_matrix = copy(bases[1].coefficient_matrix)
+    coefficient_matrix[1, end] = Inf
+    @test_throws "must be finite" cross_overlap(gausslets, changed(bases[1]; coefficient_matrix))
+    few = changed(gausslets; contraction_kind = :dense, coefficient_matrix = Matrix(1.0I, n, n)[:, 1:2], metadata = changed(gausslets.metadata; final_dimension = 2))
+    @test cross_overlap(few, gausslets) ≈ Matrix(1.0I, 2, n) atol = 1.0e-12
+    states = GaussletBases._cartesian_product_states((7, 7, 7))
+    @test cross_overlap(changed(few; support_indices = [1, 2], support_states = states[1:2]), gausslets) ≈ Matrix(1.0I, 2, n) atol = 1.0e-12
+    @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 3], support_states = states[[1, 3]]), gausslets)
+    @test_throws "do not fit" cross_overlap(changed(few; support_indices = [1, 2], support_states = states[2:3]), gausslets)
     # Other gausslets and other Gaussians. Both bases are orthonormal, so no singular value is larger than 1. The first basis holds
     # the 1s function of STO-3G, so carrying it over gives its overlaps with the second.
     grid = build_basis(MappedUniformBasisSpec(:G10; count = 9, reference_spacing = 1.0,
