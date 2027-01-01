@@ -36,6 +36,26 @@ function _check_terminal_factor_terms(terms, nterms, n, name)
     return terms
 end
 
+# The largest index of a site on each axis.
+function _largest_site(blocks)
+    largest = (0, 0, 0)
+    for block in blocks, state in block.support_states
+        largest = max.(largest, state)
+    end
+    return largest
+end
+
+_check_terminal_axis_factors(factors, largest) =
+    ntuple(a -> _check_terminal_axis_factor(factors[a], largest[a], ("x", "y", "z")[a]), 3)
+
+_check_terminal_gaussian_factors(factors, nterms, largest, name = "") =
+    ntuple(a -> _check_terminal_factor_terms(_terminal_factor_terms(factors[a]), nterms, largest[a], name * ("x", "y", "z")[a]), 3)
+
+# The matrices of the three axes for an operator that acts on one axis: `field` (:kinetic, :position or :x2) there, the overlap on the two others.
+_on_axis(pgdg, field, axis) = ntuple(a -> getproperty(pgdg[a], a == axis ? field : :overlap), 3)
+
+_xyz(f) = (; x = f(1), y = f(2), z = f(3))
+
 # action = K C for the coefficients C of `right`, with K_ij = sum over the Gaussians of f(x_i, x_j) f(y_i, y_j) f(z_i, z_j). For columns i and j the sum is a
 # matrix product: one factor holds the products of the parts in x and y, the other the part in z.
 function _fill_terminal_gaussian_sum_action!(
@@ -82,13 +102,8 @@ function _terminal_gaussian_sum_action(left, right, coefficients, factor_terms)
         size(right.coefficients, 2)
     action = zeros(Float64, length(left.support_states), ncols)
     tile_buffer = Ref(Matrix{Float64}(undef, 0, 0))
-    fx = first(factor_terms)
-    weighted_fx = Array{Float64}(undef, size(fx))
-    @inbounds for j in axes(fx, 3), i in axes(fx, 2), term in eachindex(coefficients)
-        weighted_fx[term, i, j] = coefficients[term] * fx[term, i, j]
-    end
     _fill_terminal_gaussian_sum_action!(
-        action, left, right, weighted_fx, factor_terms, tile_buffer)
+        action, left, right, coefficients .* first(factor_terms), factor_terms, tile_buffer)
     if isnothing(left.coefficients)
         return action
     end
@@ -126,33 +141,7 @@ function _add_terminal_block!(destination, left, right, action, factor, mirror, 
     return destination
 end
 
-function _add_terminal_gaussian_sum_block!(
-    destination, left, right, weighted_fx, factor_terms, factor, mirror,
-    action_buffer, tile_buffer, block_buffer)
-    ncols = isnothing(right.coefficients) ?
-        length(right.support_states) :
-        size(right.coefficients, 2)
-    action = _buffer_view!(action_buffer, length(left.support_states), ncols)
-    _fill_terminal_gaussian_sum_action!(
-        action, left, right, weighted_fx, factor_terms, tile_buffer)
-    return _add_terminal_block!(destination, left, right, action, factor, mirror, block_buffer)
-end
-
-function _accumulate_terminal_gaussian_sum!(
-    destination,
-    basis::CartesianTerminalBasisRealization,
-    coefficients,
-    factors_x,
-    factors_y,
-    factors_z;
-    scale = -1.0,
-)
-    action_buffer, tile_buffer, block_buffer = _terminal_operator_buffers(basis)
-    return _accumulate_terminal_gaussian_sum!(
-        destination, basis, coefficients, factors_x, factors_y, factors_z,
-        action_buffer, tile_buffer, block_buffer; scale = scale)
-end
-
+# The work arrays of `_terminal_operator_buffers` can be passed at the end, to use them again for the next operator.
 function _accumulate_terminal_gaussian_sum!(
     destination,
     basis::CartesianTerminalBasisRealization,
@@ -160,40 +149,32 @@ function _accumulate_terminal_gaussian_sum!(
     factors_x,
     factors_y,
     factors_z,
-    action_buffer,
-    tile_buffer,
-    block_buffer;
+    buffers...;
     scale = -1.0,
 )
     size(destination) == (basis.final_dimension, basis.final_dimension) ||
         throw(DimensionMismatch("terminal Gaussian-sum destination size is wrong"))
-    max_state = (0, 0, 0)
-    for block in basis.blocks, state in block.support_states
-        max_state = ntuple(axis -> max(max_state[axis], state[axis]), 3)
-    end
     coeffs = Float64.(coefficients)
     all(isfinite, coeffs) ||
         throw(ArgumentError("terminal Gaussian-sum coefficients must be finite"))
-    nterms = length(coeffs)
-    factor_terms = (
-        _check_terminal_factor_terms(_terminal_factor_terms(factors_x), nterms, max_state[1], "x"),
-        _check_terminal_factor_terms(_terminal_factor_terms(factors_y), nterms, max_state[2], "y"),
-        _check_terminal_factor_terms(_terminal_factor_terms(factors_z), nterms, max_state[3], "z"),
-    )
-    fx = first(factor_terms)
-    weighted_fx = Array{Float64}(undef, size(fx))
-    @inbounds for j in axes(fx, 3), i in axes(fx, 2), term in eachindex(coeffs)
-        weighted_fx[term, i, j] = coeffs[term] * fx[term, i, j]
-    end
-    factor = Float64(scale)
-    for right in eachindex(basis.blocks), left in 1:right
-        left_block = basis.blocks[left]
-        right_block = basis.blocks[right]
-        _add_terminal_gaussian_sum_block!(
-            destination, left_block, right_block, weighted_fx, factor_terms, factor, left != right,
-            action_buffer, tile_buffer, block_buffer)
+    factor_terms = _check_terminal_gaussian_factors(
+        (factors_x, factors_y, factors_z), length(coeffs), _largest_site(basis.blocks))
+    weighted_fx = coeffs .* first(factor_terms)
+    action_buffer, tile_buffer, block_buffer = isempty(buffers) ? _terminal_operator_buffers(basis) : buffers
+    for (r, right) in enumerate(basis.blocks), (l, left) in enumerate(basis.blocks[1:r])
+        ncols = isnothing(right.coefficients) ? length(right.support_states) : size(right.coefficients, 2)
+        action = _buffer_view!(action_buffer, length(left.support_states), ncols)
+        _fill_terminal_gaussian_sum_action!(action, left, right, weighted_fx, factor_terms, tile_buffer)
+        _add_terminal_block!(destination, left, right, action, Float64(scale), l != r, block_buffer)
     end
     return destination
+end
+
+# The attraction to one nucleus of charge 1.
+function _terminal_unit_nuclear(basis, pgdg, expansion, center, buffers...)
+    factors = ntuple(a -> _r3a_centered_factor_terms(pgdg[a], expansion, center[a]), 3)
+    return _accumulate_terminal_gaussian_sum!(zeros(Float64, basis.final_dimension, basis.final_dimension),
+        basis, expansion.coefficients, factors..., buffers...)
 end
 
 function assemble_terminal_product_operator!(
@@ -206,15 +187,7 @@ function assemble_terminal_product_operator!(
 )
     size(destination) == (basis.final_dimension, basis.final_dimension) ||
         throw(DimensionMismatch("terminal product destination size is wrong"))
-    max_state = (0, 0, 0)
-    for block in basis.blocks, state in block.support_states
-        max_state = ntuple(axis -> max(max_state[axis], state[axis]), 3)
-    end
-    axes = (
-        _check_terminal_axis_factor(axis_x, max_state[1], "x"),
-        _check_terminal_axis_factor(axis_y, max_state[2], "y"),
-        _check_terminal_axis_factor(axis_z, max_state[3], "z"),
-    )
+    axes = _check_terminal_axis_factors((axis_x, axis_y, axis_z), _largest_site(basis.blocks))
     columns = [_support_columns(block.support_states) for block in basis.blocks]
     block_buffer = Ref(Matrix{Float64}(undef, 0, 0))
     for (r, right) in enumerate(basis.blocks)
@@ -229,112 +202,50 @@ function assemble_terminal_product_operator!(
     return destination
 end
 
-_parent_residual_operator_block(prf::CartesianParentResidualFunctionBlock) = (;
-    support_states = prf.support_states,
-    coefficients = prf.coefficients,
-    column_range = 1:size(prf.coefficients, 2))
+function _terminal_kinetic(basis, pgdg)
+    K = zeros(Float64, basis.final_dimension, basis.final_dimension)
+    for axis in 1:3
+        assemble_terminal_product_operator!(K, basis, _on_axis(pgdg, :kinetic, axis)...)
+    end
+    return K
+end
 
-function _parent_residual_product_blocks(
-    basis::CartesianTerminalBasisRealization,
-    prfs::AbstractVector{<:CartesianParentResidualFunctionBlock},
-    ranges,
-    axis_x,
-    axis_y,
-    axis_z;
-    scale::Real = 1.0,
-    symmetry_atol::Real = 1.0e-10,
-)
-    max_state = (0, 0, 0)
-    for block in basis.blocks, state in block.support_states
-        max_state = ntuple(axis -> max(max_state[axis], state[axis]), 3)
-    end
-    for prf in prfs, state in prf.support_states
-        max_state = ntuple(axis -> max(max_state[axis], state[axis]), 3)
-    end
-    axes = (
-        _check_terminal_axis_factor(axis_x, max_state[1], "x"),
-        _check_terminal_axis_factor(axis_y, max_state[2], "y"),
-        _check_terminal_axis_factor(axis_z, max_state[3], "z"),
-    )
-    operator_blocks = [_parent_residual_operator_block(prf) for prf in prfs]
+# The blocks of an operator for the parent residual functions R: with the functions G of the basis, and among themselves. `operator(left, right)`
+# gives the block for two sets of functions.
+function _parent_residual_blocks(operator, basis, prfs, ranges; symmetry_atol = 1.0e-10)
     G_R = zeros(Float64, basis.final_dimension, last(ranges[end]))
-    for (right_index, right) in pairs(operator_blocks), block in basis.blocks
-        action = _support_action(
-            block.support_states, right.support_states, right.coefficients, axes)
-        G_R[block.column_range, ranges[right_index]] .= isnothing(block.coefficients) ?
-            action : transpose(block.coefficients) * action
+    for (range, right) in zip(ranges, prfs), left in basis.blocks
+        G_R[left.column_range, range] .= operator(left, right)
     end
     R_R = zeros(Float64, size(G_R, 2), size(G_R, 2))
-    for right_index in eachindex(operator_blocks), left_index in 1:right_index
-        left = operator_blocks[left_index]
-        right = operator_blocks[right_index]
-        block = transpose(left.coefficients) * _support_action(
-            left.support_states, right.support_states, right.coefficients, axes)
-        if left_index == right_index
-            norm(block - transpose(block), Inf) <= symmetry_atol || throw(ArgumentError(
-                "parent residual product diagonal block is not symmetric"))
+    for r in eachindex(prfs), l in 1:r
+        block = operator(prfs[l], prfs[r])
+        if l == r
+            norm(block - transpose(block), Inf) <= symmetry_atol ||
+                throw(ArgumentError("a diagonal block of the parent residual functions is not symmetric"))
             block = (block + transpose(block)) ./ 2
         end
-        R_R[ranges[left_index], ranges[right_index]] .= block
-        left_index != right_index &&
-            (R_R[ranges[right_index], ranges[left_index]] .= transpose(block))
+        R_R[ranges[l], ranges[r]] .= block
+        l != r && (R_R[ranges[r], ranges[l]] .= transpose(block))
     end
-    factor = Float64(scale)
-    G_R .*= factor
-    R_R .*= factor
     return (; G_R, R_R)
 end
 
-function _parent_residual_gaussian_sum_blocks(
-    basis::CartesianTerminalBasisRealization,
-    prfs::AbstractVector{<:CartesianParentResidualFunctionBlock},
-    ranges,
-    coefficients,
-    factors_x,
-    factors_y,
-    factors_z;
-    scale::Real = -1.0,
-    symmetry_atol::Real = 1.0e-10,
-)
+function _parent_residual_product_blocks(basis, prfs, ranges, factors)
+    axes = _check_terminal_axis_factors(factors, max.(_largest_site(basis.blocks), _largest_site(prfs)))
+    return _parent_residual_blocks(basis, prfs, ranges) do left, right
+        action = _support_action(left.support_states, right.support_states, right.coefficients, axes)
+        isnothing(left.coefficients) ? action : transpose(left.coefficients) * action
+    end
+end
+
+function _parent_residual_gaussian_sum_blocks(basis, prfs, ranges, coefficients, factors; scale = -1.0)
     coeffs = Float64.(coefficients)
     !isempty(coeffs) && all(isfinite, coeffs) || throw(ArgumentError(
         "parent residual Gaussian-sum coefficients must be finite"))
-    max_state = (0, 0, 0)
-    for block in basis.blocks, state in block.support_states
-        max_state = ntuple(axis -> max(max_state[axis], state[axis]), 3)
-    end
-    for prf in prfs, state in prf.support_states
-        max_state = ntuple(axis -> max(max_state[axis], state[axis]), 3)
-    end
-    nterms = length(coeffs)
-    factor_terms = (
-        _check_terminal_factor_terms(_terminal_factor_terms(factors_x), nterms, max_state[1], "PRF x"),
-        _check_terminal_factor_terms(_terminal_factor_terms(factors_y), nterms, max_state[2], "PRF y"),
-        _check_terminal_factor_terms(_terminal_factor_terms(factors_z), nterms, max_state[3], "PRF z"),
-    )
-    operator_blocks = [_parent_residual_operator_block(prf) for prf in prfs]
-    G_R = zeros(Float64, basis.final_dimension, last(ranges[end]))
-    for (right_index, right) in pairs(operator_blocks), block in basis.blocks
-        G_R[block.column_range, ranges[right_index]] .=
-            _terminal_gaussian_sum_action(block, right, coeffs, factor_terms)
-    end
-    R_R = zeros(Float64, size(G_R, 2), size(G_R, 2))
-    for right_index in eachindex(operator_blocks), left_index in 1:right_index
-        block = _terminal_gaussian_sum_action(
-            operator_blocks[left_index], operator_blocks[right_index], coeffs, factor_terms)
-        if left_index == right_index
-            norm(block - transpose(block), Inf) <= symmetry_atol || throw(ArgumentError(
-                "parent residual Gaussian-sum diagonal block is not symmetric"))
-            block = (block + transpose(block)) ./ 2
-        end
-        R_R[ranges[left_index], ranges[right_index]] .= block
-        left_index != right_index &&
-            (R_R[ranges[right_index], ranges[left_index]] .= transpose(block))
-    end
-    factor = Float64(scale)
-    G_R .*= factor
-    R_R .*= factor
-    return (; G_R, R_R)
+    factor_terms = _check_terminal_gaussian_factors(factors, length(coeffs), max.(_largest_site(basis.blocks), _largest_site(prfs)), "PRF ")
+    blocks = _parent_residual_blocks((left, right) -> _terminal_gaussian_sum_action(left, right, coeffs, factor_terms), basis, prfs, ranges)
+    return map(block -> scale .* block, blocks)
 end
 
 function parent_residual_one_body_blocks(
@@ -355,43 +266,16 @@ function parent_residual_one_body_blocks(
         "parent residual nuclear locations must be finite"))
     all(isfinite, charges) || throw(ArgumentError(
         "parent residual nuclear charges must be finite"))
-    _r3_validate_pgdg_expansion(bundles, expansion)
+    pgdg = _r3_validate_pgdg_expansion(bundles, expansion)
     ranges, geometry = _validate_parent_residual_collection(
         basis, bundles, prfs, orthogonality_atol, identity_atol)
-    pgdg = Tuple(_nested_axis_pgdg(bundles, axis) for axis in (:x, :y, :z))
-    S = Tuple(axis.overlap for axis in pgdg)
-    function add_blocks(left, right)
-        left.G_R .+= right.G_R
-        left.R_R .+= right.R_R
-        return left
-    end
-    kinetic = _parent_residual_product_blocks(
-        basis, prfs, ranges, pgdg[1].kinetic, S[2], S[3])
-    kinetic = add_blocks(kinetic, _parent_residual_product_blocks(
-        basis, prfs, ranges, S[1], pgdg[2].kinetic, S[3]))
-    kinetic = add_blocks(kinetic, _parent_residual_product_blocks(
-        basis, prfs, ranges, S[1], S[2], pgdg[3].kinetic))
-    unit_nuclear = [begin
-        factors = ntuple(axis -> _r3a_centered_factor_terms(
-            pgdg[axis], expansion, location[axis]), 3)
-        _parent_residual_gaussian_sum_blocks(
-            basis, prfs, ranges, expansion.coefficients, factors...)
-    end for location in locations]
-    H1 = (; G_R = copy(kinetic.G_R), R_R = copy(kinetic.R_R))
-    length(unit_nuclear) == length(charges) || throw(DimensionMismatch(
-        "parent residual unit-nuclear center count differs from charges"))
-    for index in eachindex(charges)
-        H1.G_R .+= charges[index] .* unit_nuclear[index].G_R
-        H1.R_R .+= charges[index] .* unit_nuclear[index].R_R
-    end
-    position = (;
-        x = _parent_residual_product_blocks(basis, prfs, ranges, pgdg[1].position, S[2], S[3]),
-        y = _parent_residual_product_blocks(basis, prfs, ranges, S[1], pgdg[2].position, S[3]),
-        z = _parent_residual_product_blocks(basis, prfs, ranges, S[1], S[2], pgdg[3].position))
-    x2 = (;
-        x = _parent_residual_product_blocks(basis, prfs, ranges, pgdg[1].x2, S[2], S[3]),
-        y = _parent_residual_product_blocks(basis, prfs, ranges, S[1], pgdg[2].x2, S[3]),
-        z = _parent_residual_product_blocks(basis, prfs, ranges, S[1], S[2], pgdg[3].x2))
+    on_axis(field, axis) = _parent_residual_product_blocks(basis, prfs, ranges, _on_axis(pgdg, field, axis))
+    total(parts) = map(+, parts...)      # the sum for G_R and for R_R
+    kinetic = total([on_axis(:kinetic, axis) for axis in 1:3])
+    unit_nuclear = [_parent_residual_gaussian_sum_blocks(basis, prfs, ranges, expansion.coefficients,
+        ntuple(axis -> _r3a_centered_factor_terms(pgdg[axis], expansion, location[axis]), 3)) for location in locations]
+    H1 = total([[kinetic]; [map(block -> charge .* block, unit) for (charge, unit) in zip(charges, unit_nuclear)]])
+    position, x2 = _xyz(axis -> on_axis(:position, axis)), _xyz(axis -> on_axis(:x2, axis))
     blocks = Any[kinetic, H1, unit_nuclear...,
         position.x, position.y, position.z, x2.x, x2.y, x2.z]
     all(block -> all(isfinite, block.G_R) && all(isfinite, block.R_R), blocks) ||
@@ -438,51 +322,20 @@ function parent_backed_injected_one_body_operators(
     all(isfinite, charges) || throw(ArgumentError(
         "parent-backed nuclear charges must be finite"))
     pgdg = _r3_validate_pgdg_expansion(bundles, expansion)
-    S = Tuple(axis.overlap for axis in pgdg)
-    function terminal_product(axes...)
-        matrix = zeros(Float64, basis.final_dimension, basis.final_dimension)
-        assemble_terminal_product_operator!(matrix, basis, axes...)
-        return matrix
-    end
-    terminal_kinetic = terminal_product(pgdg[1].kinetic, S[2], S[3])
-    terminal_kinetic .+= terminal_product(S[1], pgdg[2].kinetic, S[3])
-    terminal_kinetic .+= terminal_product(S[1], S[2], pgdg[3].kinetic)
-    terminal_position = (;
-        x = terminal_product(pgdg[1].position, S[2], S[3]),
-        y = terminal_product(S[1], pgdg[2].position, S[3]),
-        z = terminal_product(S[1], S[2], pgdg[3].position))
-    terminal_x2 = (;
-        x = terminal_product(pgdg[1].x2, S[2], S[3]),
-        y = terminal_product(S[1], pgdg[2].x2, S[3]),
-        z = terminal_product(S[1], S[2], pgdg[3].x2))
     locations = NTuple{3,Float64}[Tuple(Float64.(location)) for location in atom_locations]
     all(location -> all(isfinite, location), locations) || throw(ArgumentError(
         "parent-backed nuclear locations must be finite"))
-    terminal_units = [begin
-        factors = ntuple(axis -> _r3a_centered_factor_terms(
-            pgdg[axis], expansion, location[axis]), 3)
-        matrix = zeros(Float64, basis.final_dimension, basis.final_dimension)
-        _accumulate_terminal_gaussian_sum!(matrix, basis,
-            expansion.coefficients, factors...)
-    end for location in locations]
     residual = parent_residual_one_body_blocks(basis, bundles,
         composition.parent_residual_blocks, locations, charges; expansion)
-    length(terminal_units) == length(residual.nuclear_attraction_unit_by_center) ==
-        length(locations) || throw(DimensionMismatch(
-        "parent-backed terminal and PRF unit-nuclear center counts differ"))
-    kinetic = _parent_backed_operator_matrix(
-        terminal_kinetic, residual.kinetic, composition)
-    unit_nuclear = Matrix{Float64}[_parent_backed_operator_matrix(
-        terminal_units[index], residual.nuclear_attraction_unit_by_center[index],
-        composition) for index in eachindex(locations)]
-    position = (;
-        x = _parent_backed_operator_matrix(terminal_position.x, residual.position.x, composition),
-        y = _parent_backed_operator_matrix(terminal_position.y, residual.position.y, composition),
-        z = _parent_backed_operator_matrix(terminal_position.z, residual.position.z, composition))
-    x2 = (;
-        x = _parent_backed_operator_matrix(terminal_x2.x, residual.x2.x, composition),
-        y = _parent_backed_operator_matrix(terminal_x2.y, residual.x2.y, composition),
-        z = _parent_backed_operator_matrix(terminal_x2.z, residual.x2.z, composition))
+    together(GG, blocks) = _parent_backed_operator_matrix(GG, blocks, composition)
+    kinetic = together(_terminal_kinetic(basis, pgdg), residual.kinetic)
+    unit_nuclear = Matrix{Float64}[together(_terminal_unit_nuclear(basis, pgdg, expansion, location), blocks)
+        for (location, blocks) in zip(locations, residual.nuclear_attraction_unit_by_center)]
+    moments(field) = _xyz() do axis
+        GG = zeros(Float64, basis.final_dimension, basis.final_dimension)
+        together(assemble_terminal_product_operator!(GG, basis, _on_axis(pgdg, field, axis)...), residual[field][axis])
+    end
+    position, x2 = moments(:position), moments(:x2)
     H1 = copy(kinetic)
     for index in eachindex(charges)
         H1 .+= charges[index] .* unit_nuclear[index]

@@ -1,13 +1,4 @@
-function _cartesian_product_states(axis_counts::NTuple{3,Int})
-    nx, ny, nz = axis_counts
-    states = Vector{NTuple{3,Int}}(undef, nx * ny * nz)
-    index = 0
-    for ix in 1:nx, iy in 1:ny, iz in 1:nz
-        index += 1
-        states[index] = (ix, iy, iz)
-    end
-    return states
-end
+_cartesian_product_states((nx, ny, nz)::NTuple{3,Int}) = [(ix, iy, iz) for ix in 1:nx for iy in 1:ny for iz in 1:nz]
 
 # Overlaps can be computed for a product basis, for a contraction of one, and for one of these with residual Gaussians.
 function _cartesian_supports_exact_hybrid_overlap(representation::CartesianBasisRepresentation3D)
@@ -23,74 +14,27 @@ _cartesian_cross_overlap_error(left, right) = ArgumentError(
     "overlaps are only calculated for product bases, contractions of them, and these with residual Gaussians made of normalized " *
     "Gaussians, not for parents of the kinds :$(left.metadata.parent_kind) and :$(right.metadata.parent_kind)")
 
-function _cartesian_parent_state_basis(
-    representation::CartesianBasisRepresentation3D,
-)
-    if representation.contraction_kind == :dense &&
-       representation.support_indices !== nothing &&
-       representation.support_states !== nothing
-        return (
-            states = representation.support_states,
-            coefficients = Matrix{Float64}(representation.coefficient_matrix[representation.support_indices, :]),
-        )
-    elseif representation.contraction_kind == :dense
-        return (
-            states = _cartesian_product_states(representation.metadata.parent_axis_counts),
-            coefficients = Matrix{Float64}(representation.coefficient_matrix),
-        )
-    elseif representation.contraction_kind == :identity
-        return (
-            states = _cartesian_product_states(representation.metadata.parent_axis_counts),
-            coefficients = nothing,
-        )
-    end
-    throw(
-        ArgumentError(
-            "unsupported Cartesian representation contraction kind :$(representation.contraction_kind)",
-        ),
-    )
+# The lattice sites of a representation, and the coefficients of its functions there. Without coefficients the functions are the gausslets.
+function _cartesian_parent_state_basis(representation::CartesianBasisRepresentation3D)
+    (; contraction_kind, coefficient_matrix, support_indices, support_states) = representation
+    contraction_kind in (:dense, :identity) ||
+        throw(ArgumentError("unsupported Cartesian representation contraction kind :$contraction_kind"))
+    contraction_kind == :dense && !isnothing(support_indices) && !isnothing(support_states) &&
+        return (states = support_states, coefficients = Matrix{Float64}(coefficient_matrix[support_indices, :]))
+    return (states = _cartesian_product_states(representation.metadata.parent_axis_counts),
+        coefficients = contraction_kind == :dense ? Matrix{Float64}(coefficient_matrix) : nothing)
 end
 
+# The overlaps of the functions of one axis (1, 2 or 3) with the parts of a Gaussian orbital on this axis.
 function _cartesian_basis_supplement_axis_primitive_cross(
-    basis::BasisRepresentation1D,
-    orbital::CartesianGaussianShellOrbitalRepresentation3D,
-    axis::Symbol,
-)
-    basis_primitives = collect(primitives(primitive_set(basis)))
-    all(primitive -> primitive isa Gaussian, basis_primitives) || throw(
-        ArgumentError(
-            "the overlap with Gaussians needs a basis whose one-dimensional functions are sums of Gaussians",
-        ),
-    )
-    center_value =
-        axis == :x ? orbital.center[1] :
-        axis == :y ? orbital.center[2] :
-        axis == :z ? orbital.center[3] :
-        throw(ArgumentError("axis must be :x, :y, or :z"))
-    power =
-        axis == :x ? orbital.angular_powers[1] :
-        axis == :y ? orbital.angular_powers[2] :
-        axis == :z ? orbital.angular_powers[3] :
-        throw(ArgumentError("axis must be :x, :y, or :z"))
-    primitive_cross = zeros(Float64, length(basis_primitives), length(orbital.exponents))
-    for (row, primitive) in pairs(basis_primitives)
-        alpha_basis = _qwrg_gaussian_exponent(primitive::Gaussian)
-        for column in eachindex(orbital.exponents)
-            exponent = Float64(orbital.exponents[column])
-            prefactor = _qwrg_atomic_shell_prefactor(exponent, power)
-            primitive_cross[row, column] = _qwrg_atomic_basic_integral(
-                alpha_basis,
-                primitive.center_value,
-                0,
-                1.0,
-                exponent,
-                center_value,
-                power,
-                prefactor,
-            )
-        end
-    end
-    return Matrix{Float64}(transpose(basis.coefficient_matrix) * primitive_cross)
+    basis::BasisRepresentation1D, orbital::CartesianGaussianShellOrbitalRepresentation3D, axis::Int)
+    gaussians = collect(primitives(primitive_set(basis)))
+    all(g -> g isa Gaussian, gaussians) || throw(ArgumentError(
+        "the overlap with Gaussians needs a basis whose one-dimensional functions are sums of Gaussians"))
+    center, power = orbital.center[axis], orbital.angular_powers[axis]
+    cross = Float64[_qwrg_atomic_basic_integral(_qwrg_gaussian_exponent(g), g.center_value, 0, 1.0,
+        exponent, center, power, _qwrg_atomic_shell_prefactor(exponent, power)) for g in gaussians, exponent in orbital.exponents]
+    return Matrix{Float64}(transpose(basis.coefficient_matrix) * cross)
 end
 
 function _cartesian_basis_supplement_cross(
@@ -101,114 +45,39 @@ function _cartesian_basis_supplement_cross(
     parent = _cartesian_parent_state_basis(basis)
     raw_cross = zeros(Float64, length(parent.states), length(supplement.orbitals))
     for (column, orbital) in pairs(supplement.orbitals)
-        overlap_x = _cartesian_basis_supplement_axis_primitive_cross(
-            basis.axis_representations.x,
-            orbital,
-            :x,
-        )
-        overlap_y = _cartesian_basis_supplement_axis_primitive_cross(
-            basis.axis_representations.y,
-            orbital,
-            :y,
-        )
-        overlap_z = _cartesian_basis_supplement_axis_primitive_cross(
-            basis.axis_representations.z,
-            orbital,
-            :z,
-        )
+        x, y, z = ntuple(axis -> _cartesian_basis_supplement_axis_primitive_cross(basis.axis_representations[axis], orbital, axis), 3)
         @inbounds for (row, (ix, iy, iz)) in pairs(parent.states)
             value = 0.0
             for primitive in eachindex(orbital.coefficients)
-                value +=
-                    Float64(orbital.coefficients[primitive]) *
-                    overlap_x[ix, primitive] *
-                    overlap_y[iy, primitive] *
-                    overlap_z[iz, primitive]
+                value += orbital.coefficients[primitive] * x[ix, primitive] * y[iy, primitive] * z[iz, primitive]
             end
             raw_cross[row, column] = value
         end
     end
-    if parent.coefficients !== nothing
-        return Matrix{Float64}(transpose(parent.coefficients) * raw_cross)
-    end
-    return raw_cross
+    return isnothing(parent.coefficients) ? raw_cross : Matrix{Float64}(transpose(parent.coefficients) * raw_cross)
 end
 
+# The overlaps between the parts of two Gaussian orbitals on one axis (1, 2 or 3).
 function _cartesian_supplement_orbital_axis_overlap_matrix(
-    left::CartesianGaussianShellOrbitalRepresentation3D,
-    right::CartesianGaussianShellOrbitalRepresentation3D,
-    axis::Symbol,
-)
-    left.primitive_normalization == :axiswise_normalized_cartesian_gaussian || throw(
-        ArgumentError("unsupported left supplement primitive normalization :$(left.primitive_normalization)"),
-    )
-    right.primitive_normalization == :axiswise_normalized_cartesian_gaussian || throw(
-        ArgumentError("unsupported right supplement primitive normalization :$(right.primitive_normalization)"),
-    )
-    center_left =
-        axis == :x ? left.center[1] :
-        axis == :y ? left.center[2] :
-        axis == :z ? left.center[3] :
-        throw(ArgumentError("axis must be :x, :y, or :z"))
-    center_right =
-        axis == :x ? right.center[1] :
-        axis == :y ? right.center[2] :
-        right.center[3]
-    power_left =
-        axis == :x ? left.angular_powers[1] :
-        axis == :y ? left.angular_powers[2] :
-        left.angular_powers[3]
-    power_right =
-        axis == :x ? right.angular_powers[1] :
-        axis == :y ? right.angular_powers[2] :
-        right.angular_powers[3]
-    matrix = zeros(Float64, length(left.exponents), length(right.exponents))
-    for j in eachindex(right.exponents)
-        exponent_right = Float64(right.exponents[j])
-        prefactor_right = _qwrg_atomic_shell_prefactor(exponent_right, power_right)
-        for i in eachindex(left.exponents)
-            exponent_left = Float64(left.exponents[i])
-            prefactor_left = _qwrg_atomic_shell_prefactor(exponent_left, power_left)
-            matrix[i, j] = _qwrg_atomic_basic_integral(
-                exponent_left,
-                center_left,
-                power_left,
-                prefactor_left,
-                exponent_right,
-                center_right,
-                power_right,
-                prefactor_right,
-            )
-        end
-    end
-    return matrix
+    left::CartesianGaussianShellOrbitalRepresentation3D, right::CartesianGaussianShellOrbitalRepresentation3D, axis::Int)
+    part(orbital, exponent) = (exponent, orbital.center[axis], orbital.angular_powers[axis],
+        _qwrg_atomic_shell_prefactor(exponent, orbital.angular_powers[axis]))
+    return Float64[_qwrg_atomic_basic_integral(a..., b...)
+        for a in part.(Ref(left), left.exponents), b in part.(Ref(right), right.exponents)]
 end
 
 function _cartesian_supplement_cross_overlap(
     left::CartesianGaussianShellSupplementRepresentation3D,
     right::CartesianGaussianShellSupplementRepresentation3D,
 )
+    for orbital in [left.orbitals; right.orbitals]
+        orbital.primitive_normalization == :axiswise_normalized_cartesian_gaussian || throw(ArgumentError(
+            "Gaussian $(orbital.label): unsupported primitive normalization :$(orbital.primitive_normalization)"))
+    end
     matrix = zeros(Float64, length(left.orbitals), length(right.orbitals))
-    for (row, left_orbital) in pairs(left.orbitals), (column, right_orbital) in pairs(right.orbitals)
-        overlap_x = _cartesian_supplement_orbital_axis_overlap_matrix(
-            left_orbital,
-            right_orbital,
-            :x,
-        )
-        overlap_y = _cartesian_supplement_orbital_axis_overlap_matrix(
-            left_orbital,
-            right_orbital,
-            :y,
-        )
-        overlap_z = _cartesian_supplement_orbital_axis_overlap_matrix(
-            left_orbital,
-            right_orbital,
-            :z,
-        )
-        primitive_overlap =
-            Matrix{Float64}(overlap_x) .* Matrix{Float64}(overlap_y) .* Matrix{Float64}(overlap_z)
-        matrix[row, column] =
-            Float64(dot(left_orbital.coefficients, primitive_overlap * right_orbital.coefficients))
+    for (column, b) in pairs(right.orbitals), (row, a) in pairs(left.orbitals)
+        x, y, z = ntuple(axis -> _cartesian_supplement_orbital_axis_overlap_matrix(a, b, axis), 3)
+        matrix[row, column] = dot(a.coefficients, (x .* y .* z) * b.coefficients)
     end
     return matrix
 end

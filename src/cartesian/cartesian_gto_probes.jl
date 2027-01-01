@@ -140,22 +140,8 @@ function gto_overlap_matrix(
     return gto_overlap_matrix(working, probes; block_indices = block_indices)
 end
 
-function _cartesian_empty_centers()
-    return zeros(Float64, 0, 3)
-end
-
-function _cartesian_supplement_center_matrix(
-    supplement::CartesianGaussianShellSupplementRepresentation3D,
-)
-    isempty(supplement.orbitals) && return _cartesian_empty_centers()
-    matrix = Matrix{Float64}(undef, length(supplement.orbitals), 3)
-    for (row, orbital) in pairs(supplement.orbitals)
-        matrix[row, 1] = orbital.center[1]
-        matrix[row, 2] = orbital.center[2]
-        matrix[row, 3] = orbital.center[3]
-    end
-    return matrix
-end
+_cartesian_supplement_center_matrix(supplement::CartesianGaussianShellSupplementRepresentation3D) =
+    Float64[orbital.center[axis] for orbital in supplement.orbitals, axis in 1:3]
 
 function _cartesian_supplement_orbital_representation(
     orbital::_AtomicCartesianShellOrbital3D,
