@@ -74,6 +74,13 @@ struct ExternalGTOOrbitalPacket{P, PR}
     provenance::PR
 end
 
+function _external_gto_require_spins(alpha, beta)
+    spins = isnothing(beta) ? (alpha.spin,) : (alpha.spin, beta.spin)
+    spins in ((:restricted,), (:alpha,), (:alpha, :beta)) || throw(ArgumentError(
+        "an external GTO packet holds orbitals with the spins :restricted, :alpha, or :alpha and :beta, not $(join(spins, " and "))"))
+    return nothing
+end
+
 function ExternalGTOOrbitalPacket(
     probes::CartesianGaussianShellSupplementRepresentation3D,
     S_GG::AbstractMatrix{<:Real},
@@ -97,23 +104,10 @@ function ExternalGTOOrbitalPacket(
     size(alpha.coefficients, 1) == n || throw(
         DimensionMismatch("alpha/restricted coefficient row count $(size(alpha.coefficients, 1)) does not match AO count $(n)"),
     )
-    if beta !== nothing
-        size(beta.coefficients, 1) == n || throw(
-            DimensionMismatch("beta coefficient row count $(size(beta.coefficients, 1)) does not match AO count $(n)"),
-        )
-    end
-    if beta === nothing
-        alpha.spin in (:restricted, :alpha) || throw(
-            ArgumentError("external GTO packet without beta block requires alpha/restricted spin block; got $(alpha.spin)"),
-        )
-    else
-        alpha.spin == :alpha || throw(
-            ArgumentError("spin-resolved external GTO packet requires alpha.spin == :alpha; got $(alpha.spin)"),
-        )
-        beta.spin == :beta || throw(
-            ArgumentError("spin-resolved external GTO packet requires beta.spin == :beta; got $(beta.spin)"),
-        )
-    end
+    isnothing(beta) || size(beta.coefficients, 1) == n || throw(
+        DimensionMismatch("beta coefficient row count $(size(beta.coefficients, 1)) does not match AO count $(n)"),
+    )
+    _external_gto_require_spins(alpha, beta)
     all(isfinite, S) || throw(ArgumentError("external GTO S_GG is not finite"))
     centers = NTuple{3,Float64}[orbital.center for orbital in probes.orbitals]
     powers = NTuple{3,Int}[orbital.angular_powers for orbital in probes.orbitals]
@@ -136,6 +130,7 @@ function ExternalGTOOrbitalPacket(
         provenance,
     )
 end
+
 """
     ExternalGTOOrbitalSpinImport
 
@@ -218,18 +213,7 @@ function _external_gto_validate_packet!(
     ordering_ok = packet.ordering_fingerprint == expected_ordering
     expected_overlap = external_gto_overlap_fingerprint(packet.S_GG)
     overlap_ok = packet.S_GG_fingerprint == expected_overlap
-    if packet.beta === nothing
-        packet.alpha.spin in (:restricted, :alpha) || throw(
-            ArgumentError("external GTO packet without beta block requires alpha/restricted spin block; got $(packet.alpha.spin)"),
-        )
-    else
-        packet.alpha.spin == :alpha || throw(
-            ArgumentError("spin-resolved external GTO packet requires alpha.spin == :alpha; got $(packet.alpha.spin)"),
-        )
-        packet.beta.spin == :beta || throw(
-            ArgumentError("spin-resolved external GTO packet requires beta.spin == :beta; got $(packet.beta.spin)"),
-        )
-    end
+    _external_gto_require_spins(packet.alpha, packet.beta)
     if validate_fingerprints
         ordering_ok || throw(ArgumentError("external GTO packet AO ordering fingerprint mismatch"))
         overlap_ok || throw(ArgumentError("external GTO packet S_GG fingerprint mismatch"))
