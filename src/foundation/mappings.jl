@@ -66,9 +66,7 @@ struct CombinedInvsqrtMapping <: AbstractCoordinateMapping
             ArgumentError("CombinedInvsqrtMapping requires centers, core_ranges, and amplitudes of equal length"),
         )
         isempty(centers) && throw(ArgumentError("CombinedInvsqrtMapping requires at least one center"))
-        center_values = Float64[Float64(value) for value in centers]
-        core_values = Float64[Float64(value) for value in core_ranges]
-        amplitude_values = Float64[Float64(value) for value in amplitudes]
+        center_values, core_values, amplitude_values = collect(Float64, centers), collect(Float64, core_ranges), collect(Float64, amplitudes)
         tail_value = Float64(tail_spacing)
         all(value -> value > 0.0, core_values) || throw(ArgumentError("CombinedInvsqrtMapping requires core_ranges > 0"))
         all(value -> value > 0.0, amplitude_values) || throw(ArgumentError("CombinedInvsqrtMapping requires amplitudes > 0"))
@@ -79,32 +77,12 @@ struct CombinedInvsqrtMapping <: AbstractCoordinateMapping
     end
 end
 
-function Base.show(io::IO, mapping::CombinedInvsqrtMapping)
-    print(
-        io,
-        "CombinedInvsqrtMapping(centers=",
-        mapping.centers,
-        ", core_ranges=",
-        mapping.core_ranges,
-        ", amplitudes=",
-        mapping.amplitudes,
-        ", tail_spacing=",
-        mapping.tail_spacing,
-        ", origin=",
-        mapping.origin,
-        ")",
-    )
-end
+Base.show(io::IO, mapping::CombinedInvsqrtMapping) =
+    print(io, "CombinedInvsqrtMapping(centers=", mapping.centers, ", core_ranges=", mapping.core_ranges, ", amplitudes=", mapping.amplitudes,
+        ", tail_spacing=", mapping.tail_spacing, ", origin=", mapping.origin, ")")
 
-function CombinedInvsqrtMapping(;
-    centers::AbstractVector{<:Real},
-    core_ranges::AbstractVector{<:Real},
-    amplitudes::AbstractVector{<:Real},
-    tail_spacing::Real = 10.0,
-    origin::Real = 0.0,
-)
-    return CombinedInvsqrtMapping(centers, core_ranges, amplitudes, tail_spacing, origin)
-end
+CombinedInvsqrtMapping(; centers::AbstractVector{<:Real}, core_ranges::AbstractVector{<:Real}, amplitudes::AbstractVector{<:Real},
+    tail_spacing::Real = 10.0, origin::Real = 0.0) = CombinedInvsqrtMapping(centers, core_ranges, amplitudes, tail_spacing, origin)
 
 function dudx(mapping::CombinedInvsqrtMapping, x::Real)
     xval = Float64(x)
@@ -185,9 +163,7 @@ function fit_combined_invsqrt_mapping(;
     )
     isempty(centers) && throw(ArgumentError("fit_combined_invsqrt_mapping requires at least one center"))
 
-    center_values = Float64[Float64(value) for value in centers]
-    core_values = Float64[Float64(value) for value in core_ranges]
-    spacing_values = Float64[Float64(value) for value in target_spacings]
+    center_values, core_values, spacing_values = collect(Float64, centers), collect(Float64, core_ranges), collect(Float64, target_spacings)
     tail_value = Float64(tail_spacing)
 
     all(value -> value > 0.0, core_values) || throw(ArgumentError("fit_combined_invsqrt_mapping requires core_ranges > 0"))
@@ -200,11 +176,7 @@ function fit_combined_invsqrt_mapping(;
         ArgumentError("fit_combined_invsqrt_mapping requires each target spacing to be smaller than tail_spacing"),
     )
 
-    matrix = zeros(Float64, length(center_values), length(center_values))
-    for row in eachindex(center_values), column in eachindex(center_values)
-        delta = center_values[row] - center_values[column]
-        matrix[row, column] = 1.0 / sqrt(delta * delta + core_values[column]^2)
-    end
+    matrix = [1.0 / sqrt((x - center)^2 + core^2) for x in center_values, (center, core) in zip(center_values, core_values)]
     amplitudes = matrix \ (target_density .- tail_density)
     all(isfinite, amplitudes) || throw(ArgumentError("fit_combined_invsqrt_mapping produced non-finite amplitudes"))
     all(value -> value > 0.0, amplitudes) || throw(
@@ -213,18 +185,8 @@ function fit_combined_invsqrt_mapping(;
     return CombinedInvsqrtMapping(center_values, core_values, amplitudes, tail_value, origin)
 end
 
-function Base.show(io::IO, mapping::AsinhMapping)
-    print(
-        io,
-        "AsinhMapping(a=",
-        mapping.a,
-        ", s=",
-        mapping.s,
-        ", tail_spacing=",
-        mapping.tail_spacing,
-        ")",
-    )
-end
+Base.show(io::IO, mapping::AsinhMapping) =
+    print(io, "AsinhMapping(a=", mapping.a, ", s=", mapping.s, ", tail_spacing=", mapping.tail_spacing, ")")
 
 function AsinhMapping(;
     c::Union{Nothing, Real} = nothing,
@@ -302,34 +264,28 @@ function xofu(mapping::AsinhMapping, u::Real)
     end
 end
 
+# Checks the input of the next two functions and returns u at `xmax`.
+function _fitted_edge(name, npoints, xmax, reference_spacing, tail_spacing)
+    isodd(npoints) || throw(ArgumentError("$name requires an odd npoints"))
+    npoints >= 1 || throw(ArgumentError("$name requires npoints >= 1"))
+    xmax > 0.0 || throw(ArgumentError("$name requires xmax > 0"))
+    reference_spacing > 0.0 || throw(ArgumentError("$name requires reference_spacing > 0"))
+    tail_spacing > 0.0 || throw(ArgumentError("$name requires tail_spacing > 0"))
+    uedge = 0.5 * (npoints - 1) * reference_spacing
+    uedge > xmax / tail_spacing || throw(ArgumentError("$name requires the endpoint u-range to exceed xmax / tail_spacing"))
+    return uedge
+end
+
 """
     fit_asinh_mapping_for_extent(; npoints, xmax, reference_spacing=1.0, tail_spacing=10.0)
 
 The map `AsinhMapping(; c = s, s, tail_spacing)` for which the first and the last of `npoints` functions lie at −`xmax` and `xmax`.
 `npoints` must be odd. The formula is `s = asinh(xmax) / ((npoints − 1)/2 * reference_spacing − xmax/tail_spacing)`.
 """
-function fit_asinh_mapping_for_extent(;
-    npoints::Int,
-    xmax::Real,
-    reference_spacing::Real = 1.0,
-    tail_spacing::Real = 10.0,
-)
-    isodd(npoints) || throw(ArgumentError("fit_asinh_mapping_for_extent requires an odd npoints"))
-    npoints >= 1 || throw(ArgumentError("fit_asinh_mapping_for_extent requires npoints >= 1"))
-
-    xmax_value = Float64(xmax)
-    spacing_value = Float64(reference_spacing)
-    tail_value = Float64(tail_spacing)
-    xmax_value > 0.0 || throw(ArgumentError("fit_asinh_mapping_for_extent requires xmax > 0"))
-    spacing_value > 0.0 || throw(ArgumentError("fit_asinh_mapping_for_extent requires reference_spacing > 0"))
-    tail_value > 0.0 || throw(ArgumentError("fit_asinh_mapping_for_extent requires tail_spacing > 0"))
-
-    uedge = 0.5 * (npoints - 1) * spacing_value
-    denominator = uedge - xmax_value / tail_value
-    denominator > 0.0 ||
-        throw(ArgumentError("fit_asinh_mapping_for_extent requires the endpoint u-range to exceed xmax / tail_spacing"))
-
-    s_value = asinh(xmax_value) / denominator
+function fit_asinh_mapping_for_extent(; npoints::Int, xmax::Real, reference_spacing::Real = 1.0, tail_spacing::Real = 10.0)
+    xmax_value, tail_value = Float64(xmax), Float64(tail_spacing)
+    uedge = _fitted_edge("fit_asinh_mapping_for_extent", npoints, xmax_value, Float64(reference_spacing), tail_value)
+    s_value = asinh(xmax_value) / (uedge - xmax_value / tail_value)
     return AsinhMapping(c = s_value, s = s_value, tail_spacing = tail_value)
 end
 
@@ -346,22 +302,9 @@ function fit_asinh_mapping_for_strength(;
     reference_spacing::Real = 1.0,
     tail_spacing::Real = 10.0,
 )
-    isodd(npoints) || throw(ArgumentError("fit_asinh_mapping_for_strength requires an odd npoints"))
-    npoints >= 1 || throw(ArgumentError("fit_asinh_mapping_for_strength requires npoints >= 1"))
-
-    s_value = Float64(s)
-    xmax_value = Float64(xmax)
-    spacing_value = Float64(reference_spacing)
-    tail_value = Float64(tail_spacing)
+    s_value, xmax_value, tail_value = Float64(s), Float64(xmax), Float64(tail_spacing)
     s_value > 0.0 || throw(ArgumentError("fit_asinh_mapping_for_strength requires s > 0"))
-    xmax_value > 0.0 || throw(ArgumentError("fit_asinh_mapping_for_strength requires xmax > 0"))
-    spacing_value > 0.0 || throw(ArgumentError("fit_asinh_mapping_for_strength requires reference_spacing > 0"))
-    tail_value > 0.0 || throw(ArgumentError("fit_asinh_mapping_for_strength requires tail_spacing > 0"))
-
-    uedge = 0.5 * (npoints - 1) * spacing_value
-    uedge > xmax_value / tail_value ||
-        throw(ArgumentError("fit_asinh_mapping_for_strength requires the endpoint u-range to exceed xmax / tail_spacing"))
-
+    uedge = _fitted_edge("fit_asinh_mapping_for_strength", npoints, xmax_value, Float64(reference_spacing), tail_value)
     target(a) = xmax_value / tail_value + asinh(xmax_value / a) / s_value - uedge
 
     lo = 1.0e-12
