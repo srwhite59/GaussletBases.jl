@@ -145,22 +145,22 @@ function gaussian_shell(label)
 end
 
 # The shells to leave out at a nucleus so that the overlap matrix of what the others add has all eigenvalues above the cutoff.
-# Each time it is the shell without which the smallest eigenvalue is largest. If that eigenvalue belongs to functions of another angular momentum, several
-# shells do equally well, and rounding must not decide. Then a single Gaussian goes before a contracted function, next the one counts that helps its own
-# angular momentum most, and at last the order of the set.
+# Each time it is the shell without which the smallest eigenvalue is largest. Several often do equally well, because that eigenvalue then belongs to functions
+# of another angular momentum. Rounding must not decide, so all count that reach half of the best eigenvalue: a single Gaussian goes before a contracted
+# function, next the one counts that helps its own angular momentum most, and at last the order of the set.
 function shells_below_cutoff(overlap, orbitals, cutoff)
     shells = [gaussian_shell(orbital.label) for orbital in orbitals]
     momenta = [sum(orbital.angular_powers) for orbital in orbitals]
     contracted = shells[[length(orbital.exponents) > 1 for orbital in orbitals]]
-    smallest(rows) = any(rows) ? eigmin(Symmetric(overlap[rows, rows])) : Inf
-    best(value, list) = (values = value.(list); list[isapprox.(values, maximum(values); rtol = 1.0e-3)])
+    smallest(rows) = any(rows) ? eigmin(Symmetric(overlap[rows, rows])) : 1.0
+    best(value, list, margin) = (values = value.(list); list[values .>= maximum(values) - margin * abs(maximum(values))])
     kept, left_out = trues(length(shells)), String[]
     while smallest(kept) <= cutoff
         without(shell) = kept .& (shells .!= shell)
         among_its_own(shell) = smallest(without(shell) .& (momenta .== momenta[findfirst(==(shell), shells)]))
-        equal = best(smallest ∘ without, unique(shells[kept]))
+        equal = best(smallest ∘ without, unique(shells[kept]), 0.5)
         single = setdiff(equal, contracted)
-        push!(left_out, first(best(among_its_own, isempty(single) ? equal : single)))
+        push!(left_out, first(best(among_its_own, isempty(single) ? equal : single, 1.0e-3)))
         kept = without(last(left_out))
     end
     return left_out
@@ -197,7 +197,7 @@ function separate_equal_directions!(vectors, values; tolerance = 1.0e-10)
         for j in first_one:(k - 1)
             rest = view(vectors, :, j:k)
             sizes = vec(sum(abs2, rest; dims = 2))
-            row = findlast(>=((1 - 1.0e-6) * maximum(sizes)), sizes)
+            row = findlast(>=((1 - 1.0e-3) * maximum(sizes)), sizes)          # with d functions at q = 8 rounding changes some sizes by more than 1e-6
             rest .= rest * qr(reshape(rest[row, :], :, 1)).Q
         end
         first_one = k + 1

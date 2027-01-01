@@ -390,7 +390,10 @@ end
     @test separate!(exact * turn, [0.5, 0.6, 0.7]) == exact * turn
     # x², y² and z² of an atom have two functions with equal eigenvalues. They become 2z² - x² - y² and x² - y², so x and y stay equivalent.
     exact = [-1 1; -1 -1; 2 0] ./ [sqrt(6) sqrt(2)]
-    @test abs.(separate!(exact * [0.6 0.8; -0.8 0.6], [0.5, 0.5])) ≈ abs.(exact) atol = 1.0e-14
+    # A close third function makes the parts of x², y² and z² slightly different.
+    for part in (1, 1 - 1.0e-5)
+        @test abs.(separate!([1, 1, part] .* exact * [0.6 0.8; -0.8 0.6], [0.5, 0.5])) ≈ abs.(exact) atol = 2 * (1 - part) + 1.0e-14
+    end
 end
 
 @testset "Residual Gaussians if a combination is dropped: p functions along x, y and z, whatever the rounding" begin
