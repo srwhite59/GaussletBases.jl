@@ -29,18 +29,8 @@ struct AtomicShellLocalInjectedAngularAssembly
     kinetic::Matrix{Float64}
 end
 
-function Base.show(io::IO, assembly::AtomicShellLocalInjectedAngularAssembly)
-    print(
-        io,
-        "AtomicShellLocalInjectedAngularAssembly(nshells=",
-        length(assembly.shells),
-        ", total_dim=",
-        size(assembly.overlap, 1),
-        ", shell_orders=",
-        repr(assembly.shell_orders),
-        ")",
-    )
-end
+Base.show(io::IO, assembly::AtomicShellLocalInjectedAngularAssembly) = print(io, "AtomicShellLocalInjectedAngularAssembly(nshells=",
+    length(assembly.shells), ", total_dim=", size(assembly.overlap, 1), ", shell_orders=", assembly.shell_orders, ")")
 
 # The angular bases were made for certain distances from the nucleus.
 function _check_shell_radii(radii, assembly)
@@ -221,38 +211,12 @@ function materialize_atomic_contact_integrals(result)
     return (U=U, T=T, w=w)
 end
 
-_smooth_step_logistic(x, width) = width <= 0 ? (x >= 0 ? 1.0 : 0.0) : inv(1 + exp(-x / width))
-
-function _smooth_shell_order_of_radius(
-    radius::Real;
-    ord_min::Int,
-    ord_max::Int,
-    r_lo::Real,
-    r_hi::Real,
-    w_lo::Real,
-    w_hi::Real,
-)
-    ord_min <= ord_max || throw(ArgumentError("ord_min must be <= ord_max"))
-    radius_f = Float64(radius)
-    if radius_f <= r_lo || radius_f >= r_hi
-        return ord_min
-    end
-
-    left = _smooth_step_logistic(radius_f - r_lo, w_lo)
-    right = _smooth_step_logistic(r_hi - radius_f, w_hi)
-    window = clamp(left * right, 0.0, 1.0)
-    fraction = window^2.5
-    return ord_min + round(Int, fraction * (ord_max - ord_min))
-end
-
-function _promote_to_available_shell_order(order::Int, available_orders::Vector{Int})
-    idx = searchsortedfirst(available_orders, order)
-    idx <= length(available_orders) || throw(
-        ArgumentError(
-            "requested shell order $order is above the vendored point-set range; available orders are $(join(available_orders, ", "))",
-        ),
-    )
-    return available_orders[idx]
+# The number of points wanted at this radius: a smooth step up at `r_lo` and down at `r_hi`, with the widths `w_lo` and `w_hi`
+function _smooth_shell_order_of_radius(radius, ord_min, ord_max, r_lo, r_hi, w_lo, w_hi)
+    (radius <= r_lo || radius >= r_hi) && return ord_min
+    step(x, width) = width <= 0 ? 1.0 : inv(1 + exp(-x / width))
+    window = clamp(step(radius - r_lo, w_lo) * step(r_hi - radius, w_hi), 0.0, 1.0)
+    return ord_min + round(Int, window^2.5 * (ord_max - ord_min))
 end
 
 """
@@ -270,27 +234,13 @@ function assign_atomic_angular_shell_orders(
     r_hi::Real = 7.0,
     w_lo::Real = 0.2,
     w_hi::Real = 0.7,
-    available_orders::AbstractVector{<:Integer} = sphere_point_set_orders(),
 )
-    available = sort(Int[order for order in available_orders])
-    isempty(available) && throw(ArgumentError("no vendored sphere-point-set orders are available"))
-    ord_min ≥ available[1] || throw(ArgumentError("ord_min must be within the vendored order range"))
-    ord_max ≤ available[end] || throw(ArgumentError("ord_max must be within the vendored order range"))
-
-    assigned = Int[]
-    for radius in shell_radii
-        requested = _smooth_shell_order_of_radius(
-            radius;
-            ord_min = ord_min,
-            ord_max = ord_max,
-            r_lo = r_lo,
-            r_hi = r_hi,
-            w_lo = w_lo,
-            w_hi = w_hi,
-        )
-        push!(assigned, _promote_to_available_shell_order(requested, available))
-    end
-    return assigned
+    available = sphere_point_set_orders()
+    ord_min >= available[1] || throw(ArgumentError("ord_min must be within the vendored order range"))
+    ord_max <= available[end] || throw(ArgumentError("ord_max must be within the vendored order range"))
+    ord_min <= ord_max || throw(ArgumentError("ord_min must be <= ord_max"))
+    wanted = [_smooth_shell_order_of_radius(Float64(radius), ord_min, ord_max, r_lo, r_hi, w_lo, w_hi) for radius in shell_radii]
+    return [available[searchsortedfirst(available, order)] for order in wanted]
 end
 
 """
@@ -346,20 +296,9 @@ end
 function _shell_local_ylm_moment_block(shell::ShellLocalInjectedAngularBasis, l::Int)
     l >= 0 || throw(ArgumentError("the angular momentum l must not be negative"))
     channels = YlmChannelSet(l, [YlmChannel(l, m) for m in -l:l])
-    raw_overlap, _ = _ylm_prototype_coupling(
-        shell.point_set.coordinates,
-        shell.kappa,
-        Matrix{Float64}(I, shell.prototype_count, shell.prototype_count),
-        channels,
-    )
-    gaussian_part = raw_overlap * shell.prototype_coefficients
-
-    y_rows = zeros(Float64, 2 * l + 1, shell.final_count)
-    injected_rows = _ylm_rows_for_l(shell.injected_channels, l)
-    if !isempty(injected_rows)
-        y_rows[:, :] .= shell.ylm_coefficients[injected_rows, :]
-    end
-    return y_rows .+ gaussian_part
+    moments = _ylm_prototype_overlap(shell.point_set.coordinates, shell.kappa, channels) * shell.prototype_coefficients
+    l > shell.l_inject && return moments
+    return shell.ylm_coefficients[_ylm_rows_for_l(shell.injected_channels, l), :] .+ moments
 end
 
 """
@@ -386,57 +325,13 @@ end
 angular_moments(profile::ShellLocalAngularProfile, l::Integer; divide_by_integrals::Bool = false) =
     angular_moments(profile.basis, l; divide_by_integrals)
 
-function _shell_raw_overlap(shell_a::ShellLocalInjectedAngularBasis, shell_b::ShellLocalInjectedAngularBasis)
-    channels_a = shell_a.injected_channels
-    channels_b = shell_b.injected_channels
-    ny_a = shell_a.injected_count
-    ny_b = shell_b.injected_count
-    ng_a = shell_a.prototype_count
-    ng_b = shell_b.prototype_count
-
-    y_y = zeros(Float64, ny_a, ny_b)
-    lookup_b = Dict{YlmChannel,Int}(channels_b.channel_data[i] => i for i in eachindex(channels_b.channel_data))
-    for i in eachindex(channels_a.channel_data)
-        j = get(lookup_b, channels_a[i], 0)
-        j == 0 || (y_y[i, j] = 1.0)
-    end
-
-    y_g_a, _ = _ylm_prototype_coupling(
-        shell_b.point_set.coordinates,
-        shell_b.kappa,
-        Matrix{Float64}(I, ng_b, ng_b),
-        channels_a,
-    )
-    y_g_b, _ = _ylm_prototype_coupling(
-        shell_a.point_set.coordinates,
-        shell_a.kappa,
-        Matrix{Float64}(I, ng_a, ng_a),
-        channels_b,
-    )
-
-    g_g = Matrix{Float64}(undef, ng_a, ng_b)
-    for j in 1:ng_b, i in 1:ng_a
-        ki = shell_a.kappa[i]
-        kj = shell_b.kappa[j]
-        c = clamp(dot(view(shell_a.point_set.coordinates, i, :), view(shell_b.point_set.coordinates, j, :)), -1.0, 1.0)
-        radius_squared = (ki - kj)^2 + 2.0 * ki * kj * (1.0 + c)
-        radius = sqrt(max(radius_squared, 0.0))
-        if radius < _angular_small_argument_cutoff()
-            sinhc_series = 1.0 + radius_squared / 6.0 + (radius_squared^2) / 120.0
-            g_g[i, j] = 4 * pi * exp(-(ki + kj)) * sinhc_series
-        else
-            tail = radius - (ki + kj)
-            one_minus_tail = -expm1(-2 * radius)
-            g_g[i, j] = 4 * pi * 0.5 * exp(tail) * (one_minus_tail / radius)
-        end
-    end
-
-    raw = zeros(Float64, ny_a + ng_a, ny_b + ng_b)
-    raw[1:ny_a, 1:ny_b] .= y_y
-    raw[1:ny_a, ny_b+1:end] .= y_g_a
-    raw[ny_a+1:end, 1:ny_b] .= transpose(y_g_b)
-    raw[ny_a+1:end, ny_b+1:end] .= g_g
-    return raw
+function _shell_raw_overlap(a::ShellLocalInjectedAngularBasis, b::ShellLocalInjectedAngularBasis)
+    harmonics = Float64[p == q for p in a.injected_channels.channel_data, q in b.injected_channels.channel_data]
+    a_with_b = _ylm_prototype_overlap(b.point_set.coordinates, b.kappa, a.injected_channels)
+    b_with_a = _ylm_prototype_overlap(a.point_set.coordinates, a.kappa, b.injected_channels)
+    gaussians = [_prototype_overlap(view(a.point_set.coordinates, i, :), a.kappa[i], view(b.point_set.coordinates, j, :), b.kappa[j])
+        for i in 1:a.prototype_count, j in 1:b.prototype_count]
+    return [harmonics a_with_b; transpose(b_with_a) gaussians]
 end
 
 function _shell_local_overlap(shell_a::ShellLocalInjectedAngularBasis, shell_b::ShellLocalInjectedAngularBasis)
@@ -462,116 +357,43 @@ function _shell_local_pair_kinetic(
     return kinetic
 end
 
-_shell_ylm_residual_tol() = 1.0e-12
-_shell_ylm_span_cap() = 256
-_shell_ylm_small_streak() = 2
-_shell_ylm_kinetic_extra_required() = 4
-_shell_ylm_interaction_extra_required() = 4
-
-function _ylm_increment!(captured::AbstractVector{<:Real}, mat::AbstractMatrix{<:Real})
-    contrib = vec(sum(abs2, mat; dims = 1))
-    captured .+= contrib
-    return sqrt(maximum(contrib))
-end
-
-function _ylm_tail_max(diag_norms::AbstractVector{<:Real}, captured::AbstractVector{<:Real})
-    tail = 0.0
-    for i in eachindex(diag_norms)
-        diff = Float64(diag_norms[i]) - Float64(captured[i])
-        diff = diff > 0 ? diff : 0.0
-        tail = max(tail, sqrt(diff))
-    end
-    return tail
-end
-
-function _build_shell_local_expanded_moment_blocks(
-    shell::ShellLocalInjectedAngularBasis;
-    residual_tol::Real = _shell_ylm_residual_tol(),
-    span_cap::Int = _shell_ylm_span_cap(),
-    small_streak_required::Int = _shell_ylm_small_streak(),
-    required_min::Int,
-)
-    residual_tol > 0 || throw(ArgumentError("residual_tol must be positive"))
-    span_cap >= 0 || throw(ArgumentError("span_cap must be nonnegative"))
-    small_streak_required >= 1 ||
-        throw(ArgumentError("small_streak_required must be at least one"))
-    required_min >= 0 || throw(ArgumentError("required_min must be nonnegative"))
-
-    diag_norms = Float64[shell.final_overlap[i, i] for i in 1:shell.final_count]
-    captured = zeros(Float64, shell.final_count)
+# The moments ∫ Y_lm φ_α for l = 0, 1, … until two l in a row give less than 1e-12, at least up to l = `needed`. `lcap` is the last l of the
+# table, `lexpand` the last one that matters, and `tail` the largest part of a function of norm one that the harmonics do not describe.
+# `known` has moments that were calculated before.
+function _shell_local_moment_blocks(shell::ShellLocalInjectedAngularBasis, needed::Int, known)
     blocks = Dict{Int,Matrix{Float64}}()
-    lcap = -1
-    lexpand = 0
-    small_streak = 0
-    tail = _ylm_tail_max(diag_norms, captured)
-
-    for l in 0:span_cap
-        mat = _shell_local_ylm_moment_block(shell, l)
-        blocks[l] = mat
-        delta = _ylm_increment!(captured, mat)
+    described = zeros(shell.final_count)
+    lcap, lexpand, small = 0, needed, 0
+    for l in 0:256
+        blocks[l] = get(() -> _shell_local_ylm_moment_block(shell, l), known, l)
+        part = vec(sum(abs2, blocks[l]; dims = 1))
+        described .+= part
         lcap = l
-        if delta > residual_tol
-            lexpand = l
+        if sqrt(maximum(part)) > 1.0e-12
+            lexpand, small = max(lexpand, l), 0
+        elseif l >= needed
+            small += 1
+            small == 2 && break
         end
-        tail = _ylm_tail_max(diag_norms, captured)
-        if l >= required_min && delta <= residual_tol
-            small_streak += 1
-        else
-            small_streak = 0
-        end
-        small_streak >= small_streak_required && break
     end
-
-    lcap >= 0 || error("_build_shell_local_kinetic_moment_blocks failed to build any shell moments")
-    return (blocks = blocks, lcap = lcap, lexpand = max(lexpand, required_min), tail = tail)
+    tail = sqrt(maximum(max.(diag(shell.final_overlap) .- described, 0.0)))
+    return (; blocks, lcap, lexpand, tail)
 end
 
-function _build_shell_local_kinetic_moment_blocks(
-    shell::ShellLocalInjectedAngularBasis;
-    residual_tol::Real = _shell_ylm_residual_tol(),
-    span_cap::Int = _shell_ylm_span_cap(),
-    small_streak_required::Int = _shell_ylm_small_streak(),
-    lextra::Int = _shell_ylm_kinetic_extra_required(),
-)
-    lextra >= 0 || throw(ArgumentError("lextra must be nonnegative"))
-    required_min = max(0, shell.l_inject + lextra)
-    return _build_shell_local_expanded_moment_blocks(
-        shell;
-        residual_tol = residual_tol,
-        span_cap = span_cap,
-        small_streak_required = small_streak_required,
-        required_min = required_min,
-    )
-end
+# The harmonics up to `l_inject` belong to the basis. The rest of the functions needs more of them: with too few the kinetic energy of some
+# states comes out too low, and an atom gets wrong s states.
+_build_shell_local_kinetic_moment_blocks(shell::ShellLocalInjectedAngularBasis, known = Dict{Int,Matrix{Float64}}()) =
+    _shell_local_moment_blocks(shell, shell.l_inject + 4, known)
 
-function _build_shell_local_interaction_moment_blocks(
-    shell::ShellLocalInjectedAngularBasis;
-    residual_tol::Real = _shell_ylm_residual_tol(),
-    span_cap::Int = _shell_ylm_span_cap(),
-    small_streak_required::Int = _shell_ylm_small_streak(),
-    lextra::Int = _shell_ylm_interaction_extra_required(),
-)
-    lextra >= 0 || throw(ArgumentError("lextra must be nonnegative"))
-    required_min = max(2 * shell.l_inject, shell.l_inject + lextra)
-    return _build_shell_local_expanded_moment_blocks(
-        shell;
-        residual_tol = residual_tol,
-        span_cap = span_cap,
-        small_streak_required = small_streak_required,
-        required_min = required_min,
-    )
-end
+# The product of two harmonics up to `l_inject` contains those up to twice that.
+_build_shell_local_interaction_moment_blocks(shell::ShellLocalInjectedAngularBasis, known = Dict{Int,Matrix{Float64}}()) =
+    _shell_local_moment_blocks(shell, max(2 * shell.l_inject, shell.l_inject + 4), known)
 
 function _assemble_shell_block_matrix(blocks::Matrix{Matrix{Float64}}, offsets::Vector{Int}, dims::Vector{Int})
-    total_dim = sum(dims)
-    full = zeros(Float64, total_dim, total_dim)
-    nshells = length(dims)
-    for a in 1:nshells
-        ia = offsets[a]:(offsets[a] + dims[a] - 1)
-        for b in 1:nshells
-            ib = offsets[b]:(offsets[b] + dims[b] - 1)
-            full[ia, ib] .= blocks[a, b]
-        end
+    full = zeros(Float64, sum(dims), sum(dims))
+    ranges = _matrix_ranges(offsets, dims)
+    for (a, ia) in enumerate(ranges), (b, ib) in enumerate(ranges)
+        full[ia, ib] .= blocks[a, b]
     end
     return full
 end
@@ -600,29 +422,12 @@ function build_atomic_shell_local_angular_assembly(
     w_lo::Real = 0.2,
     w_hi::Real = 0.7,
 )
-    radii = Float64[shell_radii[i] for i in eachindex(shell_radii)]
-    nshells = length(radii)
-    nshells ≥ 1 || throw(ArgumentError("build_atomic_shell_local_angular_assembly requires at least one shell radius"))
-
-    assigned_orders =
-        shell_orders === nothing ?
-        assign_atomic_angular_shell_orders(
-            radii;
-            ord_min = ord_min,
-            ord_max = ord_max,
-            r_lo = r_lo,
-            r_hi = r_hi,
-            w_lo = w_lo,
-            w_hi = w_hi,
-        ) :
-        Int[order for order in shell_orders]
-    length(assigned_orders) == nshells ||
+    assigned_orders = shell_orders === nothing ? assign_atomic_angular_shell_orders(shell_radii; ord_min, ord_max, r_lo, r_hi, w_lo, w_hi) :
+        Vector{Int}(shell_orders)
+    length(assigned_orders) == length(shell_radii) ||
         throw(ArgumentError("shell_orders length must match the number of shell radii"))
-
-    profiles = @timeg "angular profile preparation" [shell_local_angular_profile(
-        order; beta=beta, l_inject=l_inject, tau=tau, whiten=whiten,
-    ) for order in assigned_orders]
-    return _assemble_shell_local_angular_profiles(radii, profiles; assigned_orders=assigned_orders)
+    profiles = @timeg "angular profile preparation" [shell_local_angular_profile(order; beta, l_inject, tau, whiten) for order in assigned_orders]
+    return _assemble_shell_local_angular_profiles(shell_radii, profiles; assigned_orders)
 end
 
 """
@@ -638,106 +443,43 @@ sphere = coiflet_angular_profile("Ih_32")
 shells = build_atomic_shell_local_angular_assembly(centers(basis), fill(sphere, length(basis)))
 ```
 """
-function build_atomic_shell_local_angular_assembly(
-    shell_radii::AbstractVector{<:Real},
-    profiles::AbstractVector{ShellLocalAngularProfile},
-)
-    prof_vec = ShellLocalAngularProfile[profiles[i] for i in eachindex(profiles)]
-    return _assemble_shell_local_angular_profiles(shell_radii, prof_vec)
-end
-
-struct _CachedShellMomentData
-    blocks::Dict{Int,Matrix{Float64}}
-    lcap::Int
-    lexpand::Int
-    tail::Float64
-end
+build_atomic_shell_local_angular_assembly(shell_radii::AbstractVector{<:Real}, profiles::AbstractVector{ShellLocalAngularProfile}) =
+    _assemble_shell_local_angular_profiles(shell_radii, collect(profiles))
 
 function _assemble_shell_local_angular_profiles(
     shell_radii::AbstractVector{<:Real}, profiles::Vector{ShellLocalAngularProfile};
     assigned_orders::Vector{Int}=Int[p.basis.final_count for p in profiles],
 )
-    radii = Float64[shell_radii[i] for i in eachindex(shell_radii)]
+    radii = Vector{Float64}(shell_radii)
     nshells = length(radii)
     nshells >= 1 || throw(ArgumentError("angular assembly requires at least one shell radius"))
     length(profiles) == length(assigned_orders) == nshells ||
         throw(ArgumentError("profiles and assigned_orders lengths must match shell_radii"))
-    shells = Vector{ShellLocalInjectedAngularBasis}(undef, nshells)
-    shell_moment_blocks = Vector{Dict{Int,Matrix{Float64}}}(undef, nshells)
-    cached_kinetic_moment_blocks = Dict{ShellLocalAngularProfileKey,_CachedShellMomentData}()
-    shell_kinetic_moment_blocks = Vector{Dict{Int,Matrix{Float64}}}(undef, nshells)
-    cached_interaction_moment_blocks = Dict{ShellLocalAngularProfileKey,_CachedShellMomentData}()
-    shell_interaction_moment_blocks = Vector{Dict{Int,Matrix{Float64}}}(undef, nshells)
-    shell_exact_lmax = Vector{Int}(undef, nshells)
-    shell_kinetic_lcap = Vector{Int}(undef, nshells)
-    shell_kinetic_lexpand = Vector{Int}(undef, nshells)
-    shell_kinetic_tail = Vector{Float64}(undef, nshells)
-    shell_interaction_lcap = Vector{Int}(undef, nshells)
-    shell_interaction_lexpand = Vector{Int}(undef, nshells)
-    shell_interaction_tail = Vector{Float64}(undef, nshells)
-
-    @timeg "angular moment tables" for i in 1:nshells
-        profile = profiles[i]
-        shell = profile.basis
-        shells[i] = shell
-        key = profile.key
-        moment_blocks = Dict{Int,Matrix{Float64}}()
-        for l in 0:shell.l_inject
-            moment_blocks[l] = _shell_local_ylm_moment_block(shell, l)
+    shells = [profile.basis for profile in profiles]
+    shell_exact_lmax = [shell.l_inject for shell in shells]
+    tables = Dict{ShellLocalAngularProfileKey,NamedTuple}()      # many radial functions have the same angular basis
+    moments = @timeg "angular moment tables" map(profiles) do profile
+        get!(tables, profile.key) do
+            interaction = _build_shell_local_interaction_moment_blocks(profile.basis)
+            (; kinetic = _build_shell_local_kinetic_moment_blocks(profile.basis, interaction.blocks), interaction)
         end
-        shell_moment_blocks[i] = moment_blocks
-        # The shell-local exact injection only fixes the low-l subspace. The
-        # one-body angular kinetic needs a larger Y-moment span for the mixed
-        # remainder, or spurious extra s-like states collapse onto the 1s branch.
-        kinetic_moment_data = get!(cached_kinetic_moment_blocks, key) do
-            raw = _build_shell_local_kinetic_moment_blocks(shell)
-            _CachedShellMomentData(raw.blocks, raw.lcap, raw.lexpand, raw.tail)
-        end
-        # The interaction needs at least the product span of the exact injected
-        # sector, but for the mixed shell-local basis this is only a lower
-        # bound. Follow the legacy sphgatomps principle and grow the shell
-        # Y-moment tables adaptively beyond 2*l_inject.
-        interaction_moment_data = get!(cached_interaction_moment_blocks, key) do
-            raw = _build_shell_local_interaction_moment_blocks(shell)
-            _CachedShellMomentData(raw.blocks, raw.lcap, raw.lexpand, raw.tail)
-        end
-        shell_kinetic_moment_blocks[i] = kinetic_moment_data.blocks
-        shell_interaction_moment_blocks[i] = interaction_moment_data.blocks
-        shell_exact_lmax[i] = shell.l_inject
-        shell_kinetic_lcap[i] = kinetic_moment_data.lcap
-        shell_kinetic_lexpand[i] = kinetic_moment_data.lexpand
-        shell_kinetic_tail[i] = kinetic_moment_data.tail
-        shell_interaction_lcap[i] = interaction_moment_data.lcap
-        shell_interaction_lexpand[i] = interaction_moment_data.lexpand
-        shell_interaction_tail[i] = interaction_moment_data.tail
     end
+    shell_moment_blocks = [Dict(l => m.interaction.blocks[l] for l in 0:lmax) for (m, lmax) in zip(moments, shell_exact_lmax)]
+    shell_kinetic_moment_blocks = [m.kinetic.blocks for m in moments]
+    shell_kinetic_lcap = [m.kinetic.lcap for m in moments]
+    shell_kinetic_tail = [m.kinetic.tail for m in moments]
     missing_part, worst = findmax(shell_kinetic_tail)
     missing_part < 1.0e-4 || @warn "Harmonics up to l = $(shell_kinetic_lcap[worst]) do not describe the angular functions of radial function $worst: " *
         "$(round(missing_part; sigdigits = 3)) of one is missing. So the kinetic energy and V come out wrong. Perhaps some of its points lie much closer together than the others"
 
     shell_dimensions = [shell.final_count for shell in shells]
     shell_offsets = cumsum(vcat(1, shell_dimensions[1:end-1]))
-    overlap_blocks = Matrix{Matrix{Float64}}(undef, nshells, nshells)
-    kinetic_blocks = Matrix{Matrix{Float64}}(undef, nshells, nshells)
-    pair_ov_cache = Dict{Tuple{ShellLocalAngularProfileKey,ShellLocalAngularProfileKey},Matrix{Float64}}()
-    pair_kin_cache = Dict{Tuple{ShellLocalAngularProfileKey,ShellLocalAngularProfileKey},Matrix{Float64}}()
-
-    @timeg "angular ordered pair blocks" for a in 1:nshells, b in 1:nshells
-        key = (profiles[a].key, profiles[b].key)
-        overlap_blocks[a, b] = get!(pair_ov_cache, key) do
-            _shell_local_overlap(shells[a], shells[b])
-        end
-        kinetic_blocks[a, b] = get!(pair_kin_cache, key) do
-            _shell_local_pair_kinetic(
-                shells[a],
-                shells[b],
-                shell_kinetic_moment_blocks[a],
-                shell_kinetic_moment_blocks[b],
-                shell_kinetic_lcap[a],
-                shell_kinetic_lcap[b],
-            )
-        end
-    end
+    blocks = Dict{Tuple{ShellLocalAngularProfileKey,ShellLocalAngularProfileKey},NTuple{2,Matrix{Float64}}}()
+    pair_blocks = @timeg "angular ordered pair blocks" [get!(blocks, (profiles[a].key, profiles[b].key)) do
+        (_shell_local_overlap(shells[a], shells[b]), _shell_local_pair_kinetic(shells[a], shells[b],
+            shell_kinetic_moment_blocks[a], shell_kinetic_moment_blocks[b], shell_kinetic_lcap[a], shell_kinetic_lcap[b]))
+    end for a in 1:nshells, b in 1:nshells]
+    overlap_blocks, kinetic_blocks = first.(pair_blocks), last.(pair_blocks)
 
     overlap, kinetic = @timeg "angular final dense assembly" begin
         overlap = _assemble_shell_block_matrix(overlap_blocks, shell_offsets, shell_dimensions)
@@ -757,14 +499,14 @@ function _assemble_shell_local_angular_profiles(
         shells,
         shell_moment_blocks,
         shell_kinetic_moment_blocks,
-        shell_interaction_moment_blocks,
+        [m.interaction.blocks for m in moments],
         shell_exact_lmax,
         shell_kinetic_lcap,
-        shell_kinetic_lexpand,
+        [m.kinetic.lexpand for m in moments],
         shell_kinetic_tail,
-        shell_interaction_lcap,
-        shell_interaction_lexpand,
-        shell_interaction_tail,
+        [m.interaction.lcap for m in moments],
+        [m.interaction.lexpand for m in moments],
+        [m.interaction.tail for m in moments],
         overlap_blocks,
         kinetic_blocks,
         overlap,

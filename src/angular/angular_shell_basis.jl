@@ -198,8 +198,6 @@ function _cached_shell_local_angular!(build, cache, key)
     end
 end
 
-_angular_small_argument_cutoff() = 1.0e-8
-
 # Normalize during recurrence; separate factorials and raw polynomials lose range at high m.
 # The normalized function at x = cos θ. Near the z axis x is 1 up to rounding and says little about θ. So the caller gives sin θ too, and x enters
 # only by its sign and by t = 1 − |x|, which sin θ gives with all digits.
@@ -272,14 +270,12 @@ function _scaled_spherical_besseli(l::Int, k::Float64)
     return sqrt(pi / (2 * k)) * SpecialFunctions.besselix(l + 0.5, k)
 end
 
-function _prototype_overlap(coordinates::AbstractMatrix{<:Real}, kappa::AbstractVector{<:Real}, i::Int, j::Int)
-    ki = Float64(kappa[i])
-    kj = Float64(kappa[j])
-    c = clamp(dot(view(coordinates, i, :), view(coordinates, j, :)), -1.0, 1.0)
+function _prototype_overlap(direction_i, ki::Float64, direction_j, kj::Float64)
+    c = clamp(dot(direction_i, direction_j), -1.0, 1.0)
     radius_squared = (ki - kj)^2 + 2.0 * ki * kj * (1.0 + c)
     radius = sqrt(max(radius_squared, 0.0))
 
-    if radius < _angular_small_argument_cutoff()
+    if radius < 1.0e-8
         sinhc_series = 1.0 + radius_squared / 6.0 + (radius_squared^2) / 120.0
         return 4 * pi * exp(-(ki + kj)) * sinhc_series
     end
@@ -333,26 +329,13 @@ function _kappa_from_nearest_neighbor(coordinates::AbstractMatrix{<:Real}; beta:
     return kappa, theta_nn
 end
 
-function _prototype_overlap_matrix(coordinates::AbstractMatrix{<:Real}, kappa::AbstractVector{<:Real})
-    npoints = length(kappa)
-    overlap = Matrix{Float64}(undef, npoints, npoints)
-    for j in 1:npoints, i in 1:j
-        value = _prototype_overlap(coordinates, kappa, i, j)
-        overlap[i, j] = value
-        overlap[j, i] = value
+# A symmetric matrix from its elements (i, j) with i ≤ j
+function _symmetric_from_elements(element, n::Int)
+    matrix = Matrix{Float64}(undef, n, n)
+    for j in 1:n, i in 1:j
+        matrix[i, j] = matrix[j, i] = element(i, j)
     end
-    return overlap
-end
-
-function _prototype_kinetic_matrix(coordinates::AbstractMatrix{<:Real}, kappa::AbstractVector{<:Real})
-    npoints = length(kappa)
-    kinetic = Matrix{Float64}(undef, npoints, npoints)
-    for j in 1:npoints, i in 1:j
-        value = _prototype_kinetic(coordinates, kappa, i, j)
-        kinetic[i, j] = value
-        kinetic[j, i] = value
-    end
-    return kinetic
+    return matrix
 end
 
 function _symmetric_inverse_square_root(overlap::AbstractMatrix{<:Real}; tau::Real = 1.0e-12)
@@ -378,26 +361,12 @@ function _choose_l_inject(npoints::Int)
     return l_keep
 end
 
-function _ylm_prototype_coupling(
-    coordinates::AbstractMatrix{<:Real},
-    kappa::AbstractVector{<:Real},
-    orthonormalizer::AbstractMatrix{<:Real},
-    channels::YlmChannelSet,
-)
-    npoints = length(kappa)
-    nchannels = length(channels)
-    ylm_to_prototype = zeros(Float64, nchannels, npoints)
-
-    for row in eachindex(channels.channel_data), j in 1:npoints
-        channel = channels[row]
-        ylm_to_prototype[row, j] =
-            4 * pi * _scaled_spherical_besseli(channel.l, Float64(kappa[j])) *
-            _real_spherical_harmonic(channel, view(coordinates, j, :))
-    end
-
-    all(isfinite, ylm_to_prototype) ||
-        throw(ArgumentError("nonfinite spherical-harmonic prototype coupling"))
-    return ylm_to_prototype, ylm_to_prototype * orthonormalizer
+# Overlaps of the harmonics with the functions exp(κ_j (cos θ_j − 1)) around the points
+function _ylm_prototype_overlap(coordinates::AbstractMatrix{<:Real}, kappa::AbstractVector{<:Real}, channels::YlmChannelSet)
+    overlap = [4 * pi * _scaled_spherical_besseli(channel.l, Float64(kappa[j])) * _real_spherical_harmonic(channel, view(coordinates, j, :))
+        for channel in channels.channel_data, j in eachindex(kappa)]
+    all(isfinite, overlap) || throw(ArgumentError("nonfinite spherical-harmonic prototype coupling"))
+    return overlap
 end
 
 function _grand_from_injected_coupling(coupling::AbstractMatrix{<:Real}; tau::Real = 1.0e-12, whiten::Symbol = :svd)
@@ -615,8 +584,10 @@ function _build_shell_local_angular_profile_uncached(
     shell_weights = fill(4 * pi / prototype_count, prototype_count)
     coordinates = point_set.coordinates
     kappa, theta_nn = _kappa_from_nearest_neighbor(coordinates; beta = key.beta)
-    prototype_overlap = _prototype_overlap_matrix(coordinates, kappa)
-    prototype_kinetic = _prototype_kinetic_matrix(coordinates, kappa)
+    prototype_overlap = _symmetric_from_elements(prototype_count) do i, j
+        _prototype_overlap(view(coordinates, i, :), kappa[i], view(coordinates, j, :), kappa[j])
+    end
+    prototype_kinetic = _symmetric_from_elements((i, j) -> _prototype_kinetic(coordinates, kappa, i, j), prototype_count)
     prototype_orthonormalizer =
         _symmetric_inverse_square_root(prototype_overlap; tau = key.tau)
 
@@ -629,13 +600,8 @@ function _build_shell_local_angular_profile_uncached(
             ),
         )
 
-    ylm_to_prototype, ylm_to_orthogonalized =
-        _ylm_prototype_coupling(
-            coordinates,
-            kappa,
-            prototype_orthonormalizer,
-            injected_channels,
-        )
+    ylm_to_prototype = _ylm_prototype_overlap(coordinates, kappa, injected_channels)
+    ylm_to_orthogonalized = ylm_to_prototype * prototype_orthonormalizer
     # If a combination of the harmonics vanishes at all points, the functions below would not be orthonormal.
     minimum(svdvals(ylm_to_orthogonalized)) > 1.0e-3 || throw(ArgumentError(
         "these $prototype_count points cannot tell the harmonics up to l = $(key.l_inject) apart. Take a smaller `l_inject` or other points"))

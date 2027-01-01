@@ -143,24 +143,19 @@ end
             raw_reference = [4pi * GaussletBases._scaled_spherical_besseli(l, shell.kappa[j]) *
                              reference_harmonic(l, m, view(shell.point_set.coordinates, j, :))
                              for m in -l:l, j in 1:shell.prototype_count]
-            raw, coupling = GaussletBases._ylm_prototype_coupling(shell.point_set.coordinates,
-                shell.kappa, shell.prototype_orthonormalizer, channels)
+            raw = GaussletBases._ylm_prototype_overlap(shell.point_set.coordinates, shell.kappa, channels)
             reference = raw_reference * shell.prototype_coefficients
             if l <= shell.l_inject
                 reference .+= shell.ylm_coefficients[GaussletBases._ylm_rows_for_l(shell.injected_channels, l), :]
             end
             moments = GaussletBases._shell_local_ylm_moment_block(shell, l)
-            coupling_reference = raw_reference * shell.prototype_orthonormalizer
             moment_scale = abs.(raw_reference) * abs.(shell.prototype_coefficients)
-            coupling_scale = abs.(raw_reference) * abs.(shell.prototype_orthonormalizer)
             for row in axes(raw, 1)
                 @test maximum(abs, raw[row, :] - raw_reference[row, :]) <= 1e-12 * maximum(abs, raw_reference[row, :])
-                @test maximum(abs, coupling[row, :] - coupling_reference[row, :]) <= 1e-12 * maximum(coupling_scale[row, :])
                 @test maximum(abs, moments[row, :] - reference[row, :]) <= 1e-12 * max(maximum(abs, reference[row, :]), maximum(moment_scale[row, :]))
             end
         end
-        @test_throws ArgumentError GaussletBases._ylm_prototype_coupling([0.0 0.0 NaN],
-            [1.0], ones(1, 1), ylm_channels(1))
+        @test_throws ArgumentError GaussletBases._ylm_prototype_overlap([0.0 0.0 NaN], [1.0], ylm_channels(1))
     end
 end
 
