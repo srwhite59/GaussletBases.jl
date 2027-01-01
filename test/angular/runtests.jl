@@ -627,13 +627,19 @@ end
         @test_throws "another nucleus, other radial functions" build_atomic_injected_angular_small_ed_benchmark(other, hf_style)
     end
     # Operators for s functions alone hold no 1/r² to compare.
-    energy(ops) = build_atomic_injected_angular_small_ed_benchmark(ops, hf_style).lanczos_result.value
-    @test energy(atomic_operators(two.basis, two.grid; Z = 2, lmax = 0)) ≈ energy(two.ops) atol = 1.0e-10
+    energy(input...) = build_atomic_injected_angular_small_ed_benchmark(input...).lanczos_result.value
+    @test energy(atomic_operators(two.basis, two.grid; Z = 2, lmax = 0), hf_style) == energy(two.ops, hf_style) == energy(hf_style)
     # The same points without the rule for the repulsion give another V.
     points_only = RadialQuadratureGrid(quadrature_points(two.grid), quadrature_weights(two.grid); mapping = mapping(two.basis))
     other_rule = atomic_operators(two.basis, points_only; Z = 2, lmax = 1)
     @test_throws "repulsion integrals" build_atomic_injected_angular_small_ed_benchmark(other_rule, hf_style)
-    @test_throws "repulsion integrals" build_atomic_injected_angular_hf_style_benchmark(other_rule, hf_style.one_body)
+    # The repulsion of a Hartree-Fock result is that of the first argument, not that of the operators in the part for one electron.
+    mixed = build_atomic_injected_angular_hf_style_benchmark(other_rule, hf_style.one_body)
+    @test_throws "repulsion integrals" build_atomic_injected_angular_small_ed_benchmark(two.ops, mixed)
+    @test energy(other_rule, mixed) == energy(mixed) != energy(hf_style)
+    # Without samples all terms in the result must be there.
+    fields = [getfield(two.ops, name) for name in fieldnames(RadialAtomicOperators)[1:(end - 1)]]
+    @test_throws "multipole" build_atomic_injected_angular_small_ed_benchmark(RadialAtomicOperators(fields...), hf_style)
     # V of one's own must be symmetric: the solver takes any matrix.
     V = hf_style.interaction
     @test_throws "interaction must be symmetric" build_atomic_injected_angular_hfdmrg_hf_adapter(hf_style.one_body; interaction = triu(V))

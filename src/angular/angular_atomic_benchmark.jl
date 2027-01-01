@@ -717,21 +717,23 @@ function _check_same_atom(radial_ops::RadialAtomicOperators, one_body::AtomicInj
     same(mine.overlap, radial_ops.overlap) && same(mine.kinetic, radial_ops.kinetic) && same(mine.nuclear, radial_ops.nuclear) &&
         (length(radial_ops.centrifugal_data) == 1 || same(one_body.inverse_r2, centrifugal(radial_ops, 1))) || throw(ArgumentError(
         "the radial operators are not those of the result made before: another nucleus, other radial functions or another grid"))
-    _check_same_repulsion(radial_ops, mine)
 end
 
-# Two grids can give the same integrals for one electron, and even the same for L = 0, but others for larger L. Operators put together by hand
-# have no samples. Then all stored terms count, and `multipole` stops if one of the two lacks a term.
-function _check_same_repulsion(a::RadialAtomicOperators, b::RadialAtomicOperators)
-    (old, new) = a.multipole_samples, b.multipole_samples
+# Two grids can give the same integrals for one electron, and even the same repulsion for L = 0, but others for larger L. Operators put together
+# by hand have no samples. Then all terms in the result count, and `multipole` stops if one of them is missing.
+function _check_same_repulsion(radial_ops::RadialAtomicOperators, hf_style::AtomicInjectedAngularHFStyleBenchmark)
+    used = hf_style.exact_ida_reference.radial_operators
+    radial_ops === used && return
+    (old, new) = used.multipole_samples, radial_ops.multipole_samples
     rule(samples) = samples.panel_rule === nothing ? nothing : samples.panel_rule.geometry_digest
     same = if old === nothing || new === nothing
-        all(L -> isapprox(multipole(a, L), multipole(b, L); rtol = 1.0e-12), 0:(max(length(a.multipole_data), length(b.multipole_data)) - 1))
+        highest = max(hf_style.interaction_lmax_plan.interaction_lmax, 2 * hf_style.one_body.exact_common_lmax)
+        all(L -> isapprox(multipole(radial_ops, L), multipole(used, L); rtol = 1.0e-12), 0:highest)
     else
         old.points == new.points && old.weights == new.weights && old.values == new.values && rule(old) == rule(new)
     end
     same || throw(ArgumentError(
-        "the repulsion integrals of the radial operators are not those of the result made before: another grid, or one with another rule for them"))
+        "the repulsion integrals of the radial operators are not those of the Hartree-Fock result: another grid, or one with another rule for them"))
 end
 
 """
@@ -1041,13 +1043,15 @@ The exact ground state of two electrons in an atom, in radial functions times an
 For usual radial bases it does not converge in the 500 steps that it takes, and the call warns. The energy of He is then 0.01 mHa too high for a coarse radial basis
 (`c = 0.3, s = 1.0`) and some mHa for finer ones. The short iteration on the page [First steps](@ref) converges in about 15 steps.
 
+If you have the Hartree–Fock result already, pass it alone, or after the radial operators. Everything then comes from that result, and the call stops if the
+operators are not those with which it was made.
+
 The same atom in harmonics up to l = `exact_common_lmax` is stored in full, as [`atomic_ida_two_electron_problem`](@ref) says. This takes 2.3 GB for 23 radial functions
 with s and p harmonics, and 59 GB with d harmonics too.
 """
 function build_atomic_injected_angular_small_ed_benchmark(radial_ops::RadialAtomicOperators; nelec::Int = 2, memory_limit_gib::Real = 16.0, kwargs...)
     nelec == 2 || throw(ArgumentError("this calculation is for two electrons, but nelec = $nelec"))
-    return build_atomic_injected_angular_small_ed_benchmark(
-        radial_ops, build_atomic_injected_angular_hf_style_benchmark(radial_ops; nelec, kwargs...); memory_limit_gib)
+    return build_atomic_injected_angular_small_ed_benchmark(build_atomic_injected_angular_hf_style_benchmark(radial_ops; nelec, kwargs...); memory_limit_gib)
 end
 
 function build_atomic_injected_angular_small_ed_benchmark(
@@ -1055,10 +1059,14 @@ function build_atomic_injected_angular_small_ed_benchmark(
     hf_style::AtomicInjectedAngularHFStyleBenchmark;
     memory_limit_gib::Real = 16.0,
 )
+    _check_same_atom(radial_ops, hf_style.one_body)
+    _check_same_repulsion(radial_ops, hf_style)
+    return build_atomic_injected_angular_small_ed_benchmark(hf_style; memory_limit_gib)
+end
+
+function build_atomic_injected_angular_small_ed_benchmark(hf_style::AtomicInjectedAngularHFStyleBenchmark; memory_limit_gib::Real = 16.0)
     size(hf_style.scf_result.occupied_coefficients, 2) == 1 ||
         throw(ArgumentError("this calculation is for two electrons, but the Hartree-Fock result has $(2 * size(hf_style.scf_result.occupied_coefficients, 2))"))
-    _check_same_atom(radial_ops, hf_style.one_body)
-    _check_same_repulsion(radial_ops, hf_style.exact_ida_reference.radial_operators)        # a result from a file may hold two grids
     # The orbitals of the reference in the order of the angular gausslets: all harmonics of the first radial function come first.
     reference = hf_style.exact_ida_reference
     exact_reference_problem = atomic_ida_two_electron_problem(reference; orbital_indices = _atomic_shell_major_permutation(reference), memory_limit_gib)
