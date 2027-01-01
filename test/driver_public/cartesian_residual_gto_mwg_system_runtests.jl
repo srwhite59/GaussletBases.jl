@@ -287,12 +287,14 @@ using TOML
     build(z,Z)=cartesian_collinear_working_basis(z,Z;core_spacing=.6,transverse_spacing=.6,
         padding_parallel=3.,padding_transverse=3.,core_side=3,angular_reference_count=3,
         outer_face_count=3,tail_spacing=2.8,angular_resolution_scale=1.4,expansion=e)
+    for (z,Z,n,repulsion) in (([-1.2,0.,1.2],ones(3),231,25/12),([-2.4,0.,2.4],[1.,2.,1.],223,1.875))
+        w=build(z,Z); data=reference(w,z,Z,candidates(z),e)
+        @test size(data.result.hamiltonian.one_body)==(n+12,n+12)
+        @test data.result.residual.owner_retained_counts==[4,4,4]
+        @test abs(data.result.hamiltonian.nuclear_repulsion-repulsion)<=1e-12
+        validate(w,data,z,Z,e)
+    end
     z=[-1.2,0.,1.2]; Z=ones(3); w=build(z,Z)
-    data=reference(w,z,Z,candidates(z),e)
-    @test size(data.result.hamiltonian.one_body)==(231+12,231+12)
-    @test data.result.residual.owner_retained_counts==[4,4,4]
-    @test abs(data.result.hamiltonian.nuclear_repulsion-25/12)<=1e-12
-    validate(w,data,z,Z,e)
     z2=[-1.3,.1,1.4]; Z2=[1.,2.,1.]
     A=CartesianGaussianShellSupplementRepresentation3D(:contracted,
         [CartesianGaussianShellOrbitalRepresentation3D(string(i),(0,0,0),(0.,0.,v),

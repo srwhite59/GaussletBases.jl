@@ -25,8 +25,10 @@ using Test
         @test evaluate_basis(basis, points) ≈ values_from_overlaps(basis) rtol = 1.0e-6
         @test integral_weights(basis) ≈ integrals_from_overlaps(basis) rtol = 1.0e-6
         @test centers(basis) == [diag(position.x) diag(position.y) diag(position.z)]
-        # The integrals of 1, x, y and z in one matrix.
-        @test norm(potential_matrix(basis, (x, y, z) -> 1 + x + 2y + 3z) - (I + position.x + 2position.y + 3position.z)) < 2.0e-7
+        # 1, x, y and z as potentials. One function for all four, because each new function takes seconds to compile.
+        for (k, matrix) in enumerate((I, position...))
+            @test norm(potential_matrix(basis, (r...) -> (1.0, r...)[k]) - matrix) < 2.0e-7
+        end
     end
 
     # Is V divided by the integrals? Then it is about 1/R for two functions that are far apart. One of the two is the function with the
@@ -218,7 +220,8 @@ end
     bare = cartesian_base_working_basis(hydride; basis = merge(basis, (; keep_within = 4.0)))
     @test evaluate_basis(bare, points) == evaluate_basis(cut, points)[:, gausslet_range(cut)]
     @test gto_overlap_matrix(bare, probes) == gto_overlap_matrix(cut, probes)[gausslet_range(cut), :]
-    @test GaussletBases.cartesian_base_hamiltonian_assembly(bare).kinetic ≈ cut.hamiltonian.kinetic[gausslet_range(cut), gausslet_range(cut)] atol = 1.0e-12
+    @test cartesian_base_hamiltonian(hydride; basis = merge(basis, (; keep_within = 4.0))).kinetic ≈
+        cut.hamiltonian.kinetic[gausslet_range(cut), gausslet_range(cut)] atol = 1.0e-12
 
     # Without a shell of a set the basis is the same as with a set that never had it.
     path = joinpath(mktempdir(), "sets")
@@ -274,10 +277,10 @@ end
     @test_throws "he has the nuclear charge 2, not 1.0" cartesian_base_hamiltonian(merge(hydride, (; nuclear_charges = [1.0, 2.0], atom_symbols = ["he", "h"])); basis)
     @test_throws "it can have" cartesian_base_hamiltonian(hydride; basis = (; order = 3))
     @test_throws "one number for each nucleus" cartesian_base_hamiltonian(hydride; basis = (; q = 3, core_spacing = [0.3]))
-    small = (; q = 3, radius = 2.0)
-    @test_throws "one name for each nucleus" build(atom, small, supplement)
-    @test_throws "list of names for each nucleus" build(atom, small, (; basis_by_center = ["cc-pVTZ"], lmax = 1, leave_out = ["s3"]))
-    @test_throws "keep_within" cartesian_base_hamiltonian(atom; basis = merge(small, (; keep_within = 1.0)), hamfile = path)
+    small = (; q = 3, padding = 2.0, coulomb_accuracy = :compact)
+    @test_throws "one name for each nucleus" build(hydrogen, small, (; basis_by_center = ["cc-pVTZ"], lmax = 1))
+    @test_throws ArgumentError build(hydrogen, small, merge(supplement, (; leave_out = ["s1"])))
+    @test_throws "keep_within" cartesian_base_hamiltonian(hydrogen; basis = merge(small, (; keep_within = 1.0)), hamfile = path)
 end
 
 @testset "The Hamiltonian of nuclei on a line, with Gaussians from the library's sets" begin
@@ -285,16 +288,16 @@ end
     row = cartesian_collinear_working_basis(z, Z; core_spacing = 0.4, transverse_spacing = 0.4, padding_parallel = 3.0,
         padding_transverse = 3.0, core_side = 3, angular_reference_count = 3, outer_face_count = 3, tail_spacing = 2.8,
         angular_resolution_scale = 1.4, expansion)
-    gaussians = legacy_bond_aligned_heteronuclear_gaussian_supplement("He", "cc-pVDZ", "H", "cc-pVDZ", [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)])
-    direct, wrapped = (cartesian_residual_gto_mwg_system(row, z, Z; supplement, expansion).hamiltonian
-        for supplement in (gaussians, basis_representation(gaussians)))
-    @test direct == wrapped
-    for ham in (direct, cartesian_collinear_operators(row, z, Z; expansion))
+    places = [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)]
+    unlike = legacy_bond_aligned_heteronuclear_gaussian_supplement("He", "cc-pVDZ", "H", "cc-pVDZ", places)
+    gaussians = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", places)
+    hamiltonian(charges, supplement) = cartesian_residual_gto_mwg_system(row, z, charges; supplement, expansion).hamiltonian
+    direct = [hamiltonian(Z, unlike), hamiltonian([1.0, 1.0], gaussians)]
+    @test direct == [hamiltonian(Z, basis_representation(unlike)), hamiltonian([1.0, 1.0], basis_representation(gaussians))]
+    for ham in (direct[1], cartesian_collinear_operators(row, z, Z; expansion))
         @test one_body_hamiltonian(ham) == ham.one_body !== one_body_hamiltonian(ham)
         @test nuclear_repulsion(ham) == ham.nuclear_repulsion ≈ 2 / 1.4
     end
-    # Also the set for two equal atoms.
-    gaussians = legacy_bond_aligned_diatomic_gaussian_supplement("H", "cc-pVDZ", [(0.0, 0.0, -0.7), (0.0, 0.0, 0.7)])
     @test gaussian_coulomb_pair_matrix(gaussians; expansion) == gaussian_coulomb_pair_matrix(basis_representation(gaussians); expansion)
     @test_throws "must be a named set" cartesian_residual_gto_mwg_system(row, z, [1.0, 1.0]; supplement = nothing, expansion)
 end
