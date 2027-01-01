@@ -103,12 +103,19 @@ function _qwrg_centers_and_widths(row, blocks, overlap, coefficients, treatment:
     return centers, sqrt.(2.0 .* variances)
 end
 
+# The gausslet next to each added function. Around a center between the sites several are equally near. Then it is the first one, so that rounding does not choose.
+function _qwrg_nearest_gausslets(lattice, centers)
+    return map(eachrow(centers)) do c
+        distances = [(g.x - c[1])^2 + (g.y - c[2])^2 + (g.z - c[3])^2 for g in lattice]
+        findfirst(<=(minimum(distances) + 1.0e-8), distances)
+    end
+end
+
 # Alg QW-RG steps 7 and 8: V in the final basis. :ggt_nearest gives an added function the V of the gausslet next to it.
 function _qwrg_interaction_matrix(bundle, expansion, lattice, centers, widths, treatment::Symbol)
     V = _qwrg_sum_of_products(expansion.coefficients, bundle.pgdg_intermediate.pair_factor_terms)
     if treatment === :ggt_nearest
-        nearest = [argmin([(g.x - c[1])^2 + (g.y - c[2])^2 + (g.z - c[3])^2 for g in lattice]) for c in eachrow(centers)]
-        rows = [eachindex(lattice); nearest]
+        rows = [eachindex(lattice); _qwrg_nearest_gausslets(lattice, centers)]
         return V[rows, rows]
     end
     (; gausslet_residual, residual_residual) = _qwrg_mwg_interaction_components(bundle, expansion, centers, widths)

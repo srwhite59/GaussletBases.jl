@@ -338,6 +338,11 @@ end
     for interaction_treatment in (:mwg, :ggt_nearest)
         @test_throws ArgumentError ordinary_cartesian_qiu_white_operators(basis, supplement; expansion = short, Z = 2.0, interaction_treatment)
     end
+    # The gausslet next to a function at the center of an even lattice: always the same one of the eight, whatever the rounding.
+    corners = [(; x, y, z) for z in (-1.0, 1.0) for y in (-1.0, 1.0) for x in (-1.0, 1.0)]
+    for signs in ([1 1 1], [-1 1 -1], [1 -1 1], [-1 -1 -1])
+        @test GaussletBases._qwrg_nearest_gausslets(corners, [1.0e-12 .* signs; 0.3 .* signs]) == [1, findfirst(==(Tuple(Float64.(signs))) ∘ Tuple, corners)]
+    end
     # Equal lengths are insufficient. The operator uses both arrays of the sum.
     for field in (:coefficients, :exponents)
         changed = deepcopy(expansion)
