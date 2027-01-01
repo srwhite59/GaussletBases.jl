@@ -53,8 +53,9 @@ if _RUN_SLOW_TESTS     # six minutes
 
         # The solution with the symmetry of the molecule is not the lowest. In the lowest one a pair of electrons has moved from one of the
         # two equal pi orbitals to a sigma orbital. The other pi orbital points along the diagonal between x and y. Along x it costs 0.15 mHa
-        # more (0.43 mHa with White-Lindsey shells). Rounding turns two equal residual Gaussians against each other. Depending on the
-        # angle, the first energy lies between -4.463 and -4.474 mHa and the second one between -33.487 and -33.497.
+        # more (0.43 mHa with White-Lindsey shells). The paper turned px and py of the residual Gaussians by an angle that rounding
+        # chose. Depending on it, the first energy lies between -4.463 and -4.474 mHa and the second one between -33.487 and -33.497. The
+        # library takes px and py themselves, which gives -4.463 and -33.487.
         C = closed_shell_hartree_fock(h, V, 6).orbitals
         P = C * C'
         levels = _lowest_orbitals(h + Diagonal(2 * (V * diag(P))) - V .* P, 7)

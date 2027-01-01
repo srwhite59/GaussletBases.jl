@@ -383,10 +383,42 @@ end
     end
 
     # Equal eigenvalues of four functions, of which two go together. A turn among them changes nothing.
+    separate! = GaussletBases.CartesianResidualGaussians.separate_equal_directions!
     exact = [1.0 0 0; 0 0.8 0; 0 0.6 0; 0 0 1]
-    turned = exact * Matrix(qr([0.3 1.0 -0.4; 0.7 0.2 0.5; -0.1 0.6 0.9]).Q)
-    @test abs.(GaussletBases._qwrg_separate_equal_directions!(copy(turned), [0.5, 0.5, 0.5 + 1.0e-15])) ≈ exact[:, [1, 3, 2]] atol = 1.0e-14
-    @test GaussletBases._qwrg_separate_equal_directions!(copy(turned), [0.5, 0.6, 0.7]) == turned
+    turn = Matrix(qr([0.3 1.0 -0.4; 0.7 0.2 0.5; -0.1 0.6 0.9]).Q)
+    @test abs.(separate!(exact * turn, [0.5, 0.5, 0.5 + 1.0e-15])) ≈ exact[:, [3, 1, 2]] atol = 1.0e-14
+    @test separate!(exact * turn, [0.5, 0.6, 0.7]) == exact * turn
+    # x², y² and z² of an atom have two functions with equal eigenvalues. They become 2z² - x² - y² and x² - y², so x and y stay equivalent.
+    exact = [-1 1; -1 -1; 2 0] ./ [sqrt(6) sqrt(2)]
+    @test abs.(separate!(exact * [0.6 0.8; -0.8 0.6], [0.5, 0.5])) ≈ abs.(exact) atol = 1.0e-14
+end
+
+@testset "Residual Gaussians if a combination is dropped: p functions along x, y and z, whatever the rounding" begin
+    # Two s functions and two p shells of an atom beside good gausslets, so that all λ are small. One combination of the s functions is below the
+    # cutoff. Another order of the gausslets, or a turn among them, changes only the rounding of X'X, and so it changes nothing.
+    CRG = GaussletBases.CartesianResidualGaussians
+    s, p = [2.0e-7 1.9e-7; 1.9e-7 2.0e-7] .* 0.5, [8.0e-6 1.0e-6; 1.0e-6 3.0e-7]
+    M = cat(s, kron(p, I(3)); dims = (1, 2))             # s1, s2, px1, py1, pz1, px2, py2, pz2
+    overlaps = sqrt(Symmetric(I - M))
+    (low, high), P = eigen(Symmetric(p))
+    (_, kept), S = eigen(Symmetric(s))
+    along(axis, k) = (T = zeros(8); T[[2 + axis, 5 + axis]] = abs.(P[:, k]) / sqrt((low, high)[k]); T)
+    exact = [along(1, 2) along(2, 2) along(3, 2) [abs.(S[:, 2]) / sqrt(kept); zeros(6)] along(1, 1) along(2, 1) along(3, 1)]
+    for seed in 1:5
+        turn = Matrix(qr([sin(seed + 3i + 7j^2) for i in 1:40, j in 1:8]).Q)
+        block = CRG.owner_residual_gaussian_block(turn * overlaps, Matrix(1.0I, 8, 8), ones(Int, 8), 1, 8, 1.0e-8, 1.0e-12, 1.0e-12)
+        @test abs.(block.T_A) ≈ exact rtol = 1.0e-6
+    end
+
+    # So the three 2p levels of neon are equal in the field of its 1s electrons.
+    system = (; atom_symbols = ["Ne"], nuclear_charges = [10.0], atom_locations = [(0.0, 0.0, 0.0)], nup = 1, ndn = 1)
+    result = cartesian_residual_gto_mwg_system(system; basis = (; q = 3), supplement = (; basis_by_center = ["cc-pV5Z"], lmax = 1, cutoff = 1.0e-4, below_cutoff = :drop))
+    @test result.residual.residual_dimension < result.residual.candidate_count
+    h, V = one_body_hamiltonian(result.hamiltonian), result.hamiltonian.electron_electron_ida
+    core = eigen(Symmetric(h), 1:1).vectors
+    D = core * core'
+    levels = eigvals(Symmetric(h + Diagonal(2 * (V * diag(D))) - V .* D), 3:5)
+    @test maximum(levels) - minimum(levels) < 1.0e-9
 end
 
 @testset "Stop instead of raising or passing over" begin

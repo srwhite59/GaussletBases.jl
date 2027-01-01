@@ -57,7 +57,8 @@ already contain the combination, or the atom's own Gaussians nearly depend on ea
 other rule drops a function.
 
 If a λ fails, the call stops (`check_independence`, same file). It takes away one shell after the other, always the one without
-which the smallest λ becomes largest, until all λ pass, and names these shells for `leave_out`. For a single atom with a usual set and the usual
+which the smallest λ becomes largest, until all λ pass, and names these shells for `leave_out`. If several shells do equally well, it takes a single Gaussian
+before a contracted function, and the one that helps its own angular momentum most. For a single atom with a usual set and the usual
 spacing it is always one s function, and this happens only at large q: with s and p functions for Li with cc-pV5Z from q = 7 on, for C, N, O and Ne with cc-pV6Z and for N, O, F and Ne
 with cc-pV5Z from q = 8 on. With `lmax = 2` or more it begins one q earlier for Li and for cc-pV6Z, and also concerns B and C with cc-pV5Z at q = 8.
 `below_cutoff = :drop` goes on without the combination, as all versions before 0.4.0 did. If no λ of an atom passes, that atom then gets no
@@ -77,7 +78,14 @@ way to the second, Hartree–Fock energies changed by −2.18 mHa (LiH, n\_s = 3
 (C₂, n\_s = 5), and by about 0.02 mHa or less for He and Be. Neither way is always the more accurate one. The number of
 functions can change along a bond too. C₂ at n\_s = 7 keeps 50 functions at 2.35 bohr and 48 at 3.00.
 
-The second way is not unique when two λ are equal. Rounding can then mix partners such as x and y. Both ways carry the
+In the second way px, py and pz of an atom have equal λ, and so have px and py of two atoms on the z axis. The eigenvectors of equal λ are
+any mixture, which rounding decides, and V differs for each mixture. So `separate_equal_directions!` (same file) turns them: the first function
+gets all of the Gaussian that they contain most, the second all of the one that is left, and so on. These are pz, py and px. Of equally
+large Gaussians the last one counts, so that two d functions of an atom with equal λ become 2z² − x² − y² and x² − y². The older Qiu–White
+code uses the same function. λ count as equal if they differ by less than 1e-10. This limit does not shrink with λ, because λ has the rounding
+errors of numbers near 1, whatever its own size.
+
+Both ways carry the
 same name in the result (`orientation`) and in a file (`residual_basis_convention`). Only the labels show which way ran.
 In the first way `residual_occupations` lists the λ in rising order, not function by function.
 
