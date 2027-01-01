@@ -1,39 +1,12 @@
-struct _CartesianNestedDoSide1D
-    interval::UnitRange{Int}
-    retained_count::Int
-    local_coefficients::Matrix{Float64}
-    localized_centers::Vector{Float64}
-end
-
 struct _CartesianNestedAxisBundles3D{BX,BY,BZ}
     bundle_x::BX
     bundle_y::BY
     bundle_z::BZ
 end
 
-function Base.show(io::IO, side::_CartesianNestedDoSide1D)
-    print(
-        io,
-        "_CartesianNestedDoSide1D(interval=",
-        side.interval,
-        ", retained=",
-        side.retained_count,
-        ")",
-    )
-end
-
 function Base.show(io::IO, bundles::_CartesianNestedAxisBundles3D)
-    dims = _nested_axis_lengths(bundles)
-    print(
-        io,
-        "_CartesianNestedAxisBundles3D(nx=",
-        dims[1],
-        ", ny=",
-        dims[2],
-        ", nz=",
-        dims[3],
-        ")",
-    )
+    nx, ny, nz = _nested_axis_lengths(bundles)
+    print(io, "_CartesianNestedAxisBundles3D(nx=", nx, ", ny=", ny, ", nz=", nz, ")")
 end
 
 function _nested_axis_bundle(
@@ -46,20 +19,10 @@ function _nested_axis_bundle(
     throw(ArgumentError("nested axis bundle lookup requires axis :x, :y, or :z"))
 end
 
-function _nested_axis_pgdg(
-    bundles::_CartesianNestedAxisBundles3D,
-    axis::Symbol,
-)
-    return _nested_axis_bundle(bundles, axis).pgdg_intermediate
-end
+_nested_axis_pgdg(bundles::_CartesianNestedAxisBundles3D, axis::Symbol) = _nested_axis_bundle(bundles, axis).pgdg_intermediate
 
-function _nested_axis_lengths(bundles::_CartesianNestedAxisBundles3D)
-    return (
-        size(_nested_axis_pgdg(bundles, :x).overlap, 1),
-        size(_nested_axis_pgdg(bundles, :y).overlap, 1),
-        size(_nested_axis_pgdg(bundles, :z).overlap, 1),
-    )
-end
+_nested_axis_lengths(bundles::_CartesianNestedAxisBundles3D) =
+    map(axis -> size(_nested_axis_pgdg(bundles, axis).overlap, 1), (:x, :y, :z))
 
 function _nested_metric_norm(
     vector::AbstractVector{<:Real},
@@ -142,47 +105,23 @@ function _nested_ordinary_retained_span(
     return raw_basis
 end
 
-function _nested_interval_data(
-    pgdg::_MappedOrdinaryPGDGIntermediate1D,
-    interval::UnitRange{Int},
-)
-    n1d = size(pgdg.overlap, 1)
-    first(interval) >= 1 || throw(ArgumentError("nested doside interval must start inside the finalized fixed line"))
-    last(interval) <= n1d || throw(ArgumentError("nested doside interval must end inside the finalized fixed line"))
-    local_overlap = Matrix{Float64}(pgdg.overlap[interval, interval])
-    local_position = Matrix{Float64}(pgdg.position[interval, interval])
-    local_weights = Float64[pgdg.weights[index] for index in interval]
-    local_centers = Float64[pgdg.centers[index] for index in interval]
-    return (
-        overlap = local_overlap,
-        position = local_position,
-        weights = local_weights,
-        centers = local_centers,
-    )
-end
-
+# `retained_count` localized functions on the sites `interval` of one axis: their coefficients on these sites, and their centers.
 function _nested_doside_1d(
     pgdg::_MappedOrdinaryPGDGIntermediate1D,
     interval::UnitRange{Int},
     retained_count::Int,
 )
-    interval_data = _nested_interval_data(pgdg, interval)
-    retained_count >= 1 || throw(
-        ArgumentError("nested doside retained local count must be at least 1"),
-    )
-    raw_basis = _nested_ordinary_retained_span(
-        interval_data.weights,
-        interval_data.centers,
-        interval_data.position,
-        interval_data.overlap,
-        retained_count,
-    )
-    overlap_seed = Matrix{Float64}(transpose(raw_basis) * interval_data.overlap * raw_basis)
-    position_seed = Matrix{Float64}(transpose(raw_basis) * interval_data.position * raw_basis)
-    sign_vector = vec(transpose(raw_basis) * interval_data.weights)
-    transform, localized_centers = _cleanup_comx_transform(overlap_seed, position_seed, sign_vector)
-    local_coefficients = Matrix{Float64}(raw_basis * transform)
-    return _CartesianNestedDoSide1D(interval, retained_count, local_coefficients, localized_centers)
+    1 <= first(interval) && last(interval) <= size(pgdg.overlap, 1) ||
+        throw(ArgumentError("nested doside interval must lie inside the finalized fixed line"))
+    overlap = Matrix{Float64}(pgdg.overlap[interval, interval])
+    position = Matrix{Float64}(pgdg.position[interval, interval])
+    weights, centers = Float64.(pgdg.weights[interval]), Float64.(pgdg.centers[interval])
+    raw_basis = _nested_ordinary_retained_span(weights, centers, position, overlap, retained_count)
+    transform, localized_centers = _cleanup_comx_transform(
+        Matrix{Float64}(transpose(raw_basis) * overlap * raw_basis),
+        Matrix{Float64}(transpose(raw_basis) * position * raw_basis),
+        vec(transpose(raw_basis) * weights))
+    return (; local_coefficients = Matrix{Float64}(raw_basis * transform), localized_centers)
 end
 
 function _cartesian_flat_index(
