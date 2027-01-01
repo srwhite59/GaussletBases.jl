@@ -33,7 +33,8 @@ python SCRIPT --checkpoint h2.chk --output h2.toml
 This makes two files that belong together, `h2.toml` with the description and `h2.f64` with the numbers.
 
 **3. Read them into a gausslet basis.** The nuclei and the numbers of electrons must be the same as in PySCF. Take care, because
-`import_external_gto_orbitals` does not check it. Only `closest_external_gto_determinant` below does:
+`import_external_gto_orbitals` only warns if the nuclei differ, and it does not know the numbers of electrons.
+`closest_external_gto_determinant` below checks both and stops:
 
 ```julia-repl
 julia> using GaussletBases, LinearAlgebra

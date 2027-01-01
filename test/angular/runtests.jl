@@ -173,10 +173,11 @@ end
     rough = SpherePointSet(Float32.(sphere_point_set(50).coordinates))
     @test all(row -> abs(norm(row) - 1) < 1.0e-15, eachrow(rough.coordinates))
 
-    # Next to the z axis Y_11 is −√(3/4π) x.
+    # Next to the z axis Y_11 is −√(3/4π) x, and Y_10 is √(3/4π) z everywhere.
     for x in (1.0e-3, 1.0e-6, 1.0e-9)
         @test real_spherical_harmonic(1, 1, (x, 0.0, 1.0)) ≈ -sqrt(3 / 4pi) * x / hypot(x, 1) rtol = 1.0e-12
         @test real_spherical_harmonic(1, 1, (x, 0.0, -1.0)) ≈ -sqrt(3 / 4pi) * x / hypot(x, 1) rtol = 1.0e-12
+        @test real_spherical_harmonic(1, 0, (1.0, 0.0, x)) ≈ sqrt(3 / 4pi) * x / hypot(x, 1) rtol = 1.0e-12         # close to the equator
     end
 
     # The kinetic energy between two functions at almost opposite points, against higher precision.
