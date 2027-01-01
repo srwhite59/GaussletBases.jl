@@ -25,6 +25,10 @@ include(joinpath(@__DIR__, "cartesian_ida_hamiltonian_runtests.jl"))
     @test gaunt_coefficient(ida, 1, 0, YlmChannel(0, 0), YlmChannel(0, 0)) == 0.0
     @test gaunt_coefficient(ida, 1, 1, YlmChannel(1, 0), YlmChannel(1, 0)) == 0.0
     @test abs(gaunt_coefficient(ida, 1, 0, YlmChannel(1, 0), YlmChannel(0, 0))) > 1.0e-12
+    # With a negative `atol` the table also holds the integrals that are zero, but only those with M = m1 - m2.
+    table = GaussletBases.build_gaunt_table(2; atol = -1.0, T = Float32)
+    @test GaussletBases.gaunt_nnz(table) == 126
+    @test GaussletBases.gaunt_value(table, 0, 0, 0, 0, 0, 0) === Float32(inv(sqrt(4 * pi)))
 
     orbital_data = orbitals(ida)
     @test orbital_data[1].index == 1

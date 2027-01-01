@@ -116,23 +116,23 @@ function _gaunt_real(factorials::Vector{BigFloat}, l1::Int, Î¼1::Int, l2::Int, Î
     return real_part
 end
 
-function _gaunt_entries(gaunt, factorials::Vector{BigFloat}, L::Int, l1::Int, l2::Int, atol::Real)
-    entries = GauntEntry{Float64}[]
+function _gaunt_entries(::Type{T}, factorials::Vector{BigFloat}, L::Int, l1::Int, l2::Int, atol::Real, basis::Symbol) where {T <: Real}
+    entries = GauntEntry{T}[]
     gaunt_legal_triple(l1, l2, L) || return entries
     for M in -L:L, m1 in -l1:l1, m2 in -l2:l2
-        value = gaunt(factorials, l1, m1, l2, m2, L, M)
-        abs(value) > atol && push!(entries, GauntEntry(m1, M, m2, value))
+        basis === :real || M == m1 - m2 || continue
+        value = (basis === :real ? _gaunt_real : _gaunt_complex)(factorials, l1, m1, l2, m2, L, M)
+        abs(value) > atol && push!(entries, GauntEntry{T}(m1, M, m2, T(value)))
     end
     return entries
 end
 
-# The table up to l1 = l2 = lmax, without the integrals up to `atol`, for complex or real harmonics (`basis`).
-function build_gaunt_table(lmax::Int; Lmax::Int = 2 * lmax, atol::Real = 0.0, basis::Symbol = :complex)
+# The table up to l1 = l2 = lmax, with the integrals above `atol` in size as numbers of the type `T`, for complex or real harmonics (`basis`).
+function build_gaunt_table(lmax::Int; Lmax::Int = 2 * lmax, atol::Real = 0.0, basis::Symbol = :complex, T::Type{<:Real} = Float64)
     lmax >= 0 || throw(ArgumentError("build_gaunt_table requires lmax >= 0"))
     Lmax >= 0 || throw(ArgumentError("build_gaunt_table requires Lmax >= 0"))
     basis in (:complex, :real) || throw(ArgumentError("build_gaunt_table basis must be :complex or :real"))
-    gaunt = basis === :complex ? _gaunt_complex : _gaunt_real
     factorials = [BigFloat(factorial(big(n))) for n in 0:(2 * lmax + Lmax + 1)]
-    blocks = [[_gaunt_entries(gaunt, factorials, L, l1, l2, atol) for l1 in 0:lmax, l2 in 0:lmax] for L in 0:Lmax]
-    return GauntTable{Float64}(lmax, Lmax, blocks)
+    blocks = [[_gaunt_entries(T, factorials, L, l1, l2, atol, basis) for l1 in 0:lmax, l2 in 0:lmax] for L in 0:Lmax]
+    return GauntTable{T}(lmax, Lmax, blocks)
 end
