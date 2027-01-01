@@ -1,53 +1,18 @@
-function _same_mapping(::IdentityMapping, ::IdentityMapping)
-    return true
-end
+const _RadialFunctions = Union{RadialBasis, PrimitiveSet1D}
 
-function _same_mapping(a::AsinhMapping, b::AsinhMapping)
-    return a.a == b.a && a.s == b.s && a.tail_spacing == b.tail_spacing
-end
-
-function _same_mapping(a::AbstractCoordinateMapping, b::AbstractCoordinateMapping)
-    return a === b
-end
-
-function _validate_radial_operator_grid(basis::RadialBasis, grid::RadialQuadratureGrid)
-    points = quadrature_points(grid)
-    weights = quadrature_weights(grid)
+function _validate_radial_operator_grid(functions::_RadialFunctions, grid::RadialQuadratureGrid)
+    points, weights = quadrature_points(grid), quadrature_weights(grid)
     length(points) == length(weights) || throw(ArgumentError("quadrature point and weight counts must match"))
     isempty(points) && throw(ArgumentError("quadrature grid must not be empty"))
     issorted(points) || throw(ArgumentError("quadrature points must be sorted in increasing order"))
     any(weight -> weight <= 0.0, weights) && throw(ArgumentError("quadrature weights must be positive"))
-
-    if grid.mapping_value !== nothing && !_same_mapping(mapping(basis), grid.mapping_value)
+    functions isa PrimitiveSet1D || grid.mapping_value === nothing || mapping(functions) === grid.mapping_value ||
         throw(ArgumentError("quadrature grid mapping is incompatible with the supplied radial basis"))
-    end
     return points, weights
 end
 
-function _validate_radial_operator_grid(::PrimitiveSet1D, grid::RadialQuadratureGrid)
-    points = quadrature_points(grid)
-    weights = quadrature_weights(grid)
-    length(points) == length(weights) || throw(ArgumentError("quadrature point and weight counts must match"))
-    isempty(points) && throw(ArgumentError("quadrature grid must not be empty"))
-    issorted(points) || throw(ArgumentError("quadrature points must be sorted in increasing order"))
-    any(weight -> weight <= 0.0, weights) && throw(ArgumentError("quadrature weights must be positive"))
-    return points, weights
-end
-
-function _weighted_basis_gram(
-    left_values::AbstractMatrix{<:Real},
-    right_values::AbstractMatrix{<:Real},
-    weights::AbstractVector{Float64},
-)
-    return Matrix(transpose(left_values) * (weights .* right_values))
-end
-
-function _radial_basis_integral_weights(
-    values::AbstractMatrix{<:Real},
-    weights::AbstractVector{Float64},
-)
-    return vec(transpose(values) * weights)
-end
+_weighted_basis_gram(left_values::AbstractMatrix{<:Real}, right_values::AbstractMatrix{<:Real}, weights::AbstractVector{Float64}) =
+    Matrix(transpose(left_values) * (weights .* right_values))
 
 function _check_integral_weights(weight_data::AbstractVector{Float64})
     any(weight -> !isfinite(weight), weight_data) &&
@@ -71,137 +36,59 @@ It is the only one in the library, so you never have to name it.
 struct IntegralDiagonal <: AbstractDiagonalApproximation
 end
 
+# The integrals of factor(r) between all pairs of functions, or of their derivatives, times `scale`.
+function _radial_matrix(factor, functions::_RadialFunctions, grid::RadialQuadratureGrid; order::Int = 0, scale = 1.0)
+    points, weights = _validate_radial_operator_grid(functions, grid)
+    values = functions isa RadialBasis ? _basis_values_matrix(functions, points; order) :
+        _primitive_sample_matrix(functions, points; derivative_order = order)
+    return _symmetrize_matrix(scale .* _weighted_basis_gram(values, values, weights .* factor.(points)))
+end
+
+_check_above_zero(grid::RadialQuadratureGrid, name) = all(>(0.0), quadrature_points(grid)) ||
+    throw(ArgumentError("$name requires quadrature points strictly above zero"))
+
 """
     overlap_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
-
-The matrix `∫ χ_a χ_b dr`, integrated on `grid`. It is the unit matrix to about 1e-8.
-"""
-function overlap_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
-    points, weights = _validate_radial_operator_grid(basis, grid)
-    values = _basis_values_matrix(basis, points)
-    return _symmetrize_matrix(_weighted_basis_gram(values, values, weights))
-end
-
-"""
     overlap_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid)
 
-The overlaps of the simple functions of which a radial basis is made (`primitive_set(basis)`), integrated on `grid`.
+The matrix `∫ χ_a χ_b dr`, integrated on `grid`. It is the unit matrix to about 1e-8. With `primitive_set(basis)` in place of the basis
+it is the matrix between the simple functions of which a radial basis is made.
 """
-function overlap_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid)
-    points, weights = _validate_radial_operator_grid(set, grid)
-    values = _primitive_sample_matrix(set, points)
-    return _symmetrize_matrix(_weighted_basis_gram(values, values, weights))
-end
+overlap_matrix(functions::_RadialFunctions, grid::RadialQuadratureGrid) = _radial_matrix(one, functions, grid)
 
 """
     kinetic_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
-
-The matrix `½ ∫ χ_a′ χ_b′ dr` of the radial kinetic energy, integrated on `grid`.
-"""
-function kinetic_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
-    points, weights = _validate_radial_operator_grid(basis, grid)
-    derivatives = _basis_derivative_matrix(basis, points)
-    return _symmetrize_matrix(0.5 .* _weighted_basis_gram(derivatives, derivatives, weights))
-end
-
-"""
     kinetic_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid)
 
-The same matrix between the simple functions of which a radial basis is made.
+The matrix `½ ∫ χ_a′ χ_b′ dr` of the radial kinetic energy, integrated on `grid`, between the radial functions or the simple functions of
+which they are made.
 """
-function kinetic_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid)
-    points, weights = _validate_radial_operator_grid(set, grid)
-    derivatives = _primitive_sample_matrix(set, points; derivative_order = 1)
-    return _symmetrize_matrix(0.5 .* _weighted_basis_gram(derivatives, derivatives, weights))
-end
+kinetic_matrix(functions::_RadialFunctions, grid::RadialQuadratureGrid) = _radial_matrix(one, functions, grid; order = 1, scale = 0.5)
 
 """
     nuclear_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; Z)
-
-The matrix `−Z ∫ χ_a χ_b / r dr` of the attraction to the nucleus, integrated on `grid`.
-"""
-function nuclear_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; Z::Real)
-    points, weights = _validate_radial_operator_grid(basis, grid)
-    any(point -> point <= 0.0, points) && throw(ArgumentError("nuclear_matrix requires quadrature points strictly above zero"))
-    values = _basis_values_matrix(basis, points)
-    radial_factor = (-Float64(Z)) ./ points
-    return _symmetrize_matrix(_weighted_basis_gram(values, values, weights .* radial_factor))
-end
-
-"""
     nuclear_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid; Z)
 
-The same matrix between the simple functions of which a radial basis is made.
+The matrix `−Z ∫ χ_a χ_b / r dr` of the attraction to the nucleus, integrated on `grid`, between the radial functions or the simple
+functions of which they are made.
 """
-function nuclear_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid; Z::Real)
-    points, weights = _validate_radial_operator_grid(set, grid)
-    any(point -> point <= 0.0, points) && throw(ArgumentError("nuclear_matrix requires quadrature points strictly above zero"))
-    values = _primitive_sample_matrix(set, points)
-    radial_factor = (-Float64(Z)) ./ points
-    return _symmetrize_matrix(_weighted_basis_gram(values, values, weights .* radial_factor))
+function nuclear_matrix(functions::_RadialFunctions, grid::RadialQuadratureGrid; Z::Real)
+    _check_above_zero(grid, "nuclear_matrix")
+    return _radial_matrix(r -> -Float64(Z) / r, functions, grid)
 end
 
 """
     centrifugal_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; l)
-
-The matrix `½ l(l + 1) ∫ χ_a χ_b / r² dr`, integrated on `grid`.
-"""
-function centrifugal_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; l::Int)
-    l >= 0 || throw(ArgumentError("centrifugal_matrix requires l >= 0"))
-    points, weights = _validate_radial_operator_grid(basis, grid)
-    any(point -> point <= 0.0, points) && throw(ArgumentError("centrifugal_matrix requires quadrature points strictly above zero"))
-
-    nbasis = length(basis)
-    l == 0 && return zeros(Float64, nbasis, nbasis)
-
-    values = _basis_values_matrix(basis, points)
-    radial_factor = (0.5 * l * (l + 1.0)) ./ (points .^ 2)
-    return _symmetrize_matrix(_weighted_basis_gram(values, values, weights .* radial_factor))
-end
-
-"""
     centrifugal_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid; l)
 
-The same matrix between the simple functions of which a radial basis is made. Some of these are not zero at the nucleus. Then the integral
-depends on the grid, and only the matrix between the basis functions has a meaning.
+The matrix `½ l(l + 1) ∫ χ_a χ_b / r² dr`, integrated on `grid`, between the radial functions or the simple functions of which they are
+made. Some of the simple functions are not zero at the nucleus. Then the integral depends on the grid, and only the matrix between the
+radial functions has a meaning.
 """
-function centrifugal_matrix(set::PrimitiveSet1D, grid::RadialQuadratureGrid; l::Int)
+function centrifugal_matrix(functions::_RadialFunctions, grid::RadialQuadratureGrid; l::Int)
     l >= 0 || throw(ArgumentError("centrifugal_matrix requires l >= 0"))
-    points, weights = _validate_radial_operator_grid(set, grid)
-    any(point -> point <= 0.0, points) && throw(ArgumentError("centrifugal_matrix requires quadrature points strictly above zero"))
-
-    nprimitive = length(set)
-    l == 0 && return zeros(Float64, nprimitive, nprimitive)
-
-    values = _primitive_sample_matrix(set, points)
-    radial_factor = (0.5 * l * (l + 1.0)) ./ (points .^ 2)
-    return _symmetrize_matrix(_weighted_basis_gram(values, values, weights .* radial_factor))
-end
-
-function _integral_diagonal_kernel_matrix_raw(
-    values::AbstractMatrix{<:Real},
-    points::AbstractVector{Float64},
-    weights::AbstractVector{Float64},
-    L::Int,
-)
-    any(point -> point <= 0.0, points) && throw(ArgumentError("multipole_matrix requires quadrature points strictly above zero"))
-
-    rpow = L == 0 ? ones(Float64, length(points)) : points .^ L
-    invrpow = 1.0 ./ (points .^ (L + 1))
-
-    weighted_prefix = (weights .* rpow) .* values
-    prefix = cumsum(weighted_prefix; dims = 1)
-
-    weighted_suffix = (weights .* invrpow) .* values
-    suffix_inclusive = reverse(cumsum(reverse(weighted_suffix; dims = 1); dims = 1); dims = 1)
-    suffix_exclusive = suffix_inclusive .- weighted_suffix
-
-    inner = (invrpow .* prefix) .+ (rpow .* suffix_exclusive)
-    numerator = _weighted_basis_gram(values, inner, weights)
-
-    integral_weights = _check_integral_weights(_radial_basis_integral_weights(values, weights))
-    inv_integral_weights = 1.0 ./ integral_weights
-    return _symmetrize_matrix(Diagonal(inv_integral_weights) * numerator * Diagonal(inv_integral_weights))
+    _check_above_zero(grid, "centrifugal_matrix")
+    return _radial_matrix(r -> 0.5 * l * (l + 1.0) / r^2, functions, grid)
 end
 
 # Adjacent-point ratio powers rho[p] = (r[p-1] / r[p])^L in (0, 1] for the running-normalized
@@ -260,15 +147,11 @@ function _integral_diagonal_kernel_matrix(
             inner[p, j] += suffix
         end
     end
-    all(isfinite, inner) || throw(
-        ArgumentError(
-            "multipole_matrix produced non-finite inner data for L=$(L) over radial range [$(minimum(points)), $(maximum(points))]",
-        ),
-    )
+    all(isfinite, inner) || throw(ArgumentError(
+        "multipole_matrix produced non-finite inner data for L=$(L) over radial range [$(minimum(points)), $(maximum(points))]"))
 
     numerator = _weighted_basis_gram(values, inner, weights)
-    integral_weights = _check_integral_weights(_radial_basis_integral_weights(values, weights))
-    inv_integral_weights = 1.0 ./ integral_weights
+    inv_integral_weights = 1.0 ./ _check_integral_weights(vec(transpose(values) * weights))
     return _symmetrize_matrix(Diagonal(inv_integral_weights) * numerator * Diagonal(inv_integral_weights))
 end
 
@@ -335,15 +218,8 @@ end
 The radial part of the interaction for one angular momentum `L`, integrated on `grid`. The formula is the one in
 [`multipole`](@ref). The matrix is [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions.
 """
-function multipole_matrix(
-    basis::RadialBasis,
-    grid::RadialQuadratureGrid;
-    L::Int,
-    approximation::AbstractDiagonalApproximation = IntegralDiagonal(),
-)
-    L >= 0 || throw(ArgumentError("multipole_matrix requires L >= 0"))
-    return _radial_multipole_from_samples(_radial_multipole_samples(basis, grid), L, approximation)
-end
+multipole_matrix(basis::RadialBasis, grid::RadialQuadratureGrid; L::Int, approximation::AbstractDiagonalApproximation = IntegralDiagonal()) =
+    _radial_multipole_from_samples(_radial_multipole_samples(basis, grid), L, approximation)
 
 # Quadrature samples behind the radial multipole kernel. `atomic_operators` keeps them so that
 # multipoles beyond the stored range can be evaluated later with exactly the same kernel.
@@ -358,27 +234,15 @@ _RadialMultipoleSamples(points, weights, values) = _RadialMultipoleSamples(point
 
 function _radial_multipole_samples(basis::RadialBasis, grid::RadialQuadratureGrid)
     points, weights = _validate_radial_operator_grid(basis, grid)
-    values = _basis_values_matrix(basis, points)
-    return _RadialMultipoleSamples(
-        Vector{Float64}(points),
-        Vector{Float64}(weights),
-        Matrix{Float64}(values),
-        grid.panel_rule,
-    )
+    return _RadialMultipoleSamples(copy(points), copy(weights), _basis_values_matrix(basis, points), grid.panel_rule)
 end
 
-function _radial_multipole_from_samples(
-    samples::_RadialMultipoleSamples,
-    L::Int,
-    approximation::AbstractDiagonalApproximation,
-)
+function _radial_multipole_from_samples(samples::_RadialMultipoleSamples, L::Int, approximation::AbstractDiagonalApproximation)
     L >= 0 || throw(ArgumentError("multipole_matrix requires L >= 0"))
-    if approximation isa IntegralDiagonal
-        samples.panel_rule === nothing || return _radial_panel_kernel_matrix(
-            samples.values, samples.points, samples.weights, samples.panel_rule, L)
-        return _integral_diagonal_kernel_matrix(samples.values, samples.points, samples.weights, L)
-    end
-    throw(ArgumentError("unsupported diagonal approximation $(typeof(approximation))"))
+    approximation isa IntegralDiagonal || throw(ArgumentError("unsupported diagonal approximation $(typeof(approximation))"))
+    (; values, points, weights, panel_rule) = samples
+    return panel_rule === nothing ? _integral_diagonal_kernel_matrix(values, points, weights, L) :
+        _radial_panel_kernel_matrix(values, points, weights, panel_rule, L)
 end
 
 struct _AtomicRadialSourceManifest{S <: RadialBasisSpec}
@@ -410,22 +274,9 @@ RadialAtomicOperators(args::Vararg{Any,8}) = RadialAtomicOperators(args..., noth
 RadialAtomicOperators{A,S}(args::Vararg{Any,8}) where {A,S} =
     RadialAtomicOperators{A,S}(args..., nothing)
 
-function Base.show(io::IO, ops::RadialAtomicOperators)
-    print(
-        io,
-        "RadialAtomicOperators(size=",
-        size(ops.overlap),
-        ", lmax=",
-        length(ops.centrifugal_data) - 1,
-        ", Lmax=",
-        length(ops.multipole_data) - 1,
-        ", nradial=",
-        length(ops.shell_centers_r),
-        ", approximation=",
-    )
-    show(io, ops.approximation)
-    print(io, ")")
-end
+Base.show(io::IO, ops::RadialAtomicOperators) = print(io, "RadialAtomicOperators(size=", size(ops.overlap),
+    ", lmax=", length(ops.centrifugal_data) - 1, ", Lmax=", length(ops.multipole_data) - 1,
+    ", nradial=", length(ops.shell_centers_r), ", approximation=", ops.approximation, ")")
 
 """
     atomic_operators(basis::RadialBasis, grid::RadialQuadratureGrid; Z, lmax=0, multipole_lmax=2 * lmax)
@@ -460,23 +311,15 @@ function atomic_operators(
     error = maximum(abs, overlap[inner, inner] - I)
     error < 0.05 || throw(ArgumentError("on this grid the overlaps of the inner radial functions are wrong by $error, so all matrices would be wrong. " *
         "Take the grid of `radial_quadrature(basis)`, made for this basis"))
-    kinetic = kinetic_matrix(basis, grid)
-    nuclear = nuclear_matrix(basis, grid; Z = Z)
-    centrifugal_data = Matrix{Float64}[centrifugal_matrix(basis, grid; l = l) for l in 0:lmax]
     samples = _radial_multipole_samples(basis, grid)
-    multipole_data = Matrix{Float64}[
-        _radial_multipole_from_samples(samples, L, approximation) for L in 0:multipole_lmax
-    ]
-    shell_centers_r = Float64[Float64(value) for value in centers(basis)]
-    source_manifest = _AtomicRadialSourceManifest(basis.spec, Float64(Z))
     return RadialAtomicOperators(
         overlap,
-        kinetic,
-        nuclear,
-        centrifugal_data,
-        multipole_data,
-        shell_centers_r,
-        source_manifest,
+        kinetic_matrix(basis, grid),
+        nuclear_matrix(basis, grid; Z = Z),
+        [centrifugal_matrix(basis, grid; l = l) for l in 0:lmax],
+        [_radial_multipole_from_samples(samples, L, approximation) for L in 0:multipole_lmax],
+        copy(centers(basis)),
+        _AtomicRadialSourceManifest(basis.spec, Float64(Z)),
         approximation,
         samples,
     )
@@ -515,13 +358,9 @@ R = multipole(operators, 5)
 function multipole(ops::RadialAtomicOperators, L::Integer)
     L >= 0 || throw(ArgumentError("multipole requires L >= 0"))
     L <= _stored_multipole_lmax(ops) && return ops.multipole_data[L + 1]
-    _radial_multipoles_extendable(ops) || throw(
-        ArgumentError(
-            "radial multipole L=$(L) is not stored (stored L <= $(_stored_multipole_lmax(ops))) and these " *
-            "RadialAtomicOperators carry no quadrature samples; rebuild them with " *
-            "atomic_operators(...; multipole_lmax = $(L))",
-        ),
-    )
+    _radial_multipoles_extendable(ops) || throw(ArgumentError("radial multipole L=$(L) is not stored (stored L <= " *
+        "$(_stored_multipole_lmax(ops))) and these RadialAtomicOperators carry no quadrature samples; rebuild them with " *
+        "atomic_operators(...; multipole_lmax = $(L))"))
     return _radial_multipole_from_samples(ops.multipole_samples, Int(L), ops.approximation)
 end
 
