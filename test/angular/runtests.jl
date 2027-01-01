@@ -240,6 +240,8 @@ end
     @test overlap15_32.shell_independent
     @test overlap15_32.diagnostics.min_singular_value > 1.0e-8
     @test isfinite(overlap15_32.diagnostics.exact_block_inf_norm)
+    # A call that could name the gauge would put these functions into the table under the name of the aligned ones.
+    @test_throws MethodError shell_local_angular_profile(15; gauge_version = :other)
 end
 
 @testset "Atomic shell-local angular assembly" begin
@@ -300,6 +302,9 @@ end
     @test maximum(scheduled_orders) ≥ 32
     @test all(order in sphere_point_set_orders() for order in scheduled_orders_full)
     @test any(order ∉ (15, 32, 51) for order in scheduled_orders_full)
+    own(available_orders) = assign_atomic_angular_shell_orders([0.1, 1.0, 9.0]; ord_min = 10, ord_max = 20, available_orders)
+    @test own(Int32[20, 10]) == [10, 20, 10]
+    @test_throws ArgumentError own(Int[])
 end
 
 @testset "Estimated angular correlation allocation" begin
@@ -879,6 +884,14 @@ end
     @test diagnostics.exact_reference_energy ≈ 12.982325201968 atol = 1.0e-9
     @test diagnostics.full_energy ≈ 12.976438248657 atol = 1.0e-9
     @test diagnostics.energy_difference_to_exact_reference < -1.0e-3
+
+    # A Hartree-Fock result belongs to its radial functions.
+    one, two = map(1:2) do count
+        basis = build_basis(RadialBasisSpec(:G10; count, odd_even_kmax = count - 1, xgaussian_count = 0, mapping = AsinhMapping(c = 0.3, s = 1.0)))
+        atomic_operators(basis, radial_quadrature(basis); Z = 2, lmax = 1)
+    end
+    hf_style = GaussletBases.build_atomic_injected_angular_hf_style_benchmark(two; shell_orders = [10, 10], l_inject = 0)
+    @test_throws "another number of radial functions" GaussletBases.build_atomic_injected_angular_small_ed_benchmark(one, hf_style)
 end
 
 @testset "Atomic Ylm one-body layer" begin

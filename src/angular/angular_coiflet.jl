@@ -113,7 +113,7 @@ function coiflet_angular_profile(point_set::SpherePointSet, cubature_weights::Ab
     tau::Real = 1.0e-12, whiten::Symbol = :svd, whiten_target::Bool = false)
     w_tag = _coiflet_weights_digest(cubature_weights, point_set.cardinality, whiten_target)
     gauge_version = Symbol("polar_coiflet_lflat_", l_flat, "_wt", Int(whiten_target), "_w_", w_tag)
-    key = _shell_local_profile_key(point_set; beta, l_inject, tau, whiten, gauge_version)
+    key = _shell_local_profile_key(point_set, gauge_version; beta, l_inject, tau, whiten)
     key.l_inject >= l_flat >= 0 || throw(ArgumentError("coiflet_angular_profile requires l_inject >= l_flat >= 0"))
     return _cached_shell_local_angular!(_SHELL_LOCAL_ANGULAR_PROFILE_CACHE, key) do
         parent = @timeg "coiflet parent profile" shell_local_angular_profile(point_set; beta, key.l_inject, tau, whiten)

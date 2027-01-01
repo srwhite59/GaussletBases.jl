@@ -356,13 +356,14 @@ end
 
 _shell_local_point_set_checksum(point_set::SpherePointSet) = _angular_digest_floats(point_set.coordinates)
 
+# `gauge_version` says how the functions are turned among themselves. It is no keyword, so that the calls that pass their keywords on do not take it.
 function _shell_local_profile_key(
-    point_set::SpherePointSet;
+    point_set::SpherePointSet,
+    gauge_version::Symbol = _SHELL_LOCAL_ANGULAR_PROFILE_GAUGE_VERSION;
     beta::Real = 2.0,
     l_inject::Union{Int,Symbol} = :auto,
     tau::Real = 1.0e-12,
     whiten::Symbol = :svd,
-    gauge_version::Symbol = _SHELL_LOCAL_ANGULAR_PROFILE_GAUGE_VERSION,
 )
     lmax = l_inject === :auto ? _choose_l_inject(point_set.cardinality) : Int(l_inject)
     lmax >= 0 || throw(ArgumentError("l_inject must be >= 0"))
