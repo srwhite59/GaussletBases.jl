@@ -1,5 +1,7 @@
 # The repulsion V
 
+Lengths are in bohr, energies in hartree (Ha), and Gaussian exponents in bohr⁻². The examples on this page continue one another.
+
 ## Is V divided by the integrals?
 
 In gausslets the repulsion of the electrons needs only two indices. Between the functions `φ_i(r)` of a Cartesian basis it is

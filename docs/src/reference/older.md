@@ -1,6 +1,6 @@
 # Older constructions
 
-These calls are used in examples 25 and 38.
+These calls are used in examples 25 and 38. Lengths are in bohr, energies in hartree (Ha), and Gaussian exponents in bohr⁻².
 
 ## Residual Gaussians on a full lattice
 

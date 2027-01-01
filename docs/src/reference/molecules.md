@@ -1,6 +1,7 @@
 # Atoms and molecules in Cartesian gausslets
 
 The manual page [Molecules and chains](../manual/molecules.md) shows how these functions work together and what the settings mean.
+Lengths are in bohr, energies in hartree (Ha), and Gaussian exponents in bohr⁻². The examples with the prompt `julia>` continue one another.
 
 ## One atom, or two atoms
 

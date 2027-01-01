@@ -1,7 +1,8 @@
 # Files and timing
 
 The note [Files](../developer/notes/file_formats.md) lists what each file contains. A `…_payload` is the content of a file as an object in memory.
-The files are in the format JLD2, which is a kind of HDF5. The examples on this page continue one another.
+The files are in the format JLD2, which is a kind of HDF5.
+Lengths are in bohr, energies in hartree (Ha), and Gaussian exponents in bohr⁻². The examples on this page continue one another.
 
 ## Cartesian Hamiltonians
 
@@ -32,8 +33,7 @@ read_cartesian_ida_hamiltonian
 
 V has two indices in these files. For p and d functions this is not the complete repulsion, and the calls print a warning.
 
-Another program reads h and V like this. In a program of your own write `using JLD2` and then `load(path)`. The check is the energy of two
-electrons in the 1s orbital of He⁺, which is −11/4 Ha:
+Another program reads h and V with the package JLD2. The check is the energy of two electrons in the 1s orbital of He⁺, which is −11/4 Ha:
 
 ```jldoctest files
 julia> radial = build_basis(RadialBasisSpec(:G10; rmax = 10.0, mapping = AsinhMapping(c = 0.1, s = 0.3)));
@@ -44,7 +44,9 @@ julia> helium = atomic_ida_operators(matrices; lmax = 0);         # s functions 
 
 julia> write_fullida_dense_jld2(path, helium; nelec = 2);
 
-julia> file = GaussletBases.JLD2.load(path);
+julia> using JLD2
+
+julia> file = load(path);
 
 julia> h, V = file["H1"], file["Vee"];
 
@@ -94,7 +96,7 @@ julia> series = build_atomic_fixed_radial_angular_sequence(matrices, [12, 18]); 
 
 julia> write_atomic_fixed_radial_angular_level_jld2(path, series.levels[1]);
 
-julia> file = GaussletBases.JLD2.load(path);
+julia> file = load(path);
 
 julia> h, V, c = file["H1"], file["Vee"], file["psiup0"][:, 1];
 
