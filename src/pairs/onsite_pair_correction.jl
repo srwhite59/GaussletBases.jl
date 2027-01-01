@@ -265,10 +265,11 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
     x = _keep_parity(pair, _project(pair, start))
     x /= norm(x)
     space, images = [x], [_apply(pair, V, x)]
-    residual = Inf
+    residual, mix = Inf, [1.0]
     for _ in 1:maxiter
         small = [dot(p, q) for p in space, q in images]
         values, vectors = eigen(Symmetric((small + small') / 2))
+        before = [mix; zeros(length(space) - length(mix))]
         energy, mix = values[1], vectors[:, 1]
         x, image = sum(mix .* space), sum(mix .* images)
         r = image - energy * x
@@ -278,8 +279,12 @@ function _solve(pair, V; start = pair.start, tol, maxiter)
         gaps = ifelse.(abs.(gaps) .< 0.02, 0.02, gaps)
         U, W = pair.states
         next = _keep_parity(pair, _project(pair, U * ((U' * r * W) ./ gaps) * W'))
-        if length(space) == 12          # go on with the three lowest states, because the next ones can be close
-            space, images = [[sum(vectors[:, k] .* set) for k in 1:3] for set in (space, images)]
+        if length(space) == 16
+            # Go on with the three lowest states, because the next ones can be close, and with the state of the step before. Without that one a loosely
+            # bound pair such as H⁻ needs more than twice as many steps.
+            kept = Matrix(qr([vectors[:, 1:3] before]).Q)
+            space, images = [[sum(column .* set) for column in eachcol(kept)] for set in (space, images)]
+            mix = kept' * mix
         end
         for _ in 1:2, p in space
             next -= dot(p, next) * p
@@ -346,7 +351,7 @@ function _check_pair_input(h, V, up, down)
 end
 
 """
-    pair_energies(h, V, up, down; corrected = V, tol = 1e-6, maxiter = 100)
+    pair_energies(h, V, up, down; corrected = V, tol = 1e-6, maxiter = 200)
 
 The energy that each pair of electrons gains when the two may move freely in all functions of the basis while the others stay in their orbitals
 (independent electron pairs, IEPA). h and V are real matrices in hartree. `up` and `down` hold the occupied Hartree–Fock orbitals of the two spins, one in each column. They may be localized, but all of them
@@ -362,7 +367,7 @@ and the energy from which the gain is counted keep V.
 `tol` is the residual in hartree at which the search for a state stops. The energy is then closer than that to an exact one, usually by far. If two states of a pair
 lie as close together as `tol`, take a smaller value.
 """
-function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-6, maxiter::Integer = 100)
+function pair_energies(h, V, up, down; corrected = V, tol::Real = 1.0e-6, maxiter::Integer = 200)
     orbitals = _check_pair_input(h, V, up, down)
     size(corrected) == size(V) || throw(DimensionMismatch("corrected is $(size(corrected)) and V is $(size(V))"))
     _check_symmetric("corrected", corrected)
@@ -441,7 +446,7 @@ function fit_onsite_pair_correction(h, V, up, down, weights; groups, references,
     fractions = group_fractions(reduce(hcat, vec.(occupation.(sets))); sites)
     problems = [[_pair(h, V, orbitals, (1, a), (2, c)) for group in set for a in group.up for c in group.down] for set in sets]
     accuracy = clamp(tol, 1.0e-9, 1.0e-6)           # the residual: an energy is never farther than that from an exact one, and rounding limits it
-    solve(pair, corrected, x) = _solve(pair, corrected; start = x, tol = accuracy, maxiter = 100)
+    solve(pair, corrected, x) = _solve(pair, corrected; start = x, tol = accuracy, maxiter = 200)
     plain = [[solve(pair, V, pair.start).amplitude for pair in set] for set in problems]
     amplitudes = deepcopy(plain)
 

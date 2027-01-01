@@ -209,8 +209,9 @@ The strengths are 0.804 and 0.778. Without the hybrids the same call gives 0.609
 
 For a new molecule the pair energies are not known. Those of its atoms are. So each atom is computed alone in the basis of the molecule, and its strengths are fitted
 there. A gausslet then gets the average of all strengths, weighted by the electrons of the neutral atoms. [`atomic_pair_correction`](@ref) does this in one call. For
-the molecule `system` of the section on the starting state this needs two more PySCF calculations. A hydrogen atom has no pair, so its strength comes from the ion H⁻. Use many
-s functions for it, down to very small exponents, because its electrons reach far out. Lithium needs full orbitals for each spin:
+the molecule `system` of the section on the starting state this needs two more PySCF calculations. A hydrogen atom has no pair, so its strength comes from the ion H⁻. Its electrons
+reach far out. So use many s functions for it, down to very small exponents, and make the box of the gausslets large too, with `padding = 20` in `basis`.
+Lithium needs full orbitals for each spin:
 
 ```python
 save("li_uhf", scf.UHF, atom="Li 0 0 0", spin=1)
@@ -232,6 +233,7 @@ julia> result = atomic_pair_correction(system, [li, hydride]);
 `result.correction.interaction` is the corrected V. It belongs to `matched.one_body` and `matched.constant`. There is no C here, because that needs the pair energies of the molecule. [`atomic_pair_energies`](@ref) holds the energies of all pairs of electrons in the atoms from He to Ne.
 
 From B to F the valence electrons fill a part of the 2p orbitals. The strengths then depend on their directions, and in B, C, O and F the 2p orbitals of `reference` must lie along x, y and z.
+The neutral atom is a sphere. Its 2p electrons are spread over all three 2p orbitals, so name these in one more field, `shells = [[1], 2:5]`.
 PySCF chooses other directions if it is not told. Then [`match_hartree_fock`](@ref) may not converge, or the hybrids are not those to which the pair energies belong. So give the symmetry and the electrons of each direction, spin up first, here
 for oxygen:
 

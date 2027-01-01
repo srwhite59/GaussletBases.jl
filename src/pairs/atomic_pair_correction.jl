@@ -60,6 +60,16 @@ function _check_references(packet, references)
     end
 end
 
+# A message of the fit says nothing about the atom.
+function _naming_the_atom(fit, a, charge)
+    try
+        return fit()
+    catch problem
+        problem isa ErrorException || rethrow()
+        throw(ErrorException("atom $a" * (charge == 1 ? ", H⁻ (is the box large enough? It needs `padding = 20`)" : " with the charge $charge") * ": $(problem.msg)"))
+    end
+end
+
 """
     atomic_pair_correction(system, atoms; sites = nothing)
 
@@ -77,7 +87,8 @@ result of [`cartesian_residual_gto_mwg_system`](@ref). `atoms` has one entry for
 A reference that belongs to another atom of [`atomic_pair_energies`](@ref) gives a warning, but still a result. There is also a warning if the functions whose `V_ii` became zero hold 0.02
 electrons or more of the neutral atoms, because the correction is then too strong for this basis.
 
-The ion H⁻ needs many s functions down to very small exponents. With an ordinary set its strength comes out far too large.
+The ion H⁻ needs many s functions down to very small exponents, and a large box for the gausslets: `padding = 20` in `basis`. With an ordinary set or
+the usual box its strength comes out far too large.
 
 For LiH these are
 
@@ -104,7 +115,9 @@ function atomic_pair_correction(system::_CartesianResidualGTOMWGSystem, atoms; s
         for set in atoms[a].groups, group in (set isa AbstractVector ? set : [set]), (orbitals, columns) in ((matched.up, group.up), (matched.down, group.down))
             length(columns) > 1 && (orbitals[:, columns] = atomic_hybrids(positions, orbitals[:, columns]))
         end
-        fit_onsite_pair_correction(matched.one_body, V, matched.up, matched.down, weights; atoms[a].groups, atoms[a].references, gausslets, sites)
+        _naming_the_atom(a, system.hamiltonian.nuclear_charges[a]) do
+            fit_onsite_pair_correction(matched.one_body, V, matched.up, matched.down, weights; atoms[a].groups, atoms[a].references, gausslets, sites)
+        end
     end
     strengths = group_fractions(occupations; sites) * reduce(vcat, fit.lambdas for fit in fits)
     correction = onsite_pair_correction(V, strengths .* onsite_shift(V, weights; gausslets))

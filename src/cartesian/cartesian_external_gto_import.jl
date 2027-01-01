@@ -312,7 +312,7 @@ What the basis cannot describe is lost, so the orbitals are not quite orthonorma
 makes them orthonormal again.
 
 The call stops if the orbitals are not orthonormal in the other program (`orthogonality_atol`), or if its overlap matrix does not belong to
-its Gaussians.
+its Gaussians. It warns if the other program had a nucleus where `working` has none of this charge, as when its lengths were in Å.
 """
 function import_external_gto_orbitals(
     working,
@@ -325,9 +325,23 @@ function import_external_gto_orbitals(
 )
     validation = _external_gto_validate_packet!(packet; validate_fingerprints,
         S_GG_atol, S_GG_rtol, S_GG_symmetry_atol)
+    _warn_about_other_nuclei(working, packet)
     S_FG = Matrix{Float64}(gto_overlap_matrix(working, packet.probes))
     return _external_gto_import_from_validated_cross_overlap(
         S_FG, packet, validation; orthogonality_atol)
+end
+
+# The result of `cartesian_residual_gto_mwg_system` knows its nuclei, and so does a file from PySCF.
+function _warn_about_other_nuclei(working, packet)
+    identity = get(packet.provenance, :external_cartesian_gto, nothing)
+    hasproperty(working, :hamiltonian) && all(name -> hasproperty(identity, name), (:nuclear_charges, :nuclear_positions)) || return
+    nuclei(charges, places) = [(Z, Tuple(place)) for (Z, place) in zip(charges, eachrow(places)) if Z != 0]
+    ours = nuclei(working.hamiltonian.nuclear_charges, working.hamiltonian.nuclear_positions)
+    theirs = nuclei(identity.nuclear_charges, identity.nuclear_positions)
+    strange = filter(((Z, place),) -> !any(Z == charge && maximum(abs, place .- other) < 1.0e-6 for (charge, other) in ours), theirs)
+    isempty(strange) || @warn "The orbitals were made for other nuclei. These (charge, place in bohr) are missing in the basis: $strange. It has $ours. " *
+        "Is a length in Å?"
+    return
 end
 const _PROTECTED_XGTO_SIDECAR_KIND = :protected_localized_external_gto_representation
 const _PROTECTED_XGTO_SIDECAR_CONVENTION = :protected_localized_external_gto_native_v1

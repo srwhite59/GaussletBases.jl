@@ -295,6 +295,13 @@ end
     turned = ExternalGTOOrbitalSpinBlock(:restricted, Matrix(qr(lih.alpha.coefficients).Q), lih.alpha.occupations; lih.alpha.energies)
     @test_throws "not orthonormal in the overlap matrix" match_hartree_fock(system, rebuilt(lih; alpha = turned))
 
+    # Orbitals for other nuclei, as when a length was in Å.
+    @test_logs import_external_gto_orbitals(system, lih)
+    stretched = (; external_cartesian_gto = (; nuclear_charges, nuclear_positions = nuclear_positions ./ 0.529177210903, energy))
+    @test_logs (:warn, r"made for other nuclei.*Is a length in Å") import_external_gto_orbitals(system, rebuilt(lih; provenance = stretched))
+    small = cartesian_residual_gto_mwg_system(nuclei; basis = (; q = 3, keep_within = 4.0), supplement = (; basis_by_center = ["cc-pVTZ", "cc-pVTZ"], lmax = 1))
+    @test_throws "electrons of the reference density, more than 1.0e-6. Is the box large enough" match_hartree_fock(small, lih; atoms = [li_atom, h_atom])
+
     # The shift holds for gausslets only. With all functions the call stops.
     weights, gausslets = integral_weights(system), gausslet_range(system)
     @test all(i -> 5 < weights[i]^2 * V[i, i]^3 < 20, gausslets)
@@ -337,6 +344,13 @@ end
         alone = match_hartree_fock(system, atom.reference; atoms = [k == a ? atom.neutral : nothing for k in 1:2], center_weights = [k == a for k in 1:2], shift = places[a])
         corrected = onsite_pair_correction(V, only(result.lambdas[a]) .* b).interaction
         @test pair_energies(alone.one_body, V, alone.up, alone.down; corrected).opposite[1, 1] ≈ only(atom.references) atol = 1.0e-7
+    end
+    # The pair of H⁻ is loosely bound, and there are many states just above it. Without the state of the step before, a restart loses most of what was found.
+    hydride = match_hartree_fock(system, h_minus; atoms = [nothing, h_atom], center_weights = [0, 1], shift = places[2])
+    pair = GaussletBases._pair(hydride.one_body, V, [hydride.up, hydride.down], (1, 1), (2, 1))
+    @test GaussletBases._solve(pair, V; tol = 1.0e-8, maxiter = 40).energy ≈ hydride.energy - hydride.constant + pair_energies(hydride.one_body, V, hydride.up, hydride.down).opposite[1, 1] atol = 1.0e-7
+    @test_throws "atom 2, H⁻ (is the box large enough? It needs `padding = 20`): a pair of electrons is not converged after 5 steps" GaussletBases._naming_the_atom(2, 1.0) do
+        GaussletBases._solve(pair, V; tol = 1.0e-8, maxiter = 5)
     end
     # Beside a nucleus a gausslet has the strength of that atom, and everywhere one between the two.
     strengths = result.correction.shifts[gausslets] ./ b[gausslets]
