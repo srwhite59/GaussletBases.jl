@@ -162,7 +162,8 @@ end
 """
     fullida_dense_payload(ops; Vps = nothing, nelec = nothing, meta = nothing)
 
-What [`write_fullida_dense_jld2`](@ref) writes, without a file: `payload` with the matrices, `bridge_meta` and `meta_values` with the notes.
+What [`write_fullida_dense_jld2`](@ref) writes, without a file: `payload` with the matrices, such as `result.payload["H1"]`, and
+`bridge_meta` and `meta_values` with the notes.
 The interaction in it is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 """
 function fullida_dense_payload(

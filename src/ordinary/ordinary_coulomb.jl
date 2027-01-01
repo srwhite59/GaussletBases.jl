@@ -79,17 +79,11 @@ end
 """
     _short_gaucoulomb_coefficients(doacc=true; del=nothing, s=nothing, c=nothing, maxu=nothing)
 
-Near-literal internal port of the legacy `ShortGaucoulomb.jl` construction.
-
-Purpose
--------
-A deterministic Gaussian expansion of `1/r`:
+A sum of Gaussians for `1/r`:
 
     sum_i co[i] * exp(-zeta[i] * r^2)  ~=  1/r
 
-This uses the sinh-mapping construction of White and Lindsey. The
-coefficients and exponents are produced analytically from a fixed uniform grid
-in the auxiliary variable `u`.
+This uses the sinh map of White and Lindsey. The coefficients and exponents come from a uniform grid in the variable `u`.
 
 Mapping and weights
 -------------------
@@ -100,31 +94,19 @@ Mapping and weights
 
       co = (2 * del / sqrt(pi)) * dx/du
 
-  written in the original code through
-
-      dudx(x) = 1 / (s * sqrt(x^2 + c^2))
-
-  and then
-
-      co = (2 * del / sqrt(pi)) / dudx(x)
-
-The `doacc=true` preset follows the legacy high-accuracy branch with
+`doacc=true`, the accurate sum, takes
 
 - `del = 1.0`
 - `s = 0.16`
 - `c = 0.01`
 - `maxu = 135.0`
 
-The lower-cost `doacc=false` preset follows the same file with
+and `doacc=false`, the short one, takes
 
 - `del = 0.6`
 - `s = 0.5`
 - `c = 0.03`
 - `maxu = 27.0`
-
-The keyword overrides are kept only as a light adaptation for the current repo
-wrapper. The core construction is otherwise intentionally a direct
-transcription of `ShortGaucoulomb.jl`.
 """
 function _short_gaucoulomb_coefficients(
     doacc::Bool = true;

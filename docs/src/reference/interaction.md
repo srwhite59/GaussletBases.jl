@@ -1,5 +1,7 @@
 # The repulsion V
 
+Lengths are in bohr, energies in hartree (Ha), and Gaussian exponents in bohr⁻². The examples on this page continue one another.
+
 ## Is V divided by the integrals?
 
 In gausslets the repulsion of the electrons needs only two indices. Between the functions `φ_i(r)` of a Cartesian basis it is
@@ -14,6 +16,24 @@ and the angular part has four indices. `atomic_ida_density_interaction_matrix` a
 is a different matrix. A program runs with either, so it is easy to mix up the two. To see which one you have, look at two
 functions that are far apart compared with their widths. For localized functions the divided `V_ij` is close to one over the
 distance of their centers. For two s functions of an atom it is close to one over the larger of the two radii.
+
+```jldoctest interaction
+julia> using GaussletBases, LinearAlgebra
+
+julia> hydrogen = (; atom_symbols = ["H"], nuclear_charges = [1.0], atom_locations = [(0.0, 0.0, 0.0)],
+                     nup = 1, ndn = 0);
+
+julia> basis = (; q = 3, core_spacing = 0.4, radius = 6.0);
+
+julia> V = cartesian_base_hamiltonian(hydrogen; basis).electron_electron_ida;
+
+julia> places = centers(cartesian_base_working_basis(hydrogen; basis));
+
+julia> i, j = argmin(places[:, 3]), argmax(places[:, 3]);         # one at each end of the z axis
+
+julia> round(V[i, j] * norm(places[i, :] - places[j, :]); digits = 1)
+1.0
+```
 
 | Is V divided by `w_i w_j`? | Public functions that return V, or its radial part |
 | :--- | :--- |
@@ -55,6 +75,13 @@ AbstractDiagonalApproximation
 
 ## 1/r as a sum of Gaussians
 
+```jldoctest interaction
+julia> expansion = coulomb_gaussian_expansion();
+
+julia> [expansion(r) for r in (0.01, 1.0, 100.0)] ≈ [100, 1, 0.01]
+true
+```
+
 ```@docs
 coulomb_gaussian_expansion
 CoulombGaussianExpansion
@@ -63,6 +90,21 @@ CoulombGaussianExpansion
 ## Exact integrals of Gaussian orbitals
 
 For tests and for corrections in small spaces. The table has N⁴ numbers.
+
+```jldoctest interaction
+julia> s_function(z) = CartesianGaussianShellOrbitalRepresentation3D("s at $z", (0, 0, 0), (0.0, 0.0, z), [1.0], [1.0],
+                                                                    :axiswise_normalized_cartesian_gaussian);
+
+julia> table = gaussian_coulomb_pair_matrix([s_function(0.0), s_function(8.0)]);      # both exp(-r²), 8 bohr apart
+
+julia> pair(p, q) = gaussian_coulomb_pair_index(p, q, 2);
+
+julia> table[pair(1, 1), pair(1, 1)] ≈ 2 / sqrt(pi)               # two electrons in the same one
+true
+
+julia> table[pair(1, 1), pair(2, 2)] ≈ 1 / 8                      # one electron in each
+true
+```
 
 ```@docs
 gaussian_coulomb_pair_matrix

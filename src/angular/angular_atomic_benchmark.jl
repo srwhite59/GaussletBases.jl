@@ -1017,26 +1017,30 @@ run_atomic_injected_angular_hfdmrg_hf(benchmark::AtomicInjectedAngularSmallEDBen
 
 The exact ground state of two electrons in an atom, in radial functions times angular gausslets. V is
 [already divided by the integrals](@ref "Is V divided by the integrals?") of the functions. The keywords are those of
-[`build_atomic_injected_angular_hf_style_benchmark`](@ref). The energy is in `lanczos_result.value`.
+[`build_atomic_injected_angular_hf_style_benchmark`](@ref), and `memory_limit_gib` as in [`atomic_ida_two_electron_problem`](@ref). The energy is in `lanczos_result.value`.
 
 For usual radial bases it does not converge in the 500 steps that it takes, and the call warns. The energy of He is then 0.01 mHa too high for a coarse radial basis
 (`c = 0.3, s = 1.0`) and some mHa for finer ones. The short iteration on the page [First steps](@ref) converges in about 15 steps.
+
+The same atom in harmonics up to l = `exact_common_lmax` is stored in full, as [`atomic_ida_two_electron_problem`](@ref) says. This takes 2.3 GB for 23 radial functions
+with s and p harmonics, and 59 GB with d harmonics too.
 """
-function build_atomic_injected_angular_small_ed_benchmark(radial_ops::RadialAtomicOperators; nelec::Int = 2, kwargs...)
+function build_atomic_injected_angular_small_ed_benchmark(radial_ops::RadialAtomicOperators; nelec::Int = 2, memory_limit_gib::Real = 16.0, kwargs...)
     nelec == 2 || throw(ArgumentError("this calculation is for two electrons, but nelec = $nelec"))
     return build_atomic_injected_angular_small_ed_benchmark(
-        radial_ops, build_atomic_injected_angular_hf_style_benchmark(radial_ops; nelec, kwargs...))
+        radial_ops, build_atomic_injected_angular_hf_style_benchmark(radial_ops; nelec, kwargs...); memory_limit_gib)
 end
 
 function build_atomic_injected_angular_small_ed_benchmark(
     radial_ops::RadialAtomicOperators,
-    hf_style::AtomicInjectedAngularHFStyleBenchmark,
+    hf_style::AtomicInjectedAngularHFStyleBenchmark;
+    memory_limit_gib::Real = 16.0,
 )
     size(hf_style.scf_result.occupied_coefficients, 2) == 1 ||
         throw(ArgumentError("this calculation is for two electrons, but the Hartree-Fock result has $(2 * size(hf_style.scf_result.occupied_coefficients, 2))"))
     # The orbitals of the reference in the order of the angular gausslets: all harmonics of the first radial function come first.
     reference = hf_style.exact_ida_reference
-    exact_reference_problem = atomic_ida_two_electron_problem(reference; orbital_indices = _atomic_shell_major_permutation(reference))
+    exact_reference_problem = atomic_ida_two_electron_problem(reference; orbital_indices = _atomic_shell_major_permutation(reference), memory_limit_gib)
 
     h, V = hf_style.one_body.hamiltonian, hf_style.interaction
     norb = size(h, 1)

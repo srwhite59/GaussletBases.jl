@@ -486,14 +486,11 @@ end
 function _radial_potential_from_density(r, rho)
     dr = _trapz_weights(r)
     shell = 4pi .* r.^2 .* rho
-    enclosed = cumsum(shell .* dr)
-    tail_integrand = 4pi .* r .* rho
-    tail = reverse(cumsum(reverse(tail_integrand .* dr)))
-    potential = similar(r)
-    for i in eachindex(r)
-        potential[i] = r[i] == 0.0 ? tail[i] : enclosed[i] / r[i] + tail[i]
-    end
-    return potential
+    # Half of the charge at a point counts as inside it, and half as outside.
+    inside = cumsum(shell .* dr) .- shell .* dr ./ 2
+    tail_integrand = 4pi .* r .* rho .* dr
+    outside = reverse(cumsum(reverse(tail_integrand))) .- tail_integrand ./ 2
+    return [r[i] == 0.0 ? outside[i] : inside[i] / r[i] + outside[i] for i in eachindex(r)]
 end
 
 _gaussian_density_potential(beta, r) =

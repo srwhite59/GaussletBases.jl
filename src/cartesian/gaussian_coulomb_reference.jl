@@ -98,7 +98,7 @@ function gaussian_coulomb_pair_matrix(
 end
 
 function gaussian_coulomb_pair_matrix(
-    supplement::LegacyAtomicGaussianSupplement;
+    supplement::_NamedGaussianSet;
     expansion::CoulombGaussianExpansion = coulomb_gaussian_expansion(),
     max_orbitals = 64,
 )

@@ -30,7 +30,7 @@ call `cartesian_residual_gto_mwg_system` instead of `cartesian_base_hamiltonian`
 | `atomic` | 2 | atoms in spherical harmonics: angular integrals, V, Hartree–Fock, two electrons, files | `atomic_ida.jl` |
 | `angular` | 5 | atoms in angular gausslets: points on the sphere, the functions, H and V, files | `angular_shell_basis.jl` |
 | `ordinary` | 5 | matrices of mapped gausslets along one axis, the Gaussian sum for 1/r, Gaussian basis sets, sliced hydrogen chains, the Qiu–White basis for one atom on a full lattice | `ordinary_mapped_backends.jl` |
-| `cartesian` | 18 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
+| `cartesian` | 15 | nested bases and their Hamiltonians, residual Gaussians, reference densities, orbitals from other programs | `cartesian_base_hamiltonian.jl` |
 | `pairs` | 1 | the pair correction: matching a Hartree–Fock state, pair energies and the fit of the strengths, atoms with added orbitals | `onsite_pair_correction.jl` |
 
 Each folder inside `cartesian` is one module.

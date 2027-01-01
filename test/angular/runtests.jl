@@ -168,10 +168,11 @@ end
     rough = SpherePointSet(Float32.(sphere_point_set(50).coordinates))
     @test all(row -> abs(norm(row) - 1) < 1.0e-15, eachrow(rough.coordinates))
 
-    # Next to the z axis Y_11 is −√(3/4π) x.
+    # Next to the z axis Y_11 is −√(3/4π) x, and Y_10 is √(3/4π) z everywhere.
     for x in (1.0e-3, 1.0e-6, 1.0e-9)
         @test real_spherical_harmonic(1, 1, (x, 0.0, 1.0)) ≈ -sqrt(3 / 4pi) * x / hypot(x, 1) rtol = 1.0e-12
         @test real_spherical_harmonic(1, 1, (x, 0.0, -1.0)) ≈ -sqrt(3 / 4pi) * x / hypot(x, 1) rtol = 1.0e-12
+        @test real_spherical_harmonic(1, 0, (1.0, 0.0, x)) ≈ sqrt(3 / 4pi) * x / hypot(x, 1) rtol = 1.0e-12         # close to the equator
     end
 
     # The kinetic energy between two functions at almost opposite points, against higher precision.
@@ -539,6 +540,7 @@ end
     @test [spins(nelec = 3), spins()] == [(2, 1), (1, 1)]
     @test_throws "nelec = 4 does not fit 3 + 2" spins(nelec = 4, nup = 3, ndn = 2)
     @test_throws "for two electrons, but nelec = 4" build_atomic_injected_angular_small_ed_benchmark(radial_ops; nelec = 4)
+    @test_throws "GiB of memory" build_atomic_injected_angular_small_ed_benchmark(radial_ops; memory_limit_gib = 0)
     mixed_seed_adapter = build_atomic_injected_angular_hfdmrg_hf_adapter(
         benchmark;
         nup = 2,

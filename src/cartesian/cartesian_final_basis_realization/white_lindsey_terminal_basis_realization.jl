@@ -25,6 +25,7 @@ end
 
 function _append_white_lindsey_shell!(blocks, key, box, inner, shape, bundles, overlaps, nextcol)
     firstcol = nextcol
+    all(>(2), shape) || throw(ArgumentError("a White-Lindsey shell needs at least 3 functions along each edge"))
     for (i, piece) in pairs(_wl_shell_boxes(box, inner))
         label = Symbol(key, "_white_lindsey_boundary_strata_stratum_unit_", i)
         indices, states, coefficients = _wl_piece(piece, shape, bundles)

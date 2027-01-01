@@ -55,9 +55,11 @@ function _check_representation(representation)
     (; coefficient_matrix, support_indices, support_states, metadata) = lattice
     n, rows = metadata.final_dimension, prod(metadata.parent_axis_counts)
     fits = if lattice.contraction_kind == :identity
-        n == rows && (isnothing(coefficient_matrix) || size(coefficient_matrix) == (n, n) && isdiag(coefficient_matrix) && all(isone, diag(coefficient_matrix)))
+        n == rows && (isnothing(support_indices) || support_indices == 1:rows) &&
+            (isnothing(support_states) || support_states == _cartesian_product_states(metadata.parent_axis_counts)) &&
+            (isnothing(coefficient_matrix) || size(coefficient_matrix) == (n, n) && isdiag(coefficient_matrix) && all(isone, diag(coefficient_matrix)))
     else
-        size(coefficient_matrix) == (rows, n) && (isnothing(support_indices) || isnothing(support_states) || allunique(support_indices) &&
+        size(coefficient_matrix) == (rows, n) && isnothing(support_indices) == isnothing(support_states) && (isnothing(support_indices) || allunique(support_indices) &&
             support_states == _cartesian_product_states(metadata.parent_axis_counts)[support_indices] && iszero(coefficient_matrix[setdiff(1:rows, support_indices), :]))
     end
     fits && (map_all === LinearAlgebra.I || size(map_all) == (n + length(orbitals), representation.metadata.final_dimension)) || throw(ArgumentError("the coefficients of this basis do not fit its lattice, its number of functions, or the list of rows that are not zero"))
@@ -189,32 +191,45 @@ function _mean_positions(terminal_basis, bundles)
     return reduce(vcat, [reduce(hcat, column) for column in columns])
 end
 
-# Multiplies an array by a matrix along one of its axes.
-function _along_axis(array, axis, matrix)
-    before, after = size(array)[1:(axis - 1)], size(array)[(axis + 1):end]
-    axis == 1 && return reshape(matrix * reshape(array, size(array, 1), prod(after)), size(matrix, 1), after...)
-    source, product = reshape(array, prod(before), size(array, axis), prod(after)), zeros(prod(before), size(matrix, 1), prod(after))
-    for s in axes(product, 3)
-        mul!(view(product, :, :, s), view(source, :, :, s), transpose(matrix))
+# An array in the memory of the last one with this name. The integrals over many boxes use it, because new memory for each box
+# would take longer than the sums. It is not set to zero, and it is lost when the next array with the same name is made. Without such
+# memory the array is new.
+_work(memory, name) = (sizes...) -> reshape(view(resize!(get!(() -> Float64[], memory, name), prod(sizes)), :), sizes)
+_work(::Nothing, name) = zeros
+
+# Multiplies an array by a matrix along one of its axes. The second form writes the result into `product` or adds it to what is there.
+_along_axis(array, axis, matrix, new = zeros) =
+    _along_axis!(new(size(array)[1:(axis - 1)]..., size(matrix, 1), size(array)[(axis + 1):end]...), array, axis, matrix, false)
+function _along_axis!(product, array, axis, matrix, add = true)
+    before, after = prod(size(array)[1:(axis - 1)]), prod(size(array)[(axis + 1):end])
+    if axis == 1
+        mul!(reshape(product, size(product, 1), after), matrix, reshape(array, size(array, 1), after), true, add)
+    else
+        source, target = reshape(array, before, size(array, axis), after), reshape(product, before, size(product, axis), after)
+        for s in 1:after
+            mul!(view(target, :, :, s), view(source, :, :, s), transpose(matrix), true, add)
+        end
     end
-    return reshape(product, before..., size(matrix, 1), after...)
+    return product
 end
 
 # The Gaussians on a grid, with a column for each. The number of the point runs fastest along z, then along y.
-function _gaussians_on_grid(functions, factors)
-    isempty(functions.orbitals) && return zeros(prod(size(factor.lattice, 1) for factor in factors), 0)
-    columns = map(enumerate(functions.orbitals)) do (g, orbital)
+function _gaussians_on_grid(functions, factors, memory = nothing)
+    nx, ny, nz = [size(factor.lattice, 1) for factor in factors]
+    columns = _work(memory, :gaussians)(nz * ny, nx, length(functions.orbitals))
+    for (g, orbital) in enumerate(functions.orbitals)
         x, y, z = [factor.gaussians[g] for factor in factors]
-        zy = reshape(reshape(z, :, 1, size(z, 2)) .* reshape(y, 1, :, size(y, 2)), :, size(z, 2))
-        vec(zy * (orbital.coefficients .* transpose(x)))
+        zy = reshape(reshape(z, nz, 1, :) .* reshape(y, 1, ny, :), nz * ny, :)
+        mul!(view(columns, :, :, g), zy, orbital.coefficients .* transpose(x))
     end
-    return reduce(hcat, columns)
+    return reshape(columns, nz * ny * nx, :)
 end
 
 # A set of functions on a grid, as an array [z, y, x, function].
-function _on_grid(set, factors, gaussians)
-    x, y, z = [view(factors[a].lattice, :, range) for (a, range) in zip(1:3, reverse(set.ranges))]
-    values = _along_axis(_along_axis(_along_axis(set.products, 3, x), 2, y), 1, z)
+function _on_grid(set, factors, gaussians, memory = nothing)
+    x, y, z = [factors[a].lattice[:, range] for (a, range) in zip(1:3, reverse(set.ranges))]
+    over_y = _along_axis(_along_axis(set.products, 3, x, _work(memory, :over_x)), 2, y, _work(memory, :over_y))
+    values = _along_axis(over_y, 1, z, _work(memory, :values))
     iszero(set.gaussians) || mul!(reshape(values, :, size(values, 4)), gaussians, set.gaussians, 1.0, 1.0)
     return values
 end
@@ -374,19 +389,32 @@ function _box_points(functions, a, (lower, upper), extra)
     return points, axis.step .* lengths ./ [dudx(axis.mapping, x) for x in points]
 end
 
-# The grid of a box: the factors of all functions, times the roots of the weights, and the potential at [z, y, x].
-function _box_grid(functions, potential, box, extra)
-    grids = [_box_points(functions, a, box.places[a], extra) for a in 1:3]
-    values = if box.averaged
-        _averaged_potential(potential, grids, Tuple(_coordinate.(Ref(functions.axes[a]), box.places[a]) for a in 1:3))
-    else
-        _potential_values(potential, first.(grids))
-    end
-    factors = map(1:3, grids) do a, (points, weights)
-        factor = _factors(functions, a, points)
-        (; lattice = sqrt.(weights) .* factor.lattice, gaussians = [sqrt.(weights) .* table for table in factor.gaussians])
-    end
-    return factors, values
+# `grids` holds the functions, the potential, work arrays, and what is used more than once: the grids along the axes and averaged potentials.
+
+# A grid along axis a between two places: points, weights, and the factors of all functions times the roots of the weights. Many boxes
+# share such a grid, so it is made once.
+_axis_grid(grids, a, ends, extra = 0) = get!(grids.saved, (a, ends, extra)) do
+    points, weights = _box_points(grids.functions, a, ends, extra)
+    factors = _factors(grids.functions, a, points)
+    (; points, weights, lattice = sqrt.(weights) .* factors.lattice, gaussians = [sqrt.(weights) .* table for table in factors.gaussians])
+end
+
+# The grids of a box along x, y and z, and the potential at [z, y, x].
+function _box_grid(grids, box, extra = 0)
+    axes = [_axis_grid(grids, a, box.places[a], extra) for a in 1:3]
+    points = [axis.points for axis in axes]
+    box.averaged || return axes, _potential_values!(_work(grids.memory, :potential)(reverse(length.(points))...), grids.potential, points)
+    ends = Tuple(_coordinate.(Ref(grids.functions.axes[a]), box.places[a]) for a in 1:3)
+    return axes, get!(() -> _averaged_potential(grids.potential, axes, ends), grids.saved, (ends, extra))
+end
+
+# The functions of a set on the grid of a box, as an array [z, y, x, function], and the same times the potential.
+function _on_box(grids, set, box, extra = 0)
+    factors, potential = _box_grid(grids, box, extra)
+    values = _on_grid(set, factors, _gaussians_on_grid(grids.functions, factors, grids.memory), grids.memory)
+    weighted = _work(grids.memory, :weighted)(size(values)...)
+    weighted .= potential .* values
+    return values, weighted
 end
 
 function _potential_value(potential, x, y, z)
@@ -394,8 +422,8 @@ function _potential_value(potential, x, y, z)
     isfinite(value) || throw(ArgumentError("the potential is $value at ($x, $y, $z)"))
     return value
 end
-_potential_values(potential, (x, y, z)) = [_potential_value(potential, x[i], y[j], z[k])
-    for k in eachindex(z), j in eachindex(y), i in eachindex(x)]
+_potential_values!(values, potential, (x, y, z)) =
+    (values .= _potential_value.(Ref(potential), reshape(x, 1, 1, :), transpose(y), z))
 
 # The potential in a box, averaged around each point so that the sum over the points gives the integral of the potential times
 # any product of the functions, as far as that product is a polynomial there. So only the potential needs smaller boxes.
@@ -404,9 +432,9 @@ function _averaged_potential(potential, grids, ends)
     # The integrals over a smaller box of the potential times the polynomials that are 1 at one point and 0 at the others.
     function integrals(ends)
         points = [(lower + upper) / 2 .+ (upper - lower) / 2 .* nodes for (lower, upper) in ends]
-        sums = _potential_values(potential, points)
+        sums = _potential_values!(zeros(14, 14, 14), potential, points)
         for (axis, a) in ((1, 3), (2, 2), (3, 1))
-            known, (lower, upper) = grids[a][1], ends[a]
+            known, (lower, upper) = grids[a].points, ends[a]
             polynomials = [prod((x - other) / (point - other) for other in known if other != point) for point in known, x in points[a]]
             sums = _along_axis(sums, axis, polynomials .* transpose((upper - lower) / 2 .* node_weights))
         end
@@ -423,7 +451,7 @@ function _averaged_potential(potential, grids, ends)
             "smoother one. For a kink a larger tolerance helps too"))
         norm(fine - coarse, 1) <= limit ? (total += fine) : append!(waiting, parts)
     end
-    x, y, z = last.(grids)
+    x, y, z = [grid.weights for grid in grids]
     return total ./ (z .* reshape(y, 1, :) .* reshape(x, 1, 1, :))
 end
 
@@ -507,8 +535,8 @@ The matrix `∫ φ_f(r) U(r) φ_g(r) d³r` of a potential U between the function
 returns U in hartree at a point in bohr. The functions stand in the same order as in the Hamiltonian, so you can add the two matrices.
 
 The integrals are done numerically in boxes. A box is halved until the estimated error of the whole matrix (the root of the sum
-of its squares) is below `tolerance`, or below 1e-11 of the matrix if that is more. So U can be singular at a point, like −1/r at
-a nucleus. If U changes too fast, the call stops and says where.
+of its squares) is below `tolerance`, or below 1e-11 of what the boxes give, added without their signs, if that is more. So U can be singular at a point, like −1/r at
+a nucleus. If U changes too fast, the call stops and says where. The estimate is not a bound. For a weak point charge the true error came out five times as large as `tolerance`.
 
 Two things can go wrong without a message. Where U jumps, the error can be ten times `tolerance` or more, so make the jump smooth.
 And a feature that is ten times narrower than the distance between the lattice functions around it can be missed.
@@ -516,7 +544,7 @@ And a feature that is ten times narrower than the distance between the lattice f
 The functions reach beyond the box in which their centers lie. So U must have a value there too, up to 16 lattice steps beyond
 the last centers, which can be 150 bohr or more from the nuclei.
 
-With 1,500 functions the call takes ten seconds to half a minute, depending on U. U is evaluated at tens of millions of points. So write it as a function that uses
+With 1,500 functions the call takes 7 to 20 seconds. U is evaluated at tens of millions of points. So write it as a function that uses
 only its arguments and constants. With global variables that can change it takes many times longer. Each point where U is singular needs boxes of its own. For many point charges make
 one matrix for every ten or twenty of them, and add these matrices.
 
@@ -540,10 +568,10 @@ function potential_matrix(basis, potential; tolerance::Real = 1.0e-7)
     combinations = functions.residual * signs[(n + 1):end, :]
     combinations[functions.kept, :] .+= signs[1:n, :]
     trial = _combined_set(functions, combinations)
+    grids = (; functions, potential, saved = Dict{Any,Any}(), memory = Dict{Symbol,Vector{Float64}}())
     function trial_integrals(box, extra)
-        factors, values = _box_grid(functions, potential, box, extra)
-        trials = _on_grid(trial, factors, _gaussians_on_grid(functions, factors))
-        products = transpose(reshape(trials, :, 8)) * reshape(values .* trials, :, 8)
+        values, weighted = _on_box(grids, trial, box, extra)
+        products = transpose(reshape(values, :, 8)) * reshape(weighted, :, 8)
         return [products[a, b] for a in 1:8 for b in 1:(a - 1)]
     end
     # The error and the size of what a box gives.
@@ -572,7 +600,7 @@ function potential_matrix(basis, potential; tolerance::Real = 1.0e-7)
         boxes, estimates = [boxes[order[1:kept]]; refined], [estimates[order[1:kept]]; estimate.(refined)]
     end
 
-    return _matrix_on_grids(functions, box -> _box_grid(functions, potential, box, 0), boxes)
+    return _matrix_on_grids(grids, boxes)
 end
 
 # The number of the pair of two functions on an axis. Pairs that differ in the order only have one number.
@@ -582,25 +610,35 @@ _pair_products(factor, pairs) = reduce(hcat, [factor[:, i] .* factor[:, j] for (
 # The matrix of a potential between the final functions, from the grids of all boxes.
 #
 # First come the integrals between products of lattice functions, in a table with a number for each pair along z, y and x. It is
-# made for some pairs along x at a time, so that it takes at most 2 GB. The matrix is M + Mᵀ, where M has the pairs i ≤ i2 along
-# x, and those with i = i2 by half.
-function _matrix_on_grids(functions, grid, boxes)
+# made for some pairs along x at a time, so that it takes at most 2 GB. Boxes with the same grids along y and z, and then those with
+# the same one along z, are added before the sum over the next axis. The matrix is M + Mᵀ, where M has the pairs i ≤ i2 along x, and
+# those with i = i2 by half.
+function _matrix_on_grids(grids, boxes)
+    (; functions) = grids
     sets = _final_sets(functions)
     columns = _set_ranges(sets)
     n = last(last(columns))
     matrix = zeros(n, n)
     nz, ny, nx = [size(axis.coefficients, 2) for axis in reverse(functions.axes)]
     z_pairs, y_pairs = [[(i, j) for j in 1:n for i in 1:j] for n in (nz, ny)]
-    plane = LinearIndices((nz, ny))
     places = reshape([_pair(k, k2) + _pair(nz, nz) * (_pair(j, j2) - 1) for k in 1:nz, j in 1:ny, k2 in 1:nz, j2 in 1:ny], nz * ny, :)
+    # The residual Gaussians, the last set, come separately.
+    planes = [[_on_plane(set, LinearIndices((nz, ny)), i) for i in 1:nx] for set in sets[1:(end - !isempty(functions.residual))]]
     between = zeros(nz * ny, nz * ny)
     x_pairs = [(i, i2) for i in 1:nx for i2 in i:nx]
     for some in Iterators.partition(x_pairs, max(1, 250_000_000 ÷ (length(z_pairs) * length(y_pairs))))
         table = zeros(length(z_pairs), length(y_pairs), length(some))
-        for box in boxes
-            (x, y, z), values = grid(box)
-            sums = _along_axis(_along_axis(values, 3, transpose(_pair_products(x.lattice, some))), 2, transpose(_pair_products(y.lattice, y_pairs)))
-            mul!(reshape(table, length(z_pairs), :), transpose(_pair_products(z.lattice, z_pairs)), reshape(sums, size(sums, 1), :), 1.0, 1.0)
+        for (z, same_z) in _by_grid(grids, boxes, 3)
+            over_y = fill!(_work(grids.memory, :over_y)(size(z, 1), length(y_pairs), length(some)), 0.0)
+            for (y, same_yz) in _by_grid(grids, same_z, 2)
+                over_x = fill!(_work(grids.memory, :over_x)(size(z, 1), size(y, 1), length(some)), 0.0)
+                for box in same_yz
+                    (x, _, _), potential = _box_grid(grids, box)
+                    _along_axis!(over_x, potential, 3, transpose(_pair_products(x.lattice, some)))
+                end
+                _along_axis!(over_y, over_x, 2, transpose(_pair_products(y, y_pairs)))
+            end
+            _along_axis!(table, over_y, 1, transpose(_pair_products(z, z_pairs)))
         end
         for i in unique(first.(some))
             sums = zeros(nz * ny, n)
@@ -608,39 +646,49 @@ function _matrix_on_grids(functions, grid, boxes)
                 some[p][1] == i || continue
                 slice = view(table, :, :, p)
                 between .= (i == i2 ? 0.5 : 1.0) .* getindex.(Ref(slice), places)
-                for (set, column) in zip(sets, columns)
-                    i2 in set.ranges[3] || continue
-                    mul!(view(sums, :, column), between[:, vec(plane[set.ranges[1:2]...])], _on_plane(set, i2), 1.0, 1.0)
+                for (plane, column) in zip(planes, columns)
+                    rows, coefficients = plane[i2]
+                    mul!(view(sums, :, column), between[:, rows], coefficients, 1.0, 1.0)
                 end
             end
-            for (set, rows) in zip(sets, columns)
-                i in set.ranges[3] || continue
-                mul!(view(matrix, rows, :), transpose(_on_plane(set, i)), sums[vec(plane[set.ranges[1:2]...]), :], 1.0, 1.0)
+            for (plane, column) in zip(planes, columns)
+                rows, coefficients = plane[i]
+                mul!(view(matrix, column, :), transpose(coefficients), sums[rows, :], 1.0, 1.0)
             end
         end
     end
-    isempty(functions.residual) || _add_gaussians!(matrix, functions, sets, columns, grid, boxes)
+    isempty(functions.residual) || _add_residual!(matrix, grids, sets, columns, boxes)
     return matrix + transpose(matrix)
 end
 
-_on_plane(set, i) = reshape(set.products[:, :, i - first(set.ranges[3]) + 1, :], :, size(set.products, 4))
+# The boxes in groups with the same grid along axis a, and the lattice functions there.
+_by_grid(grids, boxes, a) = [(_axis_grid(grids, a, ends).lattice, filter(box -> box.places[a] == ends, boxes))
+    for ends in unique(box.places[a] for box in boxes)]
 
-# Adds to M what the Gaussians in the last set, the residual Gaussians, contribute.
-function _add_gaussians!(matrix, functions, sets, columns, grid, boxes)
-    coefficients = last(sets).gaussians
-    near = zeros(reverse([size(axis.coefficients, 2) for axis in functions.axes])..., size(coefficients, 2))
-    between = zeros(size(coefficients, 2), size(coefficients, 2))
+# The products that a set has in the plane i, as their numbers among all products there, and their coefficients.
+function _on_plane(set, numbers, i)
+    i in set.ranges[3] || return Int[], zeros(0, size(set.products, 4))
+    coefficients = reshape(set.products[:, :, i - first(set.ranges[3]) + 1, :], :, size(set.products, 4))
+    rows = findall(!iszero, vec(maximum(abs, coefficients; dims = 2)))
+    return vec(numbers[set.ranges[1:2]...])[rows], coefficients[rows, :]
+end
+
+# Adds to M the columns of the last set, the residual Gaussians. Their values on the grid hold their lattice part too, because a residual
+# Gaussian is a small difference of two large parts, and integrals of each part alone would lose digits.
+function _add_residual!(matrix, grids, sets, columns, boxes)
+    count = length(last(columns))
+    near = zeros(reverse([size(axis.coefficients, 2) for axis in grids.functions.axes])..., count)
+    between = zeros(count, count)
     for box in boxes
-        factors, values = grid(box)
-        gaussians = _gaussians_on_grid(functions, factors) * coefficients
-        weighted = vec(values) .* gaussians
-        mul!(between, transpose(gaussians), weighted, 1.0, 1.0)
-        z, y, x = [transpose(f.lattice) for f in reverse(factors)]
-        near .+= _along_axis(_along_axis(_along_axis(reshape(weighted, size(values)..., :), 1, z), 2, y), 3, x)
+        values, weighted = _on_box(grids, last(sets), box)
+        mul!(between, transpose(reshape(values, :, count)), reshape(weighted, :, count), 1.0, 1.0)
+        x, y, z = [transpose(_axis_grid(grids, a, box.places[a]).lattice) for a in 1:3]
+        over_y = _along_axis(_along_axis(weighted, 3, x, _work(grids.memory, :over_x)), 2, y, _work(grids.memory, :over_y))
+        _along_axis!(near, over_y, 1, z)
     end
-    for (set, rows) in zip(sets, columns)
-        matrix[rows, last(columns)] += transpose(reshape(set.products, :, length(rows))) * reshape(near[set.ranges..., :], :, size(near, 4))
+    for (set, rows) in zip(sets[1:(end - 1)], columns)
+        matrix[rows, last(columns)] = transpose(reshape(set.products, :, length(rows))) * reshape(near[set.ranges..., :], :, count)
     end
-    matrix[last(columns), last(columns)] += between / 2
+    matrix[last(columns), last(columns)] = between / 2
     return matrix
 end

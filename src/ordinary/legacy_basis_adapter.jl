@@ -59,6 +59,12 @@ struct LegacyBondAlignedHeteronuclearGaussianSupplement
     max_width::Union{Nothing, Float64}
 end
 
+const _NamedGaussianSet = Union{
+    LegacyAtomicGaussianSupplement,
+    LegacyBondAlignedDiatomicGaussianSupplement,
+    LegacyBondAlignedHeteronuclearGaussianSupplement,
+}
+
 # The function (x-X)^lx (y-Y)^ly (z-Z)^lz Σ_k c_k N_k exp(-ζ_k r²), with the normalized Gaussians around `center` = (X, Y, Z).
 struct _AtomicCartesianShellOrbital3D
     label::String
@@ -274,6 +280,11 @@ function legacy_atomic_gaussian_supplement(
     shells = LegacyAtomicGaussianShell[]
     seen = Set{Tuple{Int,Float64}}()
     for (l, exponents, coefficients) in columns
+        if !uncontracted            # files from the Basis Set Exchange list every exponent of an atom for each function, many with the coefficient 0
+            used = findall(!iszero, coefficients)
+            isempty(used) && throw(ArgumentError("a function of the basis \"$basis_name\" for atom \"$atom\" has only zeros as coefficients"))
+            exponents, coefficients = exponents[used], coefficients[used]
+        end
         l <= lmax || continue
         widths = [inv(sqrt(2.0 * exponent)) for exponent in exponents]
         keep = max_width === nothing ? collect(eachindex(widths)) : findall(<=(Float64(max_width)), widths)
