@@ -204,6 +204,21 @@ end
     @test basis_diagnostics(basis).overlap_error < 1.0e-6
 end
 
+struct SinglePrecisionMap <: AbstractCoordinateMapping end
+GaussletBases.uofx(::SinglePrecisionMap, x::Real) = Float64(x)
+GaussletBases.xofu(::SinglePrecisionMap, u::Real) = Float32(u)
+GaussletBases.dudx(::SinglePrecisionMap, x::Real) = 1.0
+GaussletBases.du2dx2(::SinglePrecisionMap, x::Real) = 0.0
+
+@testset "Ends of the grid for the check of a basis" begin
+    basis = build_basis(HalfLineBasisSpec(:G6; xmax = 4.0, tails = 2, mapping = SinglePrecisionMap()))
+    @test basis_diagnostics(basis).overlap_error < 1.0e-6
+    # So far from 0 the numbers are more than one function apart.
+    @test_throws ArgumentError basis_diagnostics(build_basis(UniformBasisSpec(:G4; xmin = 1.0e20, xmax = 1.0e20)))
+    # A step of the grid that rounding loses
+    @test_throws "too small for a grid" basis_diagnostics(build_basis(UniformBasisSpec(:G4; xmin = 1.0e16, xmax = 1.0e16)))
+end
+
 if _RUN_SLOW_TESTS
     @testset "Half-line basis" begin
         spec = HalfLineBasisSpec(:G10;
@@ -290,6 +305,15 @@ end
     @test result == .02 && steps == [.02]
 end
 
+@testset "A coarse construction grid leaves out some combinations" begin
+    # On the first grid fewer odd combinations remain than there are gausslets on one side. The finer grids then give a good basis.
+    for odd_even_kmax in (0, 2)
+        spec = RadialBasisSpec(:G10; count = 15, mapping = IdentityMapping(), odd_even_kmax, xgaussian_count = 0)
+        @test length(build_basis(spec; grid_h = 0.525, refine_grid_h = false)) == 15
+        @test basis_diagnostics(build_basis(spec; grid_h = 0.525)).overlap_error < 1.0e-6
+    end
+end
+
 if _RUN_SLOW_TESTS
     @testset "Construction grid controls" begin
         rspec = RadialBasisSpec(:G10;
@@ -305,14 +329,14 @@ if _RUN_SLOW_TESTS
         rdata_fixed = GaussletBases._build_radial_coefficients(rspec; grid_h = 0.04)
         rdata_refined = GaussletBases._select_construction_data(
             h -> GaussletBases._build_radial_coefficients(rspec; grid_h = h),
-            GaussletBases._radial_overlap_deviation,
+            GaussletBases._overlap_deviation,
             0.04;
             refine_grid_h = true,
         )
 
         @test rb_fixed isa RadialBasis
         @test rb_refined isa RadialBasis
-        @test GaussletBases._radial_overlap_deviation(rdata_refined) <= GaussletBases._radial_overlap_deviation(rdata_fixed) + 1.0e-12
+        @test GaussletBases._overlap_deviation(rdata_refined) <= GaussletBases._overlap_deviation(rdata_fixed) + 1.0e-12
 
         hspec = HalfLineBasisSpec(:G10;
             xmax = 2.0,
@@ -325,14 +349,14 @@ if _RUN_SLOW_TESTS
         hdata_fixed = GaussletBases._build_halfline_coefficients(hspec; grid_h = 0.04)
         hdata_refined = GaussletBases._select_construction_data(
             h -> GaussletBases._build_halfline_coefficients(hspec; grid_h = h),
-            GaussletBases._halfline_overlap_deviation,
+            GaussletBases._overlap_deviation,
             0.04;
             refine_grid_h = true,
         )
 
         @test hb_fixed isa HalfLineBasis
         @test hb_refined isa HalfLineBasis
-        @test GaussletBases._halfline_overlap_deviation(hdata_refined) <= GaussletBases._halfline_overlap_deviation(hdata_fixed) + 1.0e-12
+        @test GaussletBases._overlap_deviation(hdata_refined) <= GaussletBases._overlap_deviation(hdata_fixed) + 1.0e-12
     end
 end
 

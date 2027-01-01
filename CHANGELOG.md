@@ -50,6 +50,7 @@ These calls now stop:
 - `fock_matrix`, `fock_matrix_alpha`, `fock_matrix_beta`, `uhf_energy`, `uhf_step` and `uhf_scf` for a density with 1.01 or more electrons of one spin in an
   orbital, such as that of both spins of a closed shell, or one that is not symmetric;
 - `atomic_operators` for a grid on which the overlaps of the inner radial functions are wrong by 0.05 or more;
+- `nuclear_matrix` and `centrifugal_matrix` for a grid with points that are not numbers, and `direct_matrix` and `exchange_matrix` for an atom put together by hand from parts with different numbers of orbitals;
 - `atomic_contact_integrals` for weights on the sphere that do not add up to 4π, and all calls that take radial functions and an angular assembly made for other radii;
 - `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two, and with a Hartree–Fock result made with another number of radial functions. The reference energy came out wrong there, without a word;
 - `fit_asinh_mapping_for_strength` if the functions reach `xmax` only with a useless spacing at the nucleus. It gave a box of another size;

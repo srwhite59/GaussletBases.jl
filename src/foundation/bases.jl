@@ -8,10 +8,6 @@ const _CONSTRUCTION_GRID_MAXITER = 5
 _as_family(family_value::GaussletFamily) = family_value
 _as_family(family_value::Symbol) = GaussletFamily(family_value)
 
-function _identity_mapping(mapping_value::AbstractCoordinateMapping)
-    return mapping_value isa IdentityMapping
-end
-
 function _basis_grid_h(reference_spacing::Float64, grid_h_value::Union{Nothing, Real} = nothing)
     if grid_h_value === nothing
         return min(0.02, reference_spacing / 25.0)
@@ -21,15 +17,8 @@ function _basis_grid_h(reference_spacing::Float64, grid_h_value::Union{Nothing, 
     return h
 end
 
-function _select_construction_data(
-    build_once::Function,
-    quality_measure::Function,
-    start_h::Float64;
-    refine_grid_h::Bool,
-)
-    if !refine_grid_h
-        return build_once(start_h)
-    end
+function _select_construction_data(build_once::Function, quality_measure::Function, start_h::Float64; refine_grid_h::Bool)
+    refine_grid_h || return build_once(start_h)
 
     h_try = start_h
     best_data = nothing
@@ -71,232 +60,45 @@ function _make_erf_grid(; h::Real, rmax::Real, sigma::Real = _BASIS_GRID_SIGMA, 
     return points, weights
 end
 
-_integrate(values::AbstractVector{<:Real}, weights::AbstractVector{<:Real}) = sum(weights .* values)
-_integrate_x(values::AbstractVector{<:Real}, x::AbstractVector{<:Real}, weights::AbstractVector{<:Real}) =
-    sum(weights .* x .* values)
+# The gausslets `js` of a row and then the x-Gaussians on a grid, a column for each, and the points between which each differs from zero.
+function _sample_seeds(family_value::GaussletFamily, js, spacing::Float64, xgaussians::Vector{XGaussian}, points::Vector{Float64})
+    coefficients = _gausslet_coefficients(family_value, spacing)
+    width, radius, nterms = spacing / 3.0, _family_radius(family_value), length(coefficients)
+    places = Float64[width * place for place in -radius:radius]
+    reach = width * (radius + 12.0)
+    between(lower, upper) = searchsortedfirst(points, lower):searchsortedlast(points, upper)
 
-function _seed_scalar_integrals(phi::Function, js::Vector{Int}, x::Vector{Float64}, weights::Vector{Float64})
-    nseed = length(js)
-    norms = zeros(Float64, nseed)
-    totals = zeros(Float64, nseed)
-    sampled = zeros(Float64, length(x), nseed)
-    for column in 1:nseed
-        values = [phi(js[column], xi) for xi in x]
-        sampled[:, column] = values
-        norms[column] = _integrate(values .* values, weights)
-        totals[column] = _integrate(values, weights)
-    end
-    return norms, totals, sampled
-end
-
-struct _IntervalSampledSetupVector
-    first_index::Int
-    values::Vector{Float64}
-end
-
-_interval_last_index(sample::_IntervalSampledSetupVector) = sample.first_index + length(sample.values) - 1
-
-function _grid_active_interval(xgrid::Vector{Float64}, lower::Float64, upper::Float64)
-    first_index = searchsortedfirst(xgrid, lower)
-    last_index = searchsortedlast(xgrid, upper)
-    if first_index > last_index || first_index > length(xgrid) || last_index < 1
-        return 1, 0
-    end
-    return max(1, first_index), min(length(xgrid), last_index)
-end
-
-struct _GaussletSetupSampler
-    gausslet_spacing::Float64
-    primitive_spacing::Float64
-    support_radius::Float64
-    coefficients::Vector{Float64}
-    relative_centers::Vector{Float64}
-end
-
-function _gausslet_setup_sampler(family_value::GaussletFamily, spacing::Float64)
-    coefficients_full = _full_family_coefficients(family_value.positive_coefficients)
-    family_radius = length(family_value.positive_coefficients) - 1
-    primitive_spacing = spacing / 3.0
-    scale = 1.0 / sqrt(2.0 * pi * spacing)
-    coefficients = Float64[scale * coefficient for coefficient in coefficients_full]
-    relative_centers = Float64[primitive_spacing * offset for offset in (-family_radius):family_radius]
-    support_radius = primitive_spacing * (family_radius + 12.0)
-    return _GaussletSetupSampler(spacing, primitive_spacing, support_radius, coefficients, relative_centers)
-end
-
-function _sample_shifted_gausslet(
-    sampler::_GaussletSetupSampler,
-    shift_index::Int,
-    xgrid::Vector{Float64},
-)
-    center_value = shift_index * sampler.gausslet_spacing
-    first_index, last_index = _grid_active_interval(
-        xgrid,
-        center_value - sampler.support_radius,
-        center_value + sampler.support_radius,
-    )
-    last_index < first_index && return _IntervalSampledSetupVector(1, Float64[])
-
-    values = Vector{Float64}(undef, last_index - first_index + 1)
-    nterms = length(sampler.coefficients)
-    @inbounds for grid_index in first_index:last_index
-        x = xgrid[grid_index]
-        total = 0.0
+    samples = zeros(Float64, length(points), length(js) + length(xgaussians))
+    ranges = [between(j * spacing - reach, j * spacing + reach) for j in js]
+    @inbounds for (column, j) in enumerate(js), i in ranges[column]
         # The Gaussians stand one width apart. Those more than 12 widths away give less than 1e-31.
-        nearest = round(Int, (x - center_value) / sampler.primitive_spacing) + (nterms + 1) ÷ 2
+        nearest = round(Int, (points[i] - j * spacing) / width) + radius + 1
+        total = 0.0
         for term in max(1, nearest - 13):min(nterms, nearest + 13)
-            z = (x - center_value - sampler.relative_centers[term]) / sampler.primitive_spacing
-            total += sampler.coefficients[term] * exp(-0.5 * z * z)
+            z = (points[i] - j * spacing - places[term]) / width
+            total += coefficients[term] * exp(-0.5 * z * z)
         end
-        values[grid_index - first_index + 1] = total
+        samples[i, column] = total
     end
-    return _IntervalSampledSetupVector(first_index, values)
+    for xgaussian in xgaussians
+        range = between(_reference_bounds(xgaussian)...)
+        push!(ranges, range)
+        samples[range, length(ranges)] = value.(Ref(xgaussian), view(points, range))
+    end
+    return samples, ranges
 end
 
-function _shifted_gausslet_value(
-    sampler::_GaussletSetupSampler,
-    shift_index::Int,
-    x::Float64,
-)
-    center_value = shift_index * sampler.gausslet_spacing
-    abs(x - center_value) > sampler.support_radius && return 0.0
-
-    total = 0.0
-    @inbounds for term in eachindex(sampler.coefficients)
-        z = (x - center_value - sampler.relative_centers[term]) / sampler.primitive_spacing
-        total += sampler.coefficients[term] * exp(-0.5 * z * z)
-    end
-    return total
-end
-
-function _sample_shifted_gausslets(
-    family_value::GaussletFamily,
-    js::Vector{Int},
-    xgrid::Vector{Float64},
-    spacing::Float64,
-)
-    sampler = _gausslet_setup_sampler(family_value, spacing)
-    samples = Vector{_IntervalSampledSetupVector}(undef, length(js))
-    for index in eachindex(js)
-        samples[index] = _sample_shifted_gausslet(sampler, js[index], xgrid)
-    end
-    return sampler, samples
-end
-
-function _sample_xgaussian_interval(xgaussian::XGaussian, xgrid::Vector{Float64})
-    lower, upper = _reference_bounds(xgaussian)
-    first_index, last_index = _grid_active_interval(xgrid, lower, upper)
-    last_index < first_index && return _IntervalSampledSetupVector(1, Float64[])
-
-    values = Vector{Float64}(undef, last_index - first_index + 1)
-    @inbounds for grid_index in first_index:last_index
-        x = xgrid[grid_index]
-        values[grid_index - first_index + 1] = value(xgaussian, x)
-    end
-    return _IntervalSampledSetupVector(first_index, values)
-end
-
-function _sample_xgaussian_intervals(xgaussians::Vector{XGaussian}, xgrid::Vector{Float64})
-    samples = Vector{_IntervalSampledSetupVector}(undef, length(xgaussians))
-    for index in eachindex(xgaussians)
-        samples[index] = _sample_xgaussian_interval(xgaussians[index], xgrid)
-    end
-    return samples
-end
-
-function _interval_weighted_dot(
-    a::_IntervalSampledSetupVector,
-    b::_IntervalSampledSetupVector,
-    weights::Vector{Float64},
-)
-    overlap_first = max(a.first_index, b.first_index)
-    overlap_last = min(_interval_last_index(a), _interval_last_index(b))
-    overlap_last < overlap_first && return 0.0
-
-    offset_a = overlap_first - a.first_index + 1
-    offset_b = overlap_first - b.first_index + 1
-    total = 0.0
-    @inbounds for grid_index in overlap_first:overlap_last
-        total += a.values[offset_a] * b.values[offset_b] * weights[grid_index]
-        offset_a += 1
-        offset_b += 1
-    end
-    return total
-end
-
-function _interval_gram_matrix(
-    samples::Vector{_IntervalSampledSetupVector},
-    weights::Vector{Float64},
-)
-    nsamples = length(samples)
-    gram = zeros(Float64, nsamples, nsamples)
-    for a in 1:nsamples
-        gram[a, a] = _interval_weighted_dot(samples[a], samples[a], weights)
-        for b in (a + 1):nsamples
-            value_ab = _interval_weighted_dot(samples[a], samples[b], weights)
-            gram[a, b] = value_ab
-            gram[b, a] = value_ab
+# The integrals of the products of these functions, two at a time.
+function _gram_matrix(samples::Matrix{Float64}, ranges::Vector{UnitRange{Int}}, weights::Vector{Float64})
+    gram = zeros(Float64, length(ranges), length(ranges))
+    for b in eachindex(ranges), a in 1:b
+        total = 0.0
+        @inbounds for i in intersect(ranges[a], ranges[b])
+            total += samples[i, a] * samples[i, b] * weights[i]
         end
+        gram[a, b] = gram[b, a] = total
     end
     return gram
-end
-
-function _interval_cross_gram_matrix(
-    left_samples::Vector{_IntervalSampledSetupVector},
-    right_samples::Vector{_IntervalSampledSetupVector},
-    weights::Vector{Float64},
-)
-    gram = zeros(Float64, length(left_samples), length(right_samples))
-    for a in eachindex(left_samples)
-        for b in eachindex(right_samples)
-            gram[a, b] = _interval_weighted_dot(left_samples[a], right_samples[b], weights)
-        end
-    end
-    return gram
-end
-
-function _interval_sample_matrix(samples::Vector{_IntervalSampledSetupVector}, npoints::Int)
-    matrix = zeros(Float64, npoints, length(samples))
-    for column in eachindex(samples)
-        sample = samples[column]
-        isempty(sample.values) && continue
-        last_index = _interval_last_index(sample)
-        matrix[sample.first_index:last_index, column] = sample.values
-    end
-    return matrix
-end
-
-function _assemble_halfline_seed(samples::Matrix{Float64}, x::Vector{Float64}, weights::Vector{Float64})
-    nseed = size(samples, 2)
-    overlap = zeros(Float64, nseed, nseed)
-    position = zeros(Float64, nseed, nseed)
-    for a in 1:nseed, b in a:nseed
-        product = samples[:, a] .* samples[:, b]
-        overlap[a, b] = overlap[b, a] = _integrate(product, weights)
-        position[a, b] = position[b, a] = _integrate_x(product, x, weights)
-    end
-    return overlap, position
-end
-
-function _pivot_projection_transform(seed::Gausslet, js::Vector{Int}, scale::Vector{Float64}, spacing::Float64)
-    nseed = length(js)
-    values_at_origin = zeros(Float64, nseed)
-    for index in 1:nseed
-        values_at_origin[index] = scale[index] * seed(-js[index] * spacing)
-    end
-    pivot = argmax(abs.(values_at_origin))
-    pivot_value = values_at_origin[pivot]
-    pivot_value == 0.0 && throw(ArgumentError("failed to identify a delta-at-origin pivot direction"))
-
-    transform = zeros(Float64, nseed, nseed - 1)
-    column = 1
-    for row in 1:nseed
-        row == pivot && continue
-        transform[row, column] = 1.0
-        transform[pivot, column] -= values_at_origin[row] / pivot_value
-        column += 1
-    end
-    return transform
 end
 
 function _s_invsqrt_reduced(overlap::AbstractMatrix{<:Real}; tol::Float64 = _BASIS_EIG_TOL)
@@ -342,355 +144,165 @@ function _finalize_localized_basis(
     return final_coefficients, decomposition.values
 end
 
-function _halfline_seed_primitive_layer(js::Vector{Int}, family_value::GaussletFamily, spacing::Float64)
-    full_coefficients = _full_family_coefficients(family_value.positive_coefficients)
-    radius = length(family_value.positive_coefficients) - 1
-    primitive_indices = collect((3 * first(js) - radius):(3 * last(js) + radius))
-    matrix = zeros(Float64, length(primitive_indices), length(js))
-    scale = 1.0 / sqrt(2.0 * pi * spacing)
-    stencil_coefficients = Float64[scale * coefficient for coefficient in full_coefficients]
-
-    for column in eachindex(js)
-        j = js[column]
-        row = 1
-        for offset in primitive_indices
-            local_offset = offset - 3 * j
-            if -radius <= local_offset <= radius
-                matrix[row, column] = stencil_coefficients[local_offset + radius + 1]
-            end
-            row += 1
-        end
+# The gausslets `js` of a row in their Gaussians, which stand a third of the spacing apart: the places of the Gaussians, counted in these
+# steps, and the coefficients.
+function _row_of_gausslets(js::AbstractUnitRange, family_value::GaussletFamily, spacing::Float64)
+    coefficients = _gausslet_coefficients(family_value, spacing)
+    radius = _family_radius(family_value)
+    places = (3 * first(js) - radius):(3 * last(js) + radius)
+    matrix = zeros(Float64, length(places), length(js))
+    for (column, j) in enumerate(js)
+        matrix[3 * (j - first(js)) .+ eachindex(coefficients), column] = coefficients
     end
-
-    primitive_spacing = spacing / 3.0
-    primitive_list = AbstractPrimitiveFunction1D[
-        HalfLineGaussian(center = index * primitive_spacing, width = primitive_spacing)
-        for index in primitive_indices
-    ]
-    return matrix, primitive_list
+    return places, matrix
 end
 
-function _fullline_basis_primitive_layer(
-    center_data::Vector{Float64},
-    family_value::GaussletFamily,
-    spacing::Float64,
+function _fullline_basis_primitive_layer(center_data::Vector{Float64}, family_value::GaussletFamily, spacing::Float64)
+    places, matrix = _row_of_gausslets(0:(length(center_data) - 1), family_value, spacing)
+    width = spacing / 3.0
+    return AbstractPrimitiveFunction1D[Gaussian(center = first(center_data) + place * width, width = width) for place in places], matrix
+end
+
+# The fields of a stretched basis after its recipe, from the functions before the stretching.
+function _stretched_fields(
+    primitives_ref::Vector{AbstractPrimitiveFunction1D},
+    coefficient_matrix::Matrix{Float64},
+    reference_center_data::Vector{Float64},
+    mapping_value::AbstractCoordinateMapping,
 )
-    full_coefficients = _full_family_coefficients(family_value.positive_coefficients)
-    radius = length(family_value.positive_coefficients) - 1
-    primitive_indices = collect((-radius):(3 * (length(center_data) - 1) + radius))
-    matrix = zeros(Float64, length(primitive_indices), length(center_data))
-    scale = 1.0 / sqrt(2.0 * pi * spacing)
-    stencil_coefficients = Float64[scale * coefficient for coefficient in full_coefficients]
-
-    for column in eachindex(center_data)
-        j = column - 1
-        row = 1
-        for offset in primitive_indices
-            local_offset = offset - 3 * j
-            if -radius <= local_offset <= radius
-                matrix[row, column] = stencil_coefficients[local_offset + radius + 1]
-            end
-            row += 1
-        end
-    end
-
-    primitive_spacing = spacing / 3.0
-    first_center = first(center_data)
-    primitive_list = AbstractPrimitiveFunction1D[
-        Gaussian(center = first_center + index * primitive_spacing, width = primitive_spacing)
-        for index in primitive_indices
-    ]
-    return primitive_list, matrix
+    primitive_data = _with_mapping(primitives_ref, mapping_value)
+    center_data = Float64[xofu(mapping_value, u) for u in reference_center_data]
+    return primitive_data, coefficient_matrix, reference_center_data, center_data, _integrals_of_sums(primitive_data, coefficient_matrix)
 end
 
-function _with_mapping(primitives_ref::Vector{AbstractPrimitiveFunction1D}, mapping_value::AbstractCoordinateMapping)
-    if _identity_mapping(mapping_value)
-        return primitives_ref
-    end
-    return AbstractPrimitiveFunction1D[Distorted(primitive, mapping_value) for primitive in primitives_ref]
+# The same for functions on the half line. Their coefficients have a row for each gausslet in `data.js`, and then for each x-Gaussian.
+function _halfline_fields(data, xgaussians::Vector{XGaussian}, spec)
+    places, matrix = _row_of_gausslets(data.js, spec.family_value, spec.reference_spacing)
+    width, nseed = spec.reference_spacing / 3.0, length(data.js)
+    gaussians = AbstractPrimitiveFunction1D[HalfLineGaussian(center = place * width, width = width) for place in places]
+    coefficient_matrix = [matrix * data.coefficients[1:nseed, :]; data.coefficients[(nseed + 1):end, :]]
+    return _stretched_fields([gaussians; xgaussians], coefficient_matrix, data.reference_centers, spec.mapping_value)
 end
 
-function _shared_stencil_from_column(
-    coefficient_matrix::AbstractMatrix{Float64},
-    column::Integer,
-    primitive_list::Vector{AbstractPrimitiveFunction1D},
-)
-    return FunctionStencil(view(coefficient_matrix, :, column), primitive_list)
-end
+_with_mapping(primitives_ref::Vector{AbstractPrimitiveFunction1D}, mapping_value::AbstractCoordinateMapping) =
+    mapping_value isa IdentityMapping ? primitives_ref :
+    AbstractPrimitiveFunction1D[Distorted(primitive, mapping_value) for primitive in primitives_ref]
 
-function _integral_weights_from_representation(
-    primitive_list::Vector{AbstractPrimitiveFunction1D},
-    coefficient_matrix::AbstractMatrix{Float64},
-)
-    primitive_weights = Float64[integral_weight(primitive) for primitive in primitive_list]
-    return vec(transpose(coefficient_matrix) * primitive_weights)
-end
+_integrals_of_sums(primitive_data::Vector{AbstractPrimitiveFunction1D}, coefficient_matrix::Matrix{Float64}) =
+    vec(transpose(coefficient_matrix) * Float64[integral_weight(primitive) for primitive in primitive_data])
 
 function _build_halfline_coefficients(spec; grid_h::Float64)
     spacing = spec.reference_spacing
     reference_max = uofx(spec.mapping_value, spec.xmax)
     reference_max > 0.0 || throw(ArgumentError("HalfLineBasisSpec requires xmax to map to a positive reference range"))
 
-    jneg = spec.tails
-    jpos_save = max(1, ceil(Int, reference_max / spacing))
-    jpos_build = jpos_save + spec.tails
+    nkeep = spec.tails + max(1, ceil(Int, reference_max / spacing))
+    js = -spec.tails:nkeep
+    seed = Gausslet(spec.family_value; spacing = spacing)
+    sample_seeds(points) = Float64[seed(x - j * spacing) for x in points, j in js]
+    grid_max = max(reference_max + _BASIS_GRID_MARGIN * spacing, (nkeep + _BASIS_GRID_MARGIN) * spacing)
+    points, weights = _make_erf_grid(; h = grid_h, rmax = grid_max)
+    samples = sample_seeds(points)
+    scale = [1.0 / sqrt(sum(weights .* (column .* column))) for column in eachcol(samples)]
 
-    seed = Gausslet(spec.family_value; center = 0.0, spacing = spacing)
-    phi = (j::Int, x::Float64) -> seed(x - j * spacing)
-    grid_max = max(reference_max + _BASIS_GRID_MARGIN * spacing, (jpos_build + _BASIS_GRID_MARGIN) * spacing)
-    xgrid, weights = _make_erf_grid(; h = grid_h, rmax = grid_max)
-    js = collect(-jneg:jpos_build)
-
-    norms, _, sampled_values = _seed_scalar_integrals(phi, js, xgrid, weights)
-    scale = 1.0 ./ sqrt.(norms)
-    projection = _pivot_projection_transform(seed, js, scale, spacing)
-    overlap_seed, position_seed = _assemble_halfline_seed(sampled_values .* scale', xgrid, weights)
-
-    reduced_overlap = Matrix(Symmetric(projection' * overlap_seed * projection))
-    reduced_position = Matrix(Symmetric(projection' * position_seed * projection))
-    vectors, invhalf = _s_invsqrt_reduced(reduced_overlap)
-    localizer, reference_centers_full = _comx_reduced(vectors, invhalf, reduced_position)
-    coefficients_full = Diagonal(scale) * (projection * (vectors * (invhalf * localizer)))
-    _sign_fix_columns!(coefficients_full, sampled_values, weights)
-
-    nkeep = jneg + jpos_save
-    return (
-        grid_h = grid_h,
-        grid_max = grid_max,
-        spacing = spacing,
-        seed = seed,
-        js = js,
-        coefficient_seed = coefficients_full[:, 1:nkeep],
-        reference_center_data = collect(reference_centers_full[1:nkeep]),
-    )
-end
-
-function _halfline_overlap_deviation(data)
-    phi = (j::Int, x::Float64) -> data.seed(x - j * data.spacing)
-    xcheck, weights_check = _make_erf_grid(; h = data.grid_h / 2.0, rmax = data.grid_max)
-    _, _, sampled_seed = _seed_scalar_integrals(phi, data.js, xcheck, weights_check)
-    basis_values = sampled_seed * data.coefficient_seed
-    overlap = basis_values' * (weights_check .* basis_values)
-    return norm(overlap - I, Inf)
-end
-
-function _xgaussian_sample_matrix(xgaussians::Vector{XGaussian}, xgrid::Vector{Float64})
-    matrix = zeros(Float64, length(xgrid), length(xgaussians))
-    for column in eachindex(xgaussians)
-        matrix[:, column] = [value(xgaussians[column], x) for x in xgrid]
+    # Combinations that vanish at 0: each function less a part of the one that is largest there.
+    at_origin = [scale[index] * seed(-j * spacing) for (index, j) in enumerate(js)]
+    pivot = argmax(abs.(at_origin))
+    projection = zeros(Float64, length(js), length(js) - 1)
+    for (column, row) in enumerate(filter(!=(pivot), eachindex(js)))
+        projection[row, column] = 1.0
+        projection[pivot, column] -= at_origin[row] / at_origin[pivot]
     end
-    return matrix
+
+    scaled = samples .* scale'
+    function projected_integrals(weights)
+        matrix = zeros(Float64, length(js), length(js))
+        for b in eachindex(js), a in 1:b
+            matrix[a, b] = matrix[b, a] = @views sum(weights .* (scaled[:, a] .* scaled[:, b]))
+        end
+        return Matrix(Symmetric(projection' * matrix * projection))
+    end
+    vectors, invhalf = _s_invsqrt_reduced(projected_integrals(weights))
+    localizer, reference_centers = _comx_reduced(vectors, invhalf, projected_integrals(weights .* points))
+    coefficients = Diagonal(scale) * (projection * (vectors * (invhalf * localizer)))
+    _sign_fix_columns!(coefficients, samples, weights)
+    return (; grid_h, grid_max, js, sample_seeds, coefficients = coefficients[:, 1:nkeep], reference_centers = reference_centers[1:nkeep])
 end
 
-function _radial_rmax_target_odd_count(spec, spacing::Float64)
+# How far the functions are from orthonormal on a grid that is twice as fine.
+function _overlap_deviation(data)
+    points, weights = _make_erf_grid(; h = data.grid_h / 2.0, rmax = data.grid_max)
+    values = data.sample_seeds(points) * data.coefficients
+    return norm(values' * (weights .* values) - I, Inf)
+end
+
+# How many odd combinations are kept for the given rmax.
+function _radial_rmax_target_odd_count(spec)
     reference_max = uofx(spec.mapping_value, spec.rmax)
     reference_max > 0.0 || throw(ArgumentError("RadialBasisSpec requires rmax to map to a positive reference range"))
-    ratio = reference_max / spacing
-    if spec.rmax_count_policy == :ceil_reference
-        return max(1, ceil(Int, ratio))
-    elseif spec.rmax_count_policy == :legacy_strict_trim
-        return max(1, floor(Int, prevfloat(ratio)))
-    end
-    throw(ArgumentError("unsupported rmax_count_policy=$(spec.rmax_count_policy)"))
+    ratio = reference_max / spec.reference_spacing
+    return max(1, spec.rmax_count_policy == :ceil_reference ? ceil(Int, ratio) : floor(Int, prevfloat(ratio)))
 end
 
+# The construction of docs/src/algorithms/radial_interval_sampled_build_and_extents.md, in the variable u.
 function _build_radial_coefficients(spec; grid_h::Float64)
+    (; family_value, xgaussians, odd_even_kmax) = spec
     spacing = spec.reference_spacing
-    ninj = length(spec.xgaussians)
-    target_odd_count =
-        if spec.count !== nothing
-            spec.count > spec.odd_even_kmax + ninj ||
-                throw(ArgumentError("RadialBasisSpec count must exceed odd_even_kmax + length(xgaussians)"))
-            spec.count - spec.odd_even_kmax - ninj
-        else
-            _radial_rmax_target_odd_count(spec, spacing)
-        end
+    ninj = length(xgaussians)
+    spec.count === nothing || spec.count > odd_even_kmax + ninj ||
+        throw(ArgumentError("RadialBasisSpec count must exceed odd_even_kmax + length(xgaussians)"))
+    nodd = spec.count === nothing ? _radial_rmax_target_odd_count(spec) : spec.count - odd_even_kmax - ninj
+    lseed = nodd + spec.tails
+    odd_even_kmax <= lseed || throw(ArgumentError("odd_even_kmax must not exceed the internal seed-window size"))
 
-    lseed = target_odd_count + spec.tails
-    lseed >= 1 || throw(ArgumentError("radial construction requires at least one odd mode"))
-    spec.odd_even_kmax <= lseed ||
-        throw(ArgumentError("odd_even_kmax must not exceed the internal seed-window size"))
-
-    reference_target =
-        spec.count === nothing ? uofx(spec.mapping_value, spec.rmax) : target_odd_count * spacing
+    js = -lseed:lseed
+    sample_seeds(points) = first(_sample_seeds(family_value, js, spacing, xgaussians, points))
+    reference_target = spec.count === nothing ? uofx(spec.mapping_value, spec.rmax) : nodd * spacing
     grid_max = max(reference_target + _BASIS_GRID_MARGIN * spacing, (lseed + _BASIS_GRID_MARGIN) * spacing)
-    xgrid, weights = _make_erf_grid(; h = grid_h, rmax = grid_max)
-    xweights = xgrid .* weights
-    js = collect(-lseed:lseed)
-
-    seed_sampler, sampled_seed_intervals = _sample_shifted_gausslets(spec.family_value, js, xgrid, spacing)
-    overlap_seed = _interval_gram_matrix(sampled_seed_intervals, weights)
-    position_seed = _interval_gram_matrix(sampled_seed_intervals, xweights)
-
+    points, weights = _make_erf_grid(; h = grid_h, rmax = grid_max)
+    samples, ranges = _sample_seeds(family_value, js, spacing, xgaussians, points)
     nseed = length(js)
-    odd_block = zeros(Float64, nseed, lseed)
+    overlap = _gram_matrix(samples, ranges[1:nseed], weights)
+    position = _gram_matrix(samples, ranges, points .* weights)
+
+    # G_k - G_-k and G_k + G_-k, normalized.
+    odd = zeros(Float64, nseed, lseed)
+    even = zeros(Float64, nseed, odd_even_kmax + 1)
+    even[lseed + 1, 1] = 1.0
     for k in 1:lseed
-        ip = (lseed + 1) + k
-        im = (lseed + 1) - k
-        odd_block[ip, k] = 1.0
-        odd_block[im, k] = -1.0
+        odd[lseed + 1 + k, k], odd[lseed + 1 - k, k] = 1.0, -1.0
+        k <= odd_even_kmax && (even[lseed + 1 + k, k + 1] = even[lseed + 1 - k, k + 1] = 1.0)
     end
-
-    even_block = zeros(Float64, nseed, spec.odd_even_kmax + 1)
-    even_block[lseed + 1, 1] = 1.0
-    for k in 1:spec.odd_even_kmax
-        ip = (lseed + 1) + k
-        im = (lseed + 1) - k
-        even_block[ip, k + 1] = 1.0
-        even_block[im, k + 1] = 1.0
-    end
-
-    function normalize_columns(block::Matrix{Float64})
-        overlap = overlap_seed * block
-        norms = vec(sum(block .* overlap; dims = 1))
-        any(norms .<= 0.0) && throw(ArgumentError("encountered a nonpositive block norm during radial construction"))
+    function normalized(block)
+        norms = vec(sum(block .* (overlap * block); dims = 1))
+        any(<=(0.0), norms) && throw(ArgumentError("encountered a nonpositive block norm during radial construction"))
         return block * Diagonal(1.0 ./ sqrt.(norms))
     end
 
-    odd_normalized = normalize_columns(odd_block)
-    odd_overlap = Matrix(Symmetric(odd_normalized' * overlap_seed * odd_normalized))
-    odd_position = Matrix(Symmetric(odd_normalized' * position_seed * odd_normalized))
-    odd_vectors, odd_invhalf = _s_invsqrt_reduced(odd_overlap)
-    odd_localizer, _ = _comx_reduced(odd_vectors, odd_invhalf, odd_position)
-    odd_coefficients = odd_normalized * (odd_vectors * (odd_invhalf * odd_localizer))
+    odd = normalized(odd)
+    vectors, invhalf = _s_invsqrt_reduced(Matrix(Symmetric(odd' * overlap * odd)))
+    localizer, _ = _comx_reduced(vectors, invhalf, Matrix(Symmetric(odd' * position[1:nseed, 1:nseed] * odd)))
+    odd = odd * (vectors * (invhalf * localizer))      # fewer than lseed if the grid is coarse
 
-    even_clean = Matrix{Float64}(undef, nseed, 0)
-    if spec.odd_even_kmax > 0
-        even_normalized = normalize_columns(even_block)
-        even_projection = odd_coefficients' * (overlap_seed * even_normalized)
-        even_clean = even_normalized .- (odd_coefficients * even_projection)
-
-        delta_values = [_shifted_gausslet_value(seed_sampler, j, 0.0) for j in js]
-        delta_direction = vec(delta_values' * even_clean)
-        denom = dot(delta_direction, delta_direction)
-        if denom > 0.0
-            unit = delta_direction ./ sqrt(denom)
-            sign_value = unit[1] >= 0.0 ? 1.0 : -1.0
-            reflector = copy(unit)
-            reflector[1] += sign_value
-            beta = dot(reflector, reflector)
-            beta == 0.0 && throw(ArgumentError("failed to remove the radial delta direction"))
-            householder = Matrix{Float64}(I, length(unit), length(unit)) .-
-                          (2.0 / beta) .* (reflector * reflector')
-            even_clean = even_clean * householder[:, 2:end]
+    if odd_even_kmax > 0
+        # Take away from the even ones what the odd ones describe, and then the one combination that is not zero at u = 0.
+        even = normalized(even)
+        even = even .- odd * (odd' * (overlap * even))
+        at_origin = vec(sample_seeds([0.0])[:, 1:nseed] * even)
+        if dot(at_origin, at_origin) > 0.0
+            reflector = at_origin ./ sqrt(dot(at_origin, at_origin))
+            reflector[1] += reflector[1] >= 0.0 ? 1.0 : -1.0
+            householder = I - (2.0 / dot(reflector, reflector)) .* (reflector * reflector')
+            even = even * householder[:, 2:end]
         end
+    else
+        even = zeros(Float64, nseed, 0)
     end
 
-    combined_base = hcat(odd_coefficients, even_clean)
-    sampled_combined = _interval_sample_matrix(sampled_seed_intervals, length(xgrid))
-    position_combined = position_seed
-
-    if ninj > 0
-        sampled_x_intervals = _sample_xgaussian_intervals(spec.xgaussians, xgrid)
-        sampled_x = _interval_sample_matrix(sampled_x_intervals, length(xgrid))
-        position_sx = _interval_cross_gram_matrix(sampled_seed_intervals, sampled_x_intervals, xweights)
-        position_xx = _interval_gram_matrix(sampled_x_intervals, xweights)
-        position_combined = [position_seed position_sx; position_sx' position_xx]
-        sampled_combined = hcat(sampled_combined, sampled_x)
-        combined_base = hcat(
-            vcat(combined_base, zeros(Float64, ninj, size(combined_base, 2))),
-            vcat(zeros(Float64, nseed, ninj), Matrix{Float64}(I, ninj, ninj)),
-        )
-    end
-
-    final_coefficients, reference_centers_full = _finalize_localized_basis(
-        combined_base,
-        sampled_combined,
-        position_combined,
-        weights,
-    )
-
-    target_count =
-        spec.count === nothing ?
-        target_odd_count + spec.odd_even_kmax + ninj :
-        spec.count
-    return (
-        grid_h = grid_h,
-        grid_max = grid_max,
-        spacing = spacing,
-        seed_sampler = seed_sampler,
-        js = js,
-        xgaussians = copy(spec.xgaussians),
-        coefficient_full = final_coefficients[:, 1:target_count],
-        reference_center_data = collect(reference_centers_full[1:target_count]),
-    )
-end
-
-function _radial_overlap_deviation(data)
-    xcheck, weights_check = _make_erf_grid(; h = data.grid_h / 2.0, rmax = data.grid_max)
-    sampled_seed = _interval_sample_matrix(
-        _IntervalSampledSetupVector[
-            _sample_shifted_gausslet(data.seed_sampler, j, xcheck) for j in data.js
-        ],
-        length(xcheck),
-    )
-    sampled_combined =
-        isempty(data.xgaussians) ?
-        sampled_seed :
-        hcat(sampled_seed, _interval_sample_matrix(_sample_xgaussian_intervals(data.xgaussians, xcheck), length(xcheck)))
-    basis_values = sampled_combined * data.coefficient_full
-    overlap = basis_values' * (weights_check .* basis_values)
-    return norm(overlap - I, Inf)
-end
-
-function _boundary_primitive_layer(
-    js::Vector{Int},
-    coefficients_seed::Matrix{Float64},
-    family_value::GaussletFamily,
-    spacing::Float64,
-    mapping_value::AbstractCoordinateMapping,
-)
-    primitive_matrix, primitive_ref = _halfline_seed_primitive_layer(js, family_value, spacing)
-    public_primitives = _with_mapping(primitive_ref, mapping_value)
-    primitive_coefficients = primitive_matrix * coefficients_seed
-    return public_primitives, primitive_coefficients
-end
-
-function _radial_primitive_layer(
-    js::Vector{Int},
-    coefficients_full::Matrix{Float64},
-    family_value::GaussletFamily,
-    spacing::Float64,
-    xgaussians::Vector{XGaussian},
-    mapping_value::AbstractCoordinateMapping,
-)
-    nseed = length(js)
-    ninj = length(xgaussians)
-    primitive_matrix, primitive_ref_halfline = _halfline_seed_primitive_layer(js, family_value, spacing)
-    seed_coefficients = coefficients_full[1:nseed, :]
-    radial_coefficients = primitive_matrix * seed_coefficients
-    primitive_ref = AbstractPrimitiveFunction1D[primitive_ref_halfline...]
-
-    if ninj > 0
-        inj_coefficients = coefficients_full[(nseed + 1):end, :]
-        radial_coefficients = vcat(radial_coefficients, inj_coefficients)
-        append!(primitive_ref, AbstractPrimitiveFunction1D[x for x in xgaussians])
-    end
-
-    public_primitives = _with_mapping(primitive_ref, mapping_value)
-    return public_primitives, radial_coefficients
-end
-
-function _gausslet_reference_support_umax(
-    reference_center_data::AbstractVector{<:Real},
-    family_value::GaussletFamily,
-    reference_spacing::Float64,
-)
-    primitive_spacing = reference_spacing / 3.0
-    family_radius = length(family_value.positive_coefficients) - 1
-    return maximum(reference_center_data) + primitive_spacing * (family_radius + 12.0)
-end
-
-function _xgaussian_reference_support_umax(xgaussians::AbstractVector{XGaussian})
-    isempty(xgaussians) && return -Inf
-    return maximum(last(_reference_bounds(xgaussian)) for xgaussian in xgaussians)
-end
-
-function _physical_centers(reference_center_data::Vector{Float64}, mapping_value::AbstractCoordinateMapping)
-    if _identity_mapping(mapping_value)
-        return copy(reference_center_data)
-    end
-    return Float64[xofu(mapping_value, value) for value in reference_center_data]
+    base = [odd even zeros(nseed, ninj); zeros(ninj, size(odd, 2) + size(even, 2)) Matrix(1.0I, ninj, ninj)]
+    coefficients, reference_centers = _finalize_localized_basis(base, samples, position, weights)
+    nkeep = nodd + odd_even_kmax + ninj
+    return (; grid_h, grid_max, js, sample_seeds, coefficients = coefficients[:, 1:nkeep], reference_centers = reference_centers[1:nkeep])
 end
 
 """
@@ -964,237 +576,75 @@ struct MappedGausslet{B <: MappedUniformBasis} <: AbstractBasisFunction1D
     index::Int
 end
 
-function Base.show(io::IO, spec::UniformBasisSpec)
-    print(
-        io,
-        "UniformBasisSpec(",
-        repr(spec.family_value.name),
-        "; xmin=",
-        spec.xmin,
-        ", xmax=",
-        spec.xmax,
-        ", spacing=",
-        spec.spacing,
-        ")",
-    )
-end
+_kind(spec::AbstractBasisSpec) = repr(spec.family_value.name)
+_extent(spec::RadialBasisSpec) = spec.count === nothing ? "rmax=$(spec.rmax)" : "count=$(spec.count)"
 
-function Base.show(io::IO, spec::MappedUniformBasisSpec)
-    print(
-        io,
-        "MappedUniformBasisSpec(",
-        repr(spec.family_value.name),
-        "; count=",
-        spec.count,
-        ", reference_spacing=",
-        spec.reference_spacing,
-        ", mapping=",
-    )
-    show(io, spec.mapping_value)
-    print(io, ")")
-end
+Base.show(io::IO, spec::UniformBasisSpec) =
+    print(io, "UniformBasisSpec(", _kind(spec), "; xmin=", spec.xmin, ", xmax=", spec.xmax, ", spacing=", spec.spacing, ")")
+Base.show(io::IO, spec::MappedUniformBasisSpec) = print(io, "MappedUniformBasisSpec(", _kind(spec), "; count=", spec.count,
+    ", reference_spacing=", spec.reference_spacing, ", mapping=", spec.mapping_value, ")")
+Base.show(io::IO, spec::HalfLineBasisSpec) = print(io, "HalfLineBasisSpec(", _kind(spec), "; xmax=", spec.xmax,
+    ", reference_spacing=", spec.reference_spacing, ", tails=", spec.tails, ", mapping=", spec.mapping_value, ")")
+Base.show(io::IO, spec::RadialBasisSpec) = print(io, "RadialBasisSpec(", _kind(spec), "; ", _extent(spec), ", mapping=", spec.mapping_value,
+    ", reference_spacing=", spec.reference_spacing, ", tails=", spec.tails, ", odd_even_kmax=", spec.odd_even_kmax,
+    ", xgaussians=", length(spec.xgaussians), spec.rmax_count_policy == :ceil_reference ? "" : ", rmax_count_policy=$(spec.rmax_count_policy)", ")")
 
-function Base.show(io::IO, spec::HalfLineBasisSpec)
-    print(
-        io,
-        "HalfLineBasisSpec(",
-        repr(spec.family_value.name),
-        "; xmax=",
-        spec.xmax,
-        ", reference_spacing=",
-        spec.reference_spacing,
-        ", tails=",
-        spec.tails,
-        ", mapping=",
-    )
-    show(io, spec.mapping_value)
-    print(io, ")")
-end
+Base.show(io::IO, basis::UniformBasis) = print(io, "UniformBasis(length=", length(basis), ", family=", _kind(basis.spec),
+    ", xmin=", basis.spec.xmin, ", xmax=", basis.spec.xmax, ", spacing=", basis.spec.spacing, ")")
+Base.show(io::IO, basis::MappedUniformBasis) = print(io, "MappedUniformBasis(length=", length(basis), ", family=", _kind(basis.spec),
+    ", reference_spacing=", basis.spec.reference_spacing, ", mapping=", mapping(basis), ")")
+Base.show(io::IO, basis::HalfLineBasis) = print(io, "HalfLineBasis(length=", length(basis), ", family=", _kind(basis.spec),
+    ", xmax=", basis.spec.xmax, ", reference_spacing=", basis.spec.reference_spacing, ", mapping=", mapping(basis), ")")
+Base.show(io::IO, basis::RadialBasis) = print(io, "RadialBasis(length=", length(basis), ", family=", _kind(basis.spec),
+    ", ", _extent(basis.spec), ", reference_spacing=", basis.spec.reference_spacing, ", mapping=", mapping(basis), ")")
 
-function Base.show(io::IO, spec::RadialBasisSpec)
-    print(io, "RadialBasisSpec(", repr(spec.family_value.name), "; ")
-    if spec.count === nothing
-        print(io, "rmax=", spec.rmax)
-    else
-        print(io, "count=", spec.count)
-    end
-    print(
-        io,
-        ", mapping=",
-    )
-    show(io, spec.mapping_value)
-    print(
-        io,
-        ", reference_spacing=",
-        spec.reference_spacing,
-        ", tails=",
-        spec.tails,
-        ", odd_even_kmax=",
-        spec.odd_even_kmax,
-        ", xgaussians=",
-        length(spec.xgaussians),
-    )
-    if spec.rmax_count_policy != :ceil_reference
-        print(io, ", rmax_count_policy=", spec.rmax_count_policy)
-    end
-    print(io, ")")
-end
+# The four kinds of bases have the same fields, except that an even row has no centers before the stretching and no map.
+const _StretchedBasis = Union{MappedUniformBasis, HalfLineBasis, RadialBasis}
+const _Basis = Union{UniformBasis, _StretchedBasis}
 
-function Base.show(io::IO, basis::UniformBasis)
-    print(
-        io,
-        "UniformBasis(length=",
-        length(basis),
-        ", family=",
-        repr(basis.spec.family_value.name),
-        ", xmin=",
-        basis.spec.xmin,
-        ", xmax=",
-        basis.spec.xmax,
-        ", spacing=",
-        basis.spec.spacing,
-        ")",
-    )
-end
+Base.length(basis::_Basis) = size(basis.coefficient_matrix, 2)
 
-function Base.show(io::IO, basis::MappedUniformBasis)
-    print(
-        io,
-        "MappedUniformBasis(length=",
-        length(basis),
-        ", family=",
-        repr(basis.spec.family_value.name),
-        ", reference_spacing=",
-        basis.spec.reference_spacing,
-        ", mapping=",
-    )
-    show(io, basis.spec.mapping_value)
-    print(io, ")")
-end
-
-function Base.show(io::IO, basis::HalfLineBasis)
-    print(
-        io,
-        "HalfLineBasis(length=",
-        length(basis),
-        ", family=",
-        repr(basis.spec.family_value.name),
-        ", xmax=",
-        basis.spec.xmax,
-        ", reference_spacing=",
-        basis.spec.reference_spacing,
-        ", mapping=",
-    )
-    show(io, basis.spec.mapping_value)
-    print(io, ")")
-end
-
-function Base.show(io::IO, basis::RadialBasis)
-    print(io, "RadialBasis(length=", length(basis), ", family=", repr(basis.spec.family_value.name), ", ")
-    if basis.spec.count === nothing
-        print(io, "rmax=", basis.spec.rmax)
-    else
-        print(io, "count=", basis.spec.count)
-    end
-    print(io, ", reference_spacing=", basis.spec.reference_spacing, ", mapping=")
-    show(io, basis.spec.mapping_value)
-    print(io, ")")
-end
-
-Base.length(basis::UniformBasis) = size(basis.coefficient_matrix, 2)
-Base.length(basis::MappedUniformBasis) = size(basis.coefficient_matrix, 2)
-Base.length(basis::HalfLineBasis) = size(basis.coefficient_matrix, 2)
-Base.length(basis::RadialBasis) = size(basis.coefficient_matrix, 2)
-
-function Base.getindex(basis::UniformBasis, index::Integer)
-    return Gausslet(basis.spec.family_value; center = basis.center_data[index], spacing = basis.spec.spacing)
-end
-
+Base.getindex(basis::UniformBasis, index::Integer) =
+    Gausslet(basis.spec.family_value; center = basis.center_data[index], spacing = basis.spec.spacing)
 Base.getindex(basis::MappedUniformBasis, index::Integer) = MappedGausslet(basis, index)
 Base.getindex(basis::HalfLineBasis, index::Integer) = BoundaryGausslet(basis, index)
 Base.getindex(basis::RadialBasis, index::Integer) = RadialGausslet(basis, index)
 
-basis_spec(basis::UniformBasis) = basis.spec
-basis_spec(basis::MappedUniformBasis) = basis.spec
-basis_spec(basis::HalfLineBasis) = basis.spec
-basis_spec(basis::RadialBasis) = basis.spec
-
-family(basis::UniformBasis) = basis.spec.family_value
-family(basis::MappedUniformBasis) = basis.spec.family_value
-family(basis::HalfLineBasis) = basis.spec.family_value
-family(basis::RadialBasis) = basis.spec.family_value
-
+basis_spec(basis::_Basis) = basis.spec
+family(basis::_Basis) = basis.spec.family_value
 mapping(::UniformBasis) = IdentityMapping()
-mapping(basis::MappedUniformBasis) = basis.spec.mapping_value
-mapping(basis::HalfLineBasis) = basis.spec.mapping_value
-mapping(basis::RadialBasis) = basis.spec.mapping_value
-
-centers(basis::UniformBasis) = basis.center_data
-centers(basis::MappedUniformBasis) = basis.center_data
-centers(basis::HalfLineBasis) = basis.center_data
-centers(basis::RadialBasis) = basis.center_data
-
+mapping(basis::_StretchedBasis) = basis.spec.mapping_value
+centers(basis::_Basis) = basis.center_data
 reference_centers(basis::UniformBasis) = basis.center_data
-reference_centers(basis::MappedUniformBasis) = basis.reference_center_data
-reference_centers(basis::HalfLineBasis) = basis.reference_center_data
-reference_centers(basis::RadialBasis) = basis.reference_center_data
+reference_centers(basis::_StretchedBasis) = basis.reference_center_data
+integral_weights(basis::_Basis) = basis.integral_weight_data
 
-integral_weights(basis::UniformBasis) = basis.integral_weight_data
-integral_weights(basis::MappedUniformBasis) = basis.integral_weight_data
-integral_weights(basis::HalfLineBasis) = basis.integral_weight_data
-integral_weights(basis::RadialBasis) = basis.integral_weight_data
-
-# Internal mapped-coordinate setup extent used while building/localizing the
-# radial basis.
-_radial_build_umax(basis::RadialBasis) = basis.build_umax
-
-# Internal mapped-coordinate operator extent derived from retained basis
-# support, not from broader construction padding.
-function _radial_quadrature_umax(basis::RadialBasis)
-    gausslet_umax = _gausslet_reference_support_umax(
-        reference_centers(basis),
-        family(basis),
-        basis.spec.reference_spacing,
-    )
-    xgaussian_umax = _xgaussian_reference_support_umax(basis.spec.xgaussians)
-    return max(gausslet_umax, xgaussian_umax)
+# Where the last of the functions ends, in the variable u.
+function _radial_quadrature_umax(spec::RadialBasisSpec, reference_centers::Vector{Float64})
+    gausslets_end = maximum(reference_centers) + spec.reference_spacing / 3.0 * (_family_radius(spec.family_value) + 12.0)
+    return maximum((last(_reference_bounds(xgaussian)) for xgaussian in spec.xgaussians); init = gausslets_end)
 end
+_radial_quadrature_umax(basis::RadialBasis) = _radial_quadrature_umax(basis.spec, reference_centers(basis))
 
 """
     primitives(basis)
 
 The simple functions of which all functions of `basis` are sums, mostly Gaussians. The coefficients are in [`stencil_matrix`](@ref).
 """
-primitives(basis::UniformBasis) = basis.primitive_data
-primitives(basis::MappedUniformBasis) = basis.primitive_data
-primitives(basis::HalfLineBasis) = basis.primitive_data
-primitives(basis::RadialBasis) = basis.primitive_data
+primitives(basis::_Basis) = basis.primitive_data
 
 """
     stencil_matrix(basis)
 
 The coefficients S of the basis functions in the simple functions of [`primitives`](@ref): `φ_i(x) = Σ_μ S[μ, i] p_μ(x)`.
 """
-stencil_matrix(basis::UniformBasis) = basis.coefficient_matrix
-stencil_matrix(basis::MappedUniformBasis) = basis.coefficient_matrix
-stencil_matrix(basis::HalfLineBasis) = basis.coefficient_matrix
-stencil_matrix(basis::RadialBasis) = basis.coefficient_matrix
+stencil_matrix(basis::_Basis) = basis.coefficient_matrix
 
-stencil(f::MappedGausslet) = _shared_stencil_from_column(f.basis.coefficient_matrix, f.index, f.basis.primitive_data)
-stencil(f::BoundaryGausslet) = _shared_stencil_from_column(f.basis.coefficient_matrix, f.index, f.basis.primitive_data)
-stencil(f::RadialGausslet) = _shared_stencil_from_column(f.basis.coefficient_matrix, f.index, f.basis.primitive_data)
-
-center(f::MappedGausslet) = f.basis.center_data[f.index]
-center(f::BoundaryGausslet) = f.basis.center_data[f.index]
-center(f::RadialGausslet) = f.basis.center_data[f.index]
-
-reference_center(f::MappedGausslet) = f.basis.reference_center_data[f.index]
-reference_center(f::BoundaryGausslet) = f.basis.reference_center_data[f.index]
-reference_center(f::RadialGausslet) = f.basis.reference_center_data[f.index]
-
-integral_weight(f::MappedGausslet) = f.basis.integral_weight_data[f.index]
-integral_weight(f::BoundaryGausslet) = f.basis.integral_weight_data[f.index]
-integral_weight(f::RadialGausslet) = f.basis.integral_weight_data[f.index]
+const _StretchedFunction = Union{MappedGausslet, BoundaryGausslet, RadialGausslet}
+stencil(f::_StretchedFunction) = FunctionStencil(view(f.basis.coefficient_matrix, :, f.index), f.basis.primitive_data)
+center(f::_StretchedFunction) = f.basis.center_data[f.index]
+reference_center(f::_StretchedFunction) = f.basis.reference_center_data[f.index]
+integral_weight(f::_StretchedFunction) = f.basis.integral_weight_data[f.index]
 
 """
     contract_primitive_matrix(basis, A)
@@ -1242,8 +692,7 @@ length(radial), centers(radial)
 function build_basis(spec::UniformBasisSpec)
     center_data = _uniform_centers(spec.xmin, spec.xmax, spec.spacing)
     primitive_data, coefficient_matrix = _fullline_basis_primitive_layer(center_data, spec.family_value, spec.spacing)
-    integral_weight_data = _integral_weights_from_representation(primitive_data, coefficient_matrix)
-    return UniformBasis(spec, primitive_data, coefficient_matrix, center_data, integral_weight_data)
+    return UniformBasis(spec, primitive_data, coefficient_matrix, center_data, _integrals_of_sums(primitive_data, coefficient_matrix))
 end
 
 """
@@ -1255,17 +704,7 @@ function build_basis(spec::MappedUniformBasisSpec)
     reference_center_data = _mapped_uniform_reference_centers(spec.count, spec.reference_spacing)
     primitive_ref, coefficient_matrix =
         _fullline_basis_primitive_layer(reference_center_data, spec.family_value, spec.reference_spacing)
-    primitive_data = _with_mapping(primitive_ref, spec.mapping_value)
-    center_data = _physical_centers(reference_center_data, spec.mapping_value)
-    integral_weight_data = _integral_weights_from_representation(primitive_data, coefficient_matrix)
-    return MappedUniformBasis(
-        spec,
-        primitive_data,
-        coefficient_matrix,
-        reference_center_data,
-        center_data,
-        integral_weight_data,
-    )
+    return MappedUniformBasis(spec, _stretched_fields(primitive_ref, coefficient_matrix, reference_center_data, spec.mapping_value)...)
 end
 
 """
@@ -1277,30 +716,9 @@ to 1e-6 on a grid twice as fine. If that does not happen, the call warns and ret
 first grid without a check.
 """
 function build_basis(spec::HalfLineBasisSpec; grid_h = nothing, refine_grid_h::Bool = true)
-    start_h = _basis_grid_h(spec.reference_spacing, grid_h)
-    data = _select_construction_data(
-        h -> _build_halfline_coefficients(spec; grid_h = h),
-        _halfline_overlap_deviation,
-        start_h;
-        refine_grid_h = refine_grid_h,
-    )
-    primitive_data, coefficient_matrix = _boundary_primitive_layer(
-        data.js,
-        data.coefficient_seed,
-        spec.family_value,
-        spec.reference_spacing,
-        spec.mapping_value,
-    )
-    center_data = _physical_centers(data.reference_center_data, spec.mapping_value)
-    integral_weight_data = _integral_weights_from_representation(primitive_data, coefficient_matrix)
-    return HalfLineBasis(
-        spec,
-        primitive_data,
-        coefficient_matrix,
-        data.reference_center_data,
-        center_data,
-        integral_weight_data,
-    )
+    data = _select_construction_data(h -> _build_halfline_coefficients(spec; grid_h = h), _overlap_deviation,
+        _basis_grid_h(spec.reference_spacing, grid_h); refine_grid_h)
+    return HalfLineBasis(spec, _halfline_fields(data, XGaussian[], spec)...)
 end
 
 """
@@ -1312,30 +730,7 @@ orthonormal to 1e-6 on a grid twice as fine. If that does not happen, the call w
 takes the first grid without a check.
 """
 function build_basis(spec::RadialBasisSpec; grid_h = nothing, refine_grid_h::Bool = true)
-    start_h = _basis_grid_h(spec.reference_spacing, grid_h)
-    data = _select_construction_data(
-        h -> _build_radial_coefficients(spec; grid_h = h),
-        _radial_overlap_deviation,
-        start_h;
-        refine_grid_h = refine_grid_h,
-    )
-    primitive_data, coefficient_matrix = _radial_primitive_layer(
-        data.js,
-        data.coefficient_full,
-        spec.family_value,
-        spec.reference_spacing,
-        spec.xgaussians,
-        spec.mapping_value,
-    )
-    center_data = _physical_centers(data.reference_center_data, spec.mapping_value)
-    integral_weight_data = _integral_weights_from_representation(primitive_data, coefficient_matrix)
-    return RadialBasis(
-        spec,
-        primitive_data,
-        coefficient_matrix,
-        data.reference_center_data,
-        center_data,
-        integral_weight_data,
-        data.grid_max,
-    )
+    data = _select_construction_data(h -> _build_radial_coefficients(spec; grid_h = h), _overlap_deviation,
+        _basis_grid_h(spec.reference_spacing, grid_h); refine_grid_h)
+    return RadialBasis(spec, _halfline_fields(data, spec.xgaussians, spec)..., data.grid_max)
 end

@@ -666,7 +666,7 @@ end
             previous = nothing
             for entry in entries
                 counted += 1
-                @test GaussletBases.gaunt_legal_ms(l1, entry.m1, l2, entry.m2, L, entry.M)
+                @test abs(entry.m1) <= l1 && abs(entry.m2) <= l2 && abs(entry.M) <= L
                 @test entry.M == entry.m1 - entry.m2
                 current = (entry.M, entry.m1, entry.m2)
                 previous === nothing || @test previous <= current
@@ -696,49 +696,17 @@ end
     sectors = ida.angular_sectors
     nchannels = length(channels)
 
-    @test sectors.nchannels == nchannels
-    @test length(sectors.pair_to_sector) == nchannels^2
-    @test length(sectors.pair_to_local) == nchannels^2
-    @test sum(length(sector.pair_indices) for sector in sectors.sectors) == nchannels^2
-    @test length(sectors.exchange_pair_to_sector) == nchannels^2
-    @test length(sectors.exchange_pair_to_local) == nchannels^2
-    @test sum(length(sector.pair_indices) for sector in sectors.exchange_sectors) == nchannels^2
-
-    for (sector_index, sector) in enumerate(sectors.sectors)
-        @test issorted(sector.pair_indices)
-        matrix_by_L = sectors.sector_matrices
-
-        for local_index in eachindex(sector.pair_indices)
-            pair_index = sector.pair_indices[local_index]
-            alpha = sector.left_channel_indices[local_index]
-            beta = sector.right_channel_indices[local_index]
-            @test channels[alpha].m + channels[beta].m == sector.msum
-            @test sectors.pair_to_sector[pair_index] == sector_index
-            @test sectors.pair_to_local[pair_index] == local_index
-        end
-
-        @test length(matrix_by_L) == GaussletBases.gaunt_Lmax(ida.gaunt_table) + 1
-        for level in matrix_by_L
-            @test size(level[sector_index]) == (length(sector.pair_indices), length(sector.pair_indices))
+    # Each pair of harmonics is in one group of the exchange, and the kernel does not connect different groups.
+    @test sort(reduce(vcat, sectors.exchange_pairs)) == [(a, b) for a in 1:nchannels for b in 1:nchannels]
+    for L in 0:GaussletBases.gaunt_Lmax(ida.gaunt_table)
+        kernel = _direct_dense_angular_kernel(ida.gaunt_table, channels, L)
+        for (left, row) in enumerate(sectors.exchange_pairs), (right, column) in enumerate(sectors.exchange_pairs)
+            expected = [kernel[a, c, d, b] for (a, b) in row, (c, d) in column]
+            @test left == right ? sectors.exchange_matrices[L + 1][left] ≈ expected : all(iszero, expected)
         end
     end
-
-    for (sector_index, sector) in enumerate(sectors.exchange_sectors)
-        @test issorted(sector.pair_indices)
-        for local_index in eachindex(sector.pair_indices)
-            pair_index = sector.pair_indices[local_index]
-            alpha = sector.left_channel_indices[local_index]
-            beta = sector.right_channel_indices[local_index]
-            @test channels[alpha].m - channels[beta].m == sector.msum
-            @test sectors.exchange_pair_to_sector[pair_index] == sector_index
-            @test sectors.exchange_pair_to_local[pair_index] == local_index
-        end
-
-        @test length(sectors.exchange_sector_matrices) == GaussletBases.gaunt_Lmax(ida.gaunt_table) + 1
-        for level in sectors.exchange_sector_matrices
-            @test size(level[sector_index]) == (length(sector.pair_indices), length(sector.pair_indices))
-        end
-    end
+    real_table = GaussletBases.build_gaunt_table(1; basis = :real)
+    @test_throws "complex harmonics" GaussletBases._build_angular_kernel_sectors(real_table, channels, ida.channel_lookup)
 
     for L in 0:GaussletBases.gaunt_Lmax(ida.gaunt_table)
         expected_kernel = _direct_dense_angular_kernel(ida.gaunt_table, channels, L)

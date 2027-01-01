@@ -25,6 +25,10 @@ include(joinpath(@__DIR__, "cartesian_ida_hamiltonian_runtests.jl"))
     @test gaunt_coefficient(ida, 1, 0, YlmChannel(0, 0), YlmChannel(0, 0)) == 0.0
     @test gaunt_coefficient(ida, 1, 1, YlmChannel(1, 0), YlmChannel(1, 0)) == 0.0
     @test abs(gaunt_coefficient(ida, 1, 0, YlmChannel(1, 0), YlmChannel(0, 0))) > 1.0e-12
+    # With a negative `atol` the table also holds the integrals that are zero, but only those with M = m1 - m2.
+    table = GaussletBases.build_gaunt_table(2; atol = -1.0, T = Float32)
+    @test GaussletBases.gaunt_nnz(table) == 126
+    @test GaussletBases.gaunt_value(table, 0, 0, 0, 0, 0, 0) === Float32(inv(sqrt(4 * pi)))
 
     orbital_data = orbitals(ida)
     @test orbital_data[1].index == 1
@@ -79,7 +83,7 @@ end
         "manifest/interaction/harmonics" => "complex", "manifest/interaction/divided_by_integrals" => true,
         "manifest/producer/version" => string(Base.pkgversion(GaussletBases)))
     basis = Dict("atomic_charge" => 2.0, "supplement_count" => 1, "radial_dimension" => nr, "basis_family" => "G10", "reference_spacing" => 1.0, "tails" => 3, "odd_even_kmax" => 2,
-        "supplement/xgaussian_alphas" => [0.2], "mapping/type" => "AsinhMapping", "mapping/a" => 1.0, "mapping/c" => 0.15, "mapping/s" => 0.15,
+        "supplement/xgaussian_alphas" => [0.2], "mapping/type" => "AsinhMapping", "mapping/is_identity" => false, "mapping/a" => 1.0, "mapping/c" => 0.15, "mapping/s" => 0.15,
         "mapping/tail_spacing" => 10.0, "channel_count" => 9, "channel_lmax" => 2, "channel_l" => first.(by_l), "channel_m" => last.(by_l))
     options = (; nelec = 2, meta = (note = "a test",))
     function check_notes(file)
@@ -132,6 +136,11 @@ end
             end
         end
     end
+    # A harmonic without its place in the matrices must not become a block of zeros in the file.
+    broken = deepcopy(ida)
+    pop!(broken.one_body.channel_ranges)
+    @test_throws BoundsError sliced_ham_payload(broken)
+    @test_throws BoundsError atomic_hamv6_payload(broken)
     s_functions_only = _tiny_atomic_ida_lanczos_fixture()[4]
     @test (@test_logs fullida_dense_payload(s_functions_only)).meta_values["manifest/interaction/complete"]
     # A radial basis that was given by its outer radius
@@ -168,6 +177,8 @@ end
 
     @test size(direct) == (norbitals, norbitals)
     @test direct ≈ reference atol = 1.0e-12 rtol = 1.0e-12
+    exact = BigFloat.(density) ./ 55
+    @test direct_matrix(ida, exact) == direct_matrix(ida, Float64.(exact))
     @test direct ≈ transpose(direct) atol = 1.0e-12 rtol = 1.0e-12
 
     radial_projected_density = copy(density)
@@ -263,6 +274,13 @@ end
         @test direct_matrix(ida, shell_density)[s_orbital, s_orbital] ≈ sum(direct_values) atol = 1.0e-12 rtol = 1.0e-12
         @test exchange_matrix(ida, shell_density)[s_orbital, s_orbital] ≈ sum(exchange_values) atol = 1.0e-12 rtol = 1.0e-12
     end
+
+    # Put together from two atoms: the angular part ends at L = 0, the Gaunt coefficients do not. A sum up to L = 0 would be a wrong number.
+    s_sectors = atomic_ida_operators(radial_ops; lmax = 0).angular_sectors
+    mixed = AtomicIDAOperators((name == :angular_sectors ? s_sectors : getfield(ida, name) for name in fieldnames(AtomicIDAOperators))...)
+    @test_throws BoundsError exchange_matrix(mixed, density)
+    # A list of Bool is not taken as a choice of orbitals.
+    @test_throws BoundsError atomic_ida_density_interaction_matrix(ida; ordering = [true; falses(norbitals - 1)])
 end
 
 @testset "Atomic IDA Fock matrix" begin
@@ -437,6 +455,8 @@ end
     @test maximum(diff(result.energies)) < 5e-9
 end
 
+@enum ChosenOrbital first_orbital=1 third_orbital=3
+
 @testset "Atomic IDA two-electron problem" begin
     rb, grid, radial_ops, ida, problem = _tiny_atomic_ida_two_electron_fixture()
     norbitals = length(orbitals(problem))
@@ -469,6 +489,7 @@ end
     # only through terms in which both electrons change their harmonics. Without these terms it stays at the value of the s functions.
     @test E0 ≈ -2.899144627012 atol = 1.0e-10
     s_functions = findall(orbital -> orbital.channel.l == 0, orbitals(ida))
+    @test orbitals(atomic_ida_two_electron_problem(ida; orbital_indices = [first_orbital, third_orbital])) == orbitals(ida)[[1, 3]]
     @test ground_state_energy(atomic_ida_two_electron_problem(ida; orbital_indices = s_functions)) > E0 + 0.02
     # With d functions, in the smallest radial basis of the tests. The value is from a separate program as well.
     @test ground_state_energy(atomic_ida_two_electron_problem(_quick_radial_atomic_fixture()[6])) ≈ 12.977607554469 atol = 1.0e-9

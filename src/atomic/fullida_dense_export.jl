@@ -1,34 +1,7 @@
-function _shell_offsets(dims::AbstractVector{<:Integer})
-    offsets = Vector{Int}(undef, length(dims) + 1)
-    offsets[1] = 1
-    for i in eachindex(dims)
-        offsets[i + 1] = offsets[i] + Int(dims[i])
-    end
-    return offsets
-end
-
-function _shell_index(dims::AbstractVector{<:Integer})
-    index = Vector{Int}(undef, sum(Int.(dims)))
-    p = 1
-    for shell in eachindex(dims)
-        d = Int(dims[shell])
-        if d > 0
-            index[p:(p + d - 1)] .= shell
-            p += d
-        end
-    end
-    return index
-end
-
 function _normalize_meta_dict(meta)
     meta === nothing && return Dict{String,Any}()
-    if meta isa NamedTuple
-        return Dict{String,Any}(String(key) => value for (key, value) in pairs(meta))
-    elseif meta isa AbstractDict
-        return Dict{String,Any}(string(key) => value for (key, value) in pairs(meta))
-    else
-        throw(ArgumentError("meta must be nothing, a NamedTuple, or an AbstractDict"))
-    end
+    meta isa Union{NamedTuple,AbstractDict} || throw(ArgumentError("meta must be nothing, a NamedTuple, or an AbstractDict"))
+    return Dict{String,Any}(string(key) => value for (key, value) in pairs(meta))
 end
 
 function _write_prefixed_values!(file, prefix::AbstractString, values::AbstractDict{String,Any})
@@ -38,71 +11,56 @@ function _write_prefixed_values!(file, prefix::AbstractString, values::AbstractD
     return nothing
 end
 
-# A file with the matrices of `data.payload` and the notes in the groups "bridge" and "meta"
-function _write_dense_payload(path::AbstractString, data)
-    jldopen(path, "w") do file
-        for (key, value) in data.payload
-            file[key] = value
-        end
-        _write_prefixed_values!(file, "bridge", data.bridge_meta)
-        _write_prefixed_values!(file, "meta", data.meta_values)
-    end
-    return path
-end
+# How far the radial functions were asked to reach: `rmax`, or the number of functions.
+_public_extent(spec::RadialBasisSpec) = Dict{String,Any}(
+    "public_extent_kind" => spec.rmax === nothing ? "count" : "rmax",
+    "public_rmax" => something(spec.rmax, NaN),
+    "public_count" => something(spec.count, 0),
+    "has_public_rmax" => spec.rmax !== nothing,
+    "has_public_count" => spec.count !== nothing,
+)
 
 # How the radial basis was made
 function _radial_basis_manifest(spec::RadialBasisSpec)
-    mapping = spec.mapping_value
-    a, c, s, tail_spacing = mapping isa AsinhMapping ? (mapping.a, mapping.a * mapping.s, mapping.s, mapping.tail_spacing) : (NaN, NaN, NaN, NaN)
-    return Dict{String,Any}(
+    stretch = spec.mapping_value
+    a, c, s, tail_spacing = stretch isa AsinhMapping ? (stretch.a, stretch.a * stretch.s, stretch.s, stretch.tail_spacing) : (NaN, NaN, NaN, NaN)
+    values = Dict{String,Any}(
         "manifest/source/basis_spec_type" => "RadialBasisSpec",
         "manifest/source/basis_family" => string(spec.family_value.name),
-        "manifest/source/public_extent_kind" => spec.rmax === nothing ? "count" : "rmax",
-        "manifest/source/public_rmax" => something(spec.rmax, NaN),
-        "manifest/source/public_count" => something(spec.count, 0),
-        "manifest/source/has_public_rmax" => spec.rmax !== nothing,
-        "manifest/source/has_public_count" => spec.count !== nothing,
         "manifest/source/reference_spacing" => spec.reference_spacing,
         "manifest/source/tails" => spec.tails,
         "manifest/source/odd_even_kmax" => spec.odd_even_kmax,
         "manifest/source/supplement_kind" => "xgaussian",
         "manifest/source/supplement_count" => length(spec.xgaussians),
         "manifest/source/supplement/xgaussian_alphas" => Float64[xgaussian.alpha for xgaussian in spec.xgaussians],
-        "manifest/source/mapping/type" => string(nameof(typeof(mapping))),
+        "manifest/source/mapping/type" => string(nameof(typeof(stretch))),
         "manifest/source/mapping/a" => a,
         "manifest/source/mapping/c" => c,
         "manifest/source/mapping/s" => s,
         "manifest/source/mapping/tail_spacing" => tail_spacing,
     )
+    return merge!(values, Dict("manifest/source/$key" => value for (key, value) in _public_extent(spec)))
 end
 
 function _atomic_source_manifest(ops::AtomicIDAOperators)
     source = ops.radial_operators.source_manifest
     spec = source.basis_spec
     channels = ops.one_body.channels
-    xgaussian_alphas = Float64[xgaussian.alpha for xgaussian in spec.xgaussians]
-    basis_description =
-        spec.rmax === nothing ?
-        "RadialBasisSpec(count=$(spec.count), family=$(spec.family_value.name))" :
-        "RadialBasisSpec(rmax=$(spec.rmax), family=$(spec.family_value.name))"
-    supplement_description =
-        isempty(xgaussian_alphas) ?
-        "none" :
-        "XGaussian(alpha=$(join(string.(xgaussian_alphas), ",")))"
-
+    alphas = Float64[xgaussian.alpha for xgaussian in spec.xgaussians]
     return merge!(_radial_basis_manifest(spec), Dict{String,Any}(
         "manifest/source/branch" => "atomic_ida",
         "manifest/source/model" => "radial_atomic_ida",
         "manifest/source/atomic_charge" => source.nuclear_charge,
-        "manifest/source/basis_description" => basis_description,
-        "manifest/source/supplement_description" => supplement_description,
-        "manifest/source/mapping/is_identity" => spec.mapping_value isa IdentityMapping,
+        "manifest/source/basis_description" => "RadialBasisSpec($(_extent(spec)), family=$(spec.family_value.name))",
+        "manifest/source/supplement_description" =>
+            isempty(alphas) ? "none" : "XGaussian(alpha=$(join(string.(alphas), ",")))",
         "manifest/source/radial_dimension" => size(ops.radial_operators.overlap, 1),
         "manifest/source/channel_count" => length(channels),
         "manifest/source/channel_lmax" => channels.lmax,
         "manifest/source/channel_l" => Int[channel.l for channel in channels],
         "manifest/source/channel_m" => Int[channel.m for channel in channels],
         "manifest/source/channel_convention" => "ylm_channels_increasing_l_then_m",
+        "manifest/source/mapping/is_identity" => spec.mapping_value isa IdentityMapping,
     ))
 end
 
@@ -115,7 +73,6 @@ function _atomic_export_meta_values(
     meta = nothing,
 )
     source = ops.radial_operators.source_manifest
-    spec = source.basis_spec
     meta_values = _normalize_meta_dict(meta)
     complete = length(ops.one_body.channels) == 1
     complete || @warn "This Hamiltonian holds only the part of the interaction in which each electron keeps its l and m. " *
@@ -132,11 +89,6 @@ function _atomic_export_meta_values(
             "interaction_detail" => interaction_detail,
             "nchannels" => length(ops.one_body.channels),
             "nradial" => size(ops.radial_operators.overlap, 1),
-            "public_extent_kind" => spec.rmax === nothing ? "count" : "rmax",
-            "public_rmax" => spec.rmax === nothing ? NaN : spec.rmax,
-            "public_count" => spec.count === nothing ? 0 : spec.count,
-            "has_public_rmax" => spec.rmax !== nothing,
-            "has_public_count" => spec.count !== nothing,
             "manifest/producer/package" => "GaussletBases",
             "manifest/producer/version" => string(Base.pkgversion(@__MODULE__)),
             "manifest/producer/entrypoint" => producer_entrypoint,
@@ -148,16 +100,15 @@ function _atomic_export_meta_values(
             "manifest/interaction/harmonics" => "complex",
         ),
     )
-    merge!(meta_values, _atomic_source_manifest(ops))
-    merge!(meta_values, extra_values)
-    return meta_values
+    return merge!(meta_values, _public_extent(source.basis_spec), _atomic_source_manifest(ops), extra_values)
 end
 
-function _atomic_shell_major_permutation(ops::AtomicIDAOperators)
-    nchannels = length(ops.one_body.channels)
-    radial_dim = size(ops.radial_operators.overlap, 1)
-    return Int[(channel - 1) * radial_dim + radial for radial in 1:radial_dim for channel in 1:nchannels]
+# The places of the orbitals, radial function by radial function, with the harmonics in the given order.
+function _radial_major_permutation(ops::AtomicIDAOperators, channel_order)
+    nradial = size(ops.radial_operators.overlap, 1)
+    return Int[(channel - 1) * nradial + radial for radial in 1:nradial for channel in channel_order]
 end
+_atomic_shell_major_permutation(ops::AtomicIDAOperators) = _radial_major_permutation(ops, 1:length(ops.one_body.channels))
 
 """
     fullida_dense_payload(ops; Vps = nothing, nelec = nothing, meta = nothing)
@@ -173,19 +124,12 @@ function fullida_dense_payload(
     meta = nothing,
 )
     perm = _atomic_shell_major_permutation(ops)
-    orbital_data = ops.orbital_data[perm]
     nchannels = length(ops.one_body.channels)
-    radial_dim = size(ops.radial_operators.overlap, 1)
-    norb = length(orbital_data)
-    shell_centers_r = Float64[Float64(value) for value in ops.radial_operators.shell_centers_r]
-
-    H1 = Matrix{Float64}(ops.one_body.hamiltonian[perm, perm])
-    Vee = atomic_ida_density_interaction_matrix(ops; ordering = perm)
-    basis_centers = zeros(Float64, norb, 3)
-    dims_per_shell = fill(nchannels, radial_dim)
-    orders = collect(1:radial_dim)
-    shell_offsets = _shell_offsets(dims_per_shell)
-    shell_index = _shell_index(dims_per_shell)
+    nradial = size(ops.radial_operators.overlap, 1)
+    norb = nchannels * nradial
+    shell_centers_r = copy(ops.radial_operators.shell_centers_r)
+    dims_per_shell = fill(nchannels, nradial)
+    orders = collect(1:nradial)
 
     bridge_meta = Dict{String,Any}(
         "format" => "fullida_dense_v1",
@@ -204,12 +148,12 @@ function fullida_dense_payload(
         "order/convention" => "shell_major_by_radial_index",
         "order/within_shell" => "ylm_channel_order",
         "order/dims_per_shell" => dims_per_shell,
-        "order/shell_offsets" => shell_offsets,
-        "order/shell_index" => shell_index,
+        "order/shell_offsets" => collect(1:nchannels:(norb + 1)),
+        "order/shell_index" => repeat(orders; inner = nchannels),
         "order/orders_per_shell" => orders,
         "order/basis_centers_kind" => "origin_only_atomic_orbitals",
         "order/shell_centers_r" => shell_centers_r,
-        "order/basis_radius" => isempty(shell_centers_r) ? NaN : maximum(shell_centers_r),
+        "order/basis_radius" => maximum(shell_centers_r),
         "order/permutation_from_in_memory" => perm,
     )
 
@@ -222,15 +166,15 @@ function fullida_dense_payload(
     )
 
     payload = Dict{String,Any}(
-        "H1" => H1,
-        "Vee" => Vee,
+        "H1" => ops.one_body.hamiltonian[perm, perm],
+        "Vee" => atomic_ida_density_interaction_matrix(ops; ordering = perm),
         "dims_per_shell" => dims_per_shell,
         "orders" => orders,
-        "basis_centers" => basis_centers,
+        "basis_centers" => zeros(Float64, norb, 3),
     )
     Vps !== nothing && (payload["Vps"] = Matrix{Float64}(Vps))
 
-    return (payload = payload, bridge_meta = bridge_meta, meta_values = meta_values)
+    return (; payload, bridge_meta, meta_values)
 end
 
 """
@@ -251,12 +195,16 @@ The order is not that of [`orbitals`](@ref): all harmonics with the first radial
 d, … functions it lacks part of the exchange and all angular correlation. The call then prints a warning, and
 `meta/manifest/interaction/complete` in the file is `false`.
 """
-function write_fullida_dense_jld2(
-    path::AbstractString,
-    ops::AtomicIDAOperators;
-    Vps = nothing,
-    nelec::Union{Nothing,Int} = nothing,
-    meta = nothing,
-)
-    return _write_dense_payload(path, fullida_dense_payload(ops; Vps, nelec, meta))
+write_fullida_dense_jld2(path::AbstractString, ops::AtomicIDAOperators; options...) = _write_dense_payload(path, fullida_dense_payload(ops; options...))
+
+# A file with the matrices of `data.payload` and the notes in the groups "bridge" and "meta"
+function _write_dense_payload(path::AbstractString, data)
+    jldopen(path, "w") do file
+        for (key, value) in data.payload
+            file[key] = value
+        end
+        _write_prefixed_values!(file, "bridge", data.bridge_meta)
+        _write_prefixed_values!(file, "meta", data.meta_values)
+    end
+    return path
 end

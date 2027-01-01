@@ -1,130 +1,42 @@
-_m_sign_rank(m::Integer) = m == 0 ? 0 : (m < 0 ? 1 : 2)
-
-function _mzigzag_then_l_channel_permutation(channels::YlmChannelSet)
-    idxs = collect(eachindex(channels.channel_data))
-    return sortperm(idxs, by = i -> (
-        abs(channels[i].m),
-        _m_sign_rank(channels[i].m),
-        channels[i].l,
-        i,
-    ))
-end
-
-function _l0_desc_mzigzag_channel_permutation(channels::YlmChannelSet)
-    idxs = collect(eachindex(channels.channel_data))
-    return sortperm(idxs, by = i -> (
-        channels[i].l == 0 ? 0 : 1,
-        channels[i].l == 0 ? 0 : -channels[i].l,
-        abs(channels[i].m),
-        _m_sign_rank(channels[i].m),
-        i,
-    ))
-end
-
+# The order of the harmonics in the two kinds of files: l = 0, then falling l, each with m = 0, -1, 1, -2, 2, ...; and by m in this order, then by l.
+# Both functions return the places of the orbitals and of the harmonics.
 function _atomic_sliced_permutation(ops::AtomicIDAOperators)
-    radial_dim = size(ops.radial_operators.overlap, 1)
-    channel_perm = _l0_desc_mzigzag_channel_permutation(ops.one_body.channels)
-    orbital_perm = Int[
-        (channel - 1) * radial_dim + radial for radial in 1:radial_dim for channel in channel_perm
-    ]
-    return orbital_perm, channel_perm
+    order = sortperm(ops.one_body.channels.channel_data; by = channel -> (channel.l != 0, -channel.l, abs(channel.m), channel.m))
+    return _radial_major_permutation(ops, order), order
 end
-
 function _atomic_hamv6_permutation(ops::AtomicIDAOperators)
-    radial_dim = size(ops.radial_operators.overlap, 1)
-    channel_perm = _mzigzag_then_l_channel_permutation(ops.one_body.channels)
-    orbital_perm = Int[
-        (channel - 1) * radial_dim + radial for radial in 1:radial_dim for channel in channel_perm
-    ]
-    return orbital_perm, channel_perm
+    order = sortperm(ops.one_body.channels.channel_data; by = channel -> (abs(channel.m), channel.m, channel.l))
+    return _radial_major_permutation(ops, order), order
 end
 
-function _dense_block_to_coo(block::AbstractMatrix; threshold::Real = 0.0)
-    rows = Int[]
-    cols = Int[]
-    vals = Float64[]
-    for row in axes(block, 1), col in axes(block, 2)
-        value = Float64(block[row, col])
-        abs(value) > threshold || continue
-        push!(rows, row)
-        push!(cols, col)
-        push!(vals, value)
+# The matrix cut into blocks of `blocksize` rows and columns, each as the list of its elements above `threshold`. A block of V is written as a
+# diagonal matrix between pairs of orbitals (`pairs = true`).
+function _coo_blocks(matrix::Matrix{Float64}, blocksize::Int; threshold::Real, pairs::Bool = false)
+    function block(n, m)
+        part = view(matrix, (n - 1) * blocksize .+ (1:blocksize), (m - 1) * blocksize .+ (1:blocksize))
+        places = [(row, col) for row in 1:blocksize for col in 1:blocksize if abs(part[row, col]) > threshold]
+        pair_index = [(row - 1) * blocksize + col for (row, col) in places]
+        return (rows = pairs ? pair_index : first.(places), cols = pairs ? copy(pair_index) : last.(places),
+            vals = [part[row, col] for (row, col) in places])
     end
-    return (rows = rows, cols = cols, vals = vals)
-end
-
-function _density_density_pair_block_to_coo(block::AbstractMatrix; threshold::Real = 0.0)
-    dn, dm = size(block)
-    rows = Int[]
-    cols = Int[]
-    vals = Float64[]
-    for p in 1:dn, q in 1:dm
-        value = Float64(block[p, q])
-        abs(value) > threshold || continue
-        pair_index = (p - 1) * dm + q
-        push!(rows, pair_index)
-        push!(cols, pair_index)
-        push!(vals, value)
-    end
-    return (rows = rows, cols = cols, vals = vals)
-end
-
-function _coo_blocks_to_dense(blocks, dims::AbstractVector{<:Integer})
-    offs = _shell_offsets(dims)
-    total_dim = sum(Int.(dims))
-    matrix = zeros(Float64, total_dim, total_dim)
-    for n in eachindex(dims), m in eachindex(dims)
-        row_offset = offs[n] - 1
-        col_offset = offs[m] - 1
-        block = blocks[n][m]
-        for k in eachindex(block.vals)
-            matrix[row_offset + Int(block.rows[k]), col_offset + Int(block.cols[k])] = block.vals[k]
-        end
-    end
-    return matrix
-end
-
-function _pairdiag_blocks_to_density_matrix(blocks, dims::AbstractVector{<:Integer})
-    offs = _shell_offsets(dims)
-    total_dim = sum(Int.(dims))
-    matrix = zeros(Float64, total_dim, total_dim)
-    for n in eachindex(dims), m in eachindex(dims)
-        dm = Int(dims[m])
-        row_offset = offs[n] - 1
-        col_offset = offs[m] - 1
-        block = blocks[n][m]
-        for k in eachindex(block.vals)
-            row = Int(block.rows[k])
-            col = Int(block.cols[k])
-            row == col || throw(ArgumentError("density-density pair block must be diagonal in pair space"))
-            p = (row - 1) ÷ dm + 1
-            q = (row - 1) % dm + 1
-            matrix[row_offset + p, col_offset + q] = block.vals[k]
-        end
-    end
-    return matrix
+    nblocks = size(matrix, 1) ÷ blocksize
+    return [[block(n, m) for m in 1:nblocks] for n in 1:nblocks]
 end
 
 function _atomic_onebody_component_matrices(ops::AtomicIDAOperators)
-    total_dim = size(ops.one_body.hamiltonian, 1)
-    Tblocks = zeros(Float64, total_dim, total_dim)
-    Vnucblocks = zeros(Float64, total_dim, total_dim)
-    for (channel_index, channel) in enumerate(ops.one_body.channels)
-        block = channel_range(ops.one_body, channel_index)
-        Tblocks[block, block] = ops.radial_operators.kinetic + centrifugal(ops.radial_operators, channel.l)
-        Vnucblocks[block, block] = ops.radial_operators.nuclear
+    T, Vnuc = zero(ops.one_body.hamiltonian), zero(ops.one_body.hamiltonian)
+    for (index, channel) in enumerate(ops.one_body.channels.channel_data)
+        range = channel_range(ops, index)
+        T[range, range] = ops.radial_operators.kinetic + centrifugal(ops.radial_operators, channel.l)
+        Vnuc[range, range] = ops.radial_operators.nuclear
     end
-    return (
-        H1 = Matrix{Float64}(ops.one_body.hamiltonian),
-        T = Tblocks,
-        Vnuc = Vnucblocks,
-    )
+    return (; H1 = ops.one_body.hamiltonian, T, Vnuc)
 end
 
 function _atomic_sliced_payload_impl(
     ops::AtomicIDAOperators;
-    orbital_perm::AbstractVector{<:Integer},
-    channel_perm::AbstractVector{<:Integer},
+    orbital_perm::Vector{Int},
+    channel_perm::Vector{Int},
     within_slice::AbstractString,
     ordering_description::AbstractString,
     orbital_ordering::AbstractString,
@@ -137,103 +49,49 @@ function _atomic_sliced_payload_impl(
 )
     ordered_channels = ops.one_body.channels.channel_data[channel_perm]
     nchannels = length(ordered_channels)
-    radial_dim = size(ops.radial_operators.overlap, 1)
-    norb = nchannels * radial_dim
-    shell_centers_r = Float64[Float64(value) for value in ops.radial_operators.shell_centers_r]
-    dims = fill(nchannels, radial_dim)
-    offs = _shell_offsets(dims)
-
-    components = _atomic_onebody_component_matrices(ops)
-    H1 = Matrix{Float64}(components.H1[orbital_perm, orbital_perm])
-    T = Matrix{Float64}(components.T[orbital_perm, orbital_perm])
-    Vnuc = Matrix{Float64}(components.Vnuc[orbital_perm, orbital_perm])
-    Vee = atomic_ida_density_interaction_matrix(ops; ordering = collect(Int, orbital_perm))
-
-    H1blocks = [
-        [
-            _dense_block_to_coo(
-                view(H1, offs[n]:(offs[n + 1] - 1), offs[m]:(offs[m + 1] - 1));
-                threshold = threshold,
-            )
-            for m in 1:radial_dim
-        ]
-        for n in 1:radial_dim
-    ]
-    Tblocks = [
-        [
-            _dense_block_to_coo(
-                view(T, offs[n]:(offs[n + 1] - 1), offs[m]:(offs[m + 1] - 1));
-                threshold = threshold,
-            )
-            for m in 1:radial_dim
-        ]
-        for n in 1:radial_dim
-    ]
-    Vnucblocks = [
-        [
-            _dense_block_to_coo(
-                view(Vnuc, offs[n]:(offs[n + 1] - 1), offs[m]:(offs[m + 1] - 1));
-                threshold = threshold,
-            )
-            for m in 1:radial_dim
-        ]
-        for n in 1:radial_dim
-    ]
-    Vblocks = [
-        [
-            _density_density_pair_block_to_coo(
-                view(Vee, offs[n]:(offs[n + 1] - 1), offs[m]:(offs[m + 1] - 1));
-                threshold = threshold,
-            )
-            for m in 1:radial_dim
-        ]
-        for n in 1:radial_dim
-    ]
-
-    m_template = Int[channel.m for channel in ordered_channels]
-    l_template = Int[channel.l for channel in ordered_channels]
-    m_by_slice = [copy(m_template) for _ in 1:radial_dim]
-    l_by_slice = [copy(l_template) for _ in 1:radial_dim]
-    labels_by_slice = [
-        String["r=$(slice),l=$(channel.l),m=$(channel.m)" for channel in ordered_channels]
-        for slice in 1:radial_dim
-    ]
+    nradial = size(ops.radial_operators.overlap, 1)
+    norb = nchannels * nradial
+    blocks(matrix) = _coo_blocks(matrix[orbital_perm, orbital_perm], nchannels; threshold)
+    H1, T, Vnuc = _atomic_onebody_component_matrices(ops)
+    Vee = atomic_ida_density_interaction_matrix(ops; ordering = orbital_perm)
+    m_by_slice = [[channel.m for channel in ordered_channels] for _ in 1:nradial]
+    l_by_slice = [[channel.l for channel in ordered_channels] for _ in 1:nradial]
 
     layout_values = Dict{String,Any}(
-        "nslices" => radial_dim,
-        "dims" => dims,
-        "offs" => offs,
-        "slice_coord" => shell_centers_r,
-        "slice_index" => collect(1:radial_dim),
+        "nslices" => nradial,
+        "dims" => fill(nchannels, nradial),
+        "offs" => collect(1:nchannels:(norb + 1)),
+        "slice_coord" => copy(ops.radial_operators.shell_centers_r),
+        "slice_index" => collect(1:nradial),
     )
     basis_values = Dict{String,Any}(
         "m_by_slice" => m_by_slice,
         "l_by_slice" => l_by_slice,
         "m_flat" => vcat(m_by_slice...),
         "l_flat" => vcat(l_by_slice...),
-        "labels_by_slice" => labels_by_slice,
+        "labels_by_slice" => [["r=$(slice),l=$(channel.l),m=$(channel.m)" for channel in ordered_channels] for slice in 1:nradial],
     )
     ordering_values = Dict{String,Any}(
         "major" => "slice_major",
         "slice_meaning" => "radial_shell",
         "within_slice" => within_slice,
         "description" => ordering_description,
-        "permutation_from_in_memory" => collect(Int, orbital_perm),
+        "permutation_from_in_memory" => copy(orbital_perm),
     )
     onebody_values = Dict{String,Any}(
         "stored" => "coo",
         "is_hermitian" => true,
         "decomposition" => "H1blocks = Tblocks + Vnucblocks, with Tblocks including the centrifugal contribution",
-        "H1blocks" => H1blocks,
-        "Tblocks" => Tblocks,
-        "Vnucblocks" => Vnucblocks,
+        "H1blocks" => blocks(H1),
+        "Tblocks" => blocks(T),
+        "Vnucblocks" => blocks(Vnuc),
     )
     twobody_values = Dict{String,Any}(
         "stored" => "coo_all",
         "convention" => "density_density_pairdiag_v1",
         "symmetry" => "pair_diagonal_density_density",
         "description" => "pair-diagonal COO blocks encoding the current two-index IDA density-density interaction model",
-        "Vblocks" => Vblocks,
+        "Vblocks" => _coo_blocks(Vee, nchannels; threshold, pairs = true),
     )
 
     meta_values = _atomic_export_meta_values(
@@ -253,19 +111,12 @@ function _atomic_sliced_payload_impl(
             "norb" => norb,
             "nelec" => something(nelec, 0),
             "has_nelec" => nelec !== nothing,
-            "permutation_from_in_memory" => collect(Int, orbital_perm),
+            "permutation_from_in_memory" => orbital_perm,
         ),
         meta = meta,
     )
 
-    return (
-        layout_values = layout_values,
-        basis_values = basis_values,
-        ordering_values = ordering_values,
-        onebody_values = onebody_values,
-        twobody_values = twobody_values,
-        meta_values = meta_values,
-    )
+    return (; layout_values, basis_values, ordering_values, onebody_values, twobody_values, meta_values)
 end
 
 """
@@ -284,17 +135,17 @@ function sliced_ham_payload(
     orbital_perm, channel_perm = _atomic_sliced_permutation(ops)
     return _atomic_sliced_payload_impl(
         ops;
-        orbital_perm = orbital_perm,
-        channel_perm = channel_perm,
+        orbital_perm,
+        channel_perm,
         within_slice = "l0_desc_mzigzag",
         ordering_description = "slice-major by radial index; within slice l=0 first, then descending l with m-zigzag order",
         orbital_ordering = "slice_major_by_radial_index_then_l0_desc_mzigzag",
         producer_entrypoint = "GaussletBases.write_sliced_ham_jld2",
         consumer_shape = "slicedmrgutils.HamIO",
         format_name = "atomic_ida_sliced_v1",
-        threshold = threshold,
-        nelec = nelec,
-        meta = meta,
+        threshold,
+        nelec,
+        meta,
     )
 end
 
@@ -313,17 +164,17 @@ function atomic_hamv6_payload(
     orbital_perm, channel_perm = _atomic_hamv6_permutation(ops)
     return _atomic_sliced_payload_impl(
         ops;
-        orbital_perm = orbital_perm,
-        channel_perm = channel_perm,
+        orbital_perm,
+        channel_perm,
         within_slice = "mzigzag_then_l",
         ordering_description = "slice-major; within slice m=0,-1,+1,-2,+2,...; for each m, l increasing",
         orbital_ordering = "slice_major_by_radial_index_then_mzigzag_then_l",
         producer_entrypoint = "GaussletBases.write_atomic_hamv6_jld2",
         consumer_shape = "slicedmrgutils.HamIO/HamV6",
         format_name = "atomic_hamv6_v1",
-        threshold = threshold,
-        nelec = nelec,
-        meta = meta,
+        threshold,
+        nelec,
+        meta,
     )
 end
 
@@ -334,15 +185,8 @@ Saves an atom like [`write_sliced_ham_jld2`](@ref), with the harmonics of each r
 expects: by m, in the order 0, −1, 1, −2, 2, …, and by l for the same m. With p, d, … functions the file lacks part of the interaction, as
 [`write_fullida_dense_jld2`](@ref) explains.
 """
-function write_atomic_hamv6_jld2(
-    path::AbstractString,
-    ops::AtomicIDAOperators;
-    nelec::Union{Nothing,Int} = nothing,
-    meta = nothing,
-    threshold::Real = 0.0,
-)
-    return _write_sliced_payload(path, atomic_hamv6_payload(ops; nelec, meta, threshold))
-end
+write_atomic_hamv6_jld2(path::AbstractString, ops::AtomicIDAOperators; options...) =
+    _write_sliced_payload(path, atomic_hamv6_payload(ops; options...))
 
 """
     write_sliced_ham_jld2(path, ops; nelec = nothing, meta = nothing, threshold = 0.0)
@@ -355,24 +199,14 @@ overwritten.
 The interaction has two indices and is [already divided by the integrals](@ref "Is V divided by the integrals?") of the radial functions.
 With p, d, … functions the file lacks part of it, as [`write_fullida_dense_jld2`](@ref) explains.
 """
-function write_sliced_ham_jld2(
-    path::AbstractString,
-    ops::AtomicIDAOperators;
-    nelec::Union{Nothing,Int} = nothing,
-    meta = nothing,
-    threshold::Real = 0.0,
-)
-    return _write_sliced_payload(path, sliced_ham_payload(ops; nelec, meta, threshold))
-end
+write_sliced_ham_jld2(path::AbstractString, ops::AtomicIDAOperators; options...) =
+    _write_sliced_payload(path, sliced_ham_payload(ops; options...))
 
 function _write_sliced_payload(path::AbstractString, data)
     jldopen(path, "w") do file
-        _write_prefixed_values!(file, "layout", data.layout_values)
-        _write_prefixed_values!(file, "basis", data.basis_values)
-        _write_prefixed_values!(file, "ordering", data.ordering_values)
-        _write_prefixed_values!(file, "onebody", data.onebody_values)
-        _write_prefixed_values!(file, "twobody", data.twobody_values)
-        _write_prefixed_values!(file, "meta", data.meta_values)
+        for group in ("layout", "basis", "ordering", "onebody", "twobody", "meta")
+            _write_prefixed_values!(file, group, getproperty(data, Symbol(group, "_values")))
+        end
     end
     return path
 end

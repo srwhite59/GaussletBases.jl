@@ -35,6 +35,9 @@ end
     @test (length(beyond), length(before)) == (31, 30)
     @test maximum(centers(before)) < 10 < maximum(centers(beyond))
     @test maximum(reference_centers(beyond)) ≈ maximum(reference_centers(before)) + 1.0 atol = 1.0e-10 rtol = 1.0e-10
+    # The paper's count also leaves out a function that lies exactly at rmax.
+    at_rmax(rmax_count_policy) = build_basis(RadialBasisSpec(:G10; rmax = 6.0, mapping = IdentityMapping(), odd_even_kmax = 0, xgaussian_count = 0, rmax_count_policy))
+    @test length.(at_rmax.((:ceil_reference, :legacy_strict_trim))) == (6, 5)
 end
 
 @testset "Named paper-parity radial prototype" begin
@@ -44,6 +47,9 @@ end
 
     prototype = radial_boundary_prototype()
     @test prototype.name == :paper_parity_g10_k6_x2
+    # A change in the arrays of a basis must not reach the stored functions.
+    @test !Base.mightalias(stencil_matrix(build_basis(prototype)), prototype.runtime_coefficients)
+    @test !Base.mightalias(reference_centers(build_basis(prototype)), prototype.reference_centers)
     @test prototype.family_value.name == :G10
     @test prototype.reference_spacing == 1.0
     @test prototype.odd_seed_half_width == 24
@@ -83,14 +89,16 @@ end
           "d5394fabb5f9376897175b806a1262e2cb7a536d"
 
     analytic_basis = build_basis(prototype)
-    diag_grid = GaussletBases._paper_parity_prototype_grid(IdentityMapping())
-    analytic_diag = basis_diagnostics(analytic_basis, diag_grid)
+    even_grid = RadialQuadratureGrid(GaussletBases._make_erf_grid(; h = 0.001, rmax = 80.0)...)
+    analytic_diag = basis_diagnostics(analytic_basis, even_grid)
     @test reference_centers(analytic_basis) ≈ prototype.reference_centers atol = 1.0e-12 rtol = 1.0e-12
     @test analytic_diag.overlap_error ≈
           prototype.diagnostics.evaluation_overlap_identity_error atol = 1.0e-12 rtol = 1.0e-8
     @test analytic_diag.D ≈ prototype.diagnostics.D atol = 1.0e-12 rtol = 1.0e-8
 
-    numerical_basis = GaussletBases._paper_parity_numerical_reference_basis()
+    # The same functions from the usual construction in Float64, with the same grid in u.
+    usual(mapping) = build_basis(basis_spec(build_basis(prototype; mapping)); grid_h = 0.001, refine_grid_h = false)
+    numerical_basis = usual(IdentityMapping())
     @test maximum(abs.(reference_centers(analytic_basis) .- reference_centers(numerical_basis))) <
           5.0e-10
     points = Float64[0.01 * i for i in 0:1000]
@@ -101,7 +109,7 @@ end
 
     paper_map = AsinhMapping(c = 0.2 / (2 * 10.0), s = 0.2)
     analytic_mapped = build_basis(prototype; mapping = paper_map)
-    numerical_mapped = GaussletBases._paper_parity_numerical_reference_basis(mapping = paper_map)
+    numerical_mapped = usual(paper_map)
     # Steps of 0.001 bohr miss the narrower of the two Gaussians at this nucleus, which is 0.0002 bohr wide.
     coarse = RadialQuadratureGrid(GaussletBases._make_erf_grid(; h = 0.001, rmax = 80.0, sigma = 3.0, s0 = 6.5)...; mapping = paper_map)
     @test_throws "overlaps of the inner radial functions are wrong" atomic_operators(analytic_mapped, coarse; Z = 10.0, lmax = 2)
@@ -163,6 +171,24 @@ end
             rmax_count_policy = :legacy_strict_trim,
         ),
     )
+    # Stored functions whose Gaussians the row cannot continue.
+    for primitive in (HalfLineGaussian(center = 0.51, width = 1 / 3), Gaussian(center = 0.0, width = 1 / 3))
+        broken = deepcopy(prototype)
+        broken.runtime_primitives[findfirst(f -> center(f) >= 0.0, broken.runtime_primitives)] = primitive
+        @test_throws ArgumentError build_basis(broken; rmax = 28.0)
+    end
+    mktempdir() do directory
+        path = joinpath(directory, "stored.jld2")
+        for (field, wrong) in ("mode_drop_count" => 1, "retained_dimension" => 33)
+            cp(joinpath(_PROJECT_ROOT, "data", "radial", "paper_parity_g10_k6_x2.jld2"), path; force = true)
+            jldopen(path, "r+") do file
+                delete!(file, "diagnostics/$field")
+                file["diagnostics/$field"] = wrong
+            end
+            @test_throws ArgumentError GaussletBases._load_radial_boundary_prototype(path)
+        end
+    end
+
     @test length(he_extended) == 30
     @test length(he_extended) < length(build_basis(prototype; mapping = he_map))
     @test maximum(abs.(reference_centers(he_extended) .- reference_centers(he_reference))) < 5.0e-8
@@ -257,16 +283,32 @@ end
 
     @test GaussletBases._radial_quadrature_umax(basis_tails4) ≈ expected_quadrature_umax atol = 1.0e-12 rtol = 1.0e-12
     @test GaussletBases._radial_quadrature_umax(basis_tails6) ≈ expected_quadrature_umax atol = 1.0e-12 rtol = 1.0e-12
-    @test GaussletBases._radial_build_umax(basis_tails6) > GaussletBases._radial_build_umax(basis_tails4)
+    @test basis_tails6.build_umax > basis_tails4.build_umax
     @test abs(GaussletBases._radial_quadrature_umax(basis_tails6) - GaussletBases._radial_quadrature_umax(basis_tails4)) < 1.0e-9
     @test abs(GaussletBases._radial_quadrature_tail_bound(basis_tails6) - GaussletBases._radial_quadrature_tail_bound(basis_tails4)) < 1.0e-7
+end
+
+@testset "Interval-sampled radial setup layer" begin
+    family = GaussletFamily(:G10)
+    spacing = 1.0
+    js = -2:2
+    xgaussians = recommended_xgaussians(2)
+    xgrid, weights = GaussletBases._make_erf_grid(; h = 0.05, rmax = 6.0)
+    functions = [[Gausslet(family; center = j * spacing, spacing) for j in js]; xgaussians]
+    dense = [f(x) for x in xgrid, f in functions]
+
+    samples, ranges = GaussletBases._sample_seeds(family, js, spacing, xgaussians, xgrid)
+    @test samples ≈ dense atol = 1.0e-12 rtol = 1.0e-12
+    for w in (weights, xgrid .* weights)
+        @test GaussletBases._gram_matrix(samples, ranges, w) ≈ dense' * (w .* dense) atol = 1.0e-12 rtol = 1.0e-12
+    end
 end
 
 @testset "Quadrature notification" begin
     spec = RadialBasisSpec(:G10;count=9,mapping=AsinhMapping(c=.15,s=.15))
     basis = @test_logs min_level=Logging.Warn build_basis(spec)
     @test stencil_matrix(basis) == stencil_matrix(build_basis(spec;grid_h=.00125,refine_grid_h=false))
-    @test GaussletBases._radial_overlap_deviation(GaussletBases._build_radial_coefficients(spec;grid_h=.00125)) <= 1e-6
+    @test GaussletBases._overlap_deviation(GaussletBases._build_radial_coefficients(spec;grid_h=.00125)) <= 1e-6
     for options in ((;), (;refine=1), (;quadrature_rmax=1.), (;accuracy=:medium), (;accuracy=:veryhigh))
         logger = Test.TestLogger(min_level=Logging.Warn)
         grid = with_logger(logger) do; radial_quadrature(basis;options...); end
@@ -439,6 +481,7 @@ end
     end
     @test norm(overlap - I, Inf) ≤ 2.0e-3
     @test centr0 ≈ zeros(length(rb), length(rb)) atol = 1.0e-12
+    @test centrifugal_matrix(rb, RadialQuadratureGrid([0.5], [Inf]); l = 0) == zeros(length(rb), length(rb))
     # The node-pair oracle defines the untagged discrete rule, not panel integration.
     discrete_grid = RadialQuadratureGrid(points, weights; mapping = mapping(rb))
     @test multipole_matrix(rb, discrete_grid; L = 1) ≈ multipole1_explicit atol = 1.0e-10 rtol = 1.0e-10
@@ -467,15 +510,6 @@ function _bigfloat_integral_diagonal_reference(values, points, weights, L::Int; 
 end
 
 @testset "Stabilized radial multipole builder" begin
-    rb, grid = _quick_radial_operator_fixture()
-    points = quadrature_points(grid)
-    weights = quadrature_weights(grid)
-    values = GaussletBases._basis_values_matrix(rb, points)
-
-    raw_benign = GaussletBases._integral_diagonal_kernel_matrix_raw(values, points, weights, 3)
-    stable_benign = GaussletBases._integral_diagonal_kernel_matrix(values, points, weights, 3)
-    @test opnorm(stable_benign - raw_benign, Inf) / opnorm(raw_benign, Inf) < 1.0e-12
-
     risky_points = exp.(range(log(1.0e-6), log(1.0e6), length = 401))
     risky_weights = fill((risky_points[end] - risky_points[1]) / (length(risky_points) - 1), length(risky_points))
     risky_values = hcat(
@@ -483,12 +517,9 @@ end
         sqrt.(risky_points) .* exp.(-risky_points ./ 20.0),
     )
 
-    raw_risky =
-        GaussletBases._integral_diagonal_kernel_matrix_raw(risky_values, risky_points, risky_weights, 120)
     stable_risky =
         GaussletBases._integral_diagonal_kernel_matrix(risky_values, risky_points, risky_weights, 120)
 
-    @test !all(isfinite, raw_risky)
     @test all(isfinite, stable_risky)
     @test stable_risky ≈ transpose(stable_risky) atol = 1.0e-12 rtol = 1.0e-12
     # Finite is not enough: the previous global-shift kernel returned exact zeros here.
@@ -685,6 +716,8 @@ end
     @test from_basis.coefficients ≈ fit_radial_ylm_to_solid_harmonic_gto(grid, evaluate_basis(rb, r)[:, 1:2], exponents; l = 0).coefficients rtol = 1.0e-8
     @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l = 1, m = 2)
     @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u, [-1.0]; l = 0, m = 0)
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u, exponents; l = 1, m = typemin(Int8))
+    @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u, [big"1e400"]; l = 0)
     # Values for another grid, and coefficients for another number of radial functions.
     @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(grid, u[1:end-1], exponents; l = 0)
     @test_throws ArgumentError fit_radial_ylm_to_solid_harmonic_gto(rb, chosen[1:end-1, :], exponents; l = 0, radial_grid = grid)
