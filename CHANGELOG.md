@@ -137,8 +137,9 @@ These calls now warn:
   when the new ones are complete. An interruption between the two brings the old files back. The example programs use this option. Before, they deleted the old files first.
 
 ### Faster
-- h and V of a molecule take about a third of the time they took. With two processor cores N₂ took 7 seconds in place of 21 at q = 3
-  (537 functions with `padding = 20`) and 23 in place of 66 at q = 4 (1,088 functions). The numbers are the same to rounding. In a dozen molecules and
+- h and V of a molecule take down to a third of the time they took. With two processor cores N₂ took 7 seconds in place of 21 at q = 3
+  (537 functions with `padding = 20`) and 23 in place of 66 at q = 4 (1,088 functions). Lighter molecules gain less: LiH at q = 3 took 1.4 in place of 2.7,
+  H₂ at q = 5 2.1 in place of 4.8, and H₂ at q = 3 0.7 in place of 1.0. The numbers are the same to rounding. In a dozen molecules and
   atoms the largest change was 4e-9 Ha in h, for an added Gaussian, and 2e-11 Ha in V.
 - `build_basis` of a `HalfLineBasisSpec` is three to seven times as fast, with the same bits.
 - For a molecule with added Gaussians `potential_matrix` takes a third to a half of the time it took. With two processor cores a

@@ -717,16 +717,21 @@ function _check_same_atom(radial_ops::RadialAtomicOperators, one_body::AtomicInj
     same(mine.overlap, radial_ops.overlap) && same(mine.kinetic, radial_ops.kinetic) && same(mine.nuclear, radial_ops.nuclear) &&
         (length(radial_ops.centrifugal_data) == 1 || same(one_body.inverse_r2, centrifugal(radial_ops, 1))) || throw(ArgumentError(
         "the radial operators are not those of the result made before: another nucleus, other radial functions or another grid"))
-    _same_repulsion(mine, radial_ops) || throw(ArgumentError(
-        "the repulsion integrals of the radial operators are not those of the result made before: another grid, or one with another rule for them"))
+    _check_same_repulsion(radial_ops, mine)
 end
 
-# Two grids can give the same integrals for one electron, and even the same for L = 0, but others for larger L.
-function _same_repulsion(a::RadialAtomicOperators, b::RadialAtomicOperators)
+# Two grids can give the same integrals for one electron, and even the same for L = 0, but others for larger L. Operators put together by hand
+# have no samples. Then all stored terms count, and `multipole` stops if one of the two lacks a term.
+function _check_same_repulsion(a::RadialAtomicOperators, b::RadialAtomicOperators)
     (old, new) = a.multipole_samples, b.multipole_samples
-    (old === nothing || new === nothing) && return all(splat(==), zip(a.multipole_data, b.multipole_data))
     rule(samples) = samples.panel_rule === nothing ? nothing : samples.panel_rule.geometry_digest
-    return old.points == new.points && old.weights == new.weights && old.values == new.values && rule(old) == rule(new)
+    same = if old === nothing || new === nothing
+        all(L -> isapprox(multipole(a, L), multipole(b, L); rtol = 1.0e-12), 0:(max(length(a.multipole_data), length(b.multipole_data)) - 1))
+    else
+        old.points == new.points && old.weights == new.weights && old.values == new.values && rule(old) == rule(new)
+    end
+    same || throw(ArgumentError(
+        "the repulsion integrals of the radial operators are not those of the result made before: another grid, or one with another rule for them"))
 end
 
 """
@@ -1053,6 +1058,7 @@ function build_atomic_injected_angular_small_ed_benchmark(
     size(hf_style.scf_result.occupied_coefficients, 2) == 1 ||
         throw(ArgumentError("this calculation is for two electrons, but the Hartree-Fock result has $(2 * size(hf_style.scf_result.occupied_coefficients, 2))"))
     _check_same_atom(radial_ops, hf_style.one_body)
+    _check_same_repulsion(radial_ops, hf_style.exact_ida_reference.radial_operators)        # a result from a file may hold two grids
     # The orbitals of the reference in the order of the angular gausslets: all harmonics of the first radial function come first.
     reference = hf_style.exact_ida_reference
     exact_reference_problem = atomic_ida_two_electron_problem(reference; orbital_indices = _atomic_shell_major_permutation(reference), memory_limit_gib)

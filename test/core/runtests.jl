@@ -66,6 +66,8 @@ GaussletBases.dudx(::PositiveMap, x::Real) = x < 0 ? throw(DomainError(x)) : 0.5
     # A weak and narrow core beside a wide function. The value is from the map inverted at each point.
     weak = CombinedInvsqrtMapping(centers = [-0.768], core_ranges = [0.001], amplitudes = [1.0e-7], tail_spacing = 1.0e6)
     @test integral_weight(GaussletBases.Distorted(Gaussian(width = 100.0), weak)) ≈ 250265.77 atol = 0.02
+    weakest = CombinedInvsqrtMapping(centers = [0.0], core_ranges = [1.0e-4], amplitudes = [1.0e-14], tail_spacing = 1.0e14)
+    @test integral_weight(GaussletBases.Distorted(Gaussian(width = 3.0e-13), weakest)) ≈ 5.526135e-6 rtol = 1.0e-6
     # Very narrow in u. Near 0 the map changes within a hundredth of the width, and Simpson's rule is then right to 3e-4.
     check(Gaussian(width = 1.0e-8), CombinedInvsqrtMapping(centers = [0.0], core_ranges = [1.0], amplitudes = [1.0e-10], tail_spacing = 1.0e12), 1.0e-8; rtol = 1.0e-3)
 end

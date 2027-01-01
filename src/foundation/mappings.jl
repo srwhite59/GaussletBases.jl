@@ -275,8 +275,13 @@ function _xofu_near(mapping::Union{AsinhMapping,CombinedInvsqrtMapping}, u, near
         abs(smaller) < abs(rest) || break      # only rounding is left, or the method does not find the way
         x, rest = better, smaller
     end
-    return abs(rest) <= 1.0e-13 * max(1.0, abs(u)) ? x : xofu(mapping, u)
+    return abs(rest) <= 1.0e-9 * dudx(mapping, x) * _distance_of_change(mapping, x) ? x : xofu(mapping, u)
 end
+
+# Over a small part of this distance u′ is nearly constant, so the rest of u divided by u′ is then the error of x.
+_distance_of_change(mapping::AsinhMapping, x) = hypot(x, mapping.a)
+_distance_of_change(mapping::CombinedInvsqrtMapping, x) =
+    minimum(hypot(x - center, range) for (center, range) in zip(mapping.centers, mapping.core_ranges))
 
 # Checks the input of the next two functions and returns u at `xmax`.
 function _fitted_edge(name, npoints, xmax, reference_spacing, tail_spacing)
