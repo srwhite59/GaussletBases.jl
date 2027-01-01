@@ -125,6 +125,7 @@ nearest site. A shell owns its outer box minus the inner box. A slab has at most
 """
 function raw_terminal_geometry(axes, nuclei; core_side, ns, outer_by_layer = false)
     core_side > 0 && isodd(core_side) || throw(ArgumentError("core_side must be a positive odd integer"))
+    ns > 0 || throw(ArgumentError("ns must be positive"))
     length(nuclei) in (1, 2) || throw(ArgumentError("the shells can be built for one atom or for two"))
     dims = length.(axes)
     whole = map(n -> 1:n, dims)
@@ -145,6 +146,7 @@ function raw_terminal_geometry(axes, nuclei; core_side, ns, outer_by_layer = fal
     end
 
     centers = [ntuple(a -> argmin(abs.(axes[a] .- nucleus[a])), 3) for nucleus in nuclei]
+    allequal(center[1:2] for center in centers) || throw(ArgumentError("two nuclei must have the same x and the same y"))
     radius = div(core_side - 1, 2)
     cores = [map(i -> i-radius:i+radius, center) for center in centers]
     all(core -> _fits(core, dims), cores) || throw(ArgumentError(
@@ -166,7 +168,7 @@ function raw_terminal_geometry(axes, nuclei; core_side, ns, outer_by_layer = fal
     low, high = cores[left], cores[right]
     gap() = first(high[3]) - last(low[3]) - 1
     if gap() < ns
-        # Two cores that share sites, touch or nearly touch become one: the smallest box around both.
+        # Two cores that share sites, touch or nearly touch become one: the smallest box around both. Its length along z can be even.
         push_region!(:atom_contact_core, :direct_atom_contact_core, _hull(cores))
     else
         push_region!(:atom_local_core, :direct_core, low; atom = left)
@@ -188,7 +190,7 @@ function raw_terminal_geometry(axes, nuclei; core_side, ns, outer_by_layer = fal
     end
 
     # The 45-degree rule. t is the smallest distance from the bond to a side face of the box. The box gets longer until each
-    # end face is at least t beyond the nucleus at that end, but it leaves the layers of sites that later shells need.
+    # end face is at least t beyond the nucleus at that end, but it leaves the layers of sites that later shells need. The bond lies at x = y = 0.
     function lengthened((x, y, z))
         t = minimum(min(-_site_edge(axes[a], first(r), :low), _site_edge(axes[a], last(r), :high)) for (a, r) in ((1, x), (2, y)))
         t > 0 || return (x, y, z)
@@ -209,6 +211,7 @@ function raw_terminal_geometry(axes, nuclei; core_side, ns, outer_by_layer = fal
         push_region!(:shared_molecular_shell, :complete_shell, grown, box; shell)
         x, y, z = grown
         box = lengthened(grown)
+        # The new layers, counted away from the box, in slabs of ns. So a slab with fewer layers lies outermost.
         for (side, layers) in ((:low, first(z)-1:-1:first(box[3])), (:high, last(z)+1:last(box[3])))
             stacks = collect(Iterators.partition(layers, ns))
             for (k, stack) in enumerate(stacks)

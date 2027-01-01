@@ -3,11 +3,9 @@ module CartesianFinalBasisRealization
 
 using ..CartesianResidualGaussians
 using LinearAlgebra
-using SparseArrays
 import ..GaussletBases: _cartesian_flat_index, _cartesian_unflat_index, _nested_axis_lengths,
        _nested_axis_pgdg, _nested_doside_1d,
        _nested_projected_q_shell_boundary_comx_product_modes,
-       gto_overlap_matrix,
        CoulombGaussianExpansion, _check_pgdg_expansion, _ParentGaussianDirectResource,
        _coulomb_expansion_fingerprint, _parent_gaussian_direct_resource,
        _parent_gaussian_direct_value
