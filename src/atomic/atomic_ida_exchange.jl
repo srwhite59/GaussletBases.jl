@@ -13,8 +13,8 @@ function exchange_matrix(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real
     for r in axes(D, 1), s in axes(D, 3), (group, pairs) in enumerate(sectors.exchange_pairs)
         x = Float64[D[r, a, s, b] for (a, b) in pairs]
         y = zeros(Float64, length(pairs))
-        for (radial, angular) in zip(radial_matrices, sectors.exchange_matrices)
-            radial[r, s] == 0.0 || (y .+= radial[r, s] .* (angular[group] * x))
+        for (i, radial) in enumerate(radial_matrices)
+            radial[r, s] == 0.0 || (y .+= radial[r, s] .* (sectors.exchange_matrices[i][group] * x))
         end
         for ((a, b), value) in zip(pairs, y)
             exchange[r, a, s, b] = value

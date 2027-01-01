@@ -60,7 +60,7 @@ end
 
 function angular_kernel(ops::AtomicIDAOperators, L::Int)
     _check_gaunt_L(ops, L, "angular_kernel")
-    harmonics = eachindex(ops.one_body.channels.channel_data)
+    harmonics = eachindex(ops.angular_sectors.m)
     return [_angular_kernel_sector_value(ops.angular_sectors, L, alpha, beta, alphap, betap)
         for alpha in harmonics, alphap in harmonics, beta in harmonics, betap in harmonics]
 end

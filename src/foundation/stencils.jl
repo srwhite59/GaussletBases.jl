@@ -16,6 +16,11 @@ A function as a sum of simple ones, mostly Gaussians. See [`stencil`](@ref).
 struct FunctionStencil{C <: AbstractVector{Float64}, P <: AbstractVector{AbstractPrimitiveFunction1D}}
     coefficient_data::C
     primitive_data::P
+
+    function FunctionStencil(coefficients::C, primitives::P) where {C <: AbstractVector{Float64}, P <: AbstractVector{AbstractPrimitiveFunction1D}}
+        length(coefficients) == length(primitives) || throw(ArgumentError("coefficient and primitive counts must match"))
+        return new{C, P}(coefficients, primitives)
+    end
 end
 
 Base.length(st::FunctionStencil) = length(st.coefficient_data)

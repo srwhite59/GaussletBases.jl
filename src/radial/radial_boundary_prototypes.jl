@@ -129,9 +129,10 @@ function build_basis(
     rmax_count_policy::Symbol = :legacy_strict_trim,
 )
     rmax === nothing || return build_paper_parity_radial_basis(prototype; rmax, mapping, rmax_count_policy)
-    (; family_value, reference_spacing, xgaussians, reference_centers, runtime_primitives, runtime_coefficients) = prototype
-    spec = RadialBasisSpec(family_value; count = length(reference_centers), mapping, reference_spacing, tails = 0,
+    (; reference_spacing, xgaussians, reference_centers, runtime_primitives, runtime_coefficients) = prototype
+    spec = RadialBasisSpec(prototype.family_value.name; count = length(reference_centers), mapping, reference_spacing, tails = 0,
         odd_even_kmax = prototype.even_tail_kmax, xgaussians, rmax_count_policy = :legacy_strict_trim)
-    fields = _stretched_fields(runtime_primitives, runtime_coefficients, reference_centers, mapping)
+    # All calls share the arrays of the prototype, so the basis gets copies.
+    fields = _stretched_fields(copy(runtime_primitives), copy(runtime_coefficients), copy(reference_centers), mapping)
     return RadialBasis(spec, fields..., _RADIAL_BOUNDARY_PROTOTYPE_RMAX_INT)
 end

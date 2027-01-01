@@ -88,7 +88,7 @@ radial functions has a meaning.
 function centrifugal_matrix(functions::_RadialFunctions, grid::RadialQuadratureGrid; l::Int)
     l >= 0 || throw(ArgumentError("centrifugal_matrix requires l >= 0"))
     _check_above_zero(grid, "centrifugal_matrix")
-    return _radial_matrix(r -> 0.5 * l * (l + 1.0) / r^2, functions, grid)
+    return _radial_matrix(r -> l == 0 ? 0.0 : 0.5 * l * (l + 1.0) / r^2, functions, grid)
 end
 
 # Adjacent-point ratio powers rho[p] = (r[p-1] / r[p])^L in (0, 1] for the running-normalized

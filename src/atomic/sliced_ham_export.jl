@@ -75,7 +75,7 @@ function _atomic_sliced_payload_impl(
         "slice_meaning" => "radial_shell",
         "within_slice" => within_slice,
         "description" => ordering_description,
-        "permutation_from_in_memory" => orbital_perm,
+        "permutation_from_in_memory" => copy(orbital_perm),
     )
     onebody_values = Dict{String,Any}(
         "stored" => "coo",

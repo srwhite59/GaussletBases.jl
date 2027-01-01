@@ -1,9 +1,9 @@
 # The density as D[r, a, s, b], between the radial function r with the harmonic a and s with b.
 function _density_by_harmonics(ops::AtomicIDAOperators, density::AbstractMatrix{<:Real})
-    norbitals, nchannels = length(ops.orbital_data), length(ops.one_body.channels)
+    norbitals, nchannels, nradial = length(ops.orbital_data), length(ops.one_body.channels), size(radial_multipole(ops, 0), 1)
     size(density) == (norbitals, norbitals) ||
         throw(DimensionMismatch("density matrix must have size ($(norbitals), $(norbitals))"))
-    return reshape(density, :, nchannels, norbitals ÷ nchannels, nchannels)
+    return reshape(density, nradial, nchannels, nradial, nchannels)
 end
 
 """

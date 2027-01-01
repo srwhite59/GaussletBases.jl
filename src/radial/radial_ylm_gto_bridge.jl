@@ -43,10 +43,11 @@ struct RadialYlmCartesianProjectionResult
 end
 
 function _radial_ylm_validate_exponents(exponents::AbstractVector{<:Real})
-    isempty(exponents) && throw(ArgumentError("radial/Ylm GTO fitting requires at least one exponent"))
-    all(isfinite, exponents) || throw(ArgumentError("radial/Ylm GTO exponents must be finite"))
-    all(>(0.0), exponents) || throw(ArgumentError("radial/Ylm GTO exponents must be positive"))
-    return collect(Float64, exponents)
+    values = collect(Float64, exponents)
+    isempty(values) && throw(ArgumentError("radial/Ylm GTO fitting requires at least one exponent"))
+    all(isfinite, values) || throw(ArgumentError("radial/Ylm GTO exponents must be finite"))
+    all(>(0.0), values) || throw(ArgumentError("radial/Ylm GTO exponents must be positive"))
+    return values
 end
 
 function _radial_ylm_validate_grid(points::Vector{Float64}, weights::Vector{Float64})
@@ -101,6 +102,7 @@ function _fit_radial_ylm_values_to_solid_harmonic_gto(
     metric_svd_cutoff::Real = 1.0e-12,
     regularization::Real = 0.0,
 )
+    l, m, metric_svd_cutoff, regularization = Int(l), Int(m), Float64(metric_svd_cutoff), Float64(regularization)
     l >= 0 || throw(ArgumentError("radial/Ylm GTO fitting requires l >= 0"))
     abs(m) <= l || throw(ArgumentError("radial/Ylm GTO fitting requires -l <= m <= l"))
     points, weights = quadrature_points(grid), quadrature_weights(grid)
@@ -108,7 +110,6 @@ function _fit_radial_ylm_values_to_solid_harmonic_gto(
     exponent_values = _radial_ylm_validate_exponents(exponents)
     metric_svd_cutoff >= 0.0 || throw(ArgumentError("metric_svd_cutoff must be nonnegative"))
     regularization >= 0.0 || throw(ArgumentError("regularization must be nonnegative"))
-    regularization_value = Float64(regularization)
     targets = _radial_ylm_column_matrix(reduced_radial_values, length(points), "reduced_radial_values")
     all(isfinite, targets) || throw(ArgumentError("reduced_radial_values must be finite"))
 
@@ -123,10 +124,10 @@ function _fit_radial_ylm_values_to_solid_harmonic_gto(
 
     decomposition = svd(metric)
     singular_values = decomposition.S
-    rank_cutoff = Float64(metric_svd_cutoff) * maximum(singular_values)
+    rank_cutoff = metric_svd_cutoff * maximum(singular_values)
     retained = filter(>(rank_cutoff), singular_values)
     isempty(retained) && throw(ArgumentError("Gaussian radial fit metric is numerically rank zero"))
-    inverse_values = [sigma > rank_cutoff ? sigma / (sigma * sigma + regularization_value * regularization_value) : 0.0 for sigma in singular_values]
+    inverse_values = [sigma > rank_cutoff ? sigma / (sigma * sigma + regularization * regularization) : 0.0 for sigma in singular_values]
     fit_coefficients = scales .* (decomposition.Vt' * (Diagonal(inverse_values) * (decomposition.U' * rhs)))
 
     column_norms(values) = sqrt.(vec(sum(abs2.(values) .* weights; dims = 1)))
@@ -135,8 +136,8 @@ function _fit_radial_ylm_values_to_solid_harmonic_gto(
     diagnostics = (;
         radial_convention = :reduced_u_over_r,
         cartesian_conversion_status = :deferred_solid_harmonic_to_cartesian,
-        l = Int(l),
-        m = Int(m),
+        l,
+        m,
         radial_basis_size,
         radial_grid_size = length(points),
         orbital_count = size(targets, 2),
@@ -145,15 +146,15 @@ function _fit_radial_ylm_values_to_solid_harmonic_gto(
         exponent_max = maximum(exponent_values),
         metric_singular_values = singular_values,
         metric_condition = maximum(retained) / minimum(retained),
-        metric_svd_cutoff = Float64(metric_svd_cutoff),
+        metric_svd_cutoff,
         metric_rank_cutoff = rank_cutoff,
         effective_rank = length(retained),
-        regularization = regularization_value,
+        regularization,
         residual_norms,
         relative_residual_norms = _relative_or_absolute.(residual_norms, target_norms),
         target_norms,
     )
-    return RadialYlmSolidHarmonicGTOFit(:reduced_u_over_r, Int(l), Int(m), exponent_values, fit_coefficients, diagnostics)
+    return RadialYlmSolidHarmonicGTOFit(:reduced_u_over_r, l, m, exponent_values, fit_coefficients, diagnostics)
 end
 
 _relative_or_absolute(error::Float64, size::Float64) = size > 0.0 ? error / size : error
@@ -211,12 +212,14 @@ function radial_ylm_fit_cartesian_gto_adapter(
     rows = Vector{Float64}[]
     for (exponent_index, exponent) in pairs(fit.exponents), (term_index, term) in pairs(terms)
         x, y, z = term.powers
-        push!(rows, (term.coefficient / _radial_ylm_cartesian_primitive_prefactor(exponent, term.powers)) .* fit.coefficients[exponent_index, :])
+        prefactor = _radial_ylm_cartesian_primitive_prefactor(exponent, term.powers)
+        prefactor > 0.0 || throw(ArgumentError("Cartesian primitive prefactor must be positive"))
+        push!(rows, (term.coefficient / prefactor) .* fit.coefficients[exponent_index, :])
         push!(orbitals, CartesianGaussianShellOrbitalRepresentation3D(
             "$(label_prefix)_l$(fit.l)_m$(fit.m)_e$(exponent_index)_t$(term_index)_x$(x)y$(y)z$(z)",
             term.powers, center_tuple, [exponent], [1.0], :axiswise_normalized_cartesian_gaussian))
     end
-    coefficient_map = permutedims(reduce(hcat, rows))
+    coefficient_map = permutedims(reduce(hcat, rows; init = zeros(size(fit.coefficients, 2), 0)))
 
     counts = (; fit.l, fit.m, center = center_tuple, exponent_count = length(fit.exponents),
         fitted_orbital_count = size(fit.coefficients, 2), cartesian_orbital_count = length(orbitals))
@@ -345,7 +348,7 @@ function project_radial_ylm_gto_adapter_to_cartesian(
     supplement, coefficient_map = adapter_or_adapters isa RadialYlmCartesianGTOAdapter ?
         (adapter_or_adapters.supplement, adapter_or_adapters.coefficient_map) : _radial_ylm_combined_adapters(adapters)
     # Without the errors of the fit, NaN for each orbital.
-    fit_errors(name) = reduce(vcat, [get(a.source_fit.diagnostics, name, fill(NaN, size(a.coefficient_map, 2))) for a in adapters])
+    fit_errors(name) = Float64[x for a in adapters for x in get(a.source_fit.diagnostics, name, fill(NaN, size(a.coefficient_map, 2)))]
 
     gto_overlap = gto_overlap_matrix(working, supplement)
     projected_overlap = gto_overlap * coefficient_map

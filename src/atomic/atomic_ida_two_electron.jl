@@ -68,7 +68,8 @@ function _ida_density_interaction_matrix(ops::AtomicIDAOperators, orbital_data::
     return 0.5 .* (matrix .+ transpose(matrix))
 end
 
-_atomic_ida_density_interaction_orbitals(ops::AtomicIDAOperators, ordering::AbstractVector{<:Integer}) = orbitals(ops)[ordering]
+_atomic_ida_density_interaction_orbitals(ops::AtomicIDAOperators, ordering::AbstractVector{<:Integer}) =
+    orbitals(ops)[collect(Int, ordering)]
 function _atomic_ida_density_interaction_orbitals(ops::AtomicIDAOperators, ordering::Symbol)
     ordering == :channel_major && return orbitals(ops)
     ordering == :shell_major && return orbitals(ops)[_atomic_shell_major_permutation(ops)]
@@ -119,7 +120,7 @@ more memory than `memory_limit_gib`, the call stops before it takes it. `orbital
 """
 function atomic_ida_two_electron_problem(ops::AtomicIDAOperators; orbital_indices = nothing, memory_limit_gib::Real = 16.0)
     all_orbitals = orbitals(ops)
-    selected = orbital_indices === nothing ? collect(eachindex(all_orbitals)) : Int[orbital_indices...]
+    selected = orbital_indices === nothing ? collect(eachindex(all_orbitals)) : collect(Int, orbital_indices)
     isempty(selected) && throw(ArgumentError("atomic_ida_two_electron_problem requires at least one selected orbital"))
     allunique(selected) || throw(ArgumentError("atomic_ida_two_electron_problem requires selected orbital indices to be unique"))
     orbital_data = all_orbitals[selected]
