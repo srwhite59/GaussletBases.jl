@@ -837,13 +837,13 @@ if _test_group_enabled(:cartesian)
     include(joinpath(@__DIR__, "driver_public", "cartesian_base_hamiltonian_runtests.jl"))
     include(joinpath(@__DIR__, "driver_public", "cartesian_residual_gto_mwg_system_runtests.jl"))
     include(joinpath(@__DIR__, "driver_public", "cartesian_functions_runtests.jl"))
+    include(joinpath(@__DIR__, "nested", "protected_hamiltonian_file_runtests.jl"))
 end
 
 # Each of these longer files has names of its own, so each gets a module of its own.
 if _test_group_enabled(:cartesian) && _RUN_SLOW_TESTS
     for file in (
         "cartesian_atomic_hf_reference_packet",
-        "cartesian_external_gto_import",
         "cartesian_reference_packet_overlap",
         "cartesian_r3a_h2_augmented_one_body",
         "cartesian_represented_molecular_hartree",

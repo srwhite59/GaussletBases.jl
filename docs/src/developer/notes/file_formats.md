@@ -26,7 +26,6 @@ in the group `bridge`. A star (*) marks a function that is not exported: call it
 | Cartesian Hamiltonian | `artifact_kind = :cartesian_ida_hamiltonian` | `write_cartesian_ida_hamiltonian` | `read_cartesian_ida_hamiltonian` |
 | Hamiltonian with protected Gaussians | `:protected_localized_inherited_site_ida_hamiltonian` | `write_protected_localized_ida_hamiltonian`* | `read_protected_localized_ida_hamiltonian`* |
 | Series of such Hamiltonians | `:protected_localized_ladder_bundle` | `build_protected_localized_ladder_bundle`* | `read_protected_localized_ladder_bundle`* |
-| Imported orbitals for that basis | `:protected_localized_external_gto_representation` | `write_protected_localized_external_gto_representation`* | `read_protected_localized_external_gto_representation`* |
 | Reference density of an atom | `:atomic_hf_reference_density_fit` | `CartesianReferenceDensity.write_atomic_hf_reference_packet`* | `CartesianReferenceDensity.read_atomic_hf_reference_packet`* |
 | Orbitals from PySCF | `gaussletbases.external_cartesian_gto` | `bin/export_pyscf_cartesian_gto.py` | `read_external_cartesian_gto_packet` |
 | Atom, full matrices | `bridge/format = "fullida_dense_v1"` | `write_fullida_dense_jld2` | other programs |
