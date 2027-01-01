@@ -259,7 +259,7 @@ function _cartesian_base_stages(input, coulomb_expansion::CoulombGaussianExpansi
     source_mode_overrides = ())
     parent = cartesian_parent(input, coulomb_expansion)
     if input.kind === :h && input.nesting === :pqs
-        input.q >= 2 || throw(ArgumentError("PQS source-box route skeleton requires q >= 2"))
+        input.q >= 2 || throw(ArgumentError("projected q-shells need q >= 2 (ns >= 2)"))
     end
     axes = map(axis -> axis.center_data, Tuple(parent.parent_basis_object.axes))
     regions = CartesianShellification.raw_terminal_geometry(axes, input.locations;
