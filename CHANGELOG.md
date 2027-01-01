@@ -94,6 +94,7 @@ These calls now warn:
   because it treated all pairs of levels close to the energy alike.
 - `examples/pair_correction/diatomic.py` takes functions that stand closer together along the bond (`angular_resolution_scale = 1.0`) if a nucleus is heavier than beryllium. In FH at q = 3 the
   error with the correction now runs from 3.8 to 10.2 mHa between 1.5 and 2.3 bohr, and no longer from 3.7 to 15.5 mHa. LiH and H₂ stay the same.
+- `atomic_ida_two_electron_problem` stops if it needs more memory than `memory_limit_gib`, 16 GiB if you give nothing. With s, p and d functions of 23 radial functions it asked for 59 GB without a word.
 - `cartesian_residual_gto_mwg_system` for nuclei on a line and `gaussian_coulomb_pair_matrix` refused the Gaussians of `legacy_bond_aligned_diatomic_gaussian_supplement`. Now they take every named set.
 - `bin/pqs_paper_h2_driver.jl` with `system=:h2` stopped since version 0.3.0, because the library's cutoff for added Gaussians had changed. It now asks for the one of the paper, 1e-6.
 - `xofu` of an `AsinhMapping` returned infinity or a far too large distance some hundred bohr from the nucleus, where `sinh` is enormous.
