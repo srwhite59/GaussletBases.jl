@@ -384,7 +384,7 @@ end
         @test all(==(1), counts)
         selected = Int[]
         function shell!(outer, inner)
-            shape = G._shell_source_dimensions((; nuclei=[(0.,0.,p) for p in z]),
+            shape = G._shell_source_dimensions([(0.,0.,p) for p in z],
                 w.parent_axis_bundles, outer, inner, q, 1.4)
             push!(selected, shape[3])
             @test all((q,q,last(selected))[a] <= length(outer[a]) for a in 1:3)
@@ -570,8 +570,7 @@ end
     shell(outer, inner) = mark(outer,[inner])
     function slab(piece)
         exterior[] += mark(piece.box, [])
-        indices, states, coefficients = C._terminal_compact_thin_slab_block(
-            piece.box, piece.axis, piece.side, 3, bundles)
+        indices, states, coefficients = C._terminal_compact_thin_slab_block(piece.box, piece.axis, 3, bundles)
         S = ntuple(a -> GB._nested_axis_pgdg(bundles,(:x,:y,:z)[a]).overlap,3)
         @test size(coefficients) == (49,9)
         @test maximum(abs, coefficients'*C._support_action(states,states,coefficients,S)-I) <= 1e-10

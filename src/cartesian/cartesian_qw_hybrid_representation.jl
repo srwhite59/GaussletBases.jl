@@ -33,7 +33,7 @@ function basis_representation(operators::OrdinaryCartesianOperators3D)
             "QW Cartesian basis representation requires raw_to_final rows to match the explicit raw parent basis dimension",
         ),
     )
-    final_labels = _cartesian_labels(operators.orbital_data)
+    final_labels = String[orbital.label for orbital in operators.orbital_data]
     final_centers = _cartesian_center_matrix(operators.orbital_data)
     metadata = CartesianBasisMetadata3D(
         :hybrid_residual,

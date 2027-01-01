@@ -1,5 +1,7 @@
 module CartesianShellification
 
+import ..GaussletBases: _site_edge
+
 struct TerminalRegion
     role::Symbol
     region_kind::Symbol

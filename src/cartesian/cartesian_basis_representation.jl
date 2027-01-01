@@ -53,7 +53,7 @@ struct CartesianBasisRepresentation3D{
     metadata::MT
     axis_representations::AT
     contraction_kind::Symbol
-    coefficient_matrix::Union{Nothing,_CartesianCoefficientMap}
+    coefficient_matrix::Union{Nothing,Matrix{Float64},SparseArrays.SparseMatrixCSC{Float64,Int}}
     parent_labels::Vector{String}
     parent_centers::Matrix{Float64}
     support_indices::Union{Nothing,Vector{Int}}
