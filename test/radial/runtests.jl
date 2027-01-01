@@ -910,7 +910,7 @@ end
         for direction in directions, radius in radii
             point_vector = radius .* direction
             point = (point_vector[1], point_vector[2], point_vector[3])
-            polynomial_value = GaussletBases._radial_ylm_polynomial_value(terms, point)
+            polynomial_value = sum(term.coefficient * prod(point .^ term.powers) for term in terms)
             expected_value =
                 radius^l * GaussletBases._real_spherical_harmonic(channel, direction)
             @test polynomial_value ≈ expected_value atol = 1.0e-12 rtol = 1.0e-12
