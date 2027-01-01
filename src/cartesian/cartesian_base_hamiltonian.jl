@@ -213,7 +213,7 @@ function _cartesian_base_inputs(system::NamedTuple, basis::NamedTuple)
     else
         all(location -> location[1] == 0.0 && location[2] == 0.0, locations) ||
             throw(ArgumentError("two atoms must lie on the z axis, with x = y = 0"))
-        locations[1][3] != locations[2][3] || throw(ArgumentError("both atoms are at the same place"))
+        abs(locations[1][3] - locations[2][3]) > 1.0e-12 || throw(ArgumentError("both atoms are at the same place"))
     end
     nesting = _cartesian_base_nesting(basis)
     size_parts = _cartesian_base_size_parts(basis, nesting)
@@ -259,7 +259,7 @@ function _cartesian_base_stages(input, coulomb_expansion::CoulombGaussianExpansi
     source_mode_overrides = ())
     parent = cartesian_parent(input, coulomb_expansion)
     if input.kind === :h && input.nesting === :pqs
-        input.q >= 2 || throw(ArgumentError("PQS source-box route skeleton requires q >= 2"))
+        input.q >= 2 || throw(ArgumentError("projected q-shells need q >= 2 (ns >= 2)"))
     end
     axes = map(axis -> axis.center_data, Tuple(parent.parent_basis_object.axes))
     regions = CartesianShellification.raw_terminal_geometry(axes, input.locations;

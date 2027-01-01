@@ -169,8 +169,8 @@ from (n\_s + 1)³ products, so the formulas with n\_s do not give these numbers.
 
 Every site belongs to exactly one block, and the parent functions are orthonormal. So functions of different blocks are
 orthogonal from the start. Only the functions inside a PQS shell need the inverse square root. An overlap between blocks
-would mean a wrong list of sites, and a repair would hide the error. The code counts the sites in each region and stops if a site appears twice or is missing. It does
-not compute overlaps between blocks. `max_cross_overlap` in the result is always 0.
+would mean a wrong list of sites, and a repair would hide the error. For one or two atoms the code counts the sites in each region
+and stops if a site appears twice or is missing. For rows and rectangles it does not check this. It never computes overlaps between blocks. `max_cross_overlap` in the result is always 0.
 
 ## 11. The final functions and the operators
 
@@ -220,7 +220,7 @@ Gaussians lack two of these numbers, see [Files](file_formats.md).
   far apart for this box (Section 4), or, with `xmax_parallel` and `xmax_transverse`, an outer slab would be thicker than n\_s,
   because the lattice is much longer in one direction than in the others. The message says which, and what to change.
 - d is not smaller than T, or a β\_A is not positive.
-- A site is covered twice or not at all, or a block is not orthonormal to 1e-8 (1e-10 for a row).
+- A site is covered twice or not at all (checked for one or two atoms only), or a block is not orthonormal to 1e-8 (1e-10 for a row).
 - An interval has fewer sites than functions, or an integral w\_f is 1e-12 or smaller.
 
 The code does not look at the eigenvalues of YᵀY themselves. A tiny one shows up as a block that is not orthonormal.

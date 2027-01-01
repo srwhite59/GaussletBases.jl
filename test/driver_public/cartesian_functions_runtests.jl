@@ -196,6 +196,10 @@ end
     chromium_hydride = molecule(["Cr", "H"], [24.0, 1.0], [0.0, 3.13])
     @test cartesian_base_working_basis(chromium_hydride; basis = (; q = 3)).terminal_basis.final_dimension == 787
     @test_throws "a slab can have at most" cartesian_base_working_basis(hydrogen; basis = (; q = 3, xmax_parallel = 30.0, xmax_transverse = 10.0))
+    for distance in (0.0, 5.0e-13)
+        @test_throws "both atoms are at the same place" cartesian_base_working_basis(molecule(["H", "H"], [1.0, 1.0], [0.0, distance]);
+            basis = (; q = 3, core_spacing = 0.3, s_factor = 1.0e4))
+    end
 
     # The cut takes functions out at the end. So the others, and all that the basis says about them, stay the same.
     distance(r) = minimum(norm(r .- nucleus) for nucleus in hydride.atom_locations)
