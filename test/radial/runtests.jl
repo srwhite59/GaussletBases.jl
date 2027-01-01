@@ -496,6 +496,7 @@ end
     @test all(isfinite, centr2)
     @test centr2 ≈ transpose(centr2) atol = 1.0e-12 rtol = 1.0e-12
     @test norm(centr2, Inf) > 1.0e-8
+    @test centrifugal_matrix(rb, RadialQuadratureGrid([0.5], [Inf]); l = 0) == zeros(length(rb), length(rb))
 
     @test multipole0 isa Matrix{Float64}
     @test all(isfinite, multipole0)

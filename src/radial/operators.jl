@@ -44,8 +44,10 @@ function _radial_matrix(factor, functions::_RadialFunctions, grid::RadialQuadrat
     return _symmetrize_matrix(scale .* _weighted_basis_gram(values, values, weights .* factor.(points)))
 end
 
-_check_above_zero(grid::RadialQuadratureGrid, name) = all(>(0.0), quadrature_points(grid)) ||
-    throw(ArgumentError("$name requires quadrature points strictly above zero"))
+function _check_above_zero(functions::_RadialFunctions, grid::RadialQuadratureGrid, name)
+    points, _ = _validate_radial_operator_grid(functions, grid)
+    all(>(0.0), points) || throw(ArgumentError("$name requires quadrature points strictly above zero"))
+end
 
 """
     overlap_matrix(basis::RadialBasis, grid::RadialQuadratureGrid)
@@ -73,7 +75,7 @@ The matrix `−Z ∫ χ_a χ_b / r dr` of the attraction to the nucleus, integra
 functions of which they are made.
 """
 function nuclear_matrix(functions::_RadialFunctions, grid::RadialQuadratureGrid; Z::Real)
-    _check_above_zero(grid, "nuclear_matrix")
+    _check_above_zero(functions, grid, "nuclear_matrix")
     return _radial_matrix(r -> -Float64(Z) / r, functions, grid)
 end
 
@@ -87,8 +89,9 @@ radial functions has a meaning.
 """
 function centrifugal_matrix(functions::_RadialFunctions, grid::RadialQuadratureGrid; l::Int)
     l >= 0 || throw(ArgumentError("centrifugal_matrix requires l >= 0"))
-    _check_above_zero(grid, "centrifugal_matrix")
-    return _radial_matrix(r -> l == 0 ? 0.0 : 0.5 * l * (l + 1.0) / r^2, functions, grid)
+    _check_above_zero(functions, grid, "centrifugal_matrix")
+    l == 0 && return zeros(length(functions), length(functions))
+    return _radial_matrix(r -> 0.5 * l * (l + 1.0) / r^2, functions, grid)
 end
 
 # Adjacent-point ratio powers rho[p] = (r[p-1] / r[p])^L in (0, 1] for the running-normalized
