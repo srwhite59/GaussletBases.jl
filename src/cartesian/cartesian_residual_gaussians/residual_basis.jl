@@ -145,13 +145,35 @@ function gaussian_shell(label)
 end
 
 # The shells to leave out at a nucleus so that the overlap matrix of what the others add has all eigenvalues above the cutoff.
-# Each time it is the shell without which the smallest eigenvalue is largest.
-function shells_below_cutoff(overlap, shells, cutoff)
-    smallest(kept) = any(kept) ? eigmin(Symmetric(overlap[kept, kept])) : Inf
+# Each time it is the shell without which the fewest eigenvalues fail and, if none does, the smallest is largest. Several often do equally well, because that
+# eigenvalue then belongs to functions of another angular momentum. Rounding must not decide, so an eigenvalue below the cutoff has no size, and above it
+# all shells count that reach half of the best value: a single Gaussian goes before a contracted function, a small shell before a large one, next the one
+# counts that helps its own angular momentum most, and at last the order of the set.
+function shells_below_cutoff(overlap, orbitals, cutoff)
+    shells = [gaussian_shell(orbital.label) for orbital in orbitals]
+    momenta = [sum(orbital.angular_powers) for orbital in orbitals]
+    contracted = shells[[length(orbital.exponents) > 1 for orbital in orbitals]]
+    function quality(rows)
+        any(rows) || return (0, 1.0)
+        values = eigvals(Symmetric(overlap[rows, rows]))
+        failing = count(<=(cutoff), values)
+        return (-failing, failing > 0 ? 0.0 : first(values))
+    end
+    function best(value, list, margin)
+        qualities = value.(list)
+        (fewest, largest) = maximum(qualities)
+        return [shell for (shell, (failing, smallest)) in zip(list, qualities) if failing == fewest && smallest >= (1 - margin) * largest]
+    end
     kept, left_out = trues(length(shells)), String[]
-    while smallest(kept) <= cutoff
-        push!(left_out, argmax(shell -> smallest(kept .& (shells .!= shell)), unique(shells[kept])))
-        kept .&= shells .!= last(left_out)
+    while first(quality(kept)) < 0
+        without(shell) = kept .& (shells .!= shell)
+        among_its_own(shell) = quality(without(shell) .& (momenta .== momenta[findfirst(==(shell), shells)]))
+        equal = best(quality ∘ without, unique(shells[kept]), 0.5)
+        single = setdiff(equal, contracted)
+        isempty(single) || (equal = single)
+        sizes = [count(==(shell), shells) for shell in equal]
+        push!(left_out, first(best(among_its_own, equal[sizes .== minimum(sizes)], 1.0e-3)))
+        kept = without(last(left_out))
     end
     return left_out
 end
@@ -160,18 +182,42 @@ end
 # call stops and says which to leave out. Leaving out a combination in place of a function would change all others, so that the
 # energy would jump where its eigenvalue passes the cutoff.
 # `already_out` lists what `leave_out` names for each nucleus. It is nothing for a call that takes the Gaussians themselves.
-function check_independence(X, S_AA, labels, owners, nuclei, already_out, cutoff)
+function check_independence(X, S_AA, orbitals, owners, nuclei, already_out, cutoff)
     overlap = _rg_sym(S_AA - transpose(X) * X)
     left_out = map(1:nuclei) do nucleus
         rows = findall(==(nucleus), owners)
-        shells_below_cutoff(overlap[rows, rows], gaussian_shell.(labels[rows]), cutoff)
+        # A little above the cutoff, so that the next step, which computes the eigenvalues again, leaves out nothing.
+        shells_below_cutoff(overlap[rows, rows], orbitals[rows], cutoff + 1.0e-12)
     end
     all(isempty, left_out) && return
+    all(gaussian_shell(orbital.label) in left_out[owner] for (orbital, owner) in zip(orbitals, owners)) && throw(ArgumentError(
+        "none of the added Gaussians adds more to the gausslets than the cutoff $cutoff. Take a smaller cutoff, or a basis without Gaussians"))
     names = ["$(join(shells, ", ")) at nucleus $nucleus" for (nucleus, shells) in enumerate(left_out) if !isempty(shells)]
     how = isnothing(already_out) ? "of the Gaussians in `supplement`" : "so leave_out = $(map(vcat, already_out, left_out))"
     throw(ArgumentError("the gausslets already describe a combination of the added Gaussians: what it adds is below the cutoff $cutoff. " *
         "Leave out $(join(names, " and ")), $how. On a curve leave out the same functions at every distance. " *
         "With below_cutoff = :drop only the combination is left out, but then the energy can jump by some mHa"))
+end
+
+# Functions such as px and py of an atom have equal eigenvalues λ. Their eigenvectors are any mixture of them, which rounding decides, and V is different
+# for each mixture. So for equal λ the first function gets all of the Gaussian that they contain most, the second all of the one that is left, and so on.
+# These are then pz, py and px. Of equally large Gaussians the last one counts. For the d functions of an atom with equal λ it is z², the last of x², y² and z²
+# in the sets of the library, so the first function is 2z² − x² − y² and the second x² − y², as in a molecule, where their λ differ, and x and y stay equivalent.
+# A λ is a difference of numbers near 1 and has their rounding errors, up to 2e-13 in atoms with q = 8, however small it is itself. So the limit does not
+# depend on the largest λ, which can be 1e-5.
+function separate_equal_directions!(vectors, values; tolerance = 1.0e-10)
+    first_one = 1
+    for k in eachindex(values)
+        k < length(values) && values[k + 1] - values[k] <= tolerance && continue
+        for j in first_one:(k - 1)
+            rest = view(vectors, :, j:k)
+            sizes = vec(sum(abs2, rest; dims = 2))
+            row = findlast(>=((1 - 1.0e-3) * maximum(sizes)), sizes)          # with d functions at q = 8 rounding changes some sizes by more than 1e-6
+            rest .= rest * qr(reshape(rest[row, :], :, 1)).Q
+        end
+        first_one = k + 1
+    end
+    return vectors
 end
 
 function owner_residual_gaussian_block(X, S_AA, owner_indices, owner, nA, cutoff,
@@ -183,19 +229,25 @@ function owner_residual_gaussian_block(X, S_AA, owner_indices, owner, nA, cutoff
     values, vectors = eigen(Symmetric(M))
     check_residual_gaussian_metric(
         values, tau_neg_abs, tau_neg_rel, "owner-local residual metric")
-    keep = findall(>(cutoff), values)
-    isempty(keep) && return nothing
-    full_rank = length(keep) == length(values)
-    natural = full_rank ? collect(eachindex(values)) :
-        sort(keep; by = index -> (-values[index], index))
-    transform = full_rank ? Matrix{Float64}(inv(sqrt(Symmetric(M)))) :
-        Matrix{Float64}(vectors[:, natural] * Diagonal(1.0 ./ sqrt.(values[natural])))
-    T_A = zeros(Float64, nA, length(natural))
+    # The cutoff can fall between equal λ, such as those of px, py and pz. Rounding must not split them, so then all of them go.
+    from = something(findfirst(>(cutoff), values), length(values) + 1)
+    while 1 < from <= length(values) && values[from] - values[from - 1] <= min(1.0e-10, 0.01 * values[from])
+        from += 1
+    end
+    from > length(values) && return nothing
+    if from == 1
+        transform = Matrix{Float64}(inv(sqrt(Symmetric(M))))
+        labels = String["r$(owner)_$(column)_$(index)" for (column, index) in pairs(indices)]
+    else
+        # The largest λ first.
+        values, vectors = values[from:end], vectors[:, from:end]
+        transform = reverse(separate_equal_directions!(vectors, values) * Diagonal(1.0 ./ sqrt.(values)); dims = 2)
+        values = reverse(values)
+        labels = String["r$(owner)_mode$(column)" for column in eachindex(values)]
+    end
+    T_A = zeros(Float64, nA, length(values))
     T_A[indices, :] .= transform
-    labels = full_rank ?
-        String["r$(owner)_$(column)_$(index)" for (column, index) in pairs(indices)] :
-        String["r$(owner)_mode$(column)" for column in eachindex(natural)]
-    return (; owner, T_A, occupations = Float64[values[natural]...], labels)
+    return (; owner, T_A, occupations = Float64[values...], labels)
 end
 function owner_ordered_mgs_residual_gaussian_block(X, S_AA, owner_indices, owner, nA, cutoff,
     tau_neg_abs, tau_neg_rel, order_values; candidate_keep = trues(nA))
