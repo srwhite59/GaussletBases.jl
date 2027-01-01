@@ -38,8 +38,6 @@ function _simpson_integral(f::Function, a::Float64, b::Float64; intervals::Int =
     return total * h / 3.0
 end
 
-stencil(f::AbstractPrimitiveFunction1D) = FunctionStencil([1.0], AbstractPrimitiveFunction1D[f])
-
 """
     Gaussian(; center=0.0, width)
 
@@ -166,6 +164,9 @@ end
 
 center(f::Distorted) = xofu(f.mapping, center(f.primitive))
 reference_center(f::Distorted) = reference_center(f.primitive)
+
+# Not for every primitive: a function of a user without `derivative` would call itself without end.
+stencil(f::Union{Gaussian,HalfLineGaussian,XGaussian,Distorted}) = FunctionStencil([1.0], AbstractPrimitiveFunction1D[f])
 
 function derivative(f::Distorted, x::Real; order::Int = 1)
     derivative_order = _check_nonnegative_order(order)
