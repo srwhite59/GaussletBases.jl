@@ -95,7 +95,8 @@ With `SpherePointSet(points)` you can use points of your own.
 | β, the narrowness of the Gaussians on the sphere | `beta` |
 | the point set Ω₃₂ | `cubature_sphere_point_set("Ih_32")` |
 
-`cubature_sphere_point_set(name)` holds the points, the weights and the default values of `L_m`, `L_inj` and β.
+`set = cubature_sphere_point_set(name)` holds the points in the rows of `set.point_set.coordinates`, their weights in `set.cubature_weights`, and the
+default values of `L_m`, `L_inj` and β in `set.default_l_flat`, `set.default_l_inject` and `set.default_beta`.
 
 ## An atom in an electric field
 

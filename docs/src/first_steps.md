@@ -82,8 +82,6 @@ E_nuclei = nuclear_repulsion(molecule.hamiltonian)
 println(size(h, 1), " functions")
 ```
 
-Some calls print how long each step takes. `set_timing_live!(false)` turns this off.
-
 Three short words stand in many names. `ida` is the integral diagonal approximation, which makes V a matrix with two indices. `gto` means
 Gaussian orbitals, such as those of cc-pVTZ. `mwg` means matched-width Gaussians, which stand for the added functions in V. `:G10`, further
 up, is the family of gausslets that the papers use.
@@ -93,7 +91,8 @@ up, is the family of gausslets that the papers use.
   The spacing at the nuclei and the size of the box have usual values, here 0.3 and 10 bohr beyond the nuclei. The page
   [Molecules and chains](manual/molecules.md) says how to choose others.
 - `lmax = 1` takes the s and p functions of the basis set.
-- `nup` and `ndn` are the numbers of electrons with spin up and down. h and V do not depend on them.
+- `nup` and `ndn` are the numbers of electrons with spin up and down. h and V do not depend on them. They are kept with the Hamiltonian
+  for the programs that read it from a file, and for [`closest_external_gto_determinant`](@ref), which takes orbitals of another program only with the same numbers.
 
 Now h and V are two matrices, 945 by 945, and every method that you know can start from them. Hartree–Fock for two electrons is a
 short loop. Both electrons are in one orbital c, and each one feels the density of the other, `c .^ 2`:
@@ -152,7 +151,8 @@ effect of W taken from the step before.
 
 The object `molecule` answers questions about its functions, so that you can build something new from them. As an example, put the
 molecule into an electric field along its axis. The field adds F·z to the energy of each electron. For a weak field the energy
-changes by −αF²/2, where α is the polarizability:
+changes by −αF²/2, where α is the polarizability. The nuclei feel the field too, but here their two parts cancel, because the molecule
+sits around the origin:
 
 ```julia
 z = position_matrices(molecule).z
@@ -190,8 +190,8 @@ electron into a harmonic trap, near a screened nucleus, and into an electric fie
 
 ## Which settings give which error
 
-This is the hydrogen molecule of this page with other settings. The spacing follows the rule above, and the box ends 10 bohr beyond the
-nuclei. An error is the energy minus the exact one, in mHa.
+This is the hydrogen molecule of this page with other settings. Each q has its usual spacing: 1.2/(q − 1) bohr for odd q and 1.2/q for even
+q, divided by the charge for heavier atoms. The box ends 10 bohr beyond the nuclei. An error is the energy minus the exact one, in mHa.
 
 Without Gaussians:
 

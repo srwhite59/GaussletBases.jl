@@ -238,9 +238,9 @@ println(size(h, 1), " functions, ",
         hartree_fock(h, V, 2, 2).energy + row.nuclear_repulsion, " Ha")
 ```
 
-This gives 1,205 functions and −2.18305 Ha. `cartesian_collinear_operators(working, z, Z; expansion)` leaves the Gaussians out. These
-are the errors of the Hartree–Fock energy in mHa, compared with large Gaussian basis sets (−2.17993 Ha for four atoms, −5.39746 Ha for
-ten):
+This gives 1,205 functions and −2.18305 Ha. `cartesian_collinear_operators(working, z, Z; expansion)` leaves the Gaussians out. The calls
+for rows print how long each step takes, and `set_timing_live!(false)` turns this off. These are the errors of the Hartree–Fock energy in
+mHa, compared with large Gaussian basis sets (−2.17993 Ha for four atoms, −5.39746 Ha for ten):
 
 | Atoms, 1.8 bohr apart | q | Functions | Error | Functions with cc-pVTZ | Error |
 | :--- | :--- | :--- | :--- | :--- | :--- |

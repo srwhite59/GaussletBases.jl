@@ -312,7 +312,7 @@ What the basis cannot describe is lost, so the orbitals are not quite orthonorma
 makes them orthonormal again.
 
 The call stops if the orbitals are not orthonormal in the other program (`orthogonality_atol`), or if its overlap matrix does not belong to
-its Gaussians.
+its Gaussians. If both know their nuclei, it warns when the other program had one where `working` has none of this charge, as when its lengths were in Å.
 """
 function import_external_gto_orbitals(
     working,
@@ -325,9 +325,27 @@ function import_external_gto_orbitals(
 )
     validation = _external_gto_validate_packet!(packet; validate_fingerprints,
         S_GG_atol, S_GG_rtol, S_GG_symmetry_atol)
+    _warn_about_other_nuclei(working, packet)
     S_FG = Matrix{Float64}(gto_overlap_matrix(working, packet.probes))
     return _external_gto_import_from_validated_cross_overlap(
         S_FG, packet, validation; orthogonality_atol)
+end
+
+# A file from PySCF knows its nuclei, and so does the result of `cartesian_residual_gto_mwg_system` unless it was made from a working basis.
+# Anything else may stand in `provenance`, so without charges and a row x, y, z for each there is nothing to compare.
+function _warn_about_other_nuclei(working, packet)
+    known(object) = all(name -> hasproperty(object, name), (:nuclear_charges, :nuclear_positions)) && object.nuclear_charges isa AbstractVector{<:Real} &&
+        object.nuclear_positions isa AbstractMatrix{<:Real} && size(object.nuclear_positions) == (length(object.nuclear_charges), 3)
+    hamiltonian = hasproperty(working, :hamiltonian) ? working.hamiltonian : nothing
+    identity = packet.provenance isa NamedTuple ? get(packet.provenance, :external_cartesian_gto, nothing) : nothing
+    known(hamiltonian) && known(identity) || return
+    nuclei(charges, places) = [(Z, Tuple(place)) for (Z, place) in zip(charges, eachrow(places)) if Z != 0]
+    ours = nuclei(hamiltonian.nuclear_charges, hamiltonian.nuclear_positions)
+    theirs = nuclei(identity.nuclear_charges, identity.nuclear_positions)
+    strange = filter(((Z, place),) -> !any(Z == charge && maximum(abs, place .- other) < 1.0e-6 for (charge, other) in ours), theirs)
+    isempty(strange) || @warn "The orbitals were made for other nuclei. These (charge, place in bohr) are missing in the basis: $strange. It has $ours. " *
+        "Is a length in Å?"
+    return
 end
 const _PROTECTED_XGTO_SIDECAR_KIND = :protected_localized_external_gto_representation
 const _PROTECTED_XGTO_SIDECAR_CONVENTION = :protected_localized_external_gto_native_v1
