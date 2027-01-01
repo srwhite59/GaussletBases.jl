@@ -142,7 +142,7 @@ function _xgto_raw_probes(records, symbols, nuclear_positions, ao_count)
         getproperty.(orbitals[indices], :angular_powers) == expected ||
             _xgto_fail("AO component order mismatch in group $(key)")
     end
-    metadata = (; source_kind = :external_cartesian_gto, format_version = 1,
+    metadata = (; source_kind = :external_cartesian_gto,
         atom_symbols = symbols, nuclei = [Tuple(nuclear_positions[row, :]) for row in axes(nuclear_positions, 1)])
     return CartesianGaussianShellSupplementRepresentation3D(
         :external_cartesian_gto, orbitals, metadata)

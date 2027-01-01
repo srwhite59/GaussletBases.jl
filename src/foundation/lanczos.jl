@@ -6,10 +6,10 @@ function _lanczos_ground_state_apply(
     tol::Real = 1.0e-10,
     v0::Union{Nothing,AbstractVector{<:Real}} = nothing,
 )
-    n >= 1 || throw(ArgumentError("_lanczos_ground_state_apply requires a nonempty problem"))
-    krylovdim >= 2 || throw(ArgumentError("_lanczos_ground_state_apply requires krylovdim >= 2"))
-    maxiter >= 1 || throw(ArgumentError("_lanczos_ground_state_apply requires maxiter >= 1"))
-    tol > 0 || throw(ArgumentError("_lanczos_ground_state_apply requires tol > 0"))
+    n >= 1 || throw(ArgumentError("the Lanczos method requires a nonempty problem"))
+    krylovdim >= 2 || throw(ArgumentError("the Lanczos method requires krylovdim >= 2"))
+    maxiter >= 1 || throw(ArgumentError("the Lanczos method requires maxiter >= 1"))
+    tol > 0 || throw(ArgumentError("the Lanczos method requires tol > 0"))
 
     if v0 === nothing
         # Numbers without a symmetry. From a start that is even or odd when two electrons change places, only states of the same kind are found.

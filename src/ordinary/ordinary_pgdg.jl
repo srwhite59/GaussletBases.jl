@@ -1,20 +1,8 @@
 """
     MappedPGDGPrototype1D
 
-Prototype one-dimensional pure-Gaussian approximation to a
-`MappedUniformBasis`.
-
-The idea is the same as in the older PGDG work: replace each explicitly
-distorted primitive
-
-```text
-g(u(x)) * sqrt(du/dx)
-```
-
-by a locally matched plain Gaussian in physical space. The local amplitude
-`sqrt(du/dx)` is folded into the contraction matrix, so the resulting primitive
-layer can reuse the analytic Gaussian matrix builders already present in the
-package.
+A `MappedUniformBasis` with a plain Gaussian in place of each stretched one, `g(u(x)) * sqrt(du/dx)`. Its factor
+`sqrt(du/dx)`, taken at the center, is part of the coefficients.
 """
 struct MappedPGDGPrototype1D
     source_basis::MappedUniformBasis
@@ -27,12 +15,8 @@ end
 """
     MappedPGDGLocalized1D
 
-Experimental post-cleanup / COMX-localized follow-on to
+Orthonormal functions along one axis, each localized around its own center. They are made from the plain Gaussians of a
 `MappedPGDGPrototype1D`.
-
-This is still not the full historical PGDG path, but it adds the first
-basis-cleanup and localization stage after the analytic primitive proxy has
-been built.
 """
 struct MappedPGDGLocalized1D
     source_prototype::MappedPGDGPrototype1D
@@ -171,11 +155,8 @@ end
 """
     mapped_pgdg_prototype(basis::MappedUniformBasis)
 
-Build the narrow PGDG-style analytic prototype associated with `basis`.
-
-This is not a new production basis family. It is a locally linearized
-plain-Gaussian proxy used to test whether the mapped ordinary one-body path can
-be rebuilt on analytic primitive integrals and the existing contraction layer.
+The row `basis` with a plain Gaussian in place of each stretched one: the map enters only by its value and its slope at the
+center of the Gaussian. So all integrals have a closed form. The functions are not orthonormal, see `mapped_pgdg_localized`.
 """
 function mapped_pgdg_prototype(basis::MappedUniformBasis)
     gaussian_primitives, primitive_widths, primitive_amplitudes = _mapped_pgdg_primitive_data(basis)
@@ -318,12 +299,8 @@ end
     mapped_pgdg_localized(basis::MappedUniformBasis)
     mapped_pgdg_localized(prototype::MappedPGDGPrototype1D)
 
-Experimental post-cleanup / COMX-localized follow-on to the pre-COMX analytic
-PGDG-style prototype.
-
-This adds the first overlap cleanup and position-localization step on top of
-the analytic primitive proxy, while still stopping well short of the larger
-historical PGDG driver logic.
+The functions of `mapped_pgdg_prototype`, made orthonormal and then turned so that the matrix of x is diagonal. Each of them
+is localized around one eigenvalue of x.
 """
 function mapped_pgdg_localized(prototype::MappedPGDGPrototype1D)
     overlap = overlap_matrix(prototype)
