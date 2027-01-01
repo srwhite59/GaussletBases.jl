@@ -712,10 +712,12 @@ function _slow_display_fixture()
     end)
 end
 
+# Each program runs in a module of its own, as if it were started alone.
 function _run_example_script(name::AbstractString)
-    example_path = joinpath(_PROJECT_ROOT, "examples", name)
-    cmd = `$(Base.julia_cmd()) --startup-file=no --project=$(_PROJECT_ROOT) $example_path`
-    return success(cmd)
+    redirect_stdout(devnull) do
+        Base.include(Module(:Example), joinpath(_PROJECT_ROOT, "examples", name))
+    end
+    return true
 end
 
 if _test_group_enabled(:pqs_release)
@@ -822,39 +824,20 @@ if _test_group_enabled(:docs)
 end
 
 if _test_group_enabled(:examples)
-@testset "Example scripts (quick smoke subset)" begin
-    @test _run_example_script("01_first_gausslet.jl")
-    @test _run_example_script("02_radial_basis.jl")
-    @test _run_example_script("03_radial_operators.jl")
-    @test _run_example_script("04_hydrogen_ground_state.jl")
-    @test _run_example_script("15_atomic_hydrogen_ylm.jl")
-    @test _run_example_script("39_pqs_h2plus.jl")
-    @test _run_example_script("40_screened_hartree_fixed_density.jl")
-    @test _run_example_script("42_your_own_potential.jl")
+# Example 40 runs in the group screening_release.
+@testset "The program $name" for name in ("01_first_gausslet", "02_radial_basis", "03_radial_operators", "04_hydrogen_ground_state",
+        "15_atomic_hydrogen_ylm", "39_pqs_h2plus", "42_your_own_potential")
+    @test _run_example_script(name * ".jl")
 end
 include(joinpath(@__DIR__, "lithium_hydride_mp2_runtests.jl"))
 
 if _RUN_SLOW_TESTS
-    @testset "Example scripts" begin
-        @test _run_example_script("01_first_gausslet.jl")
-        @test _run_example_script("23_cartesian_hydrogen_coulomb_expansion.jl")
-        @test _run_example_script("24_mapped_cartesian_hydrogen.jl")
-        @test _run_example_script("25_mapped_cartesian_hydrogen_backends.jl")
-        @test _run_example_script("05_primitive_sets.jl")
-        @test _run_example_script("06_basis_contraction.jl")
-        @test _run_example_script("07_position_contraction.jl")
-        @test _run_example_script("08_basis_representation.jl")
-        @test _run_example_script("14_radial_primitive_operators.jl")
-        @test _run_example_script("16_atomic_ida_ingredients.jl")
-        @test _run_example_script("19_atomic_ida_direct.jl")
-        @test _run_example_script("20_atomic_ida_exchange.jl")
-        @test _run_example_script("21_atomic_ida_fock.jl")
-        @test _run_example_script("22_atomic_ida_uhf.jl")
-        @test _run_example_script("17_atomic_ida_two_electron.jl")
-        @test _run_example_script("18_atomic_ida_two_electron_lanczos.jl")
-        @test _run_example_script("31_atomic_fullida_dense_export.jl")
-        @test _run_example_script("32_atomic_sliced_export.jl")
-        @test _run_example_script("38_qiu_white_reference_vee.jl")
+    @testset "The program $name" for name in ("05_primitive_sets", "06_basis_contraction", "07_position_contraction", "08_basis_representation",
+            "14_radial_primitive_operators", "16_atomic_ida_ingredients", "17_atomic_ida_two_electron", "18_atomic_ida_two_electron_lanczos",
+            "19_atomic_ida_direct", "20_atomic_ida_exchange", "21_atomic_ida_fock", "22_atomic_ida_uhf", "23_cartesian_hydrogen_coulomb_expansion",
+            "24_mapped_cartesian_hydrogen", "25_mapped_cartesian_hydrogen_backends", "31_atomic_fullida_dense_export", "32_atomic_sliced_export",
+            "38_qiu_white_reference_vee")
+        @test _run_example_script(name * ".jl")
     end
 end
 
