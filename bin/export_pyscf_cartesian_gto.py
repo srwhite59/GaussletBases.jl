@@ -260,10 +260,11 @@ def main():
             os.replace(new_payload, payload_path)
             os.replace(new_manifest, args.output)
         except BaseException:                                                  # also Ctrl-C: the two files belong together
-            if os.path.lexists(old_payload):
-                os.replace(old_payload, payload_path)
-            elif not new_payload.exists():
-                payload_path.unlink()
+            if new_manifest.exists():                                          # else both new files are in place
+                if os.path.lexists(old_payload):
+                    os.replace(old_payload, payload_path)
+                elif not new_payload.exists():
+                    payload_path.unlink()
             raise
 
 

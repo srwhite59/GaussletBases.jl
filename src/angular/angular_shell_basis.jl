@@ -201,8 +201,8 @@ end
 _angular_small_argument_cutoff() = 1.0e-8
 
 # Normalize during recurrence; separate factorials and raw polynomials lose range at high m.
-# The normalized function at x = cos θ. Near the z axis x is 1 up to rounding and says little about θ. So the caller gives sin θ too, and x enters
-# only by its sign and by t = 1 − |x|, which sin θ gives with all digits.
+# The normalized function at x = cos θ. Near the z axis x is 1 up to rounding and says little about θ. So the caller gives sin θ too, and for
+# |x| > 1/2 the sum uses t = 1 − |x|, which sin θ gives with all digits.
 function _normalized_associated_legendre(l::Int, m::Int, x::Float64, sintheta::Float64)
     0 <= m <= l || throw(ArgumentError("_normalized_associated_legendre requires 0 <= m <= l"))
     pmm = 1 / sqrt(4 * pi)
@@ -210,13 +210,13 @@ function _normalized_associated_legendre(l::Int, m::Int, x::Float64, sintheta::F
         pmm *= -sqrt((2k + 1) / (2k)) * sintheta
     end
     l == m && return pmm
-    t = sintheta^2 / (1 + abs(x))
+    near_axis, t = abs(x) > 0.5, sintheta^2 / (1 + abs(x))
     p_prev = pmm
-    p_curr = sqrt(2m + 3.0) * (pmm - t * pmm)
+    p_curr = sqrt(2m + 3.0) * (near_axis ? pmm - t * pmm : abs(x) * pmm)
     for ell in (m + 2):l
         a = sqrt((4.0 * ell^2 - 1) / (ell^2 - m^2))
         b = sqrt((4.0 * (ell - 1)^2 - 1) / ((ell - 1)^2 - m^2))
-        p_prev, p_curr = p_curr, a * (p_curr - p_prev / b - t * p_curr)
+        p_prev, p_curr = p_curr, a * (near_axis ? p_curr - p_prev / b - t * p_curr : abs(x) * p_curr - p_prev / b)
     end
     return x < 0 && isodd(l + m) ? -p_curr : p_curr
 end

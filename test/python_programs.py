@@ -130,18 +130,30 @@ class Exporter(WithFolder):
         with mock.patch.object(sys, "argv", arguments), mock.patch.object(program, "write_manifest", side_effect=OSError("the disk is full")):
             self.assertRaises(OSError, program.main)
         self.assertEqual(self.files(), old)
-        replace = os.replace                                               # an interruption between the two files brings the old ones back
-        def interrupted(source, target):
-            if Path(target).suffix == ".toml":
-                raise KeyboardInterrupt
-            replace(source, target)
-        with mock.patch.object(sys, "argv", arguments), mock.patch.object(program.os, "replace", side_effect=interrupted):
-            self.assertRaises(KeyboardInterrupt, program.main)
-        self.assertEqual(self.files(), old)
         self.export("--replace")
         new = self.files()
         self.assertEqual(sorted(new), sorted(old))
         self.assertTrue(all(new[name] != old[name] for name in old))
+
+        # An interruption before or after each of the steps leaves two files that belong together, or none.
+        replace = os.replace
+        for before in ({}, old):
+            for stop in range(1, 3 + bool(before)):
+                for late in (False, True):
+                    for name in new:
+                        (self.folder / name).unlink(missing_ok=True)
+                    for name, data in before.items():
+                        (self.folder / name).write_bytes(data)
+                    steps = []
+                    def interrupted(source, target):
+                        steps.append(target)
+                        if len(steps) != stop or late:
+                            replace(source, target)
+                        if len(steps) == stop:
+                            raise KeyboardInterrupt
+                    with mock.patch.object(sys, "argv", arguments), mock.patch.object(program.os, "replace", side_effect=interrupted):
+                        self.assertRaises(KeyboardInterrupt, program.main)
+                    self.assertIn(self.files(), (before, new))
 
 
 class Diatomic(WithFolder):

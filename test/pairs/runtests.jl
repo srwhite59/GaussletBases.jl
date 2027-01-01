@@ -144,17 +144,35 @@ _model_fit(args...; keep...) = Logging.with_logger(() -> fit_onsite_pair_correct
     @test only(_model_pairs((turned + turned') / 2, fill(0.3, 4, 4), c4, c4).opposite) ≈ -2 - 2 * dot(start, close, start) atol = 1.0e-9
 
     # Two sites and two states of the pair that hardly mix. A strength of 1 makes `shift` of V_ii.
-    exact(h, W, V, c) = eigmin(Symmetric(kron(h, I(2)) + kron(I(2), h) + Diagonal(vec(W)))) - 2 * dot(c, h, c) - dot(c .^ 2, V, c .^ 2)
+    exact(h, W, V, c) = eigmin(Symmetric(kron(h, I(length(c))) + kron(I(length(c)), h) + Diagonal(vec(W)))) - 2 * dot(c, h, c) - dot(c .^ 2, V, c .^ 2)
     function two_sites(h, V, c, shift, target; start = 1.0)
         weights = 3 .* sqrt.(-onsite_shift(V, 3 .* ones(2); gausslets = 1:2) ./ shift)
         fit = fit_onsite_pair_correction(h, V, c, c, weights; gausslets = 1:2, groups = [(up = [1], down = [1])], references = [target], start = [start])
         return exact(h, fit.correction.interaction, V, c)
     end
-    # A start whose two parts keep their ratio when the residual is divided by the gaps. The lowest state holds them in another one.
+    # Three starts that solve Hartree-Fock, and several sums of levels close to the energy. If the search treats those alike, it ends in a higher state.
     h1, V1, c1 = [0.0 0.0; 0.0 -0.0375], [0.03 0.01875; 0.01875 0.25125], [2.0; 1.0;;] / sqrt(5)
     W1 = onsite_pair_correction(V1, [-0.02, -0.18625]).interaction
     @test exact(h1, W1, V1, c1) ≈ -0.039 atol = 1.0e-12
     @test only(pair_energies(h1, V1, c1, c1; corrected = W1).opposite) ≈ -0.039 atol = 1.0e-12
+    one, two = [sqrt(0.8); sqrt(0.2); 0; 0;;], [0; 0; 0.5; sqrt(0.75);;]
+    V1 = [0.1 0.04 0.025 0.018; 0.04 0.1 0.029 0.002; 0.025 0.029 0.1 0.04; 0.018 0.002 0.04 0.1]
+    h1 = diagm([-0.011, 0.0, -0.011, 0.0])
+    @test only(pair_energies(h1, V1, one, two).opposite) ≈ -0.004 atol = 1.0e-12
+    @test pair_energies(h1, V1, [one two], zeros(4, 0)).up[1, 2] ≈ -0.004 atol = 1.0e-12
+    third, V1 = fill(1 / sqrt(3), 3, 1), [0.7 0.4 0.4; 0.4 0.5 0.3; 0.4 0.3 0.5]
+    W1 = onsite_pair_correction(V1, [-0.24, -0.25, -0.11]).interaction
+    h1 = diagm([-0.1, 0.0, 0.0])
+    @test only(pair_energies(h1, V1, third, third; corrected = W1).opposite) ≈ exact(h1, W1, V1, third) atol = 1.0e-12
+    # Twenty sites whose levels lie within a few microhartree, so that the search needs several hundred steps.
+    n = 20
+    even, b = fill(1 / sqrt(n), n, 1), range(0.0004, 0.004; length = n)
+    V1 = [0.2 * (i == j) + 0.001 / sqrt(1 + (i - j)^2) + b[i] + b[j] for i in 1:n, j in 1:n]
+    h1 = -Diagonal(V1 * vec(even) .^ 2) - 1.0e-6 * even * even'
+    @test only(pair_energies(h1, V1, even, even).opposite) ≈ exact(h1, V1, V1, even) atol = 1.0e-9
+    # Two full orbitals that differ by rounding between the spins. Nothing can move.
+    turned = [cos(1.0e-10) -sin(1.0e-10); sin(1.0e-10) cos(1.0e-10)]
+    @test all(abs.(pair_energies(diagm([1.0, 2.0]), Matrix(1.0I, 2, 2), Matrix(1.0I, 2, 2), turned).opposite) .< 1.0e-12)
     # Equal sites and a correction of some microhartree.
     h2, V2, c2 = [0.0 -1.5e-6; -1.5e-6 0.0], [0.6000044 0.6; 0.6 0.6000044], sqrt.([0.5; 0.5;;])
     for shift in (2.6e-6, 1.8e-6)
