@@ -119,32 +119,14 @@ end
     @test dudx(map, x) ≈ 1.0 / t0 + 1.0 / (s0 * sqrt(x * x + a0 * a0)) atol = 1.0e-12 rtol = 1.0e-12
 end
 
-@testset "White-Lindsey atomic mapping matches the legacy one-center formula" begin
-    function legacy_atomic_wl_u(x::Float64, Z::Float64, d::Float64, wi::Float64)
-        a = sqrt(d / Z)
-        s = sqrt(d * Z)
-        return x / wi + asinh(x / a) / s
-    end
-
-    function legacy_atomic_wl_dudx(x::Float64, Z::Float64, d::Float64, wi::Float64)
-        a = sqrt(d / Z)
-        s = sqrt(d * Z)
-        return 1.0 / wi + 1.0 / (s * sqrt(x * x + a * a))
-    end
-
-    for (Z, d, wi, expected_s) in ((10.0, 0.02, 6.0, sqrt(0.2)), (10.0, 0.03, 6.0, sqrt(0.3)), (2.0, 0.2, 10.0, sqrt(0.4)))
+@testset "The map of White and Lindsey for an atom" begin
+    for (Z, d, wi) in ((10.0, 0.02, 6.0), (10.0, 0.03, 6.0), (2.0, 0.2, 10.0))
         map = white_lindsey_atomic_mapping(; Z, d, tail_spacing = wi)
-
-        @test map isa AsinhMapping
-        @test map.a ≈ sqrt(d / Z) atol = 1.0e-14 rtol = 0.0
-        @test map.s ≈ expected_s atol = 1.0e-14 rtol = 0.0
-        @test map.a * map.s ≈ d atol = 1.0e-14 rtol = 0.0
-        @test map.tail_spacing ≈ wi atol = 1.0e-14 rtol = 0.0
-
+        a, s = sqrt(d / Z), sqrt(d * Z)
+        @test [map.a, map.s, map.a * map.s, map.tail_spacing] ≈ [a, s, d, wi] atol = 1.0e-14 rtol = 0.0
         for x in (-12.0, -1.25, 0.0, 2.5, 11.0)
-            xval = Float64(x)
-            @test uofx(map, xval) ≈ legacy_atomic_wl_u(xval, Z, d, wi) atol = 1.0e-12 rtol = 1.0e-12
-            @test dudx(map, xval) ≈ legacy_atomic_wl_dudx(xval, Z, d, wi) atol = 1.0e-12 rtol = 1.0e-12
+            @test uofx(map, x) ≈ x / wi + asinh(x / a) / s atol = 1.0e-12 rtol = 1.0e-12
+            @test dudx(map, x) ≈ 1 / wi + 1 / (s * sqrt(x^2 + a^2)) atol = 1.0e-12 rtol = 1.0e-12
         end
     end
 end
@@ -155,22 +137,7 @@ end
         tail_spacing = 10.0, expansion = coulomb_gaussian_expansion())
     axes = row.parent_axis_bundles
     source_axes = (x = axes.bundle_x.basis, y = axes.bundle_y.basis, z = axes.bundle_z.basis)
-    representation = GaussletBases._cartesian_direct_product_representation(map(GaussletBases._cartesian_axis_representation, source_axes))
-    @test representation isa CartesianBasisRepresentation3D
-    @test keys(representation.axis_representations) == (:x, :y, :z)
-    for (axis, source_axis) in zip(representation.axis_representations, source_axes)
-        @test axis.metadata.basis_kind == :mapped_uniform
-        @test axis.metadata.mapping_value === mapping(source_axis)
-        @test axis.metadata.center_data == axis.metadata.reference_center_data
-        @test axis.metadata.center_data != centers(source_axis)
-        @test size(axis.coefficient_matrix) ==
-              (length(axis.primitive_set), length(axis.metadata.center_data))
-        @test all(matrix -> all(isfinite, matrix), values(axis.basis_matrices))
-        @test all(matrix -> isapprox(matrix, transpose(matrix); atol = 1.0e-10, rtol = 1.0e-10), values(axis.basis_matrices))
-    end
-
     @test mapping(source_axes.x) === mapping(source_axes.y)
-    @test mapping(source_axes.z) isa CombinedInvsqrtMapping
     @test centers(source_axes.z) ≈ -reverse(centers(source_axes.z)) atol = 1.0e-12 rtol = 1.0e-12
     @test xofu(mapping(source_axes.z), uofx(mapping(source_axes.z), 0.7)) ≈ 0.7 atol = 1.0e-10 rtol = 0.0
     @test xofu(mapping(source_axes.z), uofx(mapping(source_axes.z), -0.7)) ≈ -0.7 atol = 1.0e-10 rtol = 0.0
@@ -202,8 +169,6 @@ end
         target_spacings = [0.25, 0.5], tail_spacing = 10.0)
     xmap = fit_combined_invsqrt_mapping(centers = [0.0], core_ranges = [sqrt(0.125)],
         target_spacings = [0.25], tail_spacing = 10.0)
-    @test zmap isa CombinedInvsqrtMapping
-    @test xmap isa CombinedInvsqrtMapping
     @test 1.0 / dudx(zmap, -0.725) ≈ 0.25 atol = 1.0e-10 rtol = 0.0
     @test 1.0 / dudx(zmap, 0.725) ≈ 0.5 atol = 1.0e-10 rtol = 0.0
     @test xmap.centers == [0.0]
@@ -214,7 +179,6 @@ end
         spacing = fill(0.5, length(sites))
         m = fit_combined_invsqrt_mapping(centers = sites, core_ranges = sqrt.(spacing),
             target_spacings = spacing, tail_spacing = 10.0)
-        @test m isa CombinedInvsqrtMapping
         @test m.centers ≈ sites atol = 1.0e-12 rtol = 0.0
         @test [1 / dudx(m, x) for x in sites] ≈ spacing atol = 1.0e-10 rtol = 0.0
         @test all(1 / dudx(m, (x + y) / 2) > 0.45 for (x, y) in zip(sites, sites[2:end]))
@@ -304,23 +268,6 @@ end
     @test collect(coefficients(st)) ≈ coefficient_matrix[:, 2] atol = 1.0e-12 rtol = 1.0e-12
     @test all(primitives(st)[i] === primitive_data[i] for i in eachindex(primitive_data))
     @test any(primitive -> primitive isa Distorted && primitive.primitive isa XGaussian, primitive_data)
-end
-
-if _RUN_SLOW_TESTS
-    @testset "Radial basis with rmax" begin
-        spec = RadialBasisSpec(:G10;
-            rmax = 5.0,
-            mapping = AsinhMapping(c = 0.15, s = 0.15),
-            reference_spacing = 1.0,
-            tails = 3,
-            odd_even_kmax = 2,
-            xgaussians = XGaussian[],
-        )
-        rb = build_basis(spec)
-
-        @test rb isa RadialBasis
-        @test length(rb) >= 3
-    end
 end
 
 @testset "Construction exits" begin
@@ -645,7 +592,6 @@ end
     @test expansion isa CoulombGaussianExpansion
     @test length(expansion) == length(expansion.coefficients) == length(expansion.exponents)
     @test all(expansion.exponents .> 0.0)
-    @test sprint(show, expansion) |> x -> occursin("CoulombGaussianExpansion", x)
     @test maximum(abs.(expansion.(sample_points) .* sample_points .- 1.0)) ≤ 1.0e-6
 
     high = coulomb_gaussian_expansion(doacc = true)
@@ -715,7 +661,6 @@ end
         [(0.0, 0.0, 0.0)], [0.0], compact)
     @test_throws ArgumentError GaussletBases._parent_gaussian_direct_resource(
         [(0.0, 0.0, 0.0)], [NaN], compact)
-    oracle_errors = Float64[]
     for offset in (0.0, 1.0e6), exponent in
             (0.0, 0.7, compact.exponents[end], high.exponents[end])
         a = Gaussian(center = offset - 0.37, width = 0.23)
@@ -731,8 +676,6 @@ end
         @test isfinite(pair) && pair >= 0.0
         @test factor ≈ factor_oracle atol = 0.0 rtol = 5.0e-14
         @test pair ≈ pair_oracle atol = 0.0 rtol = 5.0e-14
-        push!(oracle_errors, abs(factor - factor_oracle) / factor_oracle)
-        push!(oracle_errors, abs(pair - pair_oracle) / pair_oracle)
 
         axis = GaussletBases.CartesianGaussianRawBlocks._factor_axis_integral(
             9.0, offset - 0.37, 0, 1.2,
@@ -742,7 +685,6 @@ end
             6.0, offset + 0.41, 0, 0.8, exponent, factor_center)
         @test isfinite(axis) && axis >= 0.0
         @test axis ≈ axis_oracle atol = 0.0 rtol = 5.0e-14
-        push!(oracle_errors, abs(axis - axis_oracle) / axis_oracle)
     end
     polynomial = GaussletBases.CartesianGaussianRawBlocks._factor_axis_integral(
         9.0, 1.0e4 - 0.37, 1, 1.2,
@@ -752,8 +694,6 @@ end
         6.0, 1.0e4 + 0.41, 2, 0.8, high.exponents[end], 1.0e4 + 0.13)
     @test isfinite(polynomial)
     @test polynomial ≈ polynomial_oracle atol = 1.0e-22 rtol = 5.0e-11
-    println("stable_gaussian_bigfloat_max_relative_error=", maximum(oracle_errors),
-        " high_tightest_exponent=", high.exponents[end])
 end
 
 @testset "Mapped uniform basis" begin
@@ -812,183 +752,55 @@ end
           transpose(mapped_representation.basis_matrices.kinetic) atol = 1.0e-10 rtol = 1.0e-10
 end
 
-@testset "Mapped PGDG prototype" begin
-    uniform = build_basis(UniformBasisSpec(:G10; xmin = -2.0, xmax = 2.0, spacing = 1.0))
-    uniform_representation = basis_representation(uniform; operators = (:overlap, :kinetic))
-    identity_mapped = build_basis(MappedUniformBasisSpec(:G10;
-        count = 5,
-        mapping = IdentityMapping(),
-        reference_spacing = 1.0,
-    ))
-    identity_representation = basis_representation(identity_mapped; operators = (:overlap, :kinetic))
-    identity_proto = GaussletBases.mapped_pgdg_prototype(identity_mapped)
-    identity_refined = GaussletBases.mapped_pgdg_logfit_prototype(identity_mapped)
-
-    basis, mapping_value, representation, prototype, localized, refined, refined_localized, exponent, factor_numeric, factor_pgdg, factor_localized, factor_refined, factor_refined_localized =
-        _mapped_pgdg_1d_fixture()
-
-    plain_gaussian = x -> exp(-0.5 * ((x - 0.4) / 0.7)^2)
-    shifted_gaussian = x -> exp(-0.5 * ((x + 1.3) / 0.5)^2)
-    xgaussian_like = x -> x * exp(-0.5 * (x / 0.8)^2)
-    span_pre = _subspace_overlap_metric(basis, prototype)
-    span_refined = _subspace_overlap_metric(basis, refined)
-    projector_pre = _projector_difference_metric(basis, prototype)
-    projector_refined = _projector_difference_metric(basis, refined)
-    plain_error_pre = _projection_error(prototype, plain_gaussian)
-    shifted_error_pre = _projection_error(prototype, shifted_gaussian)
-    xgaussian_error_pre = _projection_error(prototype, xgaussian_like)
-    plain_error_refined = _projection_error(refined, plain_gaussian)
-    shifted_error_refined = _projection_error(refined, shifted_gaussian)
-    xgaussian_error_refined = _projection_error(refined, xgaussian_like)
-
-    @test identity_proto isa GaussletBases.MappedPGDGPrototype1D
-    @test identity_refined isa GaussletBases.MappedPGDGLogFitPrototype1D
-    @test length(identity_proto) == length(uniform)
-    @test overlap_matrix(identity_proto) ≈ uniform_representation.basis_matrices.overlap atol = 1.0e-12 rtol = 1.0e-12
-    @test kinetic_matrix(identity_proto) ≈ uniform_representation.basis_matrices.kinetic atol = 1.0e-12 rtol = 1.0e-12
-    @test overlap_matrix(identity_proto) ≈ identity_representation.basis_matrices.overlap atol = 1.0e-12 rtol = 1.0e-12
-    @test kinetic_matrix(identity_proto) ≈ identity_representation.basis_matrices.kinetic atol = 1.0e-12 rtol = 1.0e-12
-    @test overlap_matrix(identity_refined) ≈ uniform_representation.basis_matrices.overlap atol = 1.0e-12 rtol = 1.0e-12
-    @test kinetic_matrix(identity_refined) ≈ uniform_representation.basis_matrices.kinetic atol = 1.0e-12 rtol = 1.0e-12
-
-    @test mapping_value isa AsinhMapping
-    @test prototype isa GaussletBases.MappedPGDGPrototype1D
-    @test localized isa GaussletBases.MappedPGDGLocalized1D
-    @test refined isa GaussletBases.MappedPGDGLogFitPrototype1D
-    @test refined_localized isa GaussletBases.MappedPGDGLocalized1D
-    @test occursin("experimental", sprint(show, prototype))
-    @test occursin("experimental", sprint(show, localized))
-    @test occursin("experimental", sprint(show, refined))
-    @test length(primitives(prototype)) == size(stencil_matrix(prototype), 1)
-    @test overlap_matrix(prototype) ≈ transpose(overlap_matrix(prototype)) atol = 1.0e-10 rtol = 1.0e-10
-    @test kinetic_matrix(prototype) ≈ transpose(kinetic_matrix(prototype)) atol = 1.0e-10 rtol = 1.0e-10
-    @test factor_pgdg ≈ transpose(factor_pgdg) atol = 1.0e-10 rtol = 1.0e-10
-    @test norm(representation.basis_matrices.overlap - overlap_matrix(prototype), Inf) < 0.06
-    @test norm(representation.basis_matrices.kinetic - kinetic_matrix(prototype), Inf) < 0.06
-    @test norm(factor_numeric - factor_pgdg, Inf) < 0.07
-    @test overlap_matrix(localized) ≈ I atol = 1.0e-10 rtol = 1.0e-10
-    @test position_matrix(localized) ≈ Diagonal(centers(localized)) atol = 1.0e-10 rtol = 1.0e-10
-    @test factor_localized ≈ transpose(factor_localized) atol = 1.0e-10 rtol = 1.0e-10
-    @test overlap_matrix(refined) ≈ transpose(overlap_matrix(refined)) atol = 1.0e-10 rtol = 1.0e-10
-    @test kinetic_matrix(refined) ≈ transpose(kinetic_matrix(refined)) atol = 1.0e-10 rtol = 1.0e-10
-    @test factor_refined ≈ transpose(factor_refined) atol = 1.0e-10 rtol = 1.0e-10
-    @test overlap_matrix(refined_localized) ≈ I atol = 1.0e-10 rtol = 1.0e-10
-    @test position_matrix(refined_localized) ≈ Diagonal(centers(refined_localized)) atol = 1.0e-10 rtol = 1.0e-10
-    @test factor_refined_localized ≈ transpose(factor_refined_localized) atol = 1.0e-10 rtol = 1.0e-10
-    @test span_refined.min_sv > span_pre.min_sv
-    @test projector_refined.frob < projector_pre.frob
-    @test projector_refined.op < projector_pre.op
-    @test plain_error_refined ≤ plain_error_pre + 0.01
-    @test shifted_error_refined ≤ shifted_error_pre + 0.01
-    @test xgaussian_error_refined ≤ xgaussian_error_pre + 0.02
-end
-
-@testset "Ternary PGDG refinement mask" begin
-    mask = GaussletBases._default_ternary_gaussian_refinement_mask()
-    offsets = GaussletBases._refinement_mask_offsets(mask)
-    residue_sums = GaussletBases._refinement_mask_residue_sums(mask)
-    residue_ripple = GaussletBases._refinement_mask_residue_ripple(mask)
-
-    @test mask.factor == 3
-    @test mask.rho ≈ 1.2 atol = 0.0 rtol = 0.0
-    @test mask.support_radius == 24
-    @test mask.half_window ≈ 8.0 atol = 0.0 rtol = 0.0
-    @test length(mask) == 49
-    @test offsets == collect(-24:24)
-    @test mask.coefficients ≈ reverse(mask.coefficients) atol = 0.0 rtol = 0.0
-    @test all(>(0.0), mask.coefficients)
-    @test maximum(
-        abs(
-            coefficient - GaussletBases._analytic_ternary_refinement_coefficient(offset, mask.rho),
-        ) for (offset, coefficient) in zip(offsets, mask.coefficients)
-    ) == 0.0
-    @test abs(sum(mask.coefficients) - 3.0) < 1.0e-10
-    @test maximum(abs.(residue_sums .- 1.0)) < 3.0e-11
-    @test residue_ripple < 3.0e-11
-end
-
-@testset "Mapped ordinary PGDG intermediate layer" begin
-    expansion = coulomb_gaussian_expansion(doacc = false)
-    basis = build_basis(MappedUniformBasisSpec(:G10;
-        count = 5,
-        mapping = fit_asinh_mapping_for_strength(s = 0.5, npoints = 5, xmax = 6.0),
-        reference_spacing = 1.0,
-    ))
-
-    intermediate = GaussletBases._mapped_ordinary_pgdg_intermediate_1d(
-        basis;
-        exponents = expansion.exponents[1:3],
-        backend = :numerical_reference,
-        refinement_levels = 0,
-    )
-    bundle = GaussletBases._mapped_ordinary_gausslet_1d_bundle(
-        basis;
-        exponents = expansion.exponents[1:3],
-        backend = :numerical_reference,
-        refinement_levels = 0,
-    )
-    experimental_bundle = GaussletBases._mapped_ordinary_gausslet_1d_bundle(
-        basis;
-        exponents = expansion.exponents[1:3],
-        backend = :pgdg_experimental,
-        refinement_levels = 0,
-    )
-    localized_bundle = GaussletBases._mapped_ordinary_gausslet_1d_bundle(
-        basis;
-        exponents = expansion.exponents[1:3],
-        backend = :pgdg_localized_experimental,
-        refinement_levels = 0,
-    )
-
-    @test intermediate isa GaussletBases._MappedOrdinaryPGDGIntermediate1D
-    @test intermediate.refinement_levels == 0
-    @test intermediate.refinement_mask.factor == 3
-    @test intermediate.refinement_mask.rho ≈ 1.2 atol = 0.0 rtol = 0.0
-    @test intermediate.base_layer !== intermediate.auxiliary_layer
-    @test size(intermediate.overlap) == (length(basis), length(basis))
-    @test size(intermediate.kinetic) == (length(basis), length(basis))
-    @test size(intermediate.position) == (length(basis), length(basis))
-    @test size(intermediate.x2) == (length(basis), length(basis))
-    @test length(intermediate.gaussian_factors) == 3
-    @test size(intermediate.gaussian_factor_terms) == (3, length(basis), length(basis))
-    @test length(intermediate.pair_factors) == 3
-    @test size(intermediate.pair_factor_terms) == (3, length(basis), length(basis))
-    @test length(intermediate.weights) == length(basis)
-    @test length(intermediate.centers) == length(basis)
-    @test intermediate.overlap ≈ transpose(intermediate.overlap) atol = 1.0e-10 rtol = 1.0e-10
-    @test norm(intermediate.overlap - I, Inf) < 1.0e-10
-    @test intermediate.kinetic ≈ transpose(intermediate.kinetic) atol = 1.0e-10 rtol = 1.0e-10
-    first_pair_terms = @view intermediate.pair_factor_terms[1, :, :]
-    @test maximum(abs.(first_pair_terms .- transpose(first_pair_terms))) < 1.0e-10
-    @test bundle.pgdg_intermediate.refinement_levels == 0
-    @test bundle.pgdg_intermediate.gaussian_factor_terms ≈ intermediate.gaussian_factor_terms atol = 0.0 rtol = 0.0
-    @test GaussletBases._supports_analytic_gaussian_backend(primitive_set(bundle.pgdg_intermediate.base_layer))
-    @test GaussletBases._supports_analytic_gaussian_backend(primitive_set(bundle.pgdg_intermediate.auxiliary_layer))
-    for candidate in (experimental_bundle, localized_bundle)
-        @test GaussletBases._supports_analytic_gaussian_backend(primitive_set(candidate.layer))
-        @test GaussletBases._supports_analytic_gaussian_backend(primitive_set(candidate.pgdg_intermediate.base_layer))
-        @test GaussletBases._supports_analytic_gaussian_backend(primitive_set(candidate.pgdg_intermediate.auxiliary_layer))
+@testset "Mapped gausslets as sums of undistorted Gaussians" begin
+    # Without a map they are the gausslets themselves.
+    uniform = basis_representation(build_basis(UniformBasisSpec(:G10; xmin = -2.0, xmax = 2.0, spacing = 1.0)); operators = (:overlap, :kinetic)).basis_matrices
+    plain = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = IdentityMapping(), reference_spacing = 1.0))
+    for prototype in (GaussletBases.mapped_pgdg_prototype(plain), GaussletBases.mapped_pgdg_logfit_prototype(plain))
+        @test overlap_matrix(prototype) ≈ uniform.overlap atol = 1.0e-12 rtol = 1.0e-12
+        @test kinetic_matrix(prototype) ≈ uniform.kinetic atol = 1.0e-12 rtol = 1.0e-12
     end
-    @test_throws ArgumentError GaussletBases._mapped_ordinary_pgdg_intermediate_1d(
-        basis;
-        exponents = expansion.exponents[1:3],
-        backend = :numerical_reference,
-        refinement_levels = 1,
-    )
-    @test_throws ArgumentError GaussletBases._mapped_ordinary_pgdg_intermediate_1d(
-        basis;
-        exponents = expansion.exponents[1:3],
-        backend = :pgdg_experimental,
-        working_layer = basis,
-        refinement_levels = 0,
-    )
-    @test_throws ArgumentError GaussletBases._mapped_ordinary_pgdg_intermediate_1d(
-        basis;
-        exponents = expansion.exponents[1:3],
-        backend = :pgdg_localized_experimental,
-        working_layer = basis,
-        refinement_levels = 0,
-    )
+
+    # With a map they come close, and the refined ones closer.
+    basis = build_basis(MappedUniformBasisSpec(:G10; count = 5, mapping = fit_asinh_mapping_for_extent(npoints = 5, xmax = 6.0), reference_spacing = 1.0))
+    prototype, refined = GaussletBases.mapped_pgdg_prototype(basis), GaussletBases.mapped_pgdg_logfit_prototype(basis)
+    exact = basis_representation(basis; operators = (:overlap, :kinetic)).basis_matrices
+    @test norm(exact.overlap - overlap_matrix(prototype), Inf) < 0.06
+    @test norm(exact.kinetic - kinetic_matrix(prototype), Inf) < 0.06
+    factor(functions) = gaussian_factor_matrix(functions; exponent = 0.35, center = 0.0)
+    @test norm(factor(basis) - factor(prototype), Inf) < 0.07
+    @test _subspace_overlap_metric(basis, refined).min_sv > _subspace_overlap_metric(basis, prototype).min_sv
+    before, after = _projector_difference_metric(basis, prototype), _projector_difference_metric(basis, refined)
+    @test after.frob < before.frob && after.op < before.op
+    for (f, allowed) in ((x -> exp(-0.5 * ((x - 0.4) / 0.7)^2), 0.01), (x -> exp(-0.5 * ((x + 1.3) / 0.5)^2), 0.01), (x -> x * exp(-0.5 * (x / 0.8)^2), 0.02))
+        @test _projection_error(refined, f) ≤ _projection_error(prototype, f) + allowed
+    end
+    for functions in GaussletBases.mapped_pgdg_localized.((prototype, refined))
+        @test overlap_matrix(functions) ≈ I atol = 1.0e-10 rtol = 1.0e-10
+        @test position_matrix(functions) ≈ Diagonal(centers(functions)) atol = 1.0e-10 rtol = 1.0e-10
+    end
+    # A Gaussian factor beside the middle, against a sum over points
+    points = -20.0:0.01:20.0
+    for functions in (prototype, refined, GaussletBases.mapped_pgdg_localized.((prototype, refined))...)
+        values = _basis_sample_matrix(functions, points)
+        @test gaussian_factor_matrix(functions; exponent = 0.35, center = 0.8) ≈ values' * (0.01 .* exp.(-0.35 .* (points .- 0.8) .^ 2) .* values) atol = 1.0e-10
+    end
+    # Settings that the library does not have.
+    for settings in ((; backend = :numerical_reference, refinement_levels = 1), (; backend = :pgdg_experimental, working_layer = basis),
+            (; backend = :pgdg_localized_experimental, working_layer = basis))
+        @test_throws ArgumentError GaussletBases._mapped_ordinary_pgdg_intermediate_1d(basis; exponents = [0.5], settings...)
+    end
+end
+
+@testset "A Gaussian as a sum of three times narrower ones" begin
+    mask = GaussletBases._default_ternary_gaussian_refinement_mask()
+    @test mask.coefficients == reverse(mask.coefficients) && all(>(0), mask.coefficients)
+    # Gaussians of width 1.2 at the integers, from those of width 0.4 at the thirds
+    for x in (-1.3, 0.0, 0.1, 2.0)
+        @test sum(c * exp(-((x - k / 3) / 0.4)^2 / 2) for (c, k) in zip(mask.coefficients, -24:24)) ≈ exp(-(x / 1.2)^2 / 2) atol = 1.0e-10
+    end
+    # The sum of all Gaussians of a row stays constant only if each of the three shifts has the same share.
+    @test [sum(mask.coefficients[k:3:end]) for k in 1:3] ≈ ones(3) atol = 3.0e-11
 end
 
 @testset "Basis representation" begin

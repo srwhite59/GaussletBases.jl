@@ -394,7 +394,7 @@ end
         @info "Localized Ih_12 site transform" kind weight_error signed_error
     end
 
-    sequence = _paper_style_fixed_radial_angular_sequence_fixture()
+    sequence = build_atomic_fixed_radial_angular_sequence(_paper_style_angular_anchor_radial_fixture()[3], [10, 15, 32]; nelec = 2)
     levels = sequence.levels
     overlaps = (
         (sequence.adjacent_overlaps[1], 1, 2, :adjacent),

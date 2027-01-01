@@ -37,18 +37,15 @@ jobs:
           - name: Paper on projected q-shells
             julia: "1.13"
             groups: pqs_release
-          - name: Paper on Hartree screening
-            julia: "1.13"
-            groups: screening_release
           - name: Published numbers of atoms
             julia: "1.13"
             groups: published_atoms
           - name: Published numbers of molecules
             julia: "1.13"
             groups: published_molecules
-          - name: Angular gausslets
+          - name: Angular gausslets and the paper on Hartree screening
             julia: "1.13"
-            groups: angular
+            groups: angular,screening_release
     steps:
       - uses: actions/checkout@v4
       - uses: julia-actions/setup-julia@v2

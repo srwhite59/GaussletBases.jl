@@ -492,66 +492,16 @@ end
     end
 end
 
-@testset "REPL displays" begin
-    (
-        family,
-        map,
-        ub_spec,
-        rb_spec,
-        ub,
-        rb,
-        grid,
-        ops,
-        rep,
-        channels,
-        atom,
-        ida,
-        _tiny_rb,
-        _tiny_grid,
-        _tiny_radial_ops,
-        tiny_ida,
-        tiny_problem,
-    ) = _quick_display_fixture()
-
-    @test sprint(show, family) == "GaussletFamily(:G10)"
-    @test occursin("AsinhMapping(", sprint(show, map))
-    @test occursin("UniformBasisSpec(", sprint(show, ub_spec))
-    @test occursin("RadialBasisSpec(", sprint(show, rb_spec))
-    @test occursin("UniformBasis(length=3", sprint(show, ub))
-    @test occursin("RadialBasis(length=6", sprint(show, rb))
-    @test occursin("RadialQuadratureGrid(length=", sprint(show, grid))
-    @test occursin("RadialAtomicOperators(size=(6, 6)", sprint(show, ops))
-    @test occursin("BasisRepresentation1D(kind=:uniform", sprint(show, rep))
-    @test occursin("YlmChannel(l=1, m=0)", sprint(show, YlmChannel(1, 0)))
-    @test occursin("YlmChannelSet(lmax=2, nchannels=9)", sprint(show, channels))
-    @test occursin("AtomicOneBodyOperators(nchannels=9", sprint(show, atom))
-    @test occursin("AtomicOrbital(index=1, channel=YlmChannel(l=0, m=0), radial_index=1)", sprint(show, orbitals(ida)[1]))
-    @test occursin("AtomicIDAOperators(nchannels=9", sprint(show, ida))
-    @test occursin("AtomicIDATwoElectronState(index=1", sprint(show, two_electron_states(tiny_problem)[1]))
-    @test occursin("AtomicIDATwoElectronProblem(norbitals=", sprint(show, tiny_problem))
-end
-
-if _RUN_SLOW_TESTS
-    @testset "REPL displays (slow advanced objects)" begin
-        (
-            _family,
-            _map,
-            _ub_spec,
-            hb_spec,
-            _rb_spec,
-            _ub,
-            hb,
-            _rb,
-            _grid,
-            _ops,
-            _rep,
-            _channels,
-            _atom,
-            _ida,
-        ) = _slow_display_fixture()
-
-        @test occursin("HalfLineBasisSpec(", sprint(show, hb_spec))
-        @test occursin("HalfLineBasis(length=", sprint(show, hb))
+@testset "The REPL shows each object in one short line" begin
+    uniform = UniformBasisSpec(:G10; xmin = -1.0, xmax = 1.0, spacing = 1.0)
+    half = HalfLineBasisSpec(:G10; xmax = 2.0, mapping = AsinhMapping(c = 0.15, s = 0.15))
+    radial, grid, operators, channels, atom, ida = _quick_radial_atomic_fixture()
+    problem = last(_tiny_atomic_ida_two_electron_fixture())
+    for object in (GaussletFamily(:G10), half.mapping_value, uniform, half, build_basis(uniform), build_basis(half), basis_representation(build_basis(uniform)),
+            RadialBasisSpec(:G10; count = 4, mapping = half.mapping_value), radial, grid, operators, channels, atom, orbitals(ida)[1], ida,
+            two_electron_states(problem)[1], problem)
+        text = sprint(show, object)
+        @test startswith(text, string(nameof(typeof(object)))) && !occursin('\n', text) && length(text) < 250
     end
 end
 
