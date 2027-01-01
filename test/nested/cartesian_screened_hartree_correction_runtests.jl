@@ -510,6 +510,7 @@ end
         fixture.packet;
         reference_coefficients = terminal_C[1:(end - 1), :],
         occupations = terminal_occ,
+        center = nothing,           # the center of the packet
     )
 end
 @testset "Additive screening storage and scalar reduction" begin

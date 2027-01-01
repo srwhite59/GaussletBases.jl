@@ -114,7 +114,7 @@ end
 _legacy_contraction(coefficients, uncontracted) = uncontracted ? collect.(eachcol(Matrix(1.0I, length(coefficients), length(coefficients)))) : [normalize(coefficients)]
 
 function _atomic_cartesian_shell_supplement_3d(data::LegacyAtomicGaussianSupplement)
-    place = first(data.primitive_gaussians).center_value
+    place = isempty(data.primitive_gaussians) ? 0.0 : first(data.primitive_gaussians).center_value
     return _CartesianShellSupplement3D(_cartesian_shell_orbitals(data, (place, place, place)))
 end
 

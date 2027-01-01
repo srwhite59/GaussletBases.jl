@@ -32,6 +32,8 @@ const CRD = GaussletBases.CartesianReferenceDensity
     @test potential.row.consistency_error ≈ -2.0689679947e-7 atol=1e-10
     @test_throws ArgumentError CRD.atomic_hf_reference_packet_spec(atom="H", nuclear_charge=1., electron_count=1, core_spacing=.3, fill_shell_convention="occupation one")
     @test_throws ArgumentError CRD.atomic_hf_reference_packet_spec(atom="C", nuclear_charge=6., electron_count=6, lmax=0, core_spacing=.05, fill_shell_convention="without p")
+    @test_throws TypeError CRD.be_core_reference_packet_spec(nuclear_charge = 4 + 0im)
+    @test CRD.be_core_reference_packet_spec(basisfile = :BasisSets).basisfile == "BasisSets"
     mktempdir() do folder
         other = joinpath(folder, "hamiltonian.jld2")
         jldsave(other; artifact_kind = :cartesian_ida_hamiltonian)
@@ -245,6 +247,19 @@ function _packet_roundtrip_smoke(spec, label)
         @test read_with("system/electron_count", Int32(2)).electron_count === 2
         three = read_with("system/electron_count", 3)
         @test_throws ArgumentError CRD.atomic_reference_packet_additive_density_energy([(; packet = three, center = (0.0, 0.0, 0.0))])
+
+        # A packet that is moved keeps its own lattice, and a wrong one stops. A place has three numbers.
+        names = fieldnames(typeof(packet))
+        with(; changes...) = typeof(packet)((name === :spec ? typeof(packet.spec)(; (key => getfield(packet.spec, key)
+            for key in fieldnames(typeof(packet.spec)))..., changes...) : getfield(packet, name) for name in names)...)
+        energy(packet, center) = CRD.atomic_reference_packet_additive_density_energy([(; packet, center)]).total
+        @test energy(with(), (1.0, 0.0, 0.0)) ≈ energy(packet, (0.0, 0.0, 0.0)) rtol = 1.0e-12
+        for wrong in ((; ns = 0), (; core_spacing = 0.0), (; s_factor = 0.0))
+            @test_throws ArgumentError energy(with(; wrong...), (1.0, 0.0, 0.0))
+        end
+        @test_throws ArgumentError energy(packet, [0.0, 0.0, 0.0, 1.0])
+        two = [(; packet, center = (x, 0.0, 0.0)) for x in (-1.0, 1.0)]
+        @test CRD.atomic_reference_packet_additive_density_energy(permutedims(two)) == CRD.atomic_reference_packet_additive_density_energy(two)
     end
 
     altered_path = joinpath(dirname(path), "$(label)_altered_unconverged_packet.jld2")

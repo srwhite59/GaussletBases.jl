@@ -464,7 +464,8 @@ end
 
 function build_atomic_packet_screened_hartree_correction(base, ham_or_V_IDA, packet;
     reference_coefficients::AbstractMatrix{<:Real}, occupations::AbstractVector{<:Real} = packet.occupations,
-    source::Symbol = :potential_fit, check_density_fit_matrix::Bool = false, center = _packet_center(packet), kwargs...)
+    source::Symbol = :potential_fit, check_density_fit_matrix::Bool = false, center = nothing, kwargs...)
+    center = something(center, _packet_center(packet))
     J0 = atomic_reference_packet_terminal_hartree_gg(base, packet; source, center)
     J0_G_exact = check_density_fit_matrix && source == :potential_fit ?
         atomic_reference_packet_terminal_hartree_gg(base, packet; source = :density_fit, center) : nothing

@@ -695,6 +695,10 @@ end
     distorted_matrix = gaussian_factor_matrix(distorted_set; exponent = 0.7, center = 0.25)
     @test distorted_matrix ≈ transpose(distorted_matrix) atol = 1.0e-10 rtol = 1.0e-10
     @test all(isfinite, distorted_matrix)
+    # This function is so narrow that a factor as narrow needs an exponent above all Float64. Their product is exp(-2t²) with x = 1e-155 t.
+    narrow = PrimitiveSet1D([Distorted(Gaussian(width = 1.0), AsinhMapping(c = 1.0e-155, s = 1.0e-155))])
+    @test only(only(gaussian_factor_matrices(narrow; exponents = [big"1e310"]))) ≈ sqrt(pi / 2) rtol = 1.0e-12
+    @test_throws ArgumentError gaussian_factor_matrices(distorted_set; exponents = [-big"1e-500"])
 
     compact = coulomb_gaussian_expansion(doacc = false)
     high = coulomb_gaussian_expansion(doacc = true)
@@ -801,6 +805,7 @@ end
     @test length(mapped) == 5
     expansion = coulomb_gaussian_expansion()
     row = mapped_ordinary_one_body_operators(mapped; exponents = expansion.exponents)
+    @test mapped_ordinary_one_body_operators(mapped; exponents = sparse(expansion.exponents)).gaussian_factors == row.gaussian_factors
     @test -0.5 < mapped_cartesian_hydrogen_energy(mapped) == mapped_cartesian_hydrogen_energy(row, expansion) < 0.0
     # Another sum for 1/r with the same number of terms.
     @test_throws "not the sum for 1/r" mapped_cartesian_hydrogen_energy(row, coulomb_gaussian_expansion(c = 0.02))

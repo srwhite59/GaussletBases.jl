@@ -77,9 +77,17 @@ struct AtomicHFReferencePacket
     provenance::NamedTuple
 end
 
-function atomic_hf_reference_packet_spec(; electron_count::Integer, basis_name = "cc-pV5Z", lmax::Integer = 1, ns::Integer = 5,
-    center = (0.0, 0.0, 0.0), options...)
-    spec = AtomicHFReferencePacketSpec(; electron_count, basis_name, lmax, ns, center = Tuple(center), options...)
+# The place of an atom from any list of three numbers.
+function _atom_center(center)
+    length(center) == 3 || throw(ArgumentError("the center of an atom needs three numbers, not $(length(center))"))
+    return ntuple(axis -> Float64(center[axis]), 3)
+end
+
+function atomic_hf_reference_packet_spec(; nuclear_charge::Real, electron_count::Integer, basis_name = "cc-pV5Z", lmax::Integer = 1,
+    center = (0.0, 0.0, 0.0), ns::Integer = 5, core_spacing::Real, radius::Real = 5.0, reference_spacing::Real = 1.0, s_factor::Real = 1.0,
+    basisfile = nothing, options...)
+    spec = AtomicHFReferencePacketSpec(; nuclear_charge, electron_count, basis_name, lmax, center = _atom_center(center), ns, core_spacing,
+        radius, reference_spacing, s_factor, basisfile = isnothing(basisfile) ? nothing : String(basisfile), options...)
     electrons = spec.electron_count
     electrons > 0 || throw(ArgumentError("electron_count must be positive"))
     iseven(electrons) || throw(ArgumentError("initial atomic reference packets are closed-shell RHF only"))
@@ -228,14 +236,14 @@ end
 # A packet comes from `build_atomic_hf_reference_packet` or from a file. The two name their parts differently.
 _packet_spec(packet) = hasproperty(packet, :spec) ? packet.spec : packet
 _packet_orbitals(packet) = hasproperty(packet, :C_occ) ? packet.C_occ : packet.occupied_coefficients
-_packet_center(packet) = NTuple{3,Float64}(_packet_spec(packet).center)
+_packet_center(packet) = _atom_center(_packet_spec(packet).center)
 
-# The specification for a packet at `center`. A file holds only a part of it, and this part is checked here.
+# The specification for a packet at `center`. A packet that is moved is checked again, as is one from a file, which holds only a part of it.
 function _packet_spec_at(packet, center)
-    spec = _packet_spec(packet)
-    hasproperty(packet, :spec) && spec.center == center && return spec
-    return atomic_hf_reference_packet_spec(; spec.atom, spec.nuclear_charge, spec.electron_count, spec.basis_name, spec.lmax, center,
-        core_spacing = 1.0, spec.fill_shell_convention)
+    spec, built = _packet_spec(packet), hasproperty(packet, :spec)
+    built && spec.center == center && return spec
+    names = built ? propertynames(spec) : (:atom, :nuclear_charge, :electron_count, :basis_name, :lmax, :fill_shell_convention)
+    return atomic_hf_reference_packet_spec(; core_spacing = 1.0, (name => getproperty(spec, name) for name in names)..., center)
 end
 
 _atomic_reference_converged(value) = (hasproperty(value, :rhf_diagnostics) ? value.rhf_diagnostics.converged :
@@ -869,7 +877,7 @@ function read_atomic_hf_reference_packet(path::AbstractString)
             nuclear_charge = entry(Float64, "system/nuclear_charge"),
             electron_count = entry(Int, "system/electron_count"),
             fill_shell_convention = entry(String, "system/fill_shell_convention"),
-            center = NTuple{3,Float64}(Tuple(f["system/center"])),
+            center = _atom_center(f["system/center"]),
             basis_name = entry(String, "supplement_basis/name"),
             basisfile = entry(String, "supplement_basis/basisfile"),
             lmax = entry(Int, "supplement_basis/lmax"),
@@ -935,7 +943,7 @@ function atomic_reference_packet_occupied_embedding(packet, supplement, S_AA, ow
         throw(DimensionMismatch("packet and owner-local supplement counts differ"))
     all(index -> owner_indices[index] == Int(owner_index), indices) ||
         throw(ArgumentError("packet supplement indices cross owner boundaries"))
-    placement = ntuple(axis -> Float64(center[axis]), 3)
+    placement = _atom_center(center)
     all(index -> maximum(abs(supplement.orbitals[index].center[axis] - placement[axis])
         for axis in 1:3) <= tolerance, indices) ||
         throw(ArgumentError("packet supplement indices do not match placement center"))
@@ -989,7 +997,7 @@ end
 function atomic_reference_packet_additive_density_energy(placements)
     isempty(placements) && throw(ArgumentError("additive reference requires at least one packet"))
     expansion = _atomic_reference_coulomb_expansion(:compact)
-    terms = [_packet_density_cloud_terms(packet, center) for (; packet, center) in placements]
+    terms = vec([_packet_density_cloud_terms(packet, center) for (; packet, center) in placements])
     energies = [_density_cloud_terms_energy(a, b, expansion) for a in terms, b in terms]
     oracle = _density_cloud_terms_energy(reduce(vcat, terms), reduce(vcat, terms), expansion)
     return (; pair_energies = energies, total = sum(energies),
@@ -1011,14 +1019,14 @@ function atomic_reference_packet_fitted_potential_raw_blocks(base, supplement, p
     realizer, bundles = _GB_PARENT.CartesianFinalBasisRealization, base.parent.parent_axis_bundle_object
     raw = _GB_PARENT.CartesianGaussianRawBlocks.placed_spherical_gaussian_potential_raw_blocks(
         base.terminal_basis, bundles, realizer._r3a_qw_proxy_layers(bundles), realizer._r3a_qw_supplement(supplement),
-        _packet_potential_expansion(packet), center)
+        _packet_potential_expansion(packet), _atom_center(center))
     return (; raw.GG, GA = realizer._r3a_project_parent_ga(base.terminal_basis, raw.GA), raw.AA)
 end
 
 function atomic_reference_packet_terminal_hartree_gg(base, packet; source::Symbol, center = _packet_center(packet))
     source in (:density_fit, :potential_fit) || throw(ArgumentError("source must be :density_fit or :potential_fit"))
     _require_usable_packet(packet, "atomic reference terminal Hartree consumption")
-    raw, placement = _GB_PARENT.CartesianGaussianRawBlocks, NTuple{3,Float64}(center)
+    raw, placement = _GB_PARENT.CartesianGaussianRawBlocks, _atom_center(center)
     lattice = (base.terminal_basis, base.parent.parent_axis_bundle_object)
     source === :potential_fit &&
         return raw.placed_spherical_gaussian_potential_gg_block(lattice..., _packet_potential_expansion(packet), placement)

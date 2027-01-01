@@ -305,6 +305,10 @@ end
     own(available_orders) = assign_atomic_angular_shell_orders([0.1, 1.0, 9.0]; ord_min = 10, ord_max = 20, available_orders)
     @test own(Int32[20, 10]) == [10, 20, 10]
     @test_throws ArgumentError own(Int[])
+    # Radii that are not numbered from 1
+    from_two = view([0.0, 0.1, 1.0], Base.IdentityUnitRange(2:3))
+    @test assign_atomic_angular_shell_orders(from_two; ord_min = 10, ord_max = 20) == [10, 20]
+    @test build_atomic_shell_local_angular_assembly(from_two; shell_orders = [10, 15]).shell_radii == [0.1, 1.0]
 end
 
 @testset "Estimated angular correlation allocation" begin

@@ -1073,6 +1073,13 @@ end
     @test destination ≈ dense_h1 * source atol = 1e-11 rtol = 1e-12
     mul!(destination, vee, source)
     @test destination ≈ dense_vee * source atol = 1e-11 rtol = 1e-12
+    # Vectors that are not numbered from 1 stop, because the loops do not check their places.
+    from_two(v) = view([0.0; v], Base.IdentityUnitRange(2:(n + 1)))
+    for operator in (h1, vee)
+        @test_throws ArgumentError sliced_row!(from_two(row), operator, mid)
+        @test_throws ArgumentError mul!(zeros(n), operator, from_two(source))
+        @test_throws ArgumentError mul!(from_two(row), operator, source)
+    end
     @test scalar_allocations(h1, mid, mid) == 0
     @test scalar_allocations(vee, mid, mid) == 0
     @test row_allocations(row, h1, mid) == 0

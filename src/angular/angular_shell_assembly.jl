@@ -242,7 +242,7 @@ function assign_atomic_angular_shell_orders(
     ord_min >= available[1] || throw(ArgumentError("ord_min must be within the vendored order range"))
     ord_max <= available[end] || throw(ArgumentError("ord_max must be within the vendored order range"))
     ord_min <= ord_max || isempty(shell_radii) || throw(ArgumentError("ord_min must be <= ord_max"))
-    wanted = [_smooth_shell_order_of_radius(Float64(radius), ord_min, ord_max, r_lo, r_hi, w_lo, w_hi) for radius in shell_radii]
+    wanted = [_smooth_shell_order_of_radius(radius, ord_min, ord_max, r_lo, r_hi, w_lo, w_hi) for radius in Float64[shell_radii...]]
     return [available[searchsortedfirst(available, order)] for order in wanted]
 end
 
@@ -426,7 +426,7 @@ function build_atomic_shell_local_angular_assembly(
     w_hi::Real = 0.7,
 )
     assigned_orders = shell_orders === nothing ? assign_atomic_angular_shell_orders(shell_radii; ord_min, ord_max, r_lo, r_hi, w_lo, w_hi) :
-        Vector{Int}(shell_orders)
+        Int[shell_orders...]
     length(assigned_orders) == length(shell_radii) ||
         throw(ArgumentError("shell_orders length must match the number of shell radii"))
     profiles = @timeg "angular profile preparation" [shell_local_angular_profile(order; beta, l_inject, tau, whiten) for order in assigned_orders]
@@ -447,13 +447,13 @@ shells = build_atomic_shell_local_angular_assembly(centers(basis), fill(sphere, 
 ```
 """
 build_atomic_shell_local_angular_assembly(shell_radii::AbstractVector{<:Real}, profiles::AbstractVector{ShellLocalAngularProfile}) =
-    _assemble_shell_local_angular_profiles(shell_radii, collect(profiles))
+    _assemble_shell_local_angular_profiles(shell_radii, ShellLocalAngularProfile[profiles...])
 
 function _assemble_shell_local_angular_profiles(
     shell_radii::AbstractVector{<:Real}, profiles::Vector{ShellLocalAngularProfile};
     assigned_orders::Vector{Int}=Int[p.basis.final_count for p in profiles],
 )
-    radii = Vector{Float64}(shell_radii)
+    radii = Float64[shell_radii...]
     nshells = length(radii)
     nshells >= 1 || throw(ArgumentError("angular assembly requires at least one shell radius"))
     length(profiles) == length(assigned_orders) == nshells ||

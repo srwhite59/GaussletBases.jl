@@ -43,7 +43,7 @@ function _mwg_axis_pairs(bundles, expansion, residual_centers, residual_widths)
         row = getproperty(bundles, Symbol(:bundle_, label)).pgdg_intermediate
         _check_coulomb_exponents(row.exponents, expansion,
             "residual MWG PGDG Coulomb exponent sequence mismatch"; check_count = true)
-        gaussians = [_RG_PARENT.Gaussian(; center, width) for (center, width) in zip(residual_centers[:, axis], residual_widths[:, axis])]
+        gaussians = [_RG_PARENT.Gaussian(center = residual_centers[i, axis], width = residual_widths[i, axis]) for i in 1:size(residual_centers, 1)]
         primitives = _RG_PARENT._qwrg_proxy_gaussian_primitives(row.auxiliary_layer)
         row_weights = checked(row.weights, label)
         weights = checked([_RG_PARENT.integral_weight(g) for g in gaussians], label)

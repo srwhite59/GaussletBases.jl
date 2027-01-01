@@ -98,7 +98,7 @@ end
 function _mapped_ordinary_gausslet_1d_bundle(basis::MappedUniformBasis; exponents::AbstractVector{<:Real} = Float64[], center::Real = 0.0,
     backend::Symbol = :pgdg_experimental)
     backend = _resolve_mapped_ordinary_gausslet_backend(backend)
-    exponents, center = Float64.(exponents), Float64(center)
+    exponents, center = Float64[x for x in exponents], Float64(center)
     late = backend === :numerical_reference
     base_layer = late ? mapped_pgdg_prototype(basis) : _mapped_ordinary_backend_layer(basis, backend)
     layer = late ? mapped_pgdg_localized(base_layer) : base_layer
@@ -145,10 +145,11 @@ function mapped_ordinary_one_body_operators(
     backend::Symbol = :pgdg_experimental,
 )
     backend = _resolve_mapped_ordinary_gausslet_backend(backend)
+    exponents, center = Float64[x for x in exponents], Float64(center)
     layer = _mapped_ordinary_backend_layer(basis, backend)
     (; overlap, kinetic) = backend === :numerical_reference ? basis_representation(basis; operators = (:overlap, :kinetic)).basis_matrices :
         (; overlap = overlap_matrix(layer), kinetic = kinetic_matrix(layer))
-    return MappedOrdinaryOneBody1D(basis, backend, overlap, kinetic, gaussian_factor_matrices(layer; exponents, center), Float64.(exponents), Float64(center))
+    return MappedOrdinaryOneBody1D(basis, backend, overlap, kinetic, gaussian_factor_matrices(layer; exponents, center), exponents, center)
 end
 
 """
