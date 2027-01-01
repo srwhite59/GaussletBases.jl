@@ -718,7 +718,7 @@ A chain of `natoms` hydrogen atoms, `R` bohr apart, with one function for each p
 - The chain goes on for `left_padding` and `right_padding` bohr beyond the outermost atoms.
 - `transverse_mode = :periodic_template` gives all atoms the functions of an atom deep inside a long chain. **Take it for long chains.** With
   100 atoms and 1,803 functions V times a vector takes 0.05 seconds then, and otherwise a minute. Only the ends of the chain come out
-  different. With a padding of 4 bohr the Hartree–Fock energy of the whole chain is about 5 mHa higher at `R = 3.6` and about 20 mHa higher at
+  different. With a padding of 4 bohr the Hartree–Fock energy of the whole chain is 4 to 5 mHa higher at `R = 3.6` and about 20 mHa higher at
   `R = 1.8`, however long the chain is.
 - Below `R = 1.8` this mode can stop with "periodic transverse projection window did not converge", for example at 1.4. Then give
   `one_body_tolerance = 1e-6`.
