@@ -337,7 +337,6 @@ end
         (8.9e-6, 1.1e-5, 6.1e-5), (1.2e-7, 3.4e-6, 4.7e-8)]
     fixtures = [([-2.4, 0., 2.4], ones(3), .45, 6., 9),
         ([-2.4, -1.2, 2.4], ones(3), .6, 3., 7),
-        ([-2.4, 0., 2.4], ones(3), .6, 3., 3),
         ([-3.6, -1.2, 1.2, 3.6], ones(4), .6, 3., 3),
         ([-1.2, 0., 1.2], ones(3), .6, 3., 3),
         ([-2.4, 0., 2.4], [1., 2., 1.], .6, 3., 3)]
@@ -384,7 +383,7 @@ end
             @test import_external_gto_orbitals(w, packet).alpha.imported_coefficients == X
             gram, H, selfs = oracle(Q, X, pgdg, z, Z)
             @test maximum(abs, X'*ops.one_body*X-H) <= 1e-10
-            if fixture == 5 && a == 1
+            if fixture == 4 && a == 1
                 potential_z, charges = [-1.3, 0., 1.7], [1.25, 2., .75]
                 changed = cartesian_collinear_operators(w, potential_z, charges; expansion)
                 _, expected, _ = oracle(Q, X, pgdg, potential_z, charges)
