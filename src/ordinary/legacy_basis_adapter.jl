@@ -571,6 +571,7 @@ function _legacy_atomic_shell_data(
     else                            # files from the Basis Set Exchange list every exponent of an atom for each function, many with the coefficient 0
         shells_raw = map(shells_raw) do (l, exponents, coefficients)
             used = findall(!iszero, coefficients)
+            isempty(used) && throw(ArgumentError("a function of the basis \"$basis_name\" for atom \"$atom\" has only zeros as coefficients"))
             (l, exponents[used], coefficients[used])
         end
     end

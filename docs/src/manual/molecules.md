@@ -60,8 +60,8 @@ Across the bond the lattice has one spacing for all nuclei, the smallest. So a s
 more than three times as long along the bond as across it, it can get more functions along the bond.
 
 In some molecules flat layers of the lattice are left over at the sides of the last shell, for example in LiH, BeH, BH and FH, but not in H₂, N₂ or LiF with the standard
-settings. These layers are divided in another way along x than along y. So two pi orbitals that should have the same energy differ a little there: the lowest
-ones of LiH by 0.04 mHa at q = 3 and by less than 0.0001 mHa at q = 5.
+settings at q = 3 to 5. These layers are divided in another way along x than along y. So two pi orbitals that should have the same energy differ a little there. In LiH at 3.015 bohr the lowest two for
+one electron alone (`h`) differ by 0.04 mHa at q = 3 and by less than 0.0001 mHa at q = 5. The lowest empty ones of Hartree–Fock reach to the edge of the box and differ by 0.2 and 0.1 mHa.
 
 For the Gaussians, `basis_by_center` names a basis set for each nucleus, and `lmax` is the largest angular momentum that is taken from
 it. With `lmax = 1` these are the s and p functions. s and p are enough for the peak at a nucleus. d functions lower the correlation
