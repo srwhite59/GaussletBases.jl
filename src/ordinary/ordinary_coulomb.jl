@@ -286,7 +286,7 @@ end
 For each exponent ζ the matrix `∫ φ_i exp(−ζ (x − center)²) φ_j dx`. `basis` is a one-dimensional basis or a list of simple functions.
 """
 function gaussian_factor_matrices(set::PrimitiveSet1D; exponents::AbstractVector{<:Real}, center::Real = 0.0)
-    return _primitive_gaussian_factor_matrices(set, _select_primitive_matrix_backend(set); exponents, center = Float64(center))
+    return _primitive_gaussian_factor_matrices(set, _select_primitive_matrix_backend(set); exponents = collect(exponents), center = Float64(center))
 end
 
 function gaussian_factor_matrices(basis; exponents::AbstractVector{<:Real}, center::Real = 0.0)
