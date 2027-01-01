@@ -283,6 +283,22 @@ end
     @test abs(GaussletBases._radial_quadrature_tail_bound(basis_tails6) - GaussletBases._radial_quadrature_tail_bound(basis_tails4)) < 1.0e-7
 end
 
+@testset "Interval-sampled radial setup layer" begin
+    family = GaussletFamily(:G10)
+    spacing = 1.0
+    js = -2:2
+    xgaussians = recommended_xgaussians(2)
+    xgrid, weights = GaussletBases._make_erf_grid(; h = 0.05, rmax = 6.0)
+    functions = [[Gausslet(family; center = j * spacing, spacing) for j in js]; xgaussians]
+    dense = [f(x) for x in xgrid, f in functions]
+
+    samples, ranges = GaussletBases._sample_seeds(family, js, spacing, xgaussians, xgrid)
+    @test samples ≈ dense atol = 1.0e-12 rtol = 1.0e-12
+    for w in (weights, xgrid .* weights)
+        @test GaussletBases._gram_matrix(samples, ranges, w) ≈ dense' * (w .* dense) atol = 1.0e-12 rtol = 1.0e-12
+    end
+end
+
 @testset "Quadrature notification" begin
     spec = RadialBasisSpec(:G10;count=9,mapping=AsinhMapping(c=.15,s=.15))
     basis = @test_logs min_level=Logging.Warn build_basis(spec)
