@@ -645,6 +645,7 @@ end
     narrow = PrimitiveSet1D([Distorted(Gaussian(width = 1.0), AsinhMapping(c = 1.0e-155, s = 1.0e-155))])
     @test only(only(gaussian_factor_matrices(narrow; exponents = [big"1e310"]))) ≈ sqrt(pi / 2) rtol = 1.0e-12
     @test_throws ArgumentError gaussian_factor_matrices(distorted_set; exponents = [-big"1e-500"])
+    @test gaussian_factor_matrices(distorted_set; exponents = [-0.0]) == gaussian_factor_matrices(distorted_set; exponents = [0.0])
     # Exponents that are not numbered from 1
     plain = PrimitiveSet1D([Gaussian(width = 1.0)])
     @test gaussian_factor_matrices(plain; exponents = Base.IdentityUnitRange(2:3)) == gaussian_factor_matrices(plain; exponents = [2.0, 3.0])

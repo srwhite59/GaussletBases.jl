@@ -257,7 +257,9 @@ function _packet_roundtrip_smoke(spec, label)
         for wrong in ((; ns = 0), (; core_spacing = 0.0), (; s_factor = 0.0))
             @test_throws ArgumentError energy(with(; wrong...), (1.0, 0.0, 0.0))
         end
-        @test_throws ArgumentError energy(packet, [0.0, 0.0, 0.0, 1.0])
+        for wrong in ([0.0, 0.0, 0.0, 1.0], "000")
+            @test_throws "three numbers" energy(packet, wrong)
+        end
         two = [(; packet, center = (x, 0.0, 0.0)) for x in (-1.0, 1.0)]
         @test CRD.atomic_reference_packet_additive_density_energy(permutedims(two)) == CRD.atomic_reference_packet_additive_density_energy(two)
     end
