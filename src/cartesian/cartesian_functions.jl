@@ -192,7 +192,8 @@ function _mean_positions(terminal_basis, bundles)
 end
 
 # An array in the memory of the last one with this name. The integrals over many boxes use it, because new memory for each box
-# would take longer than the sums. Without such memory the array is new.
+# would take longer than the sums. It is not set to zero, and it is lost when the next array with the same name is made. Without such
+# memory the array is new.
 _work(memory, name) = (sizes...) -> reshape(view(resize!(get!(() -> Float64[], memory, name), prod(sizes)), :), sizes)
 _work(::Nothing, name) = zeros
 
@@ -227,8 +228,8 @@ end
 # A set of functions on a grid, as an array [z, y, x, function].
 function _on_grid(set, factors, gaussians, memory = nothing)
     x, y, z = [factors[a].lattice[:, range] for (a, range) in zip(1:3, reverse(set.ranges))]
-    over_y = _along_axis(_along_axis(set.products, 1, z, _work(memory, :over_z)), 2, y, _work(memory, :over_y))
-    values = _along_axis(over_y, 3, x, _work(memory, :values))
+    over_y = _along_axis(_along_axis(set.products, 3, x, _work(memory, :over_x)), 2, y, _work(memory, :over_y))
+    values = _along_axis(over_y, 1, z, _work(memory, :values))
     iszero(set.gaussians) || mul!(reshape(values, :, size(values, 4)), gaussians, set.gaussians, 1.0, 1.0)
     return values
 end
@@ -534,8 +535,8 @@ The matrix `∫ φ_f(r) U(r) φ_g(r) d³r` of a potential U between the function
 returns U in hartree at a point in bohr. The functions stand in the same order as in the Hamiltonian, so you can add the two matrices.
 
 The integrals are done numerically in boxes. A box is halved until the estimated error of the whole matrix (the root of the sum
-of its squares) is below `tolerance`, or below 1e-11 of the matrix if that is more. So U can be singular at a point, like −1/r at
-a nucleus. If U changes too fast, the call stops and says where.
+of its squares) is below `tolerance`, or below 1e-11 of what the boxes give, added without their signs, if that is more. So U can be singular at a point, like −1/r at
+a nucleus. If U changes too fast, the call stops and says where. The estimate is not a bound. In tests with point charges the true error was up to three times `tolerance`.
 
 Two things can go wrong without a message. Where U jumps, the error can be ten times `tolerance` or more, so make the jump smooth.
 And a feature that is ten times narrower than the distance between the lattice functions around it can be missed.
@@ -543,7 +544,7 @@ And a feature that is ten times narrower than the distance between the lattice f
 The functions reach beyond the box in which their centers lie. So U must have a value there too, up to 16 lattice steps beyond
 the last centers, which can be 150 bohr or more from the nuclei.
 
-With 1,500 functions the call takes 5 to 15 seconds. U is evaluated at tens of millions of points. So write it as a function that uses
+With 1,500 functions the call takes 7 to 20 seconds. U is evaluated at tens of millions of points. So write it as a function that uses
 only its arguments and constants. With global variables that can change it takes many times longer. Each point where U is singular needs boxes of its own. For many point charges make
 one matrix for every ten or twenty of them, and add these matrices.
 
@@ -672,7 +673,8 @@ function _on_plane(set, numbers, i)
     return vec(numbers[set.ranges[1:2]...])[rows], coefficients[rows, :]
 end
 
-# Adds to M the columns of the last set, the residual Gaussians. Their values on the grid hold their lattice part too.
+# Adds to M the columns of the last set, the residual Gaussians. Their values on the grid hold their lattice part too, because a residual
+# Gaussian is a small difference of two large parts, and integrals of each part alone would lose digits.
 function _add_residual!(matrix, grids, sets, columns, boxes)
     count = length(last(columns))
     near = zeros(reverse([size(axis.coefficients, 2) for axis in grids.functions.axes])..., count)
