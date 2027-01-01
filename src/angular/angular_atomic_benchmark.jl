@@ -1655,6 +1655,9 @@ The exact ground state of two electrons in an atom, in radial functions times an
 
 For usual radial bases it does not converge in the 500 steps that it takes, and the call warns. The energy of He is then 0.01 mHa too high for a coarse radial basis
 (`c = 0.3, s = 1.0`) and some mHa for finer ones. The short iteration on the page [First steps](@ref) converges in about 15 steps.
+
+The same atom in harmonics up to l = `exact_common_lmax` is stored in full, as [`atomic_ida_two_electron_problem`](@ref) says. This takes 2.3 GB for 23 radial functions
+with s and p harmonics, and 59 GB with d harmonics too.
 """
 function build_atomic_injected_angular_small_ed_benchmark(
     radial_ops::RadialAtomicOperators;

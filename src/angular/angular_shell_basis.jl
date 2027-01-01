@@ -830,8 +830,8 @@ end
     adjacent_shell_local_angular_profile_overlap(first, second)
     adjacent_shell_local_angular_profile_overlap(n₁, n₂; beta = 2.0, l_inject = :auto)
 
-The overlaps `∫ φ_α ψ_β dΩ` between the functions φ of one angular basis and ψ of another. With them orbitals can be taken from one to the
-other. The matrix `result.overlap` has one row per function of the first basis and one column per function of the second.
+The overlaps `∫ φ_α ψ_β dΩ` between the functions φ of one [`ShellLocalAngularProfile`](@ref) and ψ of another. With them orbitals can be
+taken from one to the other. The matrix `result.overlap` has one row per function of the first and one column per function of the second.
 Two numbers stand for the bases that [`shell_local_angular_profile`](@ref) makes from them.
 """
 function adjacent_shell_local_angular_profile_overlap(

@@ -590,7 +590,7 @@ end
 """
     atomic_fixed_radial_angular_overlap_sidecar_payload(sidecar; meta = nothing)
 
-What [`write_atomic_fixed_radial_angular_overlap_sidecar_jld2`](@ref) writes, without a file.
+What [`write_atomic_fixed_radial_angular_overlap_sidecar_jld2`](@ref) writes, without a file. The matrix is `result.payload["overlap"]`.
 """
 function atomic_fixed_radial_angular_overlap_sidecar_payload(
     sidecar::AtomicFixedRadialAngularSequenceOverlapSidecar;
