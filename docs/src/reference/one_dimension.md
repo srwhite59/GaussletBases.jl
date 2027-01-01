@@ -1,7 +1,7 @@
 # Gausslets and rows of gausslets
 
 The functions of one variable, from which all bases are made. The page [How a Cartesian basis is built](../algorithms/cartesian_ida_overview.md) explains them.
-The examples on this page continue one another.
+Lengths are in bohr, energies in hartree (Ha), and Gaussian exponents in bohr⁻². The examples on this page continue one another.
 
 ```jldoctest one_dimension
 julia> using GaussletBases, LinearAlgebra
@@ -53,8 +53,9 @@ moment_center
 A `…Spec` is the recipe, and `build_basis` makes the functions. `centers`, `integral_weights` and `evaluate_basis` also work for the
 [Cartesian bases](molecules.md) in three dimensions.
 
-A gausslet acts like a point of a grid. So a potential is a diagonal matrix with its values at the centers, and an integral is a sum over the
-centers. This is an oscillator with the exact energies 0.5, 1.5 and 2.5 Ha:
+With a smooth function a gausslet integrates like a delta function at its center. So the method takes a potential only at the centers, as a
+diagonal matrix, and an integral as a sum over the centers. Both are approximations. The exact matrix of x²/2 also has elements between
+neighbors, here −0.018 Ha, but for smooth orbitals the energies are equally good. This is an oscillator with the exact energies 0.5, 1.5 and 2.5 Ha:
 
 ```jldoctest one_dimension
 julia> even = build_basis(UniformBasisSpec(:G10; xmin = -8.0, xmax = 8.0, spacing = 0.5));
@@ -63,17 +64,28 @@ julia> kinetic = basis_representation(even).basis_matrices.kinetic;
 
 julia> h = kinetic + Diagonal(centers(even) .^ 2 ./ 2);
 
-julia> round.(eigvals(Symmetric(h))[1:3]; digits = 3)
-3-element Vector{Float64}:
- 0.5
- 1.5
- 2.5
+julia> round.(eigvals(Symmetric(h))[1:3]; digits = 3) == [0.5, 1.5, 2.5]
+true
 
 julia> sum(integral_weights(even) .^ 2 .* exp.(-centers(even) .^ 2)) ≈ sqrt(pi)      # ∫ exp(-x²) dx
 true
 
 julia> centers(build_basis(basis_spec(even))) == centers(even)                       # a basis keeps its recipe
 true
+```
+
+The functions on a half line vanish at 0. So only the odd states of the oscillator remain, and the lowest has 1.5 Ha:
+
+```jldoctest one_dimension
+julia> half = build_basis(HalfLineBasisSpec(:G10; xmax = 8.0));
+
+julia> maximum(abs, evaluate_basis(half, [0.0])) < 1e-10
+true
+
+julia> h = basis_representation(half).basis_matrices.kinetic + Diagonal(centers(half) .^ 2 ./ 2);
+
+julia> round(eigmin(Symmetric(h)); digits = 2)
+1.5
 ```
 
 ```@docs
@@ -96,7 +108,7 @@ basis_diagnostics
 
 ## Maps
 
-A map u(x) stretches a row: neighbors at x are 1/u′(x) apart.
+A map u(x) stretches a row: neighbors at x are about 1/u′(x) apart.
 
 ```jldoctest one_dimension
 julia> [uofx(stretch, x) for x in centers(row)] ≈ reference_centers(row) ≈ [-2, -1, 0, 1, 2]
@@ -108,7 +120,7 @@ true
 julia> molecule = fit_combined_invsqrt_mapping(centers = [-1.0, 1.0], core_ranges = [0.5, 0.3],
                                                target_spacings = [0.2, 0.1]);
 
-julia> [1 / dudx(molecule, x) for x in (-1.0, 1.0)] ≈ [0.2, 0.1]      # neighbors at the two nuclei
+julia> [1 / dudx(molecule, x) for x in (-1.0, 1.0)] ≈ [0.2, 0.1]      # the spacing at the two nuclei
 true
 
 julia> slope = (dudx(molecule, 0.5001) - dudx(molecule, 0.4999)) / 0.0002;

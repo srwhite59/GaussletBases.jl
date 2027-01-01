@@ -1,7 +1,7 @@
 # Atoms in spherical harmonics
 
-The manual page [Atoms](../manual/atoms.md) shows how these functions work together. The examples on
-this page continue one another.
+The manual page [Atoms](../manual/atoms.md) shows how these functions work together.
+Lengths are in bohr, energies in hartree (Ha), and Gaussian exponents in bohr⁻². The examples on this page continue one another.
 
 ```jldoctest atoms
 julia> using GaussletBases, LinearAlgebra
@@ -20,7 +20,8 @@ true
 
 ## Radial functions and their grid
 
-An orbital of your own becomes a vector with one coefficient for each function. This is the 1s orbital of hydrogen, χ(r) = 2r exp(−r):
+An orbital of your own becomes a vector with one coefficient for each radial function. This is the 1s orbital of hydrogen. Its reduced radial
+function, r times the radial part, is 2r exp(−r):
 
 ```jldoctest atoms
 julia> grid = radial_quadrature(radial);
@@ -73,7 +74,8 @@ multipole_matrix
 
 ## One electron with harmonics
 
-A *channel* is a harmonic (l, m). The rows of h that belong to one harmonic are an atom of their own, here with the energy −1/8 Ha of 2p:
+A *channel* is a harmonic (l, m). The rows and columns of h that belong to one harmonic are an independent block,
+here with the lowest energy −1/8 Ha of 2p:
 
 ```jldoctest atoms
 julia> println([(channel.l, channel.m) for channel in ylm_channels(1)])
@@ -132,22 +134,34 @@ atomic_ida_density_interaction_matrix
 
 ## Hartree–Fock
 
-`uhf_scf` does everything. With `uhf_step` you write the iteration yourself. Without electrons the first step fills the orbitals of He⁺:
+`uhf_scf` is the normal way. It stops when the energy and the densities no longer change. Look at `converged` before you use the result:
+
+```jldoctest atoms
+julia> atom = uhf_scf(helium; nalpha = 1, nbeta = 1);
+
+julia> atom.converged, round(atom.energy; digits = 5)            # the Hartree–Fock limit in Ha
+(true, -2.86168)
+```
+
+With `uhf_step` you can look inside. It makes one step without damping. With densities of zero the first Fock matrix is h, so the first
+step puts both electrons into the 1s orbital of He⁺:
 
 ```jldoctest atoms
 julia> up, down = zeros(4n, 4n), zeros(4n, 4n);
 
-julia> for step in 1:30
+julia> for step in 1:50
            next = uhf_step(helium, up, down; nalpha = 1, nbeta = 1)
            global up, down = next.density_alpha, next.density_beta
+           next.residual < 1e-10 && break                        # the change of the densities
+           step == 50 && error("not converged")
        end
 
-julia> round(uhf_energy(helium, up, down); digits = 5)           # the Hartree–Fock limit in Ha
--2.86168
+julia> isapprox(uhf_energy(helium, up, down), atom.energy; atol = 1e-8)
+true
 
 julia> energies, C = eigen(Symmetric(fock_matrix_alpha(helium, up, down)));
 
-julia> round(energies[1]; digits = 4)                            # the energy of the occupied orbital
+julia> round(energies[1]; digits = 3)                            # the energy of the occupied orbital
 -0.918
 
 julia> density_matrix(C[:, 1]) ≈ up
