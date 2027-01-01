@@ -61,6 +61,10 @@ GaussletBases.dudx(::PositiveMap, x::Real) = x < 0 ? throw(DomainError(x)) : 0.5
         check(primitive, AsinhMapping(c = 0.1, s = s), 1.0; rtol = 1.0e-5)
     end
     check(XGaussian(alpha = 2.0), PositiveMap(), 2.0; rtol = 1.0e-5)
+    # A half-line Gaussian with its center far below 0 keeps only its tail.
+    u = 0.0:0.0005:3.0
+    @test integral_weight(GaussletBases.Distorted(HalfLineGaussian(center = -13.0, width = 1.0), IdentityMapping())) ≈
+          0.0005 * (sum(exp.(-(u .+ 13) .^ 2 ./ 2)) - exp(-13^2 / 2) / 2) rtol = 1.0e-4
     # Very narrow in u. Near 0 the map changes within a hundredth of the width, and Simpson's rule is then right to 3e-4.
     check(Gaussian(width = 1.0e-8), CombinedInvsqrtMapping(centers = [0.0], core_ranges = [1.0], amplitudes = [1.0e-10], tail_spacing = 1.0e12), 1.0e-8; rtol = 1.0e-3)
 end

@@ -300,6 +300,7 @@ end
     basis = build_basis(MappedUniformBasisSpec(:G10; count = 9, mapping = fit_asinh_mapping_for_strength(s = 0.8, npoints = 9, xmax = 6.0)))
     supplement = legacy_atomic_gaussian_supplement("He", "cc-pVTZ"; lmax = 0)
     expansion = coulomb_gaussian_expansion()
+    @test_throws UndefKeywordError ordinary_cartesian_qiu_white_operators(basis, supplement; expansion)
     he = ordinary_cartesian_qiu_white_operators(basis, supplement; expansion, Z = 2.0)
     check = GaussletBases.ordinary_cartesian_1s2_check(he)
     @test -2 <= check.orbital_energy <= -2 + 6.0e-4 # exact: -Z²/2
@@ -364,6 +365,8 @@ end
     for call in (Q -> egoi_density_density_correction(he.interaction_matrix, Q, target.exact_target),
             Q -> egoi_stationary_hamiltonian_correction(he.one_body_hamiltonian, he.interaction_matrix, Q, target.exact_target, [2.0]; include_egoi = false))
         @test_throws "must be normalized" call(0.99 .* target.projected_orbitals)
+        @test_throws "must be normalized" call((1 + 2.0e-6) .* target.projected_orbitals ./ norm(target.projected_orbitals))
+        @test call((1 + 5.0e-7) .* target.projected_orbitals ./ norm(target.projected_orbitals)) isa NamedTuple
     end
     # With one electron in the orbital the averaged Fock matrix is not that of Hartree–Fock.
     # A rest of 1e-12 electrons in a second orbital is no reason to leave out the mixing of the two.

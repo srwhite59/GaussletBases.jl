@@ -54,7 +54,7 @@ end
 
 function _hc_symmetrize(matrix::AbstractMatrix{<:Real})
     dense = Matrix{Float64}(matrix)
-    return Matrix{Float64}(0.5 .* (dense .+ transpose(dense)))
+    return Matrix{Float64}(0.5 .* dense .+ 0.5 .* transpose(dense))
 end
 
 # A matrix that a caller gives. A column of populations or a single filled triangle would otherwise become another symmetric matrix.

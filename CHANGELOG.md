@@ -56,8 +56,9 @@ These calls now stop:
 - `atomic_contact_integrals` for weights on the sphere that do not add up to 4π, and all calls that take radial functions and an angular assembly made for other radii;
 - `build_atomic_injected_angular_small_ed_benchmark` for a number of electrons other than two, and with a Hartree–Fock result made for another nucleus, other radial functions or another grid. It gave the energy of that result, without a word;
 - `ordinary_cartesian_qiu_white_operators` without the nuclear charge `Z`. It took 2, also with the Gaussians of another atom;
-- `egoi_density_density_correction` and `egoi_stationary_hamiltonian_correction` for orbitals that are not normalized, such as columns of `gto_overlap_matrix`. V became too large, and the reported error was zero;
-- `build_atomic_injected_angular_hfdmrg_hf_adapter` for an `interaction` that is not symmetric;
+- `egoi_density_density_correction` and `egoi_stationary_hamiltonian_correction` for orbitals that are not normalized, such as columns of `gto_overlap_matrix`. V became too large, and the reported error was nearly zero;
+- `build_atomic_injected_angular_hfdmrg_hf_adapter` for an `interaction` that is not symmetric to 1e-4 of its largest element;
+- `fullida_dense_payload` and `write_fullida_dense_jld2` for a second interaction `Vps` that is not symmetric or has the wrong size;
 - `fit_asinh_mapping_for_strength` if the functions reach `xmax` only with a useless spacing at the nucleus. It gave a box of another size;
 - `AsinhMapping` and `CombinedInvsqrtMapping` for `tail_spacing = Inf`, which gave coordinates that are infinite or no numbers;
 - `shell_local_angular_profile`, and all that builds on it, for points at which a combination of the harmonics vanishes, as for two or three rings of points. The functions were then
@@ -85,11 +86,13 @@ These calls now warn:
   A small residual still does not prove that the state is the lowest one. The help says how to check it.
 - `build_atomic_injected_angular_hfdmrg_payload` and `build_atomic_injected_angular_hfdmrg_hf_adapter` gave five electrons for `nelec = 4, nup = 3`.
   The other spin now gets the rest, and numbers that do not fit each other stop the call.
+- `fullida_dense_payload` and `write_fullida_dense_jld2` stored the second interaction `Vps` in the order of the functions in memory, but h and V in that of the file.
+  Now all three have the order of the file. Give `Vps` in the order of `atomic_ida_density_interaction_matrix(ops)`.
 - `ordinary_cartesian_qiu_white_operators` with p or d Gaussians mixed px, py and pz as rounding chose, and V depends on the mixture. So two machines, or
   the two values of `gausslet_backend`, gave energies that differed by up to 0.02 mHa for Ne on a good lattice, and by some mHa on a coarse one. For an atom at the center of
   its lattice the functions now stay px, py and pz, and two d functions with equal eigenvalues become 2z² - x² - y² and x² - y².
   Elsewhere the mixture is always the same. This moves the energy of Ne by up to 0.04 mHa on a good lattice
-  (a spacing of 0.22 bohr at the nucleus) by 25 mHa on a coarse one (0.63 bohr), and by more in a box too small for the atom. Nothing changes for s functions alone.
+  (a spacing of 0.22 bohr at the nucleus), by 25 mHa on a coarse one (0.63 bohr), and by more in a box too small for the atom. Nothing changes for s functions alone.
 - `ordinary_cartesian_qiu_white_operators` with `interaction_treatment = :ggt_nearest` takes V from the nearest gausslet. If several are equally near, as for an atom at the center of a
   lattice with an even number of functions along each axis, rounding chose one. Now it is always the first. In a test with Ne on such a lattice the repulsion
   of two electrons was 3.64 or 3.67 Ha, as rounding chose, and is 3.81 Ha now. The default, `:mwg`, does not change.

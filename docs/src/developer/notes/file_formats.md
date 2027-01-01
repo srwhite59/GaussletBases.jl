@@ -152,7 +152,8 @@ the folder in which Julia ran.
 - `Vps`: a second interaction in the order of `Vee`, only if the caller gives one. `bridge/nelec` is 0 if the caller gives no number.
 - `meta/`: Z, the version of the library, and the radial basis with its map.
 
-*Order.* Radial function by radial function, from the nucleus outward. Within each, l rises, and m runs from −l to l.
+*Order.* Radial function by radial function, from the nucleus outward. Within each, l rises, and m runs from −l to l, unless you gave the channels in
+another order. `meta/manifest/source/channel_l` and `…/channel_m` list them, and `…/channel_convention` is then `ylm_channels_as_listed`.
 
 *Harmonics.* V belongs to complex harmonics Y\_lm, and keeps only the terms diagonal in the channels.
 `meta/manifest/interaction/harmonics` and `…/complete` say so. Files of version 0.2.1 and before lack these two entries.

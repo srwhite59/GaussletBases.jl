@@ -119,8 +119,7 @@ end
 #
 # and inner_p = A_p / r_p + B_p. Local ratios avoid artificial global-scale loss, but do not
 # remove genuine Float64 range or cancellation limitations. (Do not scale r^L by r_max^L and r^-(L+1) by r_min^-(L+1) for
-# the whole grid: the product underflows for L * log(r_max / r_min) beyond ~700, which is L >= 17 on usual grids of atoms,
-# and the result is zero.)
+# the whole grid: the product underflows for L * log(r_max / r_min) beyond ~700, and the result is zero.)
 function _integral_diagonal_kernel_matrix(
     values::AbstractMatrix{<:Real},
     points::AbstractVector{Float64},

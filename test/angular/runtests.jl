@@ -626,6 +626,8 @@ end
     for other in (one.ops, lithium)
         @test_throws "another nucleus, other radial functions" build_atomic_injected_angular_small_ed_benchmark(other, hf_style)
     end
+    # Operators for s functions alone hold no 1/r² to compare.
+    @test build_atomic_injected_angular_small_ed_benchmark(atomic_operators(two.basis, two.grid; Z = 2, lmax = 0), hf_style) isa AtomicInjectedAngularSmallEDBenchmark
     # The same points without the rule for the repulsion give another V.
     points_only = RadialQuadratureGrid(quadrature_points(two.grid), quadrature_weights(two.grid); mapping = mapping(two.basis))
     @test_throws "repulsion integrals" build_atomic_injected_angular_small_ed_benchmark(atomic_operators(two.basis, points_only; Z = 2, lmax = 1), hf_style)

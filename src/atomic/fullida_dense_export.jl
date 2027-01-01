@@ -59,7 +59,8 @@ function _atomic_source_manifest(ops::AtomicIDAOperators)
         "manifest/source/channel_lmax" => channels.lmax,
         "manifest/source/channel_l" => Int[channel.l for channel in channels],
         "manifest/source/channel_m" => Int[channel.m for channel in channels],
-        "manifest/source/channel_convention" => "ylm_channels_increasing_l_then_m",
+        "manifest/source/channel_convention" =>
+            issorted((channel.l, channel.m) for channel in collect(channels)) ? "ylm_channels_increasing_l_then_m" : "ylm_channels_as_listed",
         "manifest/source/mapping/is_identity" => spec.mapping_value isa IdentityMapping,
     ))
 end

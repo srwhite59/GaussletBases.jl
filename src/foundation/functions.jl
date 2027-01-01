@@ -172,7 +172,7 @@ end
 
 # Where a function differs from zero, before it is stretched.
 _reference_bounds(f::Gaussian) = f.center_value - 12.0 * f.width, f.center_value + 12.0 * f.width
-_reference_bounds(f::HalfLineGaussian) = max(0.0, f.center_value - 12.0 * f.width), f.center_value + 12.0 * f.width
+_reference_bounds(f::HalfLineGaussian) = max(0.0, f.center_value - 12.0 * f.width), max(0.0, f.center_value) + 12.0 * f.width
 _reference_bounds(f::XGaussian) = 0.0, 12.0 * f.alpha
 _reference_bounds(f::Distorted) = _reference_bounds(f.primitive)
 
