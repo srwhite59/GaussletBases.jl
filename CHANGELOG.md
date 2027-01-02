@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.6.0
 
 ### Removed
 
@@ -25,11 +25,13 @@
   Neither forces the 1s energy to be exact.
 - The value `residual_keep_policy = :legacy_profile` of `ordinary_cartesian_qiu_white_operators` is gone. It did the same as
   `:near_null_only`, the default.
+- The field `transfer_path` in the diagnostics of `basis_projector` and `transfer_orbitals` is gone, because there is only one way to do it now.
 - Some records in results that describe how a calculation ran are gone, because nothing read them: `exact_channel_ranges` of atoms in angular gausslets,
   `coulomb.transverse_terms` of the hydrogen chains, and 16 entries of `diagnostics` from `screened_hartree_correction`, such as `q0_min`.
   The result of `ordinary_cartesian_qiu_white_operators` no longer has `nuclear_charges`, `residual_nucleus_indices`, `kinetic_one_body`, `nuclear_one_body_by_center`
   and `nuclear_term_storage`, and its `orbitals` no longer have `owner_nucleus_index`. They were for two atoms.
 - A file format for imported orbitals in a basis with protected Gaussians is gone. It was never public, and we found no program that uses it.
+- `profile_id` and `level_id` in files of angular gausslets are other ids than in 0.5.0 for the same functions. Do not compare them between versions.
 - Example 29 is gone, and with it the row that has Gaussians on each axis (`GaussletBases.hybrid_mapped_ordinary_basis`, which was not public).
 
 ### Added
@@ -38,14 +40,14 @@
   `cartesian_base_working_basis`, `cartesian_residual_gto_mwg_system` and `cartesian_collinear_working_basis`. Before, they took only
   full lattices. The numbers for these stay the same to about 1e-11. For an added Gaussian that the lattice almost describes, large numbers cancel, and the old and
   the new number can differ by up to 1e-8. `materialize_projector = false` now works for every basis. A representation that contradicts itself after a change by hand stops the
-  call. The field `transfer_path` of the diagnostics is gone, because there is only one way now.
+  call.
 - The pages of the reference have a short example for most groups of functions. They run with every build of the website.
 - Example 43 computes LiH from h and V alone: Hartree–Fock, then the correlation energy to second order (MP2). It needs no other program.
 
 ### Mistakes that no longer give a wrong number without a message
 
 These calls now stop:
-- `match_hartree_fock` for a reference whose origin names more or fewer electrons than it has occupied orbitals for the two spins, as when one spin got lost, or whose orbitals are not orthonormal in the overlap matrix of their Gaussians;
+- `match_hartree_fock` for a reference that records more or fewer electrons (`origin`) than it has occupied orbitals for the two spins, as when one spin got lost, or whose orbitals are not orthonormal in the overlap matrix of their Gaussians;
 - `onsite_shift` for functions that cannot be gausslets, as when `gausslets` also names the Gaussians that an ordinary set such as cc-pVTZ adds;
 - `density_density_restricted_fock`, `stationary_fock_one_body_correction` and the `egoi_` functions for h, V, a density or a target matrix that is not square or not symmetric.
   If only one triangle is filled, pass `Symmetric(A, :U)` or `Symmetric(A, :L)`;
@@ -72,7 +74,7 @@ These calls now warn:
 - `atomic_pair_correction` if a reference is the pair energy of another atom in the table, as when those of Li and H⁻ are exchanged;
 - `atomic_pair_correction` if the correction is so strong that `V_ii` became zero where the atoms have 0.02 electrons or more, as for LiH at 4.5 bohr with q = 3;
 - `match_hartree_fock` if the reference does not say for which nuclei it was made;
-- `screened_hartree_correction` if a fitted field gives the reference density a self-repulsion more than 10% from its own;
+- `screened_hartree_correction` if the repulsion of the reference density with a fitted field differs by more than 10% from the value given for this density;
 - `cartesian_residual_gto_mwg_system` if a nucleus loses all its added Gaussians through `below_cutoff = :drop`;
 - `egoi_stationary_hamiltonian_correction` for occupations other than 0 and 2, because its condition holds for closed shells only. Orbitals with an occupation below 1e-8 now count as empty;
 - `atomic_hartree_fock` if an occupied orbital lies above 0, as in He⁻ and Be⁻. That electron is not bound, and the energy depends on `rmax`;
@@ -114,8 +116,8 @@ These calls now warn:
   that are almost opposite had errors of 1e-8 to 1e-4.
 - `widths` and `gaussians` of `legacy_atomic_gaussian_supplement` did not belong to the contracted s functions, because they took the coefficients for Gaussians of
   height 1. `basis_metadata` of a set that stands at another `center` gave its nucleus as (0, 0, 0). The library uses none of these for an energy.
-- For the results of `match_hartree_fock` and `atomic_gausslet_system` and for nuclei on a line, `one_body_hamiltonian`, `integral_weights` or `centers` gave the stored matrix itself, so a change of it
-  also changed the result. They now give a copy, as for molecules.
+- `one_body_hamiltonian` gave the stored matrix itself for the results of `match_hartree_fock` and `atomic_gausslet_system` and for nuclei on a line, so a change of it also changed the
+  result. So did `integral_weights` and `centers` for `atomic_gausslet_system`. They now give a copy, as for molecules.
 - A loosely bound pair, such as H⁻ in `atomic_pair_correction`, could need more than 100 steps, and then the call stopped. It now needs fewer, for one H⁻ beside Li
   (q = 3, `padding = 20`) about 20 instead of 72, and up to 1000 are allowed. If a pair still does not converge, the message names the atom. The strengths stay the same.
 - `pair_energies` stopped at a residual of 1e-6 Ha, where it could still mix two states less than a millihartree apart and then give the energy of the higher one. It now goes on to 1e-8 Ha,
@@ -126,7 +128,7 @@ These calls now warn:
   1.9 and 2.4 bohr, before from 0.9 to 10.4 mHa. At q = 4 and the usual distances: FH 3.3 mHa, before 3.6; N₂ 0.5 mHa, before −0.6. N₂ needs 577 functions in place of 537 at q = 3 and 1,360 in place of 1,088 at q = 4.
 - `atomic_ida_two_electron_problem`, and `build_atomic_injected_angular_small_ed_benchmark` with it, estimates the memory that it needs and stops if that is more than `memory_limit_gib`, 16 GiB if you give nothing. With s, p and d functions of 23 radial functions it asked for 59 GB without a word.
 - `cartesian_residual_gto_mwg_system` for nuclei on a line and `gaussian_coulomb_pair_matrix` took the Gaussians of only some of the calls that read a named set
-  (`legacy_atomic_gaussian_supplement` and the two for molecules). Now they take those of all three.
+  (`legacy_atomic_gaussian_supplement` and the two for molecules). Now they take the results of all three as they are.
 - `bin/pqs_paper_h2_driver.jl` with `system=:h2` stopped since version 0.3.0, because the library's cutoff for added Gaussians had changed. It now asks for the one of the paper, 1e-6.
 - A limit for the width of added Gaussians (`max_width`) gave coefficients NaN, or stopped with a message that did not fit, if a file of your own lists all exponents for each
   function, with zeros, and the limit leaves only zeros of one. Now this function is left out. The sets of the library have no such zeros.
@@ -138,14 +140,14 @@ These calls now warn:
 
 ### Faster
 - h and V of a molecule take down to a third of the time they took. With two processor cores N₂ took 7 seconds in place of 21 at q = 3
-  (537 functions with `padding = 20`) and 23 in place of 66 at q = 4 (1,088 functions). Lighter molecules gain less: LiH at q = 3 took 1.4 in place of 2.7,
+  (537 functions with `padding = 20` and `angular_resolution_scale = 1.4`) and 23 in place of 66 at q = 4 (1,088 functions). Lighter molecules gain less: LiH at q = 3 took 1.4 in place of 2.7,
   H₂ at q = 5 2.1 in place of 4.8, and H₂ at q = 3 0.7 in place of 1.0. The numbers are the same to rounding. In a dozen molecules and
   atoms the largest change was 4e-9 Ha in h, for an added Gaussian, and 2e-11 Ha in V.
 - `build_basis` of a `HalfLineBasisSpec` is three to seven times as fast, with the same bits.
 - For a molecule with added Gaussians `potential_matrix` takes a third to a half of the time it took. With two processor cores a
   quadratic potential took 15 seconds in place of 40 for LiH with 1,521 functions, and −1/r 13 in place of 40 for FH with 2,293.
   The boxes are the same, and so is the matrix to rounding. Rounding errors between added Gaussians had reached 6e-9 Ha. Where they were largest, they are
-  now a thousand times smaller.
+  now more than a thousand times smaller. For small systems the gain is smaller too, for H₂ with 113 functions a third of the time.
 
 ## v0.5.0
 
